@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/uasdtw"
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +20,9 @@ import (
 
 func TestJSONSchemaCommand(t *testing.T) {
 	t.Parallel()
+
+	emptyDTW, err := uasdtw.Compare(t.Context(), nil, nil, "full", uasdtw.Options{})
+	require.NoError(t, err)
 
 	tests := []struct {
 		name        string
@@ -28,7 +33,7 @@ func TestJSONSchemaCommand(t *testing.T) {
 		{
 			name:       "audit",
 			schemaName: "audit",
-			oneOfCount: 4,
+			oneOfCount: 6,
 			validOutput: []any{
 				AuditData{
 					Overview:           OverviewData{},
@@ -51,8 +56,54 @@ func TestJSONSchemaCommand(t *testing.T) {
 						}},
 					},
 				},
-				AuditDiff{},
-				[]AuditDiff{{}},
+				incompleteAuditOutputSchema{
+					Partial: true, Complete: false, Error: "audit timed out",
+					Stage: "job_logs", Overview: OverviewData{}, Suggestions: []string{"retry"},
+				},
+				incompleteAuditOutputSchema{
+					Partial: true, Complete: false, Error: "audit timed out",
+					Stage: "job_logs", Overview: OverviewData{}, Suggestions: []string{"retry"},
+					DependencyEvidence: func() *[]AuditDependencyObservation {
+						var evidence []AuditDependencyObservation
+						return &evidence
+					}(),
+				},
+				incompleteAuditOutputSchema{
+					Partial: true, Complete: false, Error: "audit timed out",
+					Stage: "job_logs", Overview: OverviewData{}, Suggestions: []string{"retry"},
+					DependencyEvidence: func() *[]AuditDependencyObservation {
+						evidence := []AuditDependencyObservation{}
+						return &evidence
+					}(),
+				},
+				incompleteAuditOutputSchema{
+					Partial: true, Complete: false, Error: "audit timed out",
+					Stage: "analysis", Overview: OverviewData{}, Suggestions: []string{"retry"},
+					Jobs:         []JobData{{Name: "build"}},
+					MissingTools: []MissingToolReport{{Tool: "tool", Reason: "not installed"}},
+					MissingData:  []MissingDataReport{{DataType: "logs", Reason: "unavailable"}},
+					MCPFailures:  []MCPFailureReport{{ServerName: "server", Status: "failed"}},
+				},
+				incompleteAuditOutputSchema{
+					Partial: true, Complete: false, Error: "audit timed out",
+					Stage: "job_logs", Overview: OverviewData{}, Suggestions: []string{"retry"},
+					DependencyEvidence: func() *[]AuditDependencyObservation {
+						evidence := []AuditDependencyObservation{{
+							RunID: 42, Attempt: 3, JobID: 11,
+							UnsupportedTool: workflow.RuntimeDiagnosticToolUV,
+						}}
+						return &evidence
+					}(),
+				},
+				auditJobEvidencePayload{
+					DependencyEvidence: []AuditDependencyObservation{{
+						RunID: 42, Attempt: 3, JobID: 11,
+						UnsupportedTool: workflow.RuntimeDiagnosticToolNPM,
+					}},
+				},
+				auditJobEvidencePayload{},
+				AuditDiff{Run1ID: 1, Run2ID: 2, DTW: &emptyDTW},
+				[]AuditDiff{{Run1ID: 1, Run2ID: 2, DTW: &emptyDTW}},
 				GroupedAuditReport{
 					RunsAnalyzed: 1,
 					Entries: []GroupedAuditEntry{{
@@ -304,7 +355,7 @@ func TestJSONSchemaRemovedEpisodeOutcomes(t *testing.T) {
 func TestGeneratedOutputSchemasAreCurrent(t *testing.T) {
 	t.Parallel()
 
-	for _, schemaName := range []string{"audit", "logs", "logs-jsonl"} {
+	for _, schemaName := range []string{"audit", "uas-dtw", "logs", "logs-jsonl"} {
 		t.Run(schemaName, func(t *testing.T) {
 			t.Parallel()
 

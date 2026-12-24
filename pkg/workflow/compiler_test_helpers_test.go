@@ -211,15 +211,7 @@ func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *W
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	return testDetectorExecution(c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data)))
-}
-
-func testDetectorExecution(steps []actions.Step, script string) []string {
-	rendered := testRenderedList(generatedSteps(steps))
-	if script != "" {
-		rendered = append(rendered, script)
-	}
-	return rendered
+	return testRenderedList(generatedSteps(c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))))
 }
 
 func (c *compilation) builderInputs() jobInputs {

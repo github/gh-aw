@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestEffectiveSideRepoToken(t *testing.T) {
@@ -61,26 +63,67 @@ func TestEffectiveSideRepoToken(t *testing.T) {
 	})
 }
 
+func TestSideRepoMaintenanceRejectsInvalidSlug(t *testing.T) {
+	for _, repo := range []string{"org/name\nother: value", `org/name"`, "org/$(name)"} {
+		if _, err := buildSideRepoMaintenanceWorkflowYAML(sideRepoMaintenanceRenderContext{repoSlug: repo}); err == nil {
+			t.Errorf("accepted invalid repository %q", repo)
+		}
+	}
+}
+
+func TestSideRepoMaintenanceJobSpacing(t *testing.T) {
+	for _, expires := range []bool{false, true} {
+		c := newSideRepoMaintenanceRenderContext(t.Context(), generateSideRepoMaintenanceWorkflowOptions{
+			target:     SideRepoTarget{Repository: "org/repo", GitHubApp: &githubapp.Config{AppID: "${{ vars.APP_ID }}", WorkloadFederation: true}},
+			actionMode: actionrefs.ActionModeDev, version: "dev", runsOnValue: "ubuntu-latest", hasExpires: expires, minExpiresDays: 7,
+		})
+		content, err := buildSideRepoMaintenanceWorkflowYAML(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := "jobs:\n\n"
+		if expires {
+			before = "await main();\n\n\n"
+		}
+		if !strings.Contains(content, before+"  apply_safe_outputs:\n") {
+			t.Errorf("unexpected replay job spacing (expires=%t)", expires)
+		}
+		mint := workflowyaml.SharedSteps(c.mintSteps...)
+		if mint == "" || !strings.Contains(content, mint+"      - name: Checkout actions folder\n") {
+			t.Errorf("mint and checkout should be adjacent (expires=%t)", expires)
+		}
+	}
+}
+
 func TestSideRepoMaintenanceFederatedMintPermissions(t *testing.T) {
 	app := &githubapp.Config{
 		AppID:              "${{ vars.APP_CLIENT_ID }}",
 		WorkloadFederation: true,
 	}
 	renderCtx := sideRepoMaintenanceRenderContext{
-		repoSlug:           "org/repo",
+		repoSlug: "org/repo", hasExpires: true, token: sideRepoAppTokenRef, version: "v1.0.0",
 		runsOnValue:        "ubuntu-latest",
 		formattedRunsOn:    "ubuntu-latest",
-		mintStepYAML:       SideRepoAppTokenMintStepYAML(app, "org/repo", nil),
+		mintSteps:          SideRepoAppTokenMintSteps(app, "org/repo", nil),
 		workloadFederation: true,
 		setupActionRef:     "github/gh-aw/actions/setup@sha",
 	}
-	for _, build := range []func(sideRepoMaintenanceRenderContext) string{
-		buildCloseExpiredEntitiesJob,
-		buildApplySafeOutputsJob,
-		buildCreateLabelsJob,
-		buildActivityReportJob,
-	} {
-		generated := build(renderCtx)
+	jobs := sideRepoJobs(renderCtx)
+	if len(jobs) != 5 {
+		t.Fatalf("expected five jobs, got %d", len(jobs))
+	}
+	for _, job := range jobs {
+		var b strings.Builder
+		if err := job.Write(&b); err != nil {
+			t.Fatal(err)
+		}
+		generated := b.String()
+		if job.ID == "validate_workflows" {
+			if strings.Contains(generated, "id-token: write") || strings.Contains(generated, sideRepoAppTokenStepID) {
+				t.Error("validation must use source credentials only")
+			}
+			continue
+		}
 		if !strings.Contains(generated, "id-token: write") {
 			t.Errorf("federated mint job %s is missing id-token permission", generated)
 		}

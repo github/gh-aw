@@ -178,6 +178,78 @@ func cloneAgentAPITargets(data *WorkflowData) map[string]*AgentAPIProxyTargetCon
 	return cloned
 }
 
+type detectionTargetConfigBinding struct {
+	Env   string   `json:"env"`
+	Path  []string `json:"path"`
+	Value string   `json:"-"`
+}
+
+// Only the detector's private copy of the inherited target settings is changed.
+func prepareDetectionTargetConfig(targets map[string]*AgentAPIProxyTargetConfig) []detectionTargetConfigBinding {
+	var bindings []detectionTargetConfigBinding
+	addBinding := func(path []string, value string) string {
+		if !strings.Contains(value, "${{") {
+			return value
+		}
+		envName := fmt.Sprintf("GH_AW_DETECTION_TARGET_VALUE_%d", len(bindings))
+		bindings = append(bindings, detectionTargetConfigBinding{
+			Env:   envName,
+			Path:  path,
+			Value: value,
+		})
+		return fmt.Sprintf("__GH_AW_DETECTION_TARGET_VALUE_%d__", len(bindings)-1)
+	}
+
+	for _, provider := range sliceutil.SortedKeys(targets) {
+		target := targets[provider]
+		if target == nil {
+			continue
+		}
+		target.AuthHeader = addBinding([]string{"apiProxy", "targets", provider, "authHeader"}, target.AuthHeader)
+		target.AuthScheme = addBinding([]string{"apiProxy", "targets", provider, "authScheme"}, target.AuthScheme)
+		if provider != "copilot" {
+			continue
+		}
+		for _, key := range sliceutil.SortedKeys(target.ExtraHeaders) {
+			target.ExtraHeaders[key] = addBinding([]string{"apiProxy", "targets", provider, "extraHeaders", key}, target.ExtraHeaders[key])
+		}
+		for _, key := range sliceutil.SortedKeys(target.ExtraBodyFields) {
+			target.ExtraBodyFields[key] = addBinding([]string{"apiProxy", "targets", provider, "extraBodyFields", key}, target.ExtraBodyFields[key])
+		}
+		target.SessionId = addBinding([]string{"apiProxy", "targets", provider, "sessionId"}, target.SessionId)
+	}
+	return bindings
+}
+
+func buildDetectionTargetConfigPatch(bindings []detectionTargetConfigBinding) string {
+	if len(bindings) == 0 {
+		return ""
+	}
+	encoded, err := json.Marshal(bindings)
+	if err != nil {
+		panic(fmt.Sprintf("BUG: cannot encode detector target config bindings: %v", err))
+	}
+	const script = `const fs = require("node:fs");
+const [file, bindings] = process.argv.slice(1);
+const config = JSON.parse(fs.readFileSync(file, "utf8"));
+for (const {path, env} of JSON.parse(bindings)) {
+  const key = path.pop();
+  let target = config;
+  for (const part of path) {
+    if (!Object.hasOwn(target, part)) throw new Error("Missing detector target");
+    target = target[part];
+  }
+  if (target[key] !== "__" + env + "__" || !(env in process.env)) throw new Error("Invalid detector binding");
+  target[key] = process.env[env];
+}
+fs.writeFileSync(file, JSON.stringify(config));`
+	var names []string
+	for _, binding := range bindings {
+		names = append(names, binding.Env)
+	}
+	return "node -e " + shellEscapeArg(script) + fmt.Sprintf(" %q ", awfConfigRuntimePathExpr) + shellEscapeArg(string(encoded)) + " || exit 1\nunset " + strings.Join(names, " ")
+}
+
 func getAWFChecksumsSHA256(data *WorkflowData) string {
 	if agent := getAgentConfig(data); agent != nil {
 		return agent.ChecksumsSHA256
@@ -443,9 +515,9 @@ func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBi
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(threatDetectionData)
 	if arcDind && installSteps.hasNode() {
-		c.generateArcDindToolCacheRedirectStep(&yaml, "")
+		mixed.addGenerated(&yaml, []actions.Step{arcDindToolCacheRedirectStep("")})
 	}
-	c.emitRuntimeSetupSteps(mixed, &yaml, installSteps, arcDind)
+	emitRuntimeSetupSteps(mixed, &yaml, installSteps, arcDind)
 	return []string{yaml.String()}
 }
 
@@ -483,9 +555,9 @@ func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(detectionData)
 	if arcDind {
-		c.generateArcDindToolCacheRedirectStep(&yaml, detectionStepCondition)
+		mixed.addGenerated(&yaml, []actions.Step{arcDindToolCacheRedirectStep(detectionStepCondition)})
 	}
-	c.emitRuntimeSetupSteps(mixed, &yaml, steps, arcDind)
+	emitRuntimeSetupSteps(mixed, &yaml, steps, arcDind)
 	if prereqs.PreAgentSteps != "" {
 		var section struct {
 			Steps []map[string]any `yaml:"pre-agent-steps"`
@@ -534,18 +606,18 @@ func combineInstallCondition(condition string, existing any) string {
 // detector. Imported harnesses and AWF-confined Codex submit candidates for host publication.
 //
 //nolint:largefunc // Existing external detector assembly is intentionally kept together.
-func (c *compilation) executeDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) ([]actions.Step, string) {
+func (c *compilation) executeDetectorEngine(engines engineBinding, data *WorkflowData, engineID string) []actions.Step {
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.EngineDisabled {
-		return nil, ""
+		return nil
 	}
 	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		threatLog.Printf("Failed to resolve detection engine %q for external detector execution: %v", engineID, err)
-		return nil, ""
+		return nil
 	}
 
 	pins := c.pinServicesFor(engines)
-	threatDetectionData := engines.newDetectionEngineRun(data, engine, pins)
+	threatDetectionData, targetBindings := engines.newDetectionEngineRun(data, engine, pins)
 	// The bundled launcher selects its protocol by ID, even if an import
 	// replaced the workflow's runtime adapter under that same ID.
 	builtin := builtinEngine(engineID)
@@ -567,6 +639,10 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		coreSecretVarNames = claudeSecretEnvVarNames(threatDetectionData)
 	}
 	excludeEnvVarNames := ComputeAWFExcludeEnvVarNames(threatDetectionData, coreSecretVarNames)
+	for _, binding := range targetBindings {
+		excludeEnvVarNames = append(excludeEnvVarNames, binding.Env)
+	}
+	slices.Sort(excludeEnvVarNames)
 
 	// Use only the detector transport baseline. Proxy targets remain configured
 	// separately and do not expand the compiler's network allow-list.
@@ -647,15 +723,16 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		}
 	}
 	awfConfig := AWFCommandConfig{
-		EngineName:         engineID,
-		EngineCommand:      threatDetectCmd,
-		LogFile:            constants.ThreatDetectionLogPath,
-		StreamOutput:       true,
-		Run:                threatDetectionData,
-		ExcludeEnvVarNames: excludeEnvVarNames,
-		AllowedDomains:     allowedDomains,
-		PathSetup:          pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
-		actionPins:         pins,
+		EngineName:          engineID,
+		EngineCommand:       threatDetectCmd,
+		LogFile:             constants.ThreatDetectionLogPath,
+		StreamOutput:        true,
+		Run:                 threatDetectionData,
+		ExcludeEnvVarNames:  excludeEnvVarNames,
+		AllowedDomains:      allowedDomains,
+		PathSetup:           pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
+		detectionTargets: targetBindings,
+		actionPins:          pins,
 	}
 	command := BuildAWFCommand(awfConfig)
 	command = injectComponentExecutionStartedInShellScript(command, "detection", detectionExecutionEvidencePath)
@@ -692,13 +769,15 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	} else {
 		step.TimeoutMinutesExpression = actions.Literal(timeout)
 	}
-	for _, key := range sliceutil.SortedKeys(env) {
-		if registered {
-			// The YAML decoder already applied the adapter's block chomping rules.
-			step.SetEnv(key, actions.Literal(env[key]))
-		} else {
+	if registered {
+		setRegisteredDetectorStepEnv(&step, env)
+	} else {
+		for _, key := range sliceutil.SortedKeys(env) {
 			setEngineStepEnv(&step, key, env[key])
 		}
+	}
+	for _, binding := range targetBindings {
+		step.SetEnv(binding.Env, actions.Literal(binding.Value))
 	}
 	setDetectionContext(&step, data.DisplayName, data.Description, data.SafeOutputs)
 	step.SetEnv("GH_AW_DETECTION_CHECKOUT_PATHS", actions.Literal("${{ steps.detection_checkout_state.outputs.paths || '[]' }}"))
@@ -710,28 +789,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		step.SetEnv("GH_AW_DETECTION_INPUT_DIR", actions.Literal(inputDir))
 	}
 	request := c.jobRefs().buildTokenBrokerRequestStep(threatDetectionData, executionCondition)
-	if !strings.Contains(command, "${{") {
-		return append(request, step), ""
-	}
-
-	// Inherited AWF target expressions still need the legacy engine launch
-	// path until the shared config writer binds those inputs outside the script.
-	lines := []string{
-		"      - name: " + constants.ThreatDetectionExecutionStepName + "\n",
-		"        id: detection_agentic_execution\n",
-		fmt.Sprintf("        if: %s\n", executionCondition),
-		"        continue-on-error: true\n",
-		"        timeout-minutes: " + timeout + "\n",
-		"        env:\n",
-	}
-	for _, key := range sliceutil.SortedKeys(step.Env) {
-		lines = append(lines, fmt.Sprintf("          %s: %q\n", strconv.Quote(key), step.Env[key]))
-	}
-	lines = append(lines, "        run: |\n")
-	for line := range strings.SplitAfterSeq(step.Run, "\n") {
-		lines = append(lines, "          "+line)
-	}
-	return request, strings.Join(lines, "")
+	return append(request, step)
 }
 
 type builtinDetectorEnv interface {
@@ -745,6 +803,12 @@ func legacyDetectorSteps(engine CodingAgentEngine, run *EngineRun, pins actionPi
 	// A Go adapter embedding a built-in inherits its private pin-aware method,
 	// which would bypass the adapter's public override.
 	return engine.GetExecutionSteps(run, constants.ThreatDetectionLogPath)
+}
+
+func setRegisteredDetectorStepEnv(step *actions.RunStep, env map[string]string) {
+	for _, key := range sliceutil.SortedKeys(env) {
+		step.SetEnv(key, actions.Literal(env[key]))
+	}
 }
 
 // Use the typed execution definition, never a setup step or a key in its script.

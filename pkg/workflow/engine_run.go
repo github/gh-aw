@@ -111,7 +111,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices, safeOutputInpu
 
 // newDetectionEngineRun selects execution policy independently of the main
 // agent. In particular, neither its tool grants nor its MCP servers are inputs.
-func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) *EngineRun {
+func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, pins actionPinServices) (*EngineRun, []detectionTargetConfigBinding) {
 	id := engine.GetID()
 	opts := newDetectorSetup(data, id, pins)
 	hasDetectorEnv := opts.EngineConfig.Env != nil
@@ -145,7 +145,8 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 		cfg = cfg.WithAgentMounts(constants.ThreatDetectionInputDir + ":" + constants.ThreatDetectionInputDir + ":ro")
 	}
 	opts.Agent = cfg.Agent
-	return agentrun.NewDetection(data, opts)
+	bindings := prepareDetectionTargetConfig(opts.Agent.Targets)
+	return agentrun.NewDetection(data, opts), bindings
 }
 
 func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *EngineRun {

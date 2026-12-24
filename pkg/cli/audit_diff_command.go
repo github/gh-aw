@@ -33,6 +33,7 @@ against that base. This enables tracking behavioral drift across multiple runs a
 
 This command downloads artifacts for all runs (using cached data when available),
 analyzes their data, and produces a diff showing:
+- Ordered unified session comparisons using DTW
 - New domains that appeared in the comparison run
 - Removed domains that were in the base run but not the comparison
 - Status changes (domains that flipped between allowed and denied)
@@ -171,6 +172,10 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 	}
 
 	diffs := make([]*AuditDiff, 0, len(compareRunIDs))
+	baseTrace, err := loadAuditTrace(ctx, baseRunID, outputDir)
+	if err != nil {
+		return fmt.Errorf("DTW base run %d: %w", baseRunID, err)
+	}
 
 	for _, compareRunID := range compareRunIDs {
 		// Check context cancellation between downloads
@@ -205,6 +210,14 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 		}
 
 		diff := computeAuditDiff(baseRunID, compareRunID, baseSummary, compareSummary)
+		right, err := loadAuditTrace(ctx, compareRunID, outputDir)
+		if err != nil {
+			return fmt.Errorf("DTW run %d: %w", compareRunID, err)
+		}
+		diff.DTW, err = compareAuditTraces(ctx, baseTrace, right, baseSummary, compareSummary)
+		if err != nil {
+			return fmt.Errorf("compare UAS for runs %d and %d: %w", baseRunID, compareRunID, err)
+		}
 		diffs = append(diffs, diff)
 	}
 

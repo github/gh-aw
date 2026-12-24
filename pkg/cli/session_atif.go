@@ -124,25 +124,27 @@ func readATIFSessionFile(path string) ([]byte, error) {
 }
 
 func normalizeATIFSession(ctx context.Context, content []byte, sessionPath, runDir string) ([]byte, error) {
-	legacy, err := hasLegacyPiObservations(content)
-	if err != nil {
-		return nil, err
+	normalize, err := needsPiNormalization(content, runDir)
+	if err != nil || !normalize {
+		return content, err
 	}
-	if !legacy {
-		return content, nil
+	return runSessionParser(ctx, "normalize", sessionPath, "pi")
+}
+
+func needsPiNormalization(content []byte, runDir string) (bool, error) {
+	legacy, err := hasLegacyPiObservations(content)
+	if err != nil || !legacy {
+		return false, err
 	}
 	info, err := parseAwInfo(filepath.Join(runDir, "aw_info.json"), false)
 	if errors.Is(err, os.ErrNotExist) {
 		// Without trusted engine metadata these remain opaque extension evidence.
-		return content, nil
+		return false, nil
 	}
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	if info.EngineID != "pi" {
-		return content, nil
-	}
-	return runSessionParser(ctx, "normalize", sessionPath, "pi")
+	return info.EngineID == "pi", nil
 }
 
 func exportLogsATIF(ctx context.Context, run WorkflowRun, outputDir string, storageLimit *logsStorageLimit, reserved bool) (err error) {

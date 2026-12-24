@@ -80,7 +80,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			require.Contains(t, main.EngineVisibleTools(), "private")
 			require.Equal(t, data.Tools.LSP, main.Tools().LSP)
 			require.NotContains(t, main.EngineVisibleTools(), "lsp")
-			run := c.newDetectionEngineRun(data, engine, c.pinServices())
+			run, _ := c.newDetectionEngineRun(data, engine, c.pinServices())
 			assert.Equal(t, runPhaseDetection, run.Phase())
 			assert.Equal(t, "detector-model", run.Model())
 			assert.Equal(t, "0", run.EngineConfig().HarnessMaxRetries)

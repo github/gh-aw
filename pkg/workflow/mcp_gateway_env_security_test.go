@@ -7,18 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 func writeMCPGatewayStepEnvForTest(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string) {
 	(*tokenFields)(nil).writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, mcpEnvVars, safeOutputsInputEnvVars, gatewayEnvVars, sanitizedGatewayEnvNames(gatewayEnvVars), "", nil)
-}
-
-func appendMCPGatewayCustomAndHTTPEnvFlagsForTest(containerCmd *strings.Builder, workflowData *WorkflowData, gatewayConfig *sandbox.MCPConfig, mcpEnvVars map[string]string, hasGitHub bool, githubTool map[string]any, tools map[string]any, engine CodingAgentEngine) {
-	appendMCPGatewayCustomAndHTTPEnvFlagsWithCustomGatewayEnvNames(containerCmd, workflowData, sanitizedGatewayEnvNames(gatewayConfig.Env), mcpEnvVars, hasGitHub, githubTool, tools, engine)
 }
 
 func TestMCPGatewayCustomEnvValuesStayOutOfRunScript(t *testing.T) {
@@ -42,7 +39,7 @@ func TestMCPGatewayCustomEnvValuesStayOutOfRunScript(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		workflowData:  &WorkflowData{},
+		run:           engineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{Env: gatewayEnv},
 		port:          8080,
 		domain:        "localhost",
@@ -54,16 +51,7 @@ func TestMCPGatewayCustomEnvValuesStayOutOfRunScript(t *testing.T) {
 	assert.NotContains(t, runScript.String(), "CCC_BACKTICK")
 
 	var containerCommand strings.Builder
-	appendMCPGatewayCustomAndHTTPEnvFlagsForTest(
-		&containerCommand,
-		&WorkflowData{},
-		&sandbox.MCPConfig{Env: gatewayEnv},
-		nil,
-		false,
-		nil,
-		nil,
-		NewCopilotEngine(),
-	)
+	appendMCPGatewayCustomAndHTTPEnvFlags(&containerCommand, gatewayEnvFlags{custom: sanitizedGatewayEnvNames(gatewayEnv)}, nil)
 	assert.Equal(t, " "+mcpGatewayCustomEnvMarker, containerCommand.String())
 }
 
@@ -152,7 +140,7 @@ func TestMCPGatewayCustomEnvCommandContract(t *testing.T) {
 
 	command := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 		engine:                NewCopilotEngine(),
-		workflowData:          workflowData,
+		run:                   engineSettings(workflowData),
 		gatewayConfig:         gatewayConfig,
 		customGatewayEnvNames: sanitizedGatewayEnvNames(gatewayConfig.Env),
 	})
@@ -198,8 +186,9 @@ func TestMCPGatewayDockerCommandUsesPinnedImage(t *testing.T) {
 			pins := actionPinServices{containers: tt.mappings}
 			config := &sandbox.MCPConfig{Container: tt.image, Version: tt.version}
 			command := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
-				engine:       NewClaudeEngine(),
-				workflowData: data, actionPins: pins,
+				engine:        NewClaudeEngine(),
+				run:           pins.settings(data),
+				actionPins:    pins,
 				gatewayConfig: config,
 			})
 			image := tt.image + ":" + tt.version
@@ -253,30 +242,20 @@ func TestMCPGatewayCustomEnvMarkerOmittedWhenAllNamesFiltered(t *testing.T) {
 	gatewayEnv := map[string]string{"BAD-NAME": "shell-unsafe"}
 
 	var containerCommand strings.Builder
-	appendMCPGatewayCustomAndHTTPEnvFlagsForTest(
+	appendMCPGatewayCustomAndHTTPEnvFlags(
 		&containerCommand,
-		&WorkflowData{},
-		&sandbox.MCPConfig{Env: gatewayEnv},
+		gatewayEnvFlags{custom: sanitizedGatewayEnvNames(gatewayEnv)},
 		map[string]string{"HTTP_MCP_TOKEN": "forwarded"},
-		false,
-		nil,
-		nil,
-		NewCopilotEngine(),
 	)
 	assert.NotContains(t, containerCommand.String(), mcpGatewayCustomEnvMarker)
 }
 
 func TestMCPGatewayFilteredCustomEnvDoesNotSuppressHTTPMCPEnvForwarding(t *testing.T) {
 	var containerCommand strings.Builder
-	appendMCPGatewayCustomAndHTTPEnvFlagsForTest(
+	appendMCPGatewayCustomAndHTTPEnvFlags(
 		&containerCommand,
-		&WorkflowData{},
-		&sandbox.MCPConfig{Env: map[string]string{"GH_AW_MCP_GATEWAY_ENV_0": "filtered"}},
+		gatewayEnvFlags{custom: sanitizedGatewayEnvNames(map[string]string{"GH_AW_MCP_GATEWAY_ENV_0": "filtered"})},
 		map[string]string{"GH_AW_MCP_GATEWAY_ENV_0": "forwarded"},
-		false,
-		nil,
-		nil,
-		NewCopilotEngine(),
 	)
 
 	assert.Equal(t, " -e GH_AW_MCP_GATEWAY_ENV_0", containerCommand.String())
@@ -293,7 +272,7 @@ func TestMCPGatewayConfiguredAgentIDPassedViaStepEnv(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		workflowData:  &WorkflowData{},
+		run:           engineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{AgentID: configuredAgentID},
 		port:          8080,
 		domain:        "localhost",

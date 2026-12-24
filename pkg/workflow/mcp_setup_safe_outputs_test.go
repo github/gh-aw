@@ -79,7 +79,8 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 	renderer := buildMCPRendererFactory(data, "toml", false, false, mcpRenderInputs{safeOutputInputs: agent.safeOutputInputs})(true)
 	renderer.RenderSafeOutputsMCP(&toml, data)
 	require.Contains(t, toml.String(), `"GH_AW_INPUT_OWNER", "GH_AW_INPUT_REPO"]`)
-	require.Empty(t, c.engines.newDetectionEngineRun(data, agent.engine, c.pinServices()).SafeOutputEnv())
+	detector, _ := c.engines.newDetectionEngineRun(data, agent.engine, c.pinServices())
+	require.Empty(t, detector.SafeOutputEnv())
 
 	// A second setup must neither inherit the first selection nor replace it.
 	durable := &WorkflowData{

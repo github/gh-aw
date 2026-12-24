@@ -4,12 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	yamlparser "github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-
-	yamlparser "github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/require"
 )
 
 func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
@@ -24,6 +24,41 @@ func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
 	run := installStep{typed: actions.RunStep{Run: "echo 'if: unchanged'"}}.withCondition(detectionStepCondition)
 	require.Equal(t, detectionStepCondition, run.condition)
 	require.Contains(t, renderedSharedStep(run.typed), "if: unchanged")
+}
+
+func TestRegisteredDetectorEnvPreservesCommentedMappingAndScalarNewlines(t *testing.T) {
+	steps := []GitHubActionStep{{
+		"# Registered execution step",
+		"id: agentic_execution",
+		"env:",
+		"  SINGLE_KEEP: |",
+		"    token",
+		"  SINGLE_STRIP: |-",
+		"    token",
+		"  MULTI_KEEP: |",
+		"    line one",
+		"    line two",
+		"  MULTI_STRIP: |-",
+		"    line one",
+		"    line two",
+	}}
+	env := registeredDetectorEnv(steps)
+	want := map[string]string{
+		"SINGLE_KEEP":  "token\n",
+		"SINGLE_STRIP": "token",
+		"MULTI_KEEP":   "line one\nline two\n",
+		"MULTI_STRIP":  "line one\nline two",
+	}
+	require.Equal(t, want, env)
+
+	step := actions.RunStep{Run: "true"}
+	setRegisteredDetectorStepEnv(&step, env)
+	var rendered []struct {
+		Env map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yamlparser.Unmarshal([]byte(renderedSharedStep(step)), &rendered))
+	require.Len(t, rendered, 1)
+	require.Equal(t, want, rendered[0].Env)
 }
 
 func TestDetectorInstallationUsesReportedRoles(t *testing.T) {
@@ -46,7 +81,7 @@ func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, &WorkflowData{}, actionPinServices{}, detectionStepCondition)
 	var yaml strings.Builder
 	result := new(agentResult)
-	newJobBuilderCompiler().emitRuntimeSetupSteps(result, &yaml, steps, true)
+	emitRuntimeSetupSteps(result, &yaml, steps, true)
 	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{yaml.String()}, stepSlots: result.generatedSlots(0)}), "")
 	require.Contains(t, rendered, "Ensure Node.js is at daemon-visible path")
 	require.Equal(t, 2, strings.Count(rendered, "if: "+detectionStepCondition+" && (success() || cancelled())"))
@@ -112,7 +147,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		require.True(t, found)
 		steps = nil
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(testDetectorExecution(c.executeDetectorEngine(engines, data, id)), "")), &steps))
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(detectionTestSteps(c.executeDetectorEngine(engines, data, id)...), "")), &steps))
 		found = false
 		for _, step := range steps {
 			if step.ID == "detection_agentic_execution" {

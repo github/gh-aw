@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/goccy/go-yaml"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // generateRuntimeAndWorkspaceSetupSteps emits runtime setup steps, the gh-aw temp directory
@@ -33,55 +35,72 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 
 	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(effectiveCustomSteps))
 
-	c.emitRuntimeSetupPrelude(result, yaml, data, checkouts.defaultEmitted, customStepsContainCheckout, layout.runtimeSteps)
+	emitRuntimeSetupPrelude(result, yaml, layout, checkouts.defaultEmitted, customStepsContainCheckout)
 
 	// Create /tmp/gh-aw/ base directory for all temporary files
 	// This must be created before custom steps so they can use the temp directory
-	yaml.WriteString("      - name: Create gh-aw temp directory\n        run: bash \"${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh\"\n" + buildWebhookEventStagingStep(data))
+	result.addGenerated(yaml, []actions.Step{actions.RunStep{
+		StepOptions: actions.StepOptions{Name: "Create gh-aw temp directory"},
+		Run:         `bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"`,
+	}})
+	yaml.WriteString(buildWebhookEventStagingStep(data))
 
-	// Configure gh CLI for GitHub Enterprise hosts (*.ghe.com / GHES).
-	// This step runs configure_gh_for_ghe.sh which:
-	//   1. Detects the GitHub host from GITHUB_SERVER_URL
-	//   2. For github.com: exits immediately (no-op)
-	//   3. For GHE/GHES: authenticates gh CLI with the enterprise host and sets
-	//      GH_HOST=<host> in GITHUB_ENV so every subsequent step in this job
-	//      picks up the correct host without manual per-step configuration.
-	// Run after setup so its script is available, before custom steps that invoke gh CLI commands.
-	yaml.WriteString("      - name: Configure gh CLI for GitHub Enterprise\n")
-	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh\"\n")
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_TOKEN: ${{ github.token }}\n")
+	// Set GH_HOST for enterprise hosts before custom steps invoke gh.
+	enterprise := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"`}
+	enterprise.Name = "Configure gh CLI for GitHub Enterprise"
+	enterprise.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
+	result.addGenerated(yaml, []actions.Step{enterprise})
 
 	// Start DIFC proxy for pre-agent gh CLI calls (only when guard policies are configured
 	// and pre-agent steps with GH_TOKEN are present). The proxy routes gh CLI calls through
 	// integrity filtering before the agent runs. Must start before custom steps.
-	c.generateStartDIFCProxyStep(yaml, data, effectiveCustomSteps)
+	result.addGenerated(yaml, startDIFCProxySteps(c.pinServices(), data, effectiveCustomSteps))
 
 	// Download the activation artifact and prepare comment-memory files BEFORE user steps
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
 	// turn. Unlike cache-memory/repo-memory (pure restores), comment-memory fetches comment
 	// content via the GitHub API, which is available at this point in the job.
-	c.generateActivationArtifactAndCommentMemorySteps(result, in.engineBinding, yaml, data, bindings)
+	prefix := artifactPrefixExprForDownstreamJob(data)
+	compilerYamlLog.Print("Adding activation artifact download step")
+	result.addGenerated(yaml, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+		StepName:        "Download activation artifact",
+		ArtifactName:    prefix + constants.ActivationArtifactName.String(),
+		DownloadPath:    "/tmp/gh-aw",
+		ContinueOnError: new(false),
+	}, c.getActionPin))
+	result.addGenerated(yaml, restoreAmbientFoldersStep(ambientFolders(data)))
+	// Split prompts before comment-memory appends guidance to the combined prompt.
+	if len(bindings) > 0 {
+		engineID := ""
+		if data.Engine != nil {
+			engineID = data.Engine.ID
+		}
+		result.insert(yaml, "deferred-prompt", deferredPromptStep(in.engineBinding, engineID, c.getCachedActionPin("actions/github-script"), bindings))
+	}
+	tools := data.EffectiveTools()
+	if tools.Memory.Comment != nil {
+		result.addGenerated(yaml, agentCommentMemorySteps(tools.Memory.Comment, data.SafeOutputs, c.getCachedActionPin,
+			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data) != ""))
+	}
 
 	// Add cache-memory steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/cache-memory/<key>/ without an LLM turn.
 	compilerYamlLog.Printf("Generating cache-memory steps for workflow")
-	tools := data.EffectiveTools()
 	detection := IsDetectionJobEnabled(data.SafeOutputs)
 	result.addGenerated(yaml, cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, detection, false))
 
 	// Mount experimental drive-memory stores before custom steps.
 	compilerYamlLog.Printf("Generating drive-memory steps for workflow")
 	var driveAccess PermissionLevel
-	if drives := driveEntries(data.EffectiveTools().Memory.Drive); len(drives) > 0 {
+	if drives := driveEntries(tools.Memory.Drive); len(drives) > 0 {
 		driveAccess = PermissionRead
 		var github *GitHubToolConfig
 		if data.Tools != nil {
 			github = data.Tools.GitHub
 		}
 		result.addGenerated(yaml, driveMemorySteps(drives, driveSetup{
-			pin: c.getActionPin, integrity: cacheIntegrityLevel(github), detection: IsDetectionJobEnabled(data.SafeOutputs),
-			prefix: artifactPrefixExprForDownstreamJob(data),
+			pin: c.getActionPin, integrity: cacheIntegrityLevel(github), detection: detection,
+			prefix: prefix,
 		}))
 	}
 
@@ -91,7 +110,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	result.addGenerated(yaml, repoMemorySteps(tools.Memory.Repo, appTokens, string(constants.AgentJobName), c.federatedAppTokenPin))
 	result.addGenerated(yaml, repoMemoryBaselines(tools.Memory.Repo, c.getActionPin))
 
-	if err := c.emitCustomSteps(result, yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
+	if err := emitCustomSteps(result, yaml, effectiveCustomSteps, customStepsContainCheckout, layout, c.settings.emitCountedWarning); err != nil {
 		return nil, false, driveAccess, err
 	}
 
@@ -122,7 +141,7 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	// filters those runtimes from requirements so we don't generate duplicates.
 	customSteps, runtimeRequirements = deduplicateRuntimeSteps(customSteps, runtimeRequirements)
 
-	if err := c.validateCustomSetupUVCache(customSteps); err != nil {
+	if err := validateCustomSetupUVCache(customSteps, c.settings.effectiveStrictMode(), c.settings.emitCountedWarning); err != nil {
 		return customStepLayout{}, nil, false, err
 	}
 
@@ -145,103 +164,100 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	layout := customStepLayout{
-		data: data, runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
-		// Preserving a customized setup used to reserialize the installer even when no step was removed.
+		runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
+		guarded: hasDIFCGuardsConfigured(data), proxy: hasDIFCProxyNeeded(data, customSteps),
+	}
+	if customStepsContainCheckout {
+		layout.postLast = restoreAmbientFoldersStep(ambientFolders(data))
+	}
+	if data.SandboxedInstallSection == "steps" {
+		install := sandboxedRunAWFInstallStep(data)
+		layout.sandboxedInstall = &install
 	}
 	return layout, customSteps, customStepsContainCheckout, nil
 }
 
-func (c *compilation) validateCustomSetupUVCache(customSteps stepList) error {
+func validateCustomSetupUVCache(customSteps stepList, strict bool, warn func(string)) error {
 	warnings := customSetupUVCacheWarnings(customSteps)
 	if len(warnings) == 0 {
 		return nil
 	}
 
-	if c.settings.effectiveStrictMode() {
+	if strict {
 		return errors.New("strict mode: " + strings.Join(warnings, "; "))
 	}
 
 	for _, warning := range warnings {
-		c.settings.emitCountedWarning(console.FormatWarningMessage(warning))
+		warn(console.FormatWarningMessage(warning))
 	}
 	return nil
 }
 
-func (c *compilation) emitRuntimeSetupPrelude(result *agentResult, yaml *strings.Builder, data *WorkflowData, needsCheckout bool, customStepsContainCheckout bool, runtimeSetupSteps installation) {
-	// Redirect tool cache for ARC/DinD runners BEFORE runtime setup steps.
-	// On ARC, the standard RUNNER_TOOL_CACHE=/opt/hostedtoolcache is invisible to the DinD
-	// daemon's filesystem. Redirecting to ${RUNNER_TEMP}/gh-aw/tool-cache ensures the cache
-	// lives on the daemon-visible shared workspace volume.
-	// ensures setup-* actions install to a path visible to both runner and DinD containers.
-	// This step must run before any runtime setup steps (setup-go, setup-node, etc.) so that
-	// those actions pick up the redirected path when they write into RUNNER_TOOL_CACHE.
-	if isArcDindTopology(data) {
-		c.generateArcDindToolCacheRedirectStep(yaml, "")
+func emitRuntimeSetupPrelude(result *agentResult, yaml *strings.Builder, layout customStepLayout, needsCheckout, customStepsContainCheckout bool) {
+	// The DinD daemon cannot see /opt/hostedtoolcache. Redirect it to the
+	// shared workspace before any setup-* actions install runtimes.
+	if layout.arc {
+		result.addGenerated(yaml, []actions.Step{arcDindToolCacheRedirectStep("")})
 	}
 
 	runtimeStepsEmittedEarly := needsCheckout || !customStepsContainCheckout
 	if runtimeStepsEmittedEarly {
 		// Case 1 or 3: Add runtime steps before custom steps
 		// This ensures checkout -> runtime -> custom steps order
-		compilerYamlLog.Printf("Adding %d runtime steps before custom steps (needsCheckout=%t, !customStepsContainCheckout=%t)", len(runtimeSetupSteps), needsCheckout, !customStepsContainCheckout)
-		c.emitRuntimeSetupSteps(result, yaml, runtimeSetupSteps, isArcDindTopology(data))
+		compilerYamlLog.Printf("Adding %d runtime steps before custom steps (needsCheckout=%t, !customStepsContainCheckout=%t)", len(layout.runtimeSteps), needsCheckout, !customStepsContainCheckout)
+		emitRuntimeSetupSteps(result, yaml, layout.runtimeSteps, layout.arc)
 	}
 }
 
-func (c *compilation) generateArcDindToolCacheRedirectStep(yaml *strings.Builder, condition string) {
-	yaml.WriteString("      - name: Redirect tool cache and install paths for ARC/DinD\n")
-	if condition != "" {
-		yaml.WriteString("        if: " + condition + "\n")
+func arcDindToolCacheRedirectStep(condition string) actions.RunStep {
+	return actions.RunStep{
+		StepOptions: installHeader("Redirect tool cache and install paths for ARC/DinD", condition),
+		Run: `mkdir -p "${RUNNER_TEMP}/gh-aw/tool-cache"
+echo "RUNNER_TOOL_CACHE=${RUNNER_TEMP}/gh-aw/tool-cache" >> "$GITHUB_ENV"
+echo "DOTNET_INSTALL_DIR=${RUNNER_TEMP}/gh-aw/tool-cache/dotnet" >> "$GITHUB_ENV"
+echo "GOPATH=${RUNNER_TEMP}/gh-aw/tool-cache/go" >> "$GITHUB_ENV"
+`,
 	}
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/tool-cache\"\n")
-	yaml.WriteString("          echo \"RUNNER_TOOL_CACHE=${RUNNER_TEMP}/gh-aw/tool-cache\" >> \"$GITHUB_ENV\"\n")
-	yaml.WriteString("          echo \"DOTNET_INSTALL_DIR=${RUNNER_TEMP}/gh-aw/tool-cache/dotnet\" >> \"$GITHUB_ENV\"\n")
-	yaml.WriteString("          echo \"GOPATH=${RUNNER_TEMP}/gh-aw/tool-cache/go\" >> \"$GITHUB_ENV\"\n")
 }
 
-func (c *compilation) generateArcDindNodePathStep(yaml *strings.Builder, ifCondition string) {
-	yaml.WriteString("      - name: Ensure Node.js is at daemon-visible path\n")
-	if ifCondition != "" {
-		fmt.Fprintf(yaml, "        if: %s\n", ifCondition) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+func arcDindNodePathStep(condition string) actions.RunStep {
+	return actions.RunStep{
+		StepOptions: installHeader("Ensure Node.js is at daemon-visible path", condition),
+		Run: `NODE_BIN="$(command -v node)"
+NODE_PREFIX="$(dirname "$(dirname "$NODE_BIN")")"
+TOOL_DEST="${RUNNER_TEMP}/gh-aw/tool-cache/node"
+if [[ "$NODE_PREFIX" != "${RUNNER_TEMP}"/* ]]; then
+  echo "Node at $NODE_PREFIX is not under RUNNER_TEMP, copying to $TOOL_DEST"
+  mkdir -p "$TOOL_DEST"
+  cp -a "$NODE_PREFIX"/. "$TOOL_DEST"/
+  echo "${TOOL_DEST}/bin" >> "$GITHUB_PATH"
+  echo "GH_AW_NODE_BIN=${TOOL_DEST}/bin/node" >> "$GITHUB_ENV"
+fi
+`,
 	}
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          NODE_BIN=\"$(command -v node)\"\n")
-	yaml.WriteString("          NODE_PREFIX=\"$(dirname \"$(dirname \"$NODE_BIN\")\")\"\n")
-	yaml.WriteString("          TOOL_DEST=\"${RUNNER_TEMP}/gh-aw/tool-cache/node\"\n")
-	yaml.WriteString("          if [[ \"$NODE_PREFIX\" != \"${RUNNER_TEMP}\"/* ]]; then\n")
-	yaml.WriteString("            echo \"Node at $NODE_PREFIX is not under RUNNER_TEMP, copying to $TOOL_DEST\"\n")
-	yaml.WriteString("            mkdir -p \"$TOOL_DEST\"\n")
-	yaml.WriteString("            cp -a \"$NODE_PREFIX\"/. \"$TOOL_DEST\"/\n")
-	yaml.WriteString("            echo \"${TOOL_DEST}/bin\" >> \"$GITHUB_PATH\"\n")
-	yaml.WriteString("            echo \"GH_AW_NODE_BIN=${TOOL_DEST}/bin/node\" >> \"$GITHUB_ENV\"\n")
-	yaml.WriteString("          fi\n")
 }
 
-func (c *compilation) emitRuntimeSetupSteps(result *agentResult, yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
+func emitRuntimeSetupSteps(result *agentResult, yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
 	nodePathStepEmitted := false
 	for _, step := range runtimeSetupSteps {
 		installation{step}.emit(result, yaml)
 		if ensureArcDindNodePath && !nodePathStepEmitted && step.kind == installNode {
-			c.generateArcDindNodePathStep(yaml, step.condition)
+			result.addGenerated(yaml, []actions.Step{arcDindNodePathStep(step.condition)})
 			nodePathStepEmitted = true
 		}
 	}
 }
 
-func (c *compilation) emitCustomSteps(result *agentResult, yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
+func emitCustomSteps(result *agentResult, yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout, warn func(string)) error {
 	if len(customSteps) == 0 {
 		return nil
 	}
-	if hasDIFCGuardsConfigured(layout.data) && hasOpaqueStepEnvironment(customSteps) {
+	if layout.guarded && hasOpaqueStepEnvironment(customSteps) {
 		return errors.New("whole-expression step env is not supported with integrity guards; use an environment mapping so GH_TOKEN can be routed through the integrity proxy")
 	}
 	if !customStepsContainCheckout {
 		layout.runtimeSteps = nil
-	} else {
-		layout.postLast = restoreAmbientFoldersStep(ambientFolders(layout.data))
 	}
-	layout.proxy = hasDIFCProxyNeeded(layout.data, customSteps)
 	if layout.proxy {
 		for i, step := range customSteps {
 			if err := validateSequentialStep(step); err != nil {
@@ -252,102 +268,45 @@ func (c *compilation) emitCustomSteps(result *agentResult, yaml *strings.Builder
 			return errors.New("step env must be a mapping to receive integrity proxy routing variables")
 		}
 	}
-	return c.writeCustomSteps(result, yaml, customSteps, layout)
+	return writeCustomSteps(result, yaml, customSteps, layout, warn)
 }
 
-// generateActivationArtifactAndCommentMemorySteps emits the activation artifact download and,
-// when comment-memory is configured, the minimal config write and comment-memory file preparation
-// steps. These steps are placed BEFORE the user's custom steps: block so that deterministic
-// steps can read prior comment-memory state without an LLM turn.
-//
-// The activation artifact (aw-prompts/prompt.txt, base/ snapshot, etc.) is downloaded here so
-// the comment-memory setup can inject prompt guidance into prompt.txt. The rest of the agent
-// setup (git config, engine install, MCP) still runs in generateEngineInstallAndPreAgentSteps.
-func (c *compilation) generateActivationArtifactAndCommentMemorySteps(result *agentResult, engines engineBinding, yaml *strings.Builder, data *WorkflowData, bindings []*ExpressionMapping) {
-	// Download activation artifact from activation job (contains aw_info.json, prompt.txt,
-	// base/ snapshot and engine-specific sub-agent/skill dirs).
-	// In workflow_call context, apply the per-invocation prefix to avoid name clashes.
-	// Must happen before comment-memory preparation (needs prompt.txt for injection) and
-	// before the base-branch restore in generateEngineInstallAndPreAgentSteps.
-	compilerYamlLog.Print("Adding activation artifact download step")
-	activationArtifactName := artifactPrefixExprForDownstreamJob(data) + constants.ActivationArtifactName.String()
-	yaml.WriteString("      - name: Download activation artifact\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getActionPin("actions/download-artifact")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString("        with:\n")
-	fmt.Fprintf(yaml, "          name: %s\n", activationArtifactName) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString("          path: /tmp/gh-aw\n")
-	result.addGenerated(yaml, restoreAmbientFoldersStep(ambientFolders(data)))
-	// Resolve staged instructions before their later workspace restore, and split prompts
-	// before comment-memory appends guidance only to the combined prompt.
-	if len(bindings) > 0 {
-		engineID := ""
-		if data.Engine != nil {
-			engineID = data.Engine.ID
+func agentCommentMemorySteps(comment *CommentMemoryConfig, outputs *SafeOutputsConfig, pin func(string) string, configWritten bool, token string, systemPrompt bool) []actions.Step {
+	var steps []actions.Step
+	// Comment-backed ledger projections already wrote this shared config.
+	if !configWritten {
+		steps = commentMemoryEarlyConfigSteps(comment, outputs, pin)
+		if len(steps) == 0 {
+			return nil
 		}
-		result.insert(yaml, "deferred-prompt", deferredPromptStep(engines, engineID, c.getCachedActionPin("actions/github-script"), bindings))
 	}
-
-	// Materialize tools.comment-memory state as editable markdown files BEFORE user steps.
-	// This prepares /tmp/gh-aw/comment-memory/*.md from prior comment history and injects
-	// prompt guidance so the agent can update files directly and persist them via the
-	// comment_memory safe output.
-	if data.EffectiveTools().Memory.Comment == nil {
-		return
+	step := prepareCommentMemoryStep(pin("actions/github-script"), token)
+	if systemPrompt {
+		step.SetEnv("GH_AW_SYSTEM_PROMPT_MODE", actions.Literal(systemPromptAgentMode))
 	}
-
-	// Write a minimal comment-memory config so setup_comment_memory_files.cjs can locate the
-	// comment_memory section. The full safeoutputs config (generated in MCP setup) is written
-	// later; comment-backed ledger projections already wrote this shared config.
-	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() && !c.generateCommentMemoryEarlyConfigStep(yaml, data) {
-		return
-	}
-
-	yaml.WriteString("      - name: Prepare comment memory files\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	if systemPromptMode(data) != "" {
-		yaml.WriteString("        env:\n")
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
-	}
-	yaml.WriteString("        with:\n")
-	fmt.Fprintf(yaml, "          github-token: %s\n", commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/setup_comment_memory_files.cjs');\n")
-	yaml.WriteString("            await main();\n")
+	return append(steps, step)
 }
 
-// generateCommentMemoryEarlyConfigStep emits a step that writes a minimal comment-memory
-// configuration to ${RUNNER_TEMP}/gh-aw/safeoutputs/config.json so that the
-// "Prepare comment memory files" step can read the comment_memory handler config before the
-// full "Generate Safe Outputs Config" step runs later in MCP setup.
-// The full safeoutputs config written by MCP setup will overwrite this file.
-// Returns true if the step was emitted, false if the step was skipped (e.g. handler missing).
-func (c *compilation) generateCommentMemoryEarlyConfigStep(yaml *strings.Builder, data *WorkflowData) bool {
-	lines, ok := c.generateCommentMemoryEarlyConfigLines(data)
-	if !ok {
-		return false
-	}
-	for _, line := range lines {
-		yaml.WriteString(line)
-	}
-	return true
+func prepareCommentMemoryStep(ref, token string) actions.ActionStep {
+	step := actions.ActionStep{Uses: ref}
+	step.Name = "Prepare comment memory files"
+	step.SetWith("github-token", actions.Literal(token))
+	script := workflowyaml.GitHubScriptSetupBody(false) + "const { main } = require('${{ runner.temp }}/gh-aw/actions/setup_comment_memory_files.cjs');\nawait main();\n"
+	step.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(script)))
+	return step
 }
 
-// generateCommentMemoryEarlyConfigLines returns the formatted YAML lines for the
-// early comment-memory config write step. This is shared by the agent job, custom
-// jobs, and pre-activation memory restore so all deterministic paths can prepare
-// comment-memory files before the full safe-outputs config exists.
-func (c *compilation) generateCommentMemoryEarlyConfigLines(data *WorkflowData) ([]string, bool) {
+// Comment memory is restored before MCP setup writes the full safe-outputs config.
+func commentMemoryEarlyConfigSteps(comment *CommentMemoryConfig, outputs *SafeOutputsConfig, pin func(string) string) []actions.Step {
 	var globalFooter *bool
 	var globalBodyFooter string
-	if data.SafeOutputs != nil {
-		globalFooter = data.SafeOutputs.Footer
-		globalBodyFooter = data.SafeOutputs.BodyFooter
+	if outputs != nil {
+		globalFooter = outputs.Footer
+		globalBodyFooter = outputs.BodyFooter
 	}
-	cfg := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, globalFooter, globalBodyFooter)
+	cfg := buildCommentMemoryHandlerConfig(comment, globalFooter, globalBodyFooter)
 	if cfg == nil {
-		return nil, false
+		return nil
 	}
 	// INTENTIONALLY MINIMAL: this config contains only the comment_memory section and
 	// deliberately omits workspace-path injections and checkout mappings, which are not
@@ -362,19 +321,14 @@ func (c *compilation) generateCommentMemoryEarlyConfigLines(data *WorkflowData) 
 	jsonBytes, err := json.Marshal(configMap)
 	if err != nil {
 		compilerYamlLog.Printf("Warning: failed to marshal comment-memory config: %v", err)
-		return nil, false
+		return nil
 	}
-	configJSON := string(jsonBytes)
-	var lines []string
-	lines = append(lines, "      - name: Write comment-memory configuration\n")
-	lines = append(lines, "        env:\n")
-	lines = append(lines, fmt.Sprintf("          GH_AW_EARLY_COMMENT_MEMORY_CONFIG: %q\n", configJSON))
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	lines = append(lines, "        with:\n")
-	lines = append(lines, "          script: |\n")
-	lines = append(lines, "            const { renderFiles } = require('${{ runner.temp }}/gh-aw/actions/create_files.cjs');\n")
-	lines = append(lines, "            renderFiles({ files: [{ path: \"gh-aw/safeoutputs/config.json\", content_env: \"GH_AW_EARLY_COMMENT_MEMORY_CONFIG\" }] }, process.env, process.env.RUNNER_TEMP);\n")
-	return lines, true
+	step := runnerTempScriptStep(pin("actions/github-script"), `const { renderFiles } = require('${{ runner.temp }}/gh-aw/actions/create_files.cjs');
+renderFiles({ files: [{ path: "gh-aw/safeoutputs/config.json", content_env: "GH_AW_EARLY_COMMENT_MEMORY_CONFIG" }] }, process.env, process.env.RUNNER_TEMP);
+`)
+	step.Name = "Write comment-memory configuration"
+	step.SetEnv("GH_AW_EARLY_COMMENT_MEMORY_CONFIG", actions.Literal(jsonBytes))
+	return []actions.Step{step}
 }
 
 func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
@@ -401,21 +355,21 @@ func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
 }
 
 type customStepLayout struct {
-	data         *WorkflowData
-	runtimeSteps installation
-	postLast     []actions.Step
-	arc, proxy   bool
+	sandboxedInstall    *actions.RunStep
+	runtimeSteps        installation
+	postLast            []actions.Step
+	arc, guarded, proxy bool
 }
 
 // Split at checkout boundaries before encoding, so a multiline script cannot
 // be mistaken for a step. Only the final chunk carries the trailing blank line.
-func (c *compilation) writeCustomSteps(result *agentResult, out *strings.Builder, steps stepList, layout customStepLayout) error {
+func writeCustomSteps(result *agentResult, out *strings.Builder, steps stepList, layout customStepLayout, warn func(string)) error {
 	steps, warnings := sanitizeCustomSteps(steps)
 	for _, warning := range warnings {
-		c.settings.emitCountedWarning(console.FormatWarningMessage(warning))
+		warn(console.FormatWarningMessage(warning))
 	}
-	if layout.data != nil && layout.data.SandboxedInstallSection == "steps" {
-		install := sandboxedRunAWFInstallStep(layout.data)
+	if layout.sandboxedInstall != nil {
+		install := *layout.sandboxedInstall
 		if layout.proxy {
 			for key, value := range proxyEnvVars() {
 				install.Env[key] = actions.Literal(value)
@@ -448,7 +402,7 @@ func (c *compilation) writeCustomSteps(result *agentResult, out *strings.Builder
 			appendYAMLLine(out, "      ", line, state.update(line))
 		}
 		if insertRuntime {
-			c.emitRuntimeSetupSteps(result, out, layout.runtimeSteps, layout.arc)
+			emitRuntimeSetupSteps(result, out, layout.runtimeSteps, layout.arc)
 		}
 		if insertPost {
 			result.addGenerated(out, layout.postLast)

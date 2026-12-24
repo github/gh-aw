@@ -77,6 +77,7 @@ type StepOptions struct {
 
 type RunStep struct {
 	StepOptions
+	BlankLineAfter   bool // Separate blocks without changing the script's YAML chomping indicator.
 	RunComment       string
 	Run              string
 	Shell            string
