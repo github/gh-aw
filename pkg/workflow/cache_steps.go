@@ -3,10 +3,10 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/cachepolicy"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"

@@ -47,15 +47,15 @@ func TestRepoMemoryStepsGeneration(t *testing.T) {
 	}
 
 	// Check for environment variables
-	if !strings.Contains(output, "BRANCH_NAME: memory/default") {
+	if !strings.Contains(output, `BRANCH_NAME: "memory/default"`) {
 		t.Error("Expected BRANCH_NAME environment variable")
 	}
 
-	if !strings.Contains(output, "CREATE_ORPHAN: true") {
+	if !strings.Contains(output, `CREATE_ORPHAN: "true"`) {
 		t.Error("Expected CREATE_ORPHAN environment variable")
 	}
 
-	if !strings.Contains(output, "MEMORY_DIR: /tmp/gh-aw/repo-memory/default") {
+	if !strings.Contains(output, `MEMORY_DIR: "/tmp/gh-aw/repo-memory/default"`) {
 		t.Error("Expected MEMORY_DIR environment variable")
 	}
 
@@ -133,7 +133,7 @@ func TestGenerateRepoMemoryArtifactUpload(t *testing.T) {
 
 			// Sanitize step must set MEMORY_DIR and call the script
 			expectedDir := "/tmp/gh-aw/repo-memory/" + tt.memory.ID
-			assert.Contains(t, sanitizeSection, "MEMORY_DIR: "+expectedDir,
+			assert.Contains(t, sanitizeSection, `MEMORY_DIR: "`+expectedDir+`"`,
 				"Sanitize step should set MEMORY_DIR env var")
 			assert.Contains(t, sanitizeSection, "sanitize_repo_memory_filenames.sh",
 				"Sanitize step should call sanitize_repo_memory_filenames.sh")
@@ -187,7 +187,7 @@ func TestRepoMemoryFilterStepGatesUpload(t *testing.T) {
 
 	filterSection := output[filterNamePos:validationNamePos]
 	assert.Contains(t, filterSection, "id: "+filterStepID, "Filter step id must appear within the filter step")
-	assert.Contains(t, filterSection, `ALLOWED_EXTENSIONS: '[".json"]'`, "Filter step must set ALLOWED_EXTENSIONS to the JSON-encoded extensions list")
+	assert.Contains(t, filterSection, `ALLOWED_EXTENSIONS: "[\".json\"]"`, "Filter step must set ALLOWED_EXTENSIONS to the JSON-encoded extensions list")
 	assert.Contains(t, filterSection, `FILE_GLOB_FILTER: "*.json notes/*.md"`, "Filter step must set FILE_GLOB_FILTER to the space-joined glob patterns")
 	assert.Greater(t, filterIDPos, filterNamePos, "Filter step id must appear after its name")
 
@@ -284,7 +284,7 @@ func TestRepoMemoryWikiStepsGeneration(t *testing.T) {
 	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
 	output := builder.String()
-	assert.Contains(t, output, "TARGET_REPO: ${{ github.repository }}.wiki",
+	assert.Contains(t, output, `TARGET_REPO: "${{ github.repository }}.wiki"`,
 		"Wiki mode should append .wiki to TARGET_REPO")
 	assert.Contains(t, output, "- name: Clone wiki-memory branch (default)",
 		"Wiki mode should use wiki-memory step name")
@@ -311,7 +311,7 @@ func TestRepoMemoryWikiStepsWithTargetRepo(t *testing.T) {
 	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
 	output := builder.String()
-	assert.Contains(t, output, "TARGET_REPO: myorg/myrepo.wiki",
+	assert.Contains(t, output, `TARGET_REPO: "myorg/myrepo.wiki"`,
 		"Wiki mode should append .wiki to explicit target-repo")
 	assert.Contains(t, output, "- name: Clone wiki-memory branch (default)",
 		"Wiki mode should use wiki-memory step name")
@@ -448,7 +448,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	uploadYAML := upload.String()
 	assert.Contains(t, uploadYAML, "Validate repo-memory domain content (default)")
 	assert.Contains(t, uploadYAML, "VALIDATION_SCRIPT_B64:")
-	assert.Contains(t, uploadYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")
+	assert.Contains(t, uploadYAML, `MEMORY_JSON_SCHEMAS_REQUIRED: "true"`)
 	assert.Contains(t, uploadYAML, "validate_memory_step.cjs")
 	assert.Contains(t, uploadYAML, "steps."+repoMemoryValidationStepID("default")+".outcome == 'success'")
 	assert.Contains(t, uploadYAML, "steps."+repoMemoryValidationStepID("schema")+".outcome == 'success'")
@@ -462,8 +462,8 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	pushYAML := strings.Join(pushJob.stepFragments(), "\n")
 	assert.Contains(t, pushYAML, "VALIDATION_SCRIPT_B64:")
 	assert.Contains(t, pushYAML, "GH_AW_MEMORY_SOURCE_JOB_RESULT: ${{ needs.agent.result }}")
-	assert.Contains(t, pushYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")
-	assert.Contains(t, pushYAML, "VALIDATION_TIMEOUT_SECONDS: 60")
+	assert.Contains(t, pushYAML, `MEMORY_JSON_SCHEMAS_REQUIRED: "true"`)
+	assert.Contains(t, pushYAML, `VALIDATION_TIMEOUT_SECONDS: "60"`)
 }
 
 func TestRepoMemoryValidationStepIDsDoNotCollide(t *testing.T) {

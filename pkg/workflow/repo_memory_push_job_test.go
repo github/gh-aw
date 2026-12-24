@@ -127,7 +127,7 @@ func TestRepoMemoryEmptyUploadSkipsPersistence(t *testing.T) {
 		assert.Equal(t, "${{ steps.upload_repo_memory_"+id+".outcome == 'success' && steps.upload_repo_memory_"+id+".outputs.artifact-id == '' }}", outputs["repo_memory_empty_upload_"+id])
 		gate := "needs.agent.outputs.repo_memory_empty_upload_" + id + " != 'true'"
 		assert.Contains(t, pushSteps, "- name: Download repo-memory artifact ("+id+")\n        if: "+gate+"\n")
-		assert.Contains(t, pushSteps, "id: push_repo_memory_"+id+"\n        if: ${{ always() && "+gate+" }}\n")
+		assert.Contains(t, pushSteps, "id: push_repo_memory_"+id+"\n        if: always() && "+gate+"\n")
 	}
 }
 
@@ -263,7 +263,7 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 		require.NotNil(t, pushJob)
 
 		pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
-		assert.Contains(t, pushJobOutput, "FORMAT_JSON: 'true'",
+		assert.Contains(t, pushJobOutput, `FORMAT_JSON: "true"`,
 			"Push step should include FORMAT_JSON env var when format-json is true")
 	})
 

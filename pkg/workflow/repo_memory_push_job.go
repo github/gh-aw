@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -12,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // pushRepoMemoryTimeoutMinutes bounds the retry loop (about two minutes of

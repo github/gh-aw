@@ -7,9 +7,31 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCacheMemoryKeyRoundTrip(t *testing.T) {
+	cache := CacheMemoryEntry{ID: "notes", Key: `daily: a #2 "quoted"`}
+	config := &CacheMemoryConfig{Caches: []CacheMemoryEntry{cache}}
+	refs := newJobBuilderCompiler().references().generated
+	steps := cacheMemorySteps(config, nil, refs.StrictPin, true, false)
+	steps = append(steps, cacheMemorySteps(config, nil, refs.StrictPin, false, true)...)
+	steps = append(steps, cacheSaveSteps(refs, config.Caches, nil, "")...)
+	var decoded []struct {
+		With map[string]string `yaml:"with"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(renderedSharedSteps(steps)), &decoded))
+	var keys []string
+	for _, step := range decoded {
+		if key, ok := step.With["key"]; ok {
+			keys = append(keys, key)
+		}
+	}
+	want := computeIntegrityCacheKey(cache, nil)
+	require.Equal(t, []string{want, want, want}, keys)
+}
 
 func TestCacheMemorySyntaxVariations(t *testing.T) {
 	tests := []struct {
