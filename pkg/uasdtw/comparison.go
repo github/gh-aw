@@ -250,7 +250,12 @@ func compareChannel(ctx context.Context, name string, x, y *projection, limits d
 		c.Status = Incompatible
 		return c, nil, nil
 	}
-	d, err := alignWithinBudget(ctx, a, b, def.cost, limits)
+	// DTW treats zero as a default, but here it means the shared budget is exhausted.
+	if limits.MaxCells == 0 {
+		c.Status = BudgetExceeded
+		return c, nil, nil
+	}
+	d, err := dtw.Align(ctx, a, b, def.cost, limits)
 	switch {
 	case errors.Is(err, dtw.ErrBudget):
 		c.Status = BudgetExceeded
@@ -268,14 +273,6 @@ func compareChannel(ctx context.Context, name string, x, y *projection, limits d
 		}
 	}
 	return c, d.Path, nil
-}
-
-func alignWithinBudget(ctx context.Context, a, b []step, cost dtw.CostFunc[step], limits dtw.Options) (dtw.Result, error) {
-	// DTW treats zero as a default, but here it means the shared budget is exhausted.
-	if limits.MaxCells == 0 {
-		return dtw.Result{}, dtw.ErrBudget
-	}
-	return dtw.Align(ctx, a, b, cost, limits)
 }
 
 func counts(seq []step) (repeats, transitions, unknown int) {
