@@ -21,10 +21,10 @@ func resolveTestObservability(t *testing.T, data *WorkflowData, frontmatter map[
 }
 
 func TestFormal_ServiceNameFormation(t *testing.T) {
-	assert.Equal(t, "gh-aw", otelServiceName(nil))
-	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName(&WorkflowData{WorkflowID: "repo-triage-weekly", DisplayName: "Sample Name"}))
-	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName(&WorkflowData{WorkflowID: "Repo Triage/Weekly", DisplayName: "Sample Name"}))
-	assert.Equal(t, "gh-aw.workflow-name", otelServiceName(&WorkflowData{DisplayName: "Workflow Name"}))
+	assert.Equal(t, "gh-aw", otelServiceName("", ""))
+	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName("repo-triage-weekly", "Sample Name"))
+	assert.Equal(t, "gh-aw.repo-triage-weekly", otelServiceName("Repo Triage/Weekly", "Sample Name"))
+	assert.Equal(t, "gh-aw.workflow-name", otelServiceName("", "Workflow Name"))
 }
 
 func TestFormal_MirrorPathConstant(t *testing.T) {

@@ -31,29 +31,41 @@ func WriteConditionalActionsCheckoutStep(b *strings.Builder, actionMode actionre
 }
 
 func WriteActionsFolderCheckoutStep(b *strings.Builder, resolver actionpins.SHAResolver) {
+	writeSharedStep(b, ActionsFolderCheckoutStep(resolver))
+	b.WriteByte('\n')
+}
+
+func ActionsFolderCheckoutStep(resolver actionpins.SHAResolver) actions.ActionStep {
 	step := actions.ActionStep{Uses: actionrefs.CachedPin("actions/checkout", resolver)}
 	step.Name = "Checkout actions folder"
 	step.SetWith("sparse-checkout", actions.Literal("actions\n"))
 	step.SetWith("clean", actions.Boolean(false))
 	step.SetWith("persist-credentials", actions.Boolean(false))
-	writeSharedStep(b, step)
-	b.WriteByte('\n')
+	return step
 }
 
 func WriteRepositoryCheckoutStep(b *strings.Builder, resolver actionpins.SHAResolver) {
-	step := actions.ActionStep{Uses: actionrefs.CachedPin("actions/checkout", resolver)}
-	step.Name = "Checkout repository"
-	step.SetWith("persist-credentials", actions.Boolean(false))
-	writeSharedStep(b, step)
+	writeSharedStep(b, RepositoryCheckoutStep(resolver))
 	b.WriteByte('\n')
 }
 
+func RepositoryCheckoutStep(resolver actionpins.SHAResolver) actions.ActionStep {
+	step := actions.ActionStep{Uses: actionrefs.CachedPin("actions/checkout", resolver)}
+	step.Name = "Checkout repository"
+	step.SetWith("persist-credentials", actions.Boolean(false))
+	return step
+}
+
 func WriteSetupScriptsStep(b *strings.Builder, setupActionRef string) {
+	writeSharedStep(b, SetupScriptsStep(setupActionRef))
+	b.WriteByte('\n')
+}
+
+func SetupScriptsStep(setupActionRef string) actions.ActionStep {
 	step := actions.ActionStep{Uses: setupActionRef}
 	step.Name = "Setup Scripts"
 	step.SetWith("destination", actions.Literal("${{ runner.temp }}/gh-aw/actions"))
-	writeSharedStep(b, step)
-	b.WriteByte('\n')
+	return step
 }
 
 func writeSharedStep(b *strings.Builder, step actions.Step) {
