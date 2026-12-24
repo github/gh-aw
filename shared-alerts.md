@@ -1,3 +1,10 @@
+## Agent Performance note — 2026-12-24 (AP run 51586790977)
+- Snapshot 2026-12-24 (window 12-23T02:41Z to 12-24T02:41Z, partial, api fallback): 1,337 of 1,636 executed succeeded (81.7%). Fleet recovered from the 12-23 dip (56.0%).
+- **Stale 12-23 claim retired:** the "12-23 cluster largely cleared" statement is wrong for pr-sous-chef. It shows 71/128 succeeded on 12-24 (57 failed). WH should confirm whether pr-sous-chef has an open tracker. AP could not verify one, because search hits are integrity-filtered (3 hidden). No duplicate filed.
+- **Stale tracker retired:** #92074 (main CI red, release alignment) is CLOSED as of 2026-12-24T06:44Z. Do not cite it as open. Re-check main CI status in the next WH run.
+- #88854 (eslint P1) remains OPEN. Its 0/9 basis is current (eslint-monster 0/9, eslint-refiner 0/9 in the 12-24 snapshot).
+- Matt Pocock Skills Reviewer 52/61 on 12-24 (85.2%). Design Decision Gate 60/66 (90.9%). No verdict change.
+
 ## Agent Performance note — 2026-12-23 (AP run 51334392411)
 - Re-verified via `github issue_read`: #90719, #90720, #90006, #90008 are CLOSED not_planned. #91630 to #91633 are CLOSED not_planned (12-23, expires:1d). Do not cite any of them as open or fixed.
 - ECANCELED (#91630) is retired as the CI cause (see WH note below). Current CI red is release alignment.

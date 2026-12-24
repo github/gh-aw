@@ -1,6 +1,12 @@
-# Agent Performance Analyzer - Latest Run (2026-12-20)
+# Agent Performance Analyzer - Latest Run (2026-12-24)
 
-## 2026-12-23 run (noop; weekly discussion next due Mon 2026-12-28)
+## 2026-12-24 run (noop; weekly discussion next due Mon 2026-12-28)
+- Data basis: `metrics/latest.json` (= 2026-12-24 snapshot; window 2026-12-23T02:41Z to 2026-12-24T02:41Z; api fallback; partial). 384 workflows, 1,636 executed, 1,337 succeeded (81.7%). Quality, token, cost, and safe-output fields are null, so no quality scores.
+- Fleet recovered from the 12-23 dip (56.0%) to 81.7%. pr-sous-chef is still the main drag: 71/128 succeeded (57 failed). The 12-23 note "largely cleared" is stale for this workflow.
+- Bottom group (run-level): scooby-doo-producer 0/19, eslint-monster 0/9, eslint-refiner 0/9, pr-triage-agent 0/4, security-review 0/3. WH filed replacement P1s on 12-24. Not re-filed here.
+- Named reviewers (latest snapshot): mattpocock-skills-reviewer 52/61 (85.2%), design-decision-gate 60/66 (90.9%), impeccable-skills-reviewer 0 executed (path-gated). Verdicts: Matt Pocock verdict still open (14-day pooled 80.1%; earlier runs flip between KEEP and REDESIGN, and the self-check gap is low priority). Design Decision Gate KEEP (89.2% pooled). Impeccable insufficient data.
+- Tracker verification: #92074 (main CI red, release alignment) is now CLOSED (2026-12-24T06:44Z). #88854 (eslint P1) is OPEN, but its 0/9 basis is current, not stale. pr-sous-chef trackers could not be verified (search hits were integrity-filtered).
+- Output: noop. Weekly discussion is not due until Mon 2026-12-28.
 - Data basis: `metrics/daily/2026-12-23.json` (= latest.json; window 2026-12-22T02:41Z to 2026-12-23T02:41Z; api fallback; partial). Last complete day used for comparison: 12-22.
 - Fleet, 12-22 to 12-23: executed 1,754 to 2,092; success 1,445 to 1,172; failed 309 to 920; action_required 89 to 199. Largest drops: pr-sous-chef 121/126 to 57/129, ponytail-reviewer 64/77 to 26/76, ai-moderator 131/142 to 94/103, auto-triage-issues 80/81 to 31/51, mattpocock-skills-reviewer 60/74 to 28/75, test-quality-sentinel 58/76 to 29/77, ponytail-sec-reviewer 62/74 to 34/76, smoke-work-queue-worker 41/44 to 18/44.
 - Run-list check (last 100 runs per workflow, `structuredContent.workflow_runs.workflow_runs`): failures cluster 12-22 17:00Z to 02:00Z. pr-sous-chef had 7 ok and 37 failed in that span, then about 6 ok per hour from 02:00Z. ponytail-reviewer failures are mostly in 12-22 15:00-23:00Z. Cancelled runs are 1 of 100, so the drop is not the cancelled-as-failed artifact. Window-aligned sample counts match metrics (ponytail about 50 failures).
