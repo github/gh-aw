@@ -28,11 +28,12 @@ func TestAgentEvidenceKeepsFollowingCacheNamesInternal(t *testing.T) {
 	result.insert(&text, "agent-evidence", executionEvidenceStep("agent", agentExecutionEvidencePath))
 	cache := actions.RunStep{StepOptions: actions.StepOptions{Name: "Cache"}, Run: "echo cache"}
 	result.addGenerated(&text, []actions.Step{cache, cache})
-	text.WriteString("      - name: Execute\n        run: echo agent\n")
-	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
-	require.NoError(t, result.fillSteps(&list))
-	name, _, _ := list.DuplicateName()
-	require.Empty(t, name)
+	for _, fragment := range []string{"", "      - name: Execute\n        run: echo agent\n"} {
+		list := jobsteps.LegacyText([]string{fragment}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+		require.NoError(t, result.fillSteps(&list))
+		name, _, _ := list.DuplicateName()
+		require.Empty(t, name)
+	}
 }
 
 func TestAgentStepSectionPreservesRepeatedNamesAndScript(t *testing.T) {
@@ -1321,7 +1322,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	other, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), builder.standaloneSteps().builderInputs(), &fresh, data, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Equal(t, fresh.String(), setup.String())
-	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
+	require.Equal(t, other.durablePlan.setup, agent.durablePlan.setup)
 	require.Equal(t, string(constants.DefaultGeminiVersion), agent.installedVersion)
 	require.Same(t, cfg, data.Engine)
 	require.Empty(t, cfg.Version)
@@ -1439,11 +1440,12 @@ func TestGenerateAgentRateLimitSnapshotStepTokenPrecedence(t *testing.T) {
 			t.Parallel()
 			data := &WorkflowData{Tools: NewTools(tt.tools)}
 			steps := newJobBuilderCompiler().buildAgentRateLimitSteps(data)
-			for phase, output := range map[string]string{"start": steps.before, "end": steps.after} {
+			for phase, step := range map[string]actions.Step{"start": steps.before, "end": steps.after} {
 				if !tt.githubEnabled {
-					assert.Empty(t, output)
+					assert.Nil(t, step)
 					continue
 				}
+				output := renderedSharedStep(step)
 				assert.Contains(t, output, "github-token: "+tt.token+"\n")
 				assert.Contains(t, output, "uses: actions/github-script@")
 				assert.Contains(t, output, "continue-on-error: true")
@@ -1662,15 +1664,4 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 		"cache-memory restore steps must appear before custom steps")
 	assert.Less(t, repoMemoryPos, customStepPos,
 		"repo-memory restore steps must appear before custom steps")
-}
-
-func renderAgentSteps(t *testing.T, built *agentResult, text string) string {
-	t.Helper()
-	fragments := []string{text}
-	mixed := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: built.stepSlots(0)})
-	require.NoError(t, built.fillSteps(&mixed))
-	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
-	var out strings.Builder
-	require.NoError(t, mixed.WriteYAML(&out))
-	return out.String()
 }

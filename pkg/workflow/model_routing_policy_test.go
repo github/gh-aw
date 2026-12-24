@@ -256,7 +256,9 @@ func TestBuildAWFConfigJSON_ModelRoutingBeforeCandidateModels(t *testing.T) {
 func TestWarnRoutedModelPolicy(t *testing.T) {
 	warn := func(data *WorkflowData) (string, int) {
 		compiler := &Compiler{}
-		stderr := testutil.CaptureStderr(t, func() { warnRoutedSubAgentModels(compiler.report.Warning, compiler.actionCache, data) })
+		stderr := testutil.CaptureStderr(t, func() {
+			warnRoutedSubAgentModels(compiler.report.Warning, compiler.actionCache, routingModels{workflowEngineSettings(data), data.SubAgentModels})
+		})
 		return stderr, compiler.BatchReport().WarningCount
 	}
 

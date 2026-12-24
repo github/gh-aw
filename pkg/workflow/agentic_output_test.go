@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestOutputCollectionDoesNotUseMentionCredentials(t *testing.T) {
@@ -49,7 +50,7 @@ func TestOutputCollectionDoesNotUseMentionCredentials(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var yaml strings.Builder
-			require.NoError(t, newJobBuilderCompiler().generateOutputCollectionStep(&yaml, &WorkflowData{SafeOutputs: tt.safeOutputs}, false))
+			require.NoError(t, newJobBuilderCompiler().testOutputCollectionStep(&yaml, &WorkflowData{SafeOutputs: tt.safeOutputs}, false))
 			assert.NotContains(t, yaml.String(), "github-token:")
 			assert.NotContains(t, yaml.String(), "MENTIONS_PAT")
 			assert.NotContains(t, yaml.String(), "safe-outputs-ingestion-app-token")

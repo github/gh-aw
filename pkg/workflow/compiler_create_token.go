@@ -5,16 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
-
-type tokenFields []jobsteps.TokenField
-
-func (fields *tokenFields) add(offset int, fallback, minted string) {
-	if fields != nil {
-		*fields = append(*fields, jobsteps.TokenField{TokenPosition: jobsteps.TokenPosition{Offset: offset}, Fallback: fallback, Minted: minted})
-	}
-}
 
 const mintedToken = "${{ steps.create-token.outputs.token }}"
 

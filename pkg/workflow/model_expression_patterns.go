@@ -14,8 +14,8 @@ import (
 // expandSubagentModelPatterns shares the declared experiment alternatives between
 // audit metadata and request admission. These are possible models, not proof that
 // the selected variant was honored.
-func expandSubagentModelPatterns(request string, data *WorkflowData, provider string) []string {
-	return expandSubagentModelPatternsWith(request, data.ModelPolicy.Aliases, data.Experiments, provider, func(model string) string { return model })
+func expandSubagentModelPatterns(request string, run *EngineRun, provider string) []string {
+	return expandSubagentModelPatternsWith(request, run.ModelPolicy().Aliases, run.Experiments(), provider, func(model string) string { return model })
 }
 
 // expandSubagentModelPatternsWith expands like expandSubagentModelPatterns after applying

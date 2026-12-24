@@ -9,12 +9,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCodexEngine_ResolveLLMProvider_DefaultOpenAI(t *testing.T) {
@@ -515,13 +516,13 @@ func TestCodexEngineErrorDetectionUsesGitHubScript(t *testing.T) {
 	var yaml strings.Builder
 	compiler := withTestJobs(&Compiler{})
 
-	compiler.generateDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
+	compiler.testDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
 
 	step := yaml.String()
 	for _, expected := range []string{
 		"uses: actions/github-script@",
 		"setupGlobals(core, github, context, exec, io, getOctokit);",
-		"const { main } = require('${{ runner.temp }}/gh-aw/actions/detect_agent_errors.cjs');",
+		"const { main } = require(path.join(actionsDir, 'detect_agent_errors.cjs'));",
 		"await main();",
 	} {
 		if !strings.Contains(step, expected) {

@@ -11,11 +11,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 func writeMCPGatewayStepEnvForTest(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string) {
-	(*tokenFields)(nil).writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, mcpEnvVars, safeOutputsInputEnvVars, gatewayEnvVars, sanitizedGatewayEnvNames(gatewayEnvVars), "", nil)
+	step := actions.RunStep{Run: "true"}
+	setGatewayEnv(&step, mcpEnvVars, safeOutputsInputEnvVars, gatewayEnvVars, sanitizedGatewayEnvNames(gatewayEnvVars), "")
+	if len(step.Env) > 0 {
+		yaml.WriteString(renderedSharedStep(step))
+	}
 }
 
 func TestMCPGatewayCustomEnvValuesStayOutOfRunScript(t *testing.T) {
@@ -96,7 +101,7 @@ func TestMCPGatewayCustomEnvPreservesGitHubExpressionAsData(t *testing.T) {
 		"API_TOKEN": "${{ inputs.api_token }}",
 	})
 
-	assert.Contains(t, yaml.String(), `GH_AW_MCP_GATEWAY_ENV_0: "${{ inputs.api_token }}"`)
+	assert.Contains(t, yaml.String(), `GH_AW_MCP_GATEWAY_ENV_0: ${{ inputs.api_token }}`)
 	assert.NotContains(t, yaml.String(), "API_TOKEN:")
 }
 
@@ -265,7 +270,9 @@ func TestMCPGatewayConfiguredAgentIDPassedViaStepEnv(t *testing.T) {
 	configuredAgentID := `my-agent-id"; touch /tmp/pwned; #`
 
 	var stepEnv strings.Builder
-	(*tokenFields)(nil).writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&stepEnv, nil, nil, nil, nil, configuredAgentID, nil)
+	step := actions.RunStep{Run: "true"}
+	setGatewayEnv(&step, nil, nil, nil, nil, configuredAgentID)
+	stepEnv.WriteString(renderedSharedStep(step))
 
 	assert.Contains(t, stepEnv.String(), `GH_AW_MCP_GATEWAY_CONFIGURED_AGENT_ID: "my-agent-id\"; touch /tmp/pwned; #"`)
 

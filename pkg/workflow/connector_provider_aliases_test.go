@@ -38,7 +38,7 @@ func checkConnectorProviderAliasExpansion(t *testing.T, compiler *Compiler, data
 	require.NoError(t, os.WriteFile(declarationPath, []byte("---\n"+string(encoded)+"---\n"+body), 0600))
 	recompiled := NewCompiler(WithNoEmit(true), WithVersion(compiler.version))
 	recompiled.gitRoot = compiler.gitRoot
-	recompiled.repoConfig, recompiled.repoConfigLoaded = compiler.repoConfig, compiler.repoConfigLoaded
+	recompiled.repoConfig = compiler.repoConfig
 	recompiled.actionMode = ActionModeDev
 	result, err := recompiled.ParseWorkflowFile(path)
 	require.NoError(t, err)
@@ -109,7 +109,7 @@ func TestConnectorConfluenceTriggerMergePreservesFrozenEvents(t *testing.T) {
 	compiler, root := awConnectorCompiler(t)
 	compiler.skipValidation = false
 	installConnectorTestSources(t, root)
-	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+	compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
 	path := filepath.Join(root, ".github", "workflows", "confluence.md")
 	source := strings.Replace(awConnectorHeader, "on: workflow_dispatch\n",
 		"on:\n  gateway-dispatch:\n    confluence: [page-created, page-updated]\n", 1) + `imports:

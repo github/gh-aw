@@ -147,10 +147,11 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	compiler := withTestJobs(&Compiler{})
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, engine, workflowData, nil)
+	mixed := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, engine, workflowData, nil)
 	require.NoError(t, setupErr)
 
-	setup := yaml.String()
+	setup := renderAgentSteps(t, mixed, yaml.String())
 	assert.Contains(t, setup, `ghcr.io/github/gh-aw-mcpg:`+string(constants.DefaultMCPGatewayVersion))
 	assert.Contains(t, setup, `"min-integrity": "approved"`)
 	assert.Contains(t, setup, `"github/*"`)
@@ -158,7 +159,7 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	assert.Contains(t, setup, `"private:github"`)
 	assert.Contains(t, setup, `"sink-visibility": "${GH_AW_SINK_VISIBILITY}"`)
 	assert.Contains(t, setup, `"required": false`)
-	assert.Contains(t, setup, `GH_AW_TIMEOUT_MINUTES: 20`)
+	assert.Contains(t, setup, `GH_AW_TIMEOUT_MINUTES: "20"`)
 	assert.NotContains(t, setup, `$GITHUB_MCP_GUARD_MIN_INTEGRITY`)
 	assert.NotContains(t, setup, `$GITHUB_MCP_GUARD_REPOS`)
 }

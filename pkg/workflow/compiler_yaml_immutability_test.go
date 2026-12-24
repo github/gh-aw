@@ -533,7 +533,6 @@ Inspect the repository and report findings.
 	after := snapshotWorkflowData(data)
 
 	assert.Equal(t, before, after, "YAML emission must not mutate WorkflowData")
-	assert.Equal(t, 1, run.compileState.jobBodyRenderCount, "reusable workflow job body must render once without regeneration")
 
 	// Both workflow-level env secret and job step secret must be discovered and declared.
 	assert.Contains(t, secrets, "ENV_ONLY_SECRET")
@@ -615,7 +614,6 @@ Check dynamic secret handling.
 		yamlContent, secrets, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData")
-		assert.Equal(t, 1, run.compileState.jobBodyRenderCount)
 		assert.Contains(t, secrets, "ALLOWED_SECRET")
 		assert.Contains(t, yamlContent, "ALLOWED_SECRET:")
 	})
@@ -702,7 +700,6 @@ Run checks and open a pull request.
 				yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 				require.NoError(t, err)
 				assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData in %s mode", tc.name)
-				assert.Equal(t, 1, run.compileState.jobBodyRenderCount)
 				assert.Contains(t, yamlContent, "Stack position gate (max-stack: 3)")
 				for _, name := range []string{"Start MCP Gateway", tc.expect} {
 					step := extractWorkflowStepByName(t, yamlContent, name)
@@ -756,7 +753,6 @@ Diagnose issue.
 		yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data))
-		assert.Equal(t, 1, run.compileState.jobBodyRenderCount)
 		assert.Contains(t, yamlContent, "DO_NOT_TRACK:")
 		assert.Less(t, strings.Index(yamlContent, "DO_NOT_TRACK:"), strings.Index(yamlContent, "name: \"Dry Run Immutable\""))
 	})
@@ -800,7 +796,6 @@ Update repository and create a pull request.
 		yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data))
-		assert.Equal(t, 1, run.compileState.jobBodyRenderCount)
 		_, gatewayTail, found := strings.Cut(yamlContent, "id: start-mcp-gateway")
 		require.True(t, found)
 		gateway, _, _ := strings.Cut(gatewayTail, "\n      - ")

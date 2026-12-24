@@ -17,8 +17,6 @@ import (
 func (c *Compiler) PrepareWorkerBatch() {
 	c.GetSharedActionCache().FreezePinView()
 	c.ensureEngineReleaseCache()
-	// loadRepoConfig reports and caches failures as well as successful loads.
-	_, _ = c.loadRepoConfig(c.gitRoot, &c.report)
 	c.configureGHESCompatibility()
 }
 

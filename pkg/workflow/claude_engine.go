@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -236,10 +237,14 @@ func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string,
 	// Build the full command based on whether firewall is enabled
 	command := e.buildClaudeFullCommand(workflowData, claudeCommand, logFile, pins)
 
-	comment := e.generateAllowedToolsComment(allowedTools, "        ")
+	comment := e.generateAllowedToolsComment(allowedTools, "")
+	header := executionHeader(workflowData, "Execute Claude Code CLI", comment)
+	if conditions.ContainsExpression(allowedTools) {
+		header = actions.WithAuthorText(header)
+	}
 	return engineExecution{
 		values:  pins.launch,
-		header:  executionHeader(workflowData, "Execute Claude Code CLI", comment),
+		header:  header,
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
 	}

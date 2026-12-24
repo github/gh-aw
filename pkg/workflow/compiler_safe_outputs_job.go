@@ -62,8 +62,8 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 
 	// Combine the setup steps with the handler steps
 	job.steps.Append(generatedSteps(handler.connectors))
-	if len(handler.scripts) > 0 {
-		job.steps.Append(jobsteps.LegacyText(handler.scripts, nil))
+	if handler.scripts != nil {
+		job.steps.Append(jobsteps.Generated(handler.scripts, nil))
 	}
 	job.steps.Append(generatedSteps(handler.steps))
 	job.steps.Append(handler.customActions)

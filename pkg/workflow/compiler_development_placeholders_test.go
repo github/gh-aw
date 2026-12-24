@@ -24,7 +24,7 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[dryRun], func(t *testing.T) {
 			c := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: dryRun}))
 
-			c.settings.repoConfigLoaded = true
+			c.settings.repoConfig = &RepoConfig{}
 			producer := &Job{
 				Name: "prepare", Uses: "owner/repo/.github/workflows/prepare.yml@main",
 				SecretsInherit: true,
@@ -136,7 +136,6 @@ func TestDryRunPlaceholderBuiltinConditionOutputContract(t *testing.T) {
 		t.Run(condition, func(t *testing.T) {
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 			c.dryRun = true
-			c.repoConfigLoaded = true
 			c.repoConfig = &RepoConfig{}
 			source := `---
 on: workflow_dispatch
@@ -183,7 +182,7 @@ func TestDryRunPlaceholderStaticRunner(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := NewCompiler()
-			c.repoConfigLoaded = true
+			c.repoConfig = &RepoConfig{}
 			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
 			data := &WorkflowData{RunsOn: test.workflowRunner, RunsOnSlim: test.slimRunner}
 			if test.safeRunner != "" {
@@ -200,7 +199,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			t.Setenv(compilerenv.RequireSelfHostedRunners, strconv.FormatBool(policy == "env"))
 			c := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: true}))
 
-			c.settings.repoConfigLoaded = true
+			c.settings.repoConfig = &RepoConfig{}
 			switch policy {
 			case "flag":
 				c.settings.requireSelfHosted = true
@@ -270,7 +269,6 @@ Analyze the repository using ${{ needs.prepare.outputs.value }}.
 			t.Setenv(compilerenv.RequireSelfHostedRunners, strconv.FormatBool(policy == "env"))
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 			c.dryRun = true
-			c.repoConfigLoaded = true
 			c.repoConfig = &RepoConfig{}
 			switch policy {
 			case "flag":

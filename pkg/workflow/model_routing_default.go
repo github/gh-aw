@@ -433,7 +433,7 @@ func modelRoutingValidationFailure(c *resolver, data *WorkflowData, formatErr fu
 			return err.Error()
 		}
 	}
-	if warnings := modelRoutingCompileWarningsWithCache(data, c.actionCache); len(warnings) > 0 {
+	if warnings := modelRoutingCompileWarningsWithCache(routingModels{workflowEngineSettings(data), data.SubAgentModels}, c.actionCache); len(warnings) > 0 {
 		return strings.Join(warnings, "; ")
 	}
 	return ""

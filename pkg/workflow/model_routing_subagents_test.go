@@ -97,11 +97,12 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["routing"].(map[string]any)["candidateModels"])
 	require.NotContains(t, proxy, "allowedModels", "candidates and sub-agent models must not become a request allow list")
 	require.Equal(t, []any{"gpt-5.4-mini"}, proxy["disallowedModels"])
-	routing := bindInlineRouting(workflowEngineSettings(data), "", nil)
-	warnings := routing.subAgentModelPolicyWarnings(data, nil, data.ModelPolicy.Blocked)
+	models := routingModels{workflowEngineSettings(data), data.SubAgentModels}
+	routing := bindInlineRouting(models.run, "", nil)
+	warnings := routing.subAgentModelPolicyWarnings(models, nil, data.ModelPolicy.Blocked)
 	require.Equal(t, []string{`sub-agent "blocked" model "gpt-5.4-mini" is outside models.allowed or models.blocked (or resolves to no models); AWF will reject its requests`}, warnings)
 
-	warnings = routing.subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "claude-haiku-4.5"}, data.ModelPolicy.Blocked)
+	warnings = routing.subAgentModelPolicyWarnings(models, []string{"gpt-6-sol", "claude-haiku-4.5"}, data.ModelPolicy.Blocked)
 	require.Len(t, warnings, 1)
 	require.Contains(t, warnings[0], `sub-agent "blocked"`)
 
@@ -110,7 +111,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.NotContains(t, proxy["routing"].(map[string]any), "candidateModels")
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["allowedModels"])
 	stderr := testutil.CaptureStderr(t, func() {
-		warnRoutedSubAgentModels((&Compiler{}).report.Warning, nil, data)
+		warnRoutedSubAgentModels((&Compiler{}).report.Warning, nil, routingModels{workflowEngineSettings(data), data.SubAgentModels})
 	})
 	require.Contains(t, stderr, "configured image is older or its version is unknown")
 	setRoutingCandidateModelsProxyImage(data, "latest")
@@ -122,7 +123,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.NotContains(t, proxy["routing"].(map[string]any), "candidateModels")
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["allowedModels"])
 	stderr = testutil.CaptureStderr(t, func() {
-		warnRoutedSubAgentModels((&Compiler{}).report.Warning, nil, data)
+		warnRoutedSubAgentModels((&Compiler{}).report.Warning, nil, routingModels{workflowEngineSettings(data), data.SubAgentModels})
 	})
 	require.Contains(t, stderr, "sub-agent models are limited to engine.model-routing.allowed-models")
 }

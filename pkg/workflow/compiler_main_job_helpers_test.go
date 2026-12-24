@@ -385,7 +385,6 @@ func TestBuildMainJobEnv(t *testing.T) {
 	t.Run("nil env when no safe outputs, workflow ID, or UTC offset", func(t *testing.T) {
 		c := NewCompiler()
 		// Stub repo config to have no UTC offset so the test is hermetic.
-		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{}
 		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
@@ -394,7 +393,6 @@ func TestBuildMainJobEnv(t *testing.T) {
 
 	t.Run("safe outputs triggers env initialisation with MCP_LOG_DIR", func(t *testing.T) {
 		c := NewCompiler()
-		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{},
@@ -409,7 +407,6 @@ func TestBuildMainJobEnv(t *testing.T) {
 
 	t.Run("upload-assets sets asset env vars", func(t *testing.T) {
 		c := NewCompiler()
-		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{
@@ -446,7 +443,6 @@ func TestBuildMainJobEnv(t *testing.T) {
 
 	t.Run("UTC offset from repo config sets GH_AW_PROJECT_UTC", func(t *testing.T) {
 		c := NewCompiler()
-		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{UTC: "+05:30"}
 		data := &WorkflowData{}
 		env := buildMainJobEnv(c.standaloneSteps().engines, getCompiledProjectUTCOffset(c.repoConfig, nil), data)
@@ -456,7 +452,6 @@ func TestBuildMainJobEnv(t *testing.T) {
 
 	t.Run("playwright CLI mode sets PLAYWRIGHT_MCP_SANDBOX=false", func(t *testing.T) {
 		c := NewCompiler()
-		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
@@ -472,7 +467,6 @@ func TestBuildMainJobEnv(t *testing.T) {
 
 	t.Run("safe-outputs with playwright CLI preserves PLAYWRIGHT_MCP_SANDBOX", func(t *testing.T) {
 		c := NewCompiler()
-		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{

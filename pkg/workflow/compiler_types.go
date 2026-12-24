@@ -40,13 +40,12 @@ type compilerServices struct {
 	configuredModelValidator func(data *WorkflowData) []string
 	repositoryPins           repositoryPins
 	actionAdvisories         *actioncache.ActionAdvisoryChecker // Optional GitHub Security Advisory lookup for known-vulnerable-actions
-	actionCacheCleared       bool                               // Tracks if action cache has already been cleared (for forceRefreshActionPins)
+	forceRefreshActionPins   bool                               // Pending request consumed when the shared cache is acquired.
 	actionCache              *actioncache.ActionCache           // Shared cache for action pin resolutions across all workflows
 	actionResolver           *actioncache.ActionResolver        // Shared resolver for action pins across all workflows
 	repoConfig               *RepoConfig                        // Cached repository-level aw.json config
 	repoConfigErr            error                              // Cached repo config load error
-	repoConfigLoaded         bool                               // True once repo config has been loaded (success or failure)
-	ghesCompatConfigured     bool                               // True once GHES compatibility has been resolved from CLI/config
+	ghesCompat               bool                               // CLI override combined with the repository snapshot.
 	ownerTypeCache           *ownerTypeCache                    // Shared across compilers in a batch
 	engineReleaseCache       *engineReleaseCache
 	engineReleaseClient      *http.Client
@@ -139,9 +138,7 @@ type compileState struct {
 	features                featureBindings
 	jobEnv                  *workflowEnvView
 	hashes                  *workflowHashes // source fingerprints computed before rendering
-	jobBodyRenderCount      int             // number of times the job body was rendered in this compile
 	pins                    *pinEvidence
-	agentTokenFields        tokenFields
 	compiledPromptMarkdown  []string // compiler-substituted prompt templates for runtime metadata provenance
 	dynamicSecretReferences []string // computed secret selectors tracked for redaction, manifest, and safe updates
 	cache                   *buildCache

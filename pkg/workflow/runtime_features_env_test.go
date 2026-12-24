@@ -67,7 +67,6 @@ func TestBuildRenderedJobEnv_DoesNotAddRuntimeFeaturesForUsesJobs(t *testing.T) 
 
 func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.settings.repoConfigLoaded = true
 	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{}, false, "", "test.lock.yml")
@@ -105,7 +104,6 @@ func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
 
 func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.settings.repoConfigLoaded = true
 	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{
@@ -129,7 +127,6 @@ func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflows(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.settings.repoConfigLoaded = true
 	compiler.settings.repoConfig = &RepoConfig{}
 
 	policy, err := resolveWorkflowPolicy(map[string]any{"strict": true}, nil)
@@ -151,7 +148,6 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictness(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.settings.repoConfigLoaded = true
 	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{}, false, "", "test.lock.yml")
@@ -167,7 +163,6 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictn
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepWhenCLIStrictFlagSet(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.settings.repoConfigLoaded = true
 	compiler.settings.repoConfig = &RepoConfig{}
 	compiler.settings.strictMode = true
 

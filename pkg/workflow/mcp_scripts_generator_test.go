@@ -7,9 +7,28 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/constants"
 )
+
+func TestMCPScriptsAuthorExpressions(t *testing.T) {
+	config := &MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+		"shell": {Description: "report ${{ github.job }}", Run: `echo "${{ github.ref }}"`},
+		"js":    {Script: `return "${{ github.sha }}";`},
+		"py":    {Py: `print("${{ github.repository }}")`},
+		"go":    {Go: `fmt.Println("${{ github.run_id }}")`},
+	}}
+	var result agentResult
+	var text strings.Builder
+	require.NoError(t, generateMCPScriptsSetup(&result, &text, config))
+	require.Empty(t, text.String())
+	require.NotEmpty(t, result.insertions)
+	rendered := renderedSharedSteps(result.insertions[0].generated)
+	for _, input := range []string{"github.job", "github.ref", "github.sha", "github.repository", "github.run_id"} {
+		require.Contains(t, rendered, "${{ "+input+" }}")
+	}
+}
 
 func TestMCPScriptsPostAgentOutputs(t *testing.T) {
 	disabled := buildMCPScriptsPostAgentOutputs(MCPScriptsConfig{}, nil)

@@ -321,6 +321,10 @@ func TestCompilerForceRefreshResolvesAgain(t *testing.T) {
 	c.forceRefreshActionPins = true
 	upstream = strings.Repeat("b", 40)
 	require.Equal(t, upstream, resolve())
+	refreshed := upstream
+	upstream = strings.Repeat("c", 40)
+	c.StartBatch()
+	require.Equal(t, refreshed, resolve())
 }
 
 func TestCompilerForceRefreshClearsOnlyOnce(t *testing.T) {

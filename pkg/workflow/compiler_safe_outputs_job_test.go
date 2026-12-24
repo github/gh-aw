@@ -1443,7 +1443,6 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 
 func TestBuildJobLevelSafeOutputEnvVarsIncludesCompiledProjectUTC(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{UTC: "-07:00"}
 
 	workflowData := &WorkflowData{
@@ -1460,7 +1459,6 @@ func TestCompiledIssueLabelEnvironments(t *testing.T) {
 	for _, label := range []string{"", "area:agentic-workflows", `area: team's "workflows"`} {
 		t.Run(label, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
-			compiler.settings.repoConfigLoaded = true
 			compiler.settings.repoConfig = &RepoConfig{IssueLabel: label}
 			data := &WorkflowData{DisplayName: "Test", SafeOutputs: &SafeOutputsConfig{}}
 			safeOutputsEnv := compiler.buildJobLevelSafeOutputEnvVars(data, "test")

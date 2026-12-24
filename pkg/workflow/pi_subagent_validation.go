@@ -11,13 +11,14 @@ import (
 
 var piSubagentToolNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_*-]+$`)
 
-func validatePiSubagents(data *WorkflowData) error {
-	if data == nil || data.Engine == nil || data.Engine.ID != "pi" {
+func validatePiSubagents(run *EngineRun) error {
+	if run == nil || run.EngineConfig() == nil || run.EngineConfig().ID != "pi" {
 		return nil
 	}
-	provider := piConfiguredProvider(workflowEngineSettings(data))
+	provider := piConfiguredProvider(run)
 	seen := make(map[string]struct{})
-	for _, agent := range data.SubAgents {
+	agents := run.SubAgents()
+	for _, agent := range agents {
 		parsed, err := parser.ExtractFrontmatterFromContent(agent.Content)
 		if err != nil {
 			return fmt.Errorf("pi sub-agent %q has invalid frontmatter: %w", agent.Name, err)
@@ -46,9 +47,10 @@ func validatePiSubagents(data *WorkflowData) error {
 			return err
 		}
 	}
-	if len(data.SubAgents) > 0 && data.Engine.Driver != "" &&
-		data.Engine.Driver != "pi_agent_core_driver.cjs" && data.Engine.Driver != "pi_rpc_driver.cjs" {
-		return fmt.Errorf("pi inline sub-agents require the built-in CLI, SDK, or RPC driver; custom driver %q does not load managed delegation", data.Engine.Driver)
+	driver := run.EngineConfig().Driver
+	if len(agents) > 0 && driver != "" &&
+		driver != "pi_agent_core_driver.cjs" && driver != "pi_rpc_driver.cjs" {
+		return fmt.Errorf("pi inline sub-agents require the built-in CLI, SDK, or RPC driver; custom driver %q does not load managed delegation", driver)
 	}
 	return nil
 }

@@ -41,7 +41,7 @@ func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *ap
 
 type safeOutputsHandlerOutputsAndActionState struct {
 	connectors          []actions.Step
-	scripts             []string
+	scripts             actions.Step
 	steps               []actions.Step
 	customActions       jobsteps.List
 	outputs             map[string]string

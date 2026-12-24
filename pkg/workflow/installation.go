@@ -28,20 +28,6 @@ type installStep struct {
 
 type installation []installStep
 
-// User-supplied scripts containing Actions expressions still need the text
-// renderer until their inputs can be passed through environment bindings.
-func engineScriptStep(step actions.Step) installStep {
-	run, ok := step.(actions.RunStep)
-	if !ok || !strings.Contains(run.Run, "${{") {
-		return installStep{typed: step}
-	}
-	legacy := installCommandStep(run.Name, strings.TrimSuffix(run.Run, "\n"), nil)
-	if condition, ok := run.If.(actions.Context); ok {
-		legacy = legacy.withCondition(string(condition))
-	}
-	return legacy
-}
-
 func (steps installation) emit(result *agentResult, yaml *strings.Builder) {
 	for _, step := range steps {
 		if step.typed != nil {

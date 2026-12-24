@@ -69,14 +69,25 @@ type StepOptions struct {
 	ID                       StepID
 	Name                     string
 	If                       Expression
+	BlockIf                  bool // Preserve literal block layout without embedding newlines in expressions.
 	Env                      map[string]Expression
 	ContinueOnError          Expression
 	TimeoutMinutes           int
+	TimeoutMinutesSet        bool // An explicit zero is different from an omitted step timeout.
 	TimeoutMinutesExpression Expression
 	Outputs                  []OutputDecl
 }
 
+// WithAuthorText marks a generated step that embeds an author's command or file.
+// The compiler still checks the finished workflow in validateTemplateInjection,
+// including validateRunScriptExpressions. LowerStep alone does not check author text.
+func WithAuthorText(step RunStep) RunStep {
+	step.authorText = true
+	return step
+}
+
 type RunStep struct {
+	authorText bool
 	StepOptions
 	BlankLineAfter   bool // Separate blocks without changing the script's YAML chomping indicator.
 	RunComment       string

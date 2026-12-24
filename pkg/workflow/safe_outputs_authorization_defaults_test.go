@@ -88,7 +88,6 @@ func TestSafeOutputAuthorizationRepoConflictsAndImports(t *testing.T) {
 
 func TestSafeOutputAuthorizationRepoStagingAndValidation(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{SafeOutputAuthorization: &SafeOutputAuthorization{FromEnvironment: true}}
 	config := authorizationTestConfig(t, map[string]any{"staged": true, "add-comment": map[string]any{}})
 	data := &WorkflowData{SafeOutputs: config}

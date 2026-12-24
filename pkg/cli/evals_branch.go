@@ -143,9 +143,11 @@ func resolveRunStateBranchRef(ctx context.Context, repoOverride, branchName stri
 			return "", fmt.Errorf("invalid state branch endpoint: %w", err)
 		}
 		cmd := ghcli.ExecGHContext(ctx, args...)
-		out, err := cmd.CombinedOutput()
+		// Read stdout separately: it is parsed as JSON below, and gh may write
+		// warnings to stderr even on success.
+		out, stderr, err := runCommandSeparateStreams(cmd)
 		if err != nil {
-			if errorutil.IsNotFoundOutput(string(out)) {
+			if errorutil.IsNotFoundOutput(string(combineDiagnostics(out, stderr))) {
 				return "", os.ErrNotExist
 			}
 			return "", fmt.Errorf("failed to list commits for state branch %s: %w", branchName, err)

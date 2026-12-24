@@ -98,6 +98,10 @@ func ProviderSettings(host Host, config *model.EngineConfig, definition *model.E
 	}
 }
 
+func WebFetchSettings(config *model.EngineConfig, name string, agent sandbox.Config, net network.Config) *EngineRun {
+	return &EngineRun{phase: "agent", engineConfig: config, model: name, sandbox: agent, network: net}
+}
+
 func NewMain(data *model.Workflow, opts MainOptions) *EngineRun {
 	r := MainSettings(data, snapshot(opts))
 	if r == nil {

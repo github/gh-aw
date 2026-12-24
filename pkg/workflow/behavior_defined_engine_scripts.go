@@ -72,7 +72,7 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 		script,
 		delimiter,
 	)
-	return actions.RunStep{StepOptions: installHeader(stepName, condition), Run: command + "\n"}
+	return actions.WithAuthorText(actions.RunStep{StepOptions: installHeader(stepName, condition), Run: command + "\n"})
 }
 
 // buildHarnessWriteStep generates a GitHub Actions step that writes the behavior-defined

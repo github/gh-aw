@@ -115,22 +115,21 @@ var newCompilerActionResolver = actioncache.NewActionResolverForHost
 // in-memory cache.
 func (c *Compiler) ensureSharedActionCacheAndResolver() (*actioncache.ActionCache, *actioncache.ActionResolver) {
 	if c.actionCache == nil {
-		c.actionCache = c.loadActionCache()
-		c.actionCacheCleared = c.forceRefreshActionPins
+		c.actionCache = c.loadActionCache(c.forceRefreshActionPins)
 		c.actionResolver = newCompilerActionResolver(c.actionCache, c.defaultGHHost)
 		logTypes.Print("Initialized shared action cache and resolver for compiler")
-	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
+	} else if c.forceRefreshActionPins {
 		logTypes.Print("Force refresh action pins: clearing existing cache once for this run")
 		c.actionCache.ClearEntries()
 		if c.actionResolver != nil {
 			c.actionResolver.ResetResolutionMemo()
 		}
-		c.actionCacheCleared = true
 	}
+	c.forceRefreshActionPins = false
 	return c.actionCache, c.actionResolver
 }
 
-func (c *buildSettings) loadActionCache() *actioncache.ActionCache {
+func (c *buildSettings) loadActionCache(forceRefresh bool) *actioncache.ActionCache {
 	// Use git root if provided, otherwise fall back to current working directory
 	baseDir := c.gitRoot
 	if baseDir == "" {
@@ -143,7 +142,7 @@ func (c *buildSettings) loadActionCache() *actioncache.ActionCache {
 	cache := actioncache.NewActionCache(baseDir)
 
 	// Load existing cache unless force refresh is enabled
-	if !c.forceRefreshActionPins {
+	if !forceRefresh {
 		_ = cache.Load() // Ignore errors if cache doesn't exist
 	} else {
 		logTypes.Print("Force refresh action pins enabled: skipping cache load and will resolve all actions dynamically")
@@ -247,7 +246,7 @@ func (c *compilation) references() actionReferences {
 	if c.refs.ctx == nil {
 		if c.settings.actionResolver == nil {
 			if c.settings.actionCache == nil {
-				c.settings.actionCache = c.settings.loadActionCache()
+				c.settings.actionCache = c.settings.loadActionCache(c.settings.forceRefreshActionPins)
 			}
 			c.settings.actionResolver = actioncache.NewOfflineActionResolver(c.settings.actionCache)
 		}
