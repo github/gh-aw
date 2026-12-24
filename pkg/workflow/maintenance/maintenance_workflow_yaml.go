@@ -68,13 +68,13 @@ func buildMaintenanceWorkflowYAML(
 	if err != nil {
 		return "", err
 	}
+	if pinValidator != nil && pinValidator.Err != nil {
+		return "", pinValidator.Err
+	}
 	for _, job := range jobs {
 		if err := job.write(&yaml); err != nil {
 			return "", err
 		}
-	}
-	if pinValidator != nil && pinValidator.Err != nil {
-		return "", pinValidator.Err
 	}
 	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml.String())
 	if err != nil {
