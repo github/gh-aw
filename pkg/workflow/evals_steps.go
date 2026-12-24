@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 const (
@@ -38,7 +39,8 @@ func (c *compilation) evalsEvidence(data *WorkflowData, input DecisionsInput) ev
 	return e
 }
 
-func buildEvalsJobSteps(refs actionrefs.References, evidence evalsEvidence, input DecisionsInput) []string {
+func buildEvalsJobSteps(refs actionrefs.References, evidence evalsEvidence, input DecisionsInput) ([]string, jobsteps.Slot) {
+	var slot jobsteps.Slot
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
 	judge := evidence.judge
 	hasWorkflowEvals := len(input.Questions()) > 0
@@ -54,7 +56,7 @@ func buildEvalsJobSteps(refs actionrefs.References, evidence evalsEvidence, inpu
 		steps = append(steps, buildPrepareEvalsFilesStep(workflowGate)...)
 	}
 	if input.APIKey() == tokenBrokerCopilotRequestOutput {
-		steps = append(steps, renderTokenBrokerRequestStep(scriptPin, "")...)
+		slot = jobsteps.Slot{Before: len(steps), Steps: renderTokenBrokerRequestStep(scriptPin, "")}
 	}
 	if hasWorkflowEvals {
 		steps = append(steps, buildEvalsDecisionSteps(scriptPin, input, workflowGate)...)
@@ -65,7 +67,7 @@ func buildEvalsJobSteps(refs actionrefs.References, evidence evalsEvidence, inpu
 	}
 	steps = append(steps, buildRedactEvalsSecretsStep(refs, evidence.secrets)...)
 	steps = append(steps, buildRenderEvalsSummaryStep(refs)...)
-	return append(steps, buildUploadEvalsArtifactStep(refs, evidence.prefix)...)
+	return append(steps, buildUploadEvalsArtifactStep(refs, evidence.prefix)...), slot
 }
 
 func evalsStepHeader(name, gate string) string {

@@ -19,7 +19,7 @@ func (c *compilation) maybeAddActivationAppTokenMintStep(ctx *activationJobBuild
 	}
 	compilerActivationJobLog.Print("Adding activation app-token mint step")
 	appPerms := buildActivationAppTokenPermissions(ctx)
-	ctx.steps = append(ctx.steps, c.buildActivationAppTokenMintStep(ctx.data.Triggers.ActivationCredentials.GitHubApp, appPerms)...)
+	ctx.addGenerated(c.jobRefs().buildActivationAppTokenMintStep(ctx.data.Triggers.ActivationCredentials.GitHubApp, appPerms))
 	ctx.outputs["activation_app_token_minting_failed"] = "${{ steps.activation-app-token.outcome == 'failure' }}"
 }
 

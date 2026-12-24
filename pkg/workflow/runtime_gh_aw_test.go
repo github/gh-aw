@@ -92,7 +92,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesSetupCLI(t *testing.T) {
 
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "uses: github/gh-aw-actions/setup-cli@")
-	assert.Contains(t, content, "version: 'v0.72.1'")
+	assert.Contains(t, content, "version: v0.72.1")
 }
 
 func TestGenerateRuntimeSetupSteps_GhAw_ReleaseMergesAndSortsExtraFields(t *testing.T) {
@@ -122,11 +122,11 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseMergesAndSortsExtraFields(t *test
 	require.NotEmpty(t, steps)
 
 	content := strings.Join(steps[0], "\n")
-	assert.Contains(t, content, "alpha: 'user'")
+	assert.Contains(t, content, "alpha: user")
 	assert.NotContains(t, content, "alpha: 'runtime'")
 	assert.Contains(t, content, "beta: true")
 	assert.Contains(t, content, "zeta: false")
-	assert.Less(t, strings.Index(content, "alpha: 'user'"), strings.Index(content, "beta: true"))
+	assert.Less(t, strings.Index(content, "alpha: user"), strings.Index(content, "beta: true"))
 	assert.Less(t, strings.Index(content, "beta: true"), strings.Index(content, "zeta: false"))
 }
 
@@ -162,7 +162,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "uses: github/gh-aw-actions/setup-cli@"+sha)
-	assert.Contains(t, content, "version: 'v0.72.1'")
+	assert.Contains(t, content, "version: v0.72.1")
 }
 
 func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T) {
@@ -172,8 +172,11 @@ func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T
 	require.True(t, compiler.GetSharedActionCache().Set("github/gh-aw-actions/setup-cli", "v1.2.3", sha))
 
 	var yaml strings.Builder
-	generateAgenticWorkflowsInstallStep(compiler.standaloneSteps(), &yaml, true, &WorkflowData{})
-
-	assert.Contains(t, yaml.String(), "uses: github/gh-aw-actions/setup-cli@"+sha+" # v1.2.3")
-	assert.NotContains(t, yaml.String(), "uses: github/gh-aw-actions/setup-cli@v1.2.3")
+	built := new(agentResult)
+	config := compiler.standaloneSteps().ghAwCLISetupConfig(&WorkflowData{}, resolveGitHubToken(""))
+	config.actionMode = ActionModeRelease
+	generateAgenticWorkflowsInstallStep(built, &yaml, config)
+	rendered := renderAgentSteps(t, built, yaml.String())
+	assert.Contains(t, rendered, "uses: github/gh-aw-actions/setup-cli@"+sha+" # v1.2.3")
+	assert.NotContains(t, rendered, "uses: github/gh-aw-actions/setup-cli@v1.2.3")
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 )
 
@@ -22,7 +21,10 @@ func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJob
 		ctx.hasReaction, ctx.hasStatusComment, ctx.shouldRemoveLabel, ctx.needsAppTokenForAccess)
 	c.maybeAddActivationAppTokenMintStep(ctx)
 	if hasMaxDailyAICGuardrail(data) {
-		ctx.steps = append(ctx.steps, c.buildActivationDailyAICGuardrailStep(&ctx.appTokens, data)...)
+		if app := data.DailyAICredits.GitHubApp; app != nil {
+			ctx.addGenerated(c.jobRefs().buildDailyAICAppTokenMintStep(app))
+		}
+		ctx.steps = append(ctx.steps, c.buildActivationDailyAICGuardrailStep(ctx, data)...)
 		ctx.outputs["daily_ai_credits_exceeded"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded == 'true' }}"
 		ctx.outputs["daily_ai_credits_guardrail_status"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status || '' }}"
 		ctx.outputs["daily_ai_credits_guardrail_error"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_error || '' }}"
@@ -171,7 +173,7 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 	activationArtifactName := artifactPrefixExprForActivationJob(ctx.data) + constants.ActivationArtifactName.String()
 	ambient := generateStageAmbientFoldersStep(ctx.data)
 	if len(ambient) > 0 {
-		ctx.contentSlot = jobsteps.Slot{Name: activationContentSlot, Before: len(ctx.steps)}
+		ctx.reserve(activationContentSlot)
 		ctx.steps = append(ctx.steps, ambient...)
 	}
 	ctx.steps = append(ctx.steps,
@@ -181,7 +183,7 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 		"          cp -a \"${RUNNER_TEMP}/gh-aw/aw-prompts/.\" /tmp/gh-aw/aw-prompts/\n",
 	)
 	if len(ambient) == 0 {
-		ctx.contentSlot = jobsteps.Slot{Name: activationContentSlot, Before: len(ctx.steps)}
+		ctx.reserve(activationContentSlot)
 	}
 	ctx.steps = append(ctx.steps, "      - name: "+constants.ActivationUploadArtifactStepName+"\n")
 	ctx.steps = append(ctx.steps, "        if: success() || failure()\n")
@@ -260,15 +262,15 @@ func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildCon
 	)
 }
 
-func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext, slots []jobsteps.Slot) []jobsteps.Slot {
+func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	if !isWorkQueueEnabled(ctx.data) {
-		return slots
+		return
 	}
 
 	compilerActivationJobLog.Print("Adding activation-time work queue snapshot")
 	broker := usesTokenBrokerSafeOutputs(ctx.data)
 	if broker {
-		ctx.steps = append(ctx.steps, c.buildGitHubBrokerTokenStep(ctx.data, "work-queue-activation-broker-token")...)
+		ctx.addGenerated(c.jobRefs().buildGitHubBrokerTokenStep("work-queue-activation-broker-token")...)
 	}
 	token := workQueueDefaultToken
 	if broker {
@@ -285,14 +287,13 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext, s
 	if workQueueRequiresAssignment(ctx.data) {
 		step.Env = append(step.Env, workQueueStagedEnv(c.settings.trialMode, ctx.data.SafeOutputs)...)
 	}
-	slots = append(slots, generatedAt(len(ctx.steps), step.Action()))
+	ctx.addGenerated(step.Action())
 	if broker {
-		ctx.steps = append(ctx.steps, c.buildBrokerInvalidationStep(ctx.data)...)
+		ctx.addGenerated(c.jobRefs().buildBrokerInvalidationStep(ctx.data)...)
 	}
 	if workQueueRequiresAssignment(ctx.data) {
 		ctx.outputs[workQueueAssignmentSettledOutput] = "${{ steps.work_queue_snapshot.outputs." + workQueueAssignmentSettledOutput + " }}"
 	}
-	return slots
 }
 
 // workQueueAssignmentSettledOutput is set by the worker snapshot when the

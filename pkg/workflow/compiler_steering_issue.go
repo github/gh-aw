@@ -29,15 +29,15 @@ func steeringIssueFallbackToken(data *WorkflowData) string {
 	return resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken)
 }
 
-func (c *compilation) buildSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, jobName string, app *GitHubAppConfig, permissions *Permissions, stepName string, stepID string) ([]string, string) {
+func (c *compilation) buildSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, jobName string, app *GitHubAppConfig, permissions *Permissions, stepName string, stepID string) ([]actions.Step, string) {
 	token := steeringIssueFallbackToken(data)
 	if app == nil {
 		return nil, token
 	}
 
-	var steps []string
+	var steps []actions.Step
 	if stepName != "" {
-		steps = c.buildGitHubAppTokenMintStepForJob(appTokens, jobName, app, permissions, "", "", stepName, stepID)
+		steps = c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens, jobName, app, permissions, "", "", stepName, stepID)
 	}
 	appToken := fmt.Sprintf("${{ steps.%s.outputs.token }}", stepID)
 	if app.ShouldIgnoreMissingKey() {
@@ -60,7 +60,7 @@ func (c *compilation) addActivationSteeringIssueStep(ctx *activationJobBuildCont
 		"Generate GitHub App token (create steering issue)",
 		steeringIssueAppTokenStepID,
 	)
-	ctx.steps = append(ctx.steps, tokenSteps...)
+	ctx.addGenerated(tokenSteps...)
 
 	ctx.steps = append(ctx.steps,
 		"      - name: Create steering issue\n",
@@ -103,7 +103,7 @@ func (c *compilation) addActivationSteeringIssueStep(ctx *activationJobBuildCont
 	ctx.outputs["steering_issue_url"] = "${{ steps.create-steering-issue.outputs.issue_url }}"
 }
 
-func (c *compilation) buildConclusionSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData) ([]string, string) {
+func (c *compilation) buildConclusionSteeringIssueTokenSteps(appTokens *appTokenOrigins, data *WorkflowData) ([]actions.Step, string) {
 	if !isSteeringIssueEnabled(data) {
 		return nil, ""
 	}

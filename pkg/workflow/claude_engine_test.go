@@ -52,8 +52,8 @@ func TestClaudeEngine(t *testing.T) {
 	if !strings.Contains(nodeSetupStep, "Setup Node.js") {
 		t.Errorf("Expected 'Setup Node.js' in first installation step, got: %s", nodeSetupStep)
 	}
-	if !strings.Contains(nodeSetupStep, "node-version: '24'") {
-		t.Errorf("Expected 'node-version: '24'' in Node.js setup step, got: %s", nodeSetupStep)
+	if !strings.Contains(nodeSetupStep, "node-version: \"24\"") {
+		t.Errorf("Expected 'node-version: \"24\"' in Node.js setup step, got: %s", nodeSetupStep)
 	}
 
 	// Check for install step
@@ -68,7 +68,7 @@ func TestClaudeEngine(t *testing.T) {
 	if strings.Contains(installStep, "--ignore-scripts") {
 		t.Errorf("Expected no --ignore-scripts flag for Claude Code (requires post-install scripts), got: %s", installStep)
 	}
-	if !strings.Contains(installStep, "NPM_CONFIG_MIN_RELEASE_AGE: '3'") {
+	if !strings.Contains(installStep, "NPM_CONFIG_MIN_RELEASE_AGE: \"3\"") {
 		t.Errorf("Expected default 3-day npm release-age cooldown for Claude install, got: %s", installStep)
 	}
 

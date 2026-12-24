@@ -248,6 +248,19 @@ func TestCompilerActivationMarkdownMetadataQuoting(t *testing.T) {
 	})
 }
 
+func TestActivationPreStepsPrecedeOTLPMasks(t *testing.T) {
+	data := &WorkflowData{DisplayName: "Test", Prompt: PromptConfig{MarkdownContent: "# Work"}}
+	data.Env.YAML = "env:\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}\n"
+	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
+	require.NoError(t, err)
+	pre := jobsteps.LegacyText([]string{"      - run: echo authored\n"}, nil)
+	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, pre))
+	steps := strings.Join(job.stepFragments(), "")
+	preAt := strings.Index(steps, "echo authored")
+	require.GreaterOrEqual(t, preAt, 0)
+	require.Greater(t, strings.Index(steps, "Mask OTLP telemetry headers"), preAt)
+}
+
 func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"

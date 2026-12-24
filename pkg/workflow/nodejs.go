@@ -2,12 +2,16 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var nodejsLog = logger.New("workflow:nodejs")
@@ -30,20 +34,24 @@ func GenerateNodeJsSetupStep() GitHubActionStep {
 	return generateNodeJsSetupStep(nil)
 }
 
-func generateNodeJsSetupStep(data *WorkflowData) GitHubActionStep {
+func generateNodeJsSetupStep(data engineInput) GitHubActionStep {
 	return generateNodeJsSetupStepWithPins(data, actionPinServices{})
 }
 
 func generateNodeJsSetupStepWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
 	data := pins.settings(input)
-	step := GitHubActionStep{
-		"      - name: Setup Node.js",
-		"        uses: " + getCachedActionPinWithPins("actions/setup-node", data, pins),
-		"        with:",
-		fmt.Sprintf("          node-version: '%s'", constants.DefaultNodeVersion),
-		"          package-manager-cache: false",
+	return workflowyaml.EngineStep(nodeSetupStep(getCachedActionPinWithPins("actions/setup-node", data, pins), resolveNodeSetupVersion(data)))
+}
+
+func nodeSetupStep(ref, version string) actions.ActionStep {
+	if version == "" || strings.IndexFunc(version, unicode.IsControl) >= 0 {
+		version = string(constants.DefaultNodeVersion)
 	}
-	return rewriteNodeSetupStep(step, "", resolveNodeSetupVersion(data))
+	step := actions.ActionStep{Uses: ref}
+	step.Name = "Setup Node.js"
+	step.SetWith("node-version", actions.Literal(version))
+	step.SetWith("package-manager-cache", actions.Boolean(false))
+	return step
 }
 
 // resolveNodeSetupActionOverride returns the runtimes.node.action-repo and
@@ -86,41 +94,38 @@ func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices
 // the main agent job does (see applyRuntimeOverrides and generateSetupStep).
 func generateNodeJsSetupStepForWorkflowWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
 	data := pins.settings(input)
-	return rewriteNodeSetupStep(generateNodeJsSetupStepWithPins(data, pins), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
+	return workflowyaml.EngineStep(nodeSetupStep(resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data)))
 }
 
 // rewriteNodeSetupStep returns a copy of step with its action and version overrides.
 func rewriteNodeSetupStep(step GitHubActionStep, actionRef, version string) GitHubActionStep {
-	quotedVersion := ""
-	if version != "" {
-		var ok bool
-		quotedVersion, ok = quoteYAMLSingleQuotedString(version)
-		if !ok {
-			version = ""
-		}
+	if strings.IndexFunc(version, unicode.IsControl) >= 0 {
+		version = ""
 	}
 	if actionRef == "" && version == "" {
 		return step
 	}
-	rewritten := make(GitHubActionStep, 0, len(step))
-	for _, line := range step {
-		if actionRef != "" && strings.HasPrefix(strings.TrimSpace(line), "uses:") {
-			indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
-			line = indent + "uses: " + actionRef
-		} else if version != "" && strings.HasPrefix(strings.TrimSpace(line), "node-version:") {
-			indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
-			line = fmt.Sprintf("%snode-version: %s", indent, quotedVersion)
+	// Public engine steps can carry their own conditions and additional inputs.
+	// Only replace the two overridden fields, using the same renderer as setup.
+	ref := actionRef
+	if ref == "" {
+		ref = getActionPin("actions/setup-node")
+	}
+	rewritten := slices.Clone(step)
+	for _, field := range workflowyaml.EngineStep(nodeSetupStep(ref, version)) {
+		key, _, found := strings.Cut(strings.TrimSpace(field), ":")
+		replace := key == "uses" && actionRef != "" || key == "node-version" && version != ""
+		if !found || !replace {
+			continue
 		}
-		rewritten = append(rewritten, line)
+		for i, line := range rewritten {
+			trimmed := strings.TrimLeft(line, " ")
+			if strings.HasPrefix(trimmed, key+":") {
+				rewritten[i] = line[:len(line)-len(trimmed)] + strings.TrimSpace(field)
+			}
+		}
 	}
 	return rewritten
-}
-
-func quoteYAMLSingleQuotedString(value string) (string, bool) {
-	if strings.IndexFunc(value, unicode.IsControl) >= 0 {
-		return "", false
-	}
-	return "'" + strings.ReplaceAll(value, "'", "''") + "'", true
 }
 
 // By default, npm install scripts are disabled to prevent pre/post install
@@ -252,16 +257,13 @@ func buildNpmEngineInstallStepsWithAWF(npmSteps installation, input engineInput,
 	// On ARC/DinD, the AWF command references ${RUNNER_TEMP}/gh-aw/bin/copilot which is
 	// daemon-visible, so copy only when the installed CLI is a different file.
 	if stageCopilotCLI && runFirewallEnabled(workflowData) && isArcDindTopology(workflowData) {
-		copyStep := GitHubActionStep([]string{
-			"      - name: Copy Copilot CLI to daemon-visible path",
-			"        run: |",
-			"          mkdir -p \"${RUNNER_TEMP}/gh-aw/bin\"",
-			`          COPILOT_SRC="$(command -v copilot)"`,
-			`          COPILOT_DST="${RUNNER_TEMP}/gh-aw/bin/copilot"`,
-			`          [[ "$COPILOT_SRC" -ef "$COPILOT_DST" ]] || cp "$COPILOT_SRC" "$COPILOT_DST"`,
-			`          chmod +x "$COPILOT_DST"`,
-		})
-		steps = steps.appendActions(copyStep)
+		copyStep := actions.RunStep{StepOptions: actions.StepOptions{Name: "Copy Copilot CLI to daemon-visible path"}, Run: `mkdir -p "${RUNNER_TEMP}/gh-aw/bin"
+COPILOT_SRC="$(command -v copilot)"
+COPILOT_DST="${RUNNER_TEMP}/gh-aw/bin/copilot"
+[[ "$COPILOT_SRC" -ef "$COPILOT_DST" ]] || cp "$COPILOT_SRC" "$COPILOT_DST"
+chmod +x "$COPILOT_DST"
+`}
+		steps = steps.appendActions(workflowyaml.EngineStep(copyStep))
 	}
 
 	return steps
@@ -335,38 +337,26 @@ func GenerateMicroVMNpmCLIInstallStep(packageName, version, stepName, commandNam
 		ignoreScriptsFlag = ""
 	}
 
-	var installCommand string
-	var installStep GitHubActionStep
-	if conditions.ExpressionPattern.MatchString(version) {
-		installCommand = fmt.Sprintf(`npm install %s--prefix "${RUNNER_TEMP}/gh-aw/engine-cli" %s@"${ENGINE_VERSION}"`, ignoreScriptsFlag, packageName)
-		installStep = GitHubActionStep{
-			"      - name: " + stepName,
-			"        run: |",
-			"          mkdir -p \"${RUNNER_TEMP}/gh-aw/engine-cli/bin\"",
-		}
-	} else {
-		installCommand = fmt.Sprintf(`npm install %s--prefix "${RUNNER_TEMP}/gh-aw/engine-cli" %s@%s`, ignoreScriptsFlag, packageName, version)
-		installStep = GitHubActionStep{
-			"      - name: " + stepName,
-			"        run: |",
-			"          mkdir -p \"${RUNNER_TEMP}/gh-aw/engine-cli/bin\"",
-		}
+	var step actions.RunStep
+	step.Name = stepName
+	version = npmInstallVersion(&step, version)
+	if cooldownEnabled {
+		step.SetEnv("NPM_CONFIG_MIN_RELEASE_AGE", actions.Literal(strconv.Itoa(days)))
 	}
+	step.Run = fmt.Sprintf(`mkdir -p "${RUNNER_TEMP}/gh-aw/engine-cli/bin"
+npm install %s--prefix "${RUNNER_TEMP}/gh-aw/engine-cli" %s@%s
+ln -sf "../node_modules/.bin/%s" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/%s"
+`, ignoreScriptsFlag, packageName, version, commandName, commandName)
+	return workflowyaml.EngineStep(step)
+}
 
-	installStep = append(installStep,
-		"          "+installCommand,
-		fmt.Sprintf(`          ln -sf "../node_modules/.bin/%s" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/%s"`, commandName, commandName),
-	)
-	if conditions.ExpressionPattern.MatchString(version) || cooldownEnabled {
-		installStep = append(installStep, "        env:")
-		if conditions.ExpressionPattern.MatchString(version) {
-			installStep = append(installStep, "          ENGINE_VERSION: "+version)
-		}
-		if cooldownEnabled {
-			installStep = append(installStep, fmt.Sprintf("          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", days))
-		}
+func npmInstallVersion(step *actions.RunStep, version string) string {
+	if !conditions.ExpressionPattern.MatchString(version) {
+		return shellEscapeArg(version)
 	}
-	return installStep
+	// Keep workflow expressions out of the shell source.
+	step.SetEnv("ENGINE_VERSION", actions.Literal(version))
+	return `"${ENGINE_VERSION}"`
 }
 
 // GetMicroVMNpmCLIPathSetup returns the PATH export needed for npm CLIs that were
@@ -407,36 +397,17 @@ func GenerateNpmInstallStepsWithScope(packageName, version, stepName, cacheKeyPr
 		ignoreScriptsFlag = ""
 	}
 
-	var installCmd string
-	if conditions.ExpressionPattern.MatchString(version) {
-		// Version is a GitHub Actions expression (e.g. ${{ inputs.engine-version }}).
-		// Pass it via an env var instead of direct shell interpolation to prevent injection:
-		// if the expression evaluates to a malicious string, it would otherwise be
-		// substituted verbatim into the shell command before the shell parses it.
-		nodejsLog.Printf("Version contains GitHub Actions expression, using env var for injection safety: %s", version)
-		installCmd = fmt.Sprintf(`npm install %s%s%s@"${ENGINE_VERSION}"`, ignoreScriptsFlag, globalFlag, packageName)
-	} else {
-		installCmd = fmt.Sprintf("npm install %s%s%s@%s", ignoreScriptsFlag, globalFlag, packageName, version)
+	var step actions.RunStep
+	step.Name = stepName
+	if ignoreScriptsEnv {
+		step.SetEnv("NPM_CONFIG_IGNORE_SCRIPTS", actions.Literal("true"))
 	}
-	installStep := GitHubActionStep{
-		"      - name: " + stepName,
-		"        run: " + installCmd,
+	version = npmInstallVersion(&step, version)
+	step.Run = fmt.Sprintf("npm install %s%s%s@%s", ignoreScriptsFlag, globalFlag, packageName, version)
+	if cooldownEnabled {
+		step.SetEnv("NPM_CONFIG_MIN_RELEASE_AGE", actions.Literal(strconv.Itoa(days)))
 	}
-	if conditions.ExpressionPattern.MatchString(version) || cooldownEnabled || ignoreScriptsEnv {
-		installStep = append(installStep, "        env:")
-		if ignoreScriptsEnv {
-			installStep = append(installStep, "          NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
-		}
-		if conditions.ExpressionPattern.MatchString(version) {
-			installStep = append(installStep, "          ENGINE_VERSION: "+version)
-		}
-		if cooldownEnabled {
-			installStep = append(installStep, fmt.Sprintf("          NPM_CONFIG_MIN_RELEASE_AGE: '%d'", days))
-		}
-	}
-	steps = append(steps, installStep)
-
-	return steps
+	return append(steps, workflowyaml.EngineStep(step))
 }
 
 func npmInstallCooldownDays(options NPMInstallOptions) (int, bool) {

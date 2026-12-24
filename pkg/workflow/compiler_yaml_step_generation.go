@@ -7,13 +7,10 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
-
-var compilerYamlStepGenerationLog = logger.New("workflow:compiler_yaml_step_generation")
 
 const scriptModeActionsSourcePathTemplate = "${{ runner.temp }}/gh-aw-actions-source-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}"
 
@@ -184,17 +181,16 @@ func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, r
 
 func (c *compilation) prepareSetup(setup setupStep, checkout []actions.Step) setupResult {
 	var appTokens appTokenOrigins
-	lines, otlpAuthTokenStepID, telemetryOIDC := c.generateOTLPOIDCMintStepForJob(&appTokens, setup.jobName, setup.telemetry)
-	if len(lines) > 0 {
-		setup.otlpAuthTokenStepID = otlpAuthTokenStepID
-	}
+	mint, otlpAuthTokenStepID, telemetryOIDC := c.jobRefs().generateOTLPOIDCMintStepForJob(&appTokens, setup.jobName, setup.telemetry)
+	setup.otlpAuthTokenStepID = otlpAuthTokenStepID
+	steps := append(checkout, mint...)
+	steps = append(steps, setup.generated(c.settings.GetActionMode(), c.getActionPin)...)
 	var slots []jobsteps.Slot
-	if len(checkout) > 0 {
-		slots = append(slots, jobsteps.Slot{Steps: checkout})
+	if len(steps) > 0 {
+		slots = append(slots, generatedAt(0, steps...))
 	}
-	slots = append(slots, jobsteps.Slot{Before: len(lines), Steps: setup.generated(c.settings.GetActionMode(), c.getActionPin)})
 	return setupResult{
-		steps: lines, stepSlots: slots,
+		stepSlots: slots,
 		requirements: setupRequirements{
 			appTokens:       appTokens,
 			actionsCheckout: len(checkout) > 0,

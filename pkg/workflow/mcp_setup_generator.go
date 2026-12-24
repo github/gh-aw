@@ -93,7 +93,7 @@ func (c *compilation) prepareSafeOutputsConfig(markdownPath string, workflowData
 	return safeOutputConfig, nil
 }
 
-func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
+func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
 	if workflowData == nil {
 		return nil, nil
@@ -146,7 +146,11 @@ func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engi
 	}
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
-	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
+	if hasAgenticWorkflows {
+		config := c.ghAwCLISetupConfig(workflowData, resolveGitHubToken(""))
+		config.actionMode = c.settings.GetActionMode()
+		generateAgenticWorkflowsInstallStep(result, yaml, config)
+	}
 
 	inputs, err := generateSafeOutputsSetup(c, in.markdownPath, yaml, safeOutputConfig, workflowData)
 	if err != nil {

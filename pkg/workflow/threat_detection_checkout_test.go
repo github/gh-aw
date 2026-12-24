@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	yaml "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,8 +30,9 @@ func (c *compilation) testReplaySteps(t *testing.T, data *WorkflowData) []string
 	t.Helper()
 	checkouts, err := c.detectionCheckouts(data)
 	require.NoError(t, err)
-	steps, _ := c.renderDetectionCheckouts(new(appTokenOrigins), data, checkouts)
-	return steps
+	var slots []jobsteps.Slot
+	steps, _ := c.renderDetectionCheckouts(&slots, 0, new(appTokenOrigins), data, checkouts)
+	return testRenderedList(jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}))
 }
 
 func TestDetectionUsesAgentSelection(t *testing.T) {
@@ -92,7 +94,9 @@ func TestDetectionTrialAdditionalRefs(t *testing.T) {
 	require.NoError(t, err)
 	c := newJobBuilderCompiler()
 	require.Contains(t, c.captureCheckoutStateStep(selected), `GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH: "0"`)
-	rendered, _ := c.renderDetectionCheckouts(new(appTokenOrigins), &WorkflowData{}, replay)
+	var slots []jobsteps.Slot
+	lines, _ := c.renderDetectionCheckouts(&slots, 0, new(appTokenOrigins), &WorkflowData{}, replay)
+	rendered := testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: slots}))
 	steps := strings.Join(rendered, "")
 	require.Contains(t, steps, `GH_AW_CHECKOUT_DEPTH: "0"`)
 	require.Contains(t, steps, resolveGitHubToken(""))
