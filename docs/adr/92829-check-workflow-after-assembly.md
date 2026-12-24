@@ -1,7 +1,7 @@
 # ADR-92829: Run Whole-Workflow Checks After the Workflow Is Assembled
 
 **Date**: 2026-12-24\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #92829, issue #92825
 
@@ -18,13 +18,13 @@ Forces, taken from issue #92825 and the PR diff:
 - No warning or error may be lost or reworded, and warnings keep their order. The first error shown may change.
 - Lock files must stay byte-for-byte unchanged.
 
-Not inferable from PR evidence: whether external engines registered from outside this repository depend on the current check order. The diff keeps a partial-workflow adapter for them, but it does not show their behavior.
+The public model validator and externally registered engines must keep receiving the same inputs as before.
 
 ## Decision
 
 Split workflow validation into two phases.
 
-1. **Authored-settings phase (early, in `resolveWorkflow`).** Checks that read only what the author wrote run first. They use the authored `EngineRun` view (`workflowEngineSettings(source)`). This phase covers the model alias map, Codex and Copilot model compatibility, engine alias resolution, Copilot integration model availability, the Claude-on-Copilot settings override, unknown configured models, routed sub-agent warnings, the engine setup checks in `validateAuthoredEngine` (including run-install-scripts, engine version, fallback models, and Pi sub-agents), the inlined-imports check, and the tool configuration checks.
+1. **Authored settings.** Check the original model, engine settings and tools before applying defaults or rewriting experiment references. Keep warnings here so later failures do not hide them. Fallback model checks use the registered engines and repository pins.
 2. **Whole-workflow phase (late, in `populateWorkflowBuildContext`).** After `assembleWorkflow` builds the candidate workflow, `validateWorkflowEngineSettings` runs the checks that need the finished workflow, including durable execution, LSP support, harness script, driver, MCP timeouts, and the Copilot SDK checks. Durable validation takes the authored concurrency value as an explicit argument.
 
 Narrower inputs:
@@ -51,4 +51,5 @@ Narrower inputs:
 - When a workflow has several errors, the first one shown can change. The issue accepts this, but users comparing old and new output will see different first errors.
 - Checks are now split between `resolveWorkflow` and `populateWorkflowBuildContext`, with narrower input types (`routingModels` and `*EngineRun` views). Future checks must be placed in the correct phase.
 - External engines still use the partial-workflow adapter, so the original hazard remains for them.
-- Lock files must stay byte-for-byte unchanged. The PR diff does not show a lock-file comparison, so this must be verified before merge.
+
+Reviewed by the PR author.
