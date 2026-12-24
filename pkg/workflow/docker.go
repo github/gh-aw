@@ -367,6 +367,8 @@ func generateDownloadDockerImagesStep(images []string, policy, probe string) act
 			key := "GH_AW_DOCKER_IMAGE_" + strconv.Itoa(i)
 			step.SetEnv(key, actions.Literal(image))
 			image = `"$` + key + `"`
+		} else {
+			image = shellEscapeArg(image)
 		}
 		step.Run += " " + image
 	}

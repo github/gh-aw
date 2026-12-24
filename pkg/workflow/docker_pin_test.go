@@ -19,8 +19,8 @@ import (
 
 func TestDockerImageExpressionStaysOutOfScript(t *testing.T) {
 	const image = "registry.example.com/tool:${{ vars.TAG }}"
-	step := generateDownloadDockerImagesStep([]string{"alpine", image, "busybox"}, "", "")
-	require.True(t, strings.HasSuffix(step.Run, ` alpine "$GH_AW_DOCKER_IMAGE_1" busybox`))
+	step := generateDownloadDockerImagesStep([]string{"alpine", image, "tool:$TAG"}, "", "")
+	require.True(t, strings.HasSuffix(step.Run, ` alpine "$GH_AW_DOCKER_IMAGE_1" 'tool:$TAG'`))
 	require.Contains(t, renderedSharedStep(step), "GH_AW_DOCKER_IMAGE_1: "+image)
 }
 
