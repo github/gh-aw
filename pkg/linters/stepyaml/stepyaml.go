@@ -213,7 +213,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 					report(x.Pos(), "renderStepFromMap", x.Name)
 				}
 			case workflow + "/actions.AuthoredStep":
-				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" {
+				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" && owner != "jobsteps/actions.go:Authored" {
 					report(x.Pos(), "AuthoredStep", x.Name)
 				}
 			case workflow + "/jobsteps.LegacyText":

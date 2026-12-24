@@ -156,13 +156,13 @@ func TestRuntimeImportAnalysisBindsAuthorEnv(t *testing.T) {
 	compiler.markdownPath = filepath.Join(workflowsDir, "test.md")
 	data := &WorkflowData{Prompt: PromptConfig{MarkdownContent: "{{#runtime-import fragment.md}}"}}
 	assert.Contains(t, compiler.standaloneSteps().collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data), "env.MY_VAR")
-	mappings, err := compiler.standaloneSteps().enrichExpressionMappings(compiler.markdownPath, data, nil, nil)
+	mappings, err := compiler.standaloneSteps().settings.enrichExpressionMappings(compiler.markdownPath, data, nil)
 	require.NoError(t, err)
 	assert.NotEmpty(t, mappings)
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "fragment.md"), []byte("Visible\n<!-- ${{ env.MY_VAR }} -->"), 0o600))
 	assert.Contains(t, compiler.standaloneSteps().collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data), "Visible")
 	assert.NotContains(t, compiler.standaloneSteps().collectRuntimeImportMarkdownForCompilerAnalysis(compiler.markdownPath, data), "env.MY_VAR")
-	mappings, err = compiler.standaloneSteps().enrichExpressionMappings(compiler.markdownPath, data, nil, nil)
+	mappings, err = compiler.standaloneSteps().settings.enrichExpressionMappings(compiler.markdownPath, data, nil)
 	require.NoError(t, err)
 	assert.Empty(t, mappings)
 }

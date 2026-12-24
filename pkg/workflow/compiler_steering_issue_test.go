@@ -4,11 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func steeringTestData() *WorkflowData {
@@ -132,15 +133,16 @@ func TestSteeringIssueKeepsConclusionRunnableAfterComment(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
 	require.Contains(t, job.If, "needs.activation.outputs.steering_issue_number != ''")
-	require.NotContains(t, RenderCondition(buildConclusionCommentCondition(data)), "steering_issue_number")
-	steps := strings.Join(job.stepFragments(), "")
+	steps := renderedJobSteps(t, job.stepFragments())
 	for _, stepID := range []string{"noop", "missing_tool", "report_incomplete", "request_continuation"} {
-		require.Contains(t, steps, "id: "+stepID+"\n        if: success() && !(needs.add_comment.outputs.comment_id)")
+		require.Equal(t, "success() && !(needs.add_comment.outputs.comment_id)", lockStep(t, steps, "id", stepID)["if"])
 	}
 	for _, stepID := range []string{"handle_agent_failure", "report_failed_jobs", "conclusion"} {
-		require.Contains(t, steps, "id: "+stepID+"\n        if: always() && !(needs.add_comment.outputs.comment_id)")
+		require.Equal(t, "always() && !(needs.add_comment.outputs.comment_id)", lockStep(t, steps, "id", stepID)["if"])
 	}
-	require.Contains(t, steps, "id: detection_runs\n        if: success() && (!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'")
+	detection := lockStep(t, steps, "id", "detection_runs")["if"]
+	require.Contains(t, detection, "success() && (!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'")
+	require.NotContains(t, detection, "steering_issue_number")
 
 	job, err = newJobBuilderCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 	require.NoError(t, err)

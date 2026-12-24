@@ -25,7 +25,7 @@ func generateSafeOutputsConcurrencyConfig(data *WorkflowData) (string, error) {
 		}
 		group = commentMemoryGroup
 		config := fmt.Sprintf("concurrency:\n  group: %q\n  cancel-in-progress: false", group)
-		if isGroupConcurrencyQueueEnabled(data) {
+		if isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features) {
 			config += "\n  queue: max"
 		}
 		return config, nil
@@ -42,7 +42,7 @@ func GenerateConcurrencyConfig(workflowData *WorkflowData, isCommandTrigger bool
 	concurrencyLog.Printf("Generating concurrency config: isCommandTrigger=%v", isCommandTrigger)
 	if workflowData.Engine != nil && workflowData.Engine.Durable != nil {
 		concurrencyConfig := fmt.Sprintf("concurrency:\n  group: \"gh-aw-durable-%s\"\n  cancel-in-progress: false", durableWorkflowID(workflowData))
-		if isGroupConcurrencyQueueEnabled(workflowData) {
+		if isGroupConcurrencyQueueEnabled(workflowData.WorkflowPolicy.Features) {
 			concurrencyConfig += "\n  queue: max"
 		}
 		return concurrencyConfig
@@ -82,7 +82,7 @@ func GenerateConcurrencyConfig(workflowData *WorkflowData, isCommandTrigger bool
 		} else {
 			concurrencyConfig += "\n  cancel-in-progress: true"
 		}
-	} else if isGroupConcurrencyQueueEnabled(workflowData) {
+	} else if isGroupConcurrencyQueueEnabled(workflowData.WorkflowPolicy.Features) {
 		// queue: max cannot be combined with cancel-in-progress: true, so only add it
 		// when cancellation is not enabled. This ensures back-to-back triggers (e.g.
 		// push events) are queued sequentially instead of displacing pending runs.
@@ -141,7 +141,7 @@ func GenerateJobConcurrencyConfig(workflowData *WorkflowData) string {
 		groupValue = fmt.Sprintf("%s-%s", groupValue, workflowData.ConcurrencyJobDiscriminator)
 	}
 	concurrencyConfig := fmt.Sprintf("concurrency:\n  group: \"%s\"", groupValue)
-	if isGroupConcurrencyQueueEnabled(workflowData) {
+	if isGroupConcurrencyQueueEnabled(workflowData.WorkflowPolicy.Features) {
 		concurrencyConfig += "\n  queue: max"
 	}
 

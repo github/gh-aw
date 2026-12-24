@@ -3040,7 +3040,7 @@ function buildAppTokenMintingFailedContext(hasAppTokenMintingFailed) {
     return [];
   }
 
-  const templatePath = "/opt/gh-aw/prompts/app_token_minting_failed.md";
+  const templatePath = getPromptPath("app_token_minting_failed.md");
   return nodes.fragment(fs.readFileSync(templatePath, "utf8"));
 }
 
