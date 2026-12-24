@@ -105,7 +105,7 @@ func TestQueueOperationIncrement(t *testing.T) {
 
 	operation.set("wrong", stringValue("1"))
 	operation.increment("wrong")
-	assert.Error(t, operation.err)
+	require.Error(t, operation.err)
 	assert.Equal(t, stringValue("1"), operation.attributes[telemetryPrefix+"wrong"])
 }
 
@@ -205,7 +205,7 @@ func TestOtlpExportsOncePerEndpoint(t *testing.T) {
 		assert.Equal(t, 1, span.Status["code"])
 		attributes := otlpTestAttributes(t, span.Attributes)
 		assert.Equal(t, "started", attributes[telemetryPrefix+"outcome"]["stringValue"])
-		assert.Equal(t, float64(0), attributes[telemetryPrefix+"publication.attempts"]["intValue"])
+		assert.InDelta(t, 0, attributes[telemetryPrefix+"publication.attempts"]["intValue"], 0)
 		assert.Equal(t, false, attributes[telemetryPrefix+"snapshot.present"]["boolValue"])
 	}
 }
