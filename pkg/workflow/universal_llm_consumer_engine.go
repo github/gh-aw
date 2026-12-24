@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var universalLLMConsumerLog = logger.New("workflow:universal_llm_consumer_engine")

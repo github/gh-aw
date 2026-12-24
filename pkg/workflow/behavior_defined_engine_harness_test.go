@@ -52,6 +52,18 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
 }
 
+func TestMainLaunchAuthorCommandOnly(t *testing.T) {
+	const command = `check "${{ github.ref }}"`
+	_, err := actions.LowerStep(actions.RunStep{Run: command}, "", &actions.Workflow{})
+	require.Error(t, err)
+	for _, site := range []string{"", "python-packages"} {
+		step := verificationStep("Check", command, site)
+		fields, err := actions.LowerStep(step.typed, "", &actions.Workflow{})
+		require.NoError(t, err)
+		require.Equal(t, command, fields["run"])
+	}
+}
+
 func TestMainLaunchPreservesSetupExpressions(t *testing.T) {
 	def := newHarnessEngineDefinition()
 	def.Behaviors.ConfigFile = &EngineConfigFileDefinition{StepName: "Write Config", Path: "config", Content: "${{ github.ref }}"}
