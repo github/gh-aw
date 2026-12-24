@@ -16,7 +16,7 @@ func ledgerCredentials(token, source string) scriptEnv {
 }
 
 func ledgerScript(ref, script string, env scriptEnv) actions.ActionStep {
-	step := runnerTempScriptStep(ref, workflowyaml.GitHubScriptSetupBody(false)+script)
+	step := runnerTempScriptStep(ref, workflowyaml.GitHubScriptSetupBody(false)+script+"\n")
 	step.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
 	for _, v := range env {
 		step.SetEnv(v.key, actions.Literal(v.value))

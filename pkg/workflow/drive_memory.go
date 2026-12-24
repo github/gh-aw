@@ -159,7 +159,8 @@ func driveMemorySteps(drives []DriveMemoryEntry, setup driveSetup) []actions.Ste
 		steps = append(steps, checkout)
 		if setup.detection && writable {
 			baseline := driveMemoryBaselinePathFor(drive.ID)
-			capture := runnerTempScriptStep(setup.pin("actions/github-script"), driveDigestPrelude+`fs.writeFileSync(process.env.BASELINE_PATH, memoryTreeDigest(process.env.MEMORY_DIR) + '\n', 'utf8');`)
+			capture := runnerTempScriptStep(setup.pin("actions/github-script"), driveDigestPrelude+`fs.writeFileSync(process.env.BASELINE_PATH, memoryTreeDigest(process.env.MEMORY_DIR) + '\n', 'utf8');
+`)
 			capture.Name = "Capture drive-memory baseline (" + drive.ID + ")"
 			capture.SetEnv("MEMORY_DIR", actions.Literal("${{ github.workspace }}/"+mount))
 			capture.SetEnv("BASELINE_PATH", actions.Literal(baseline))
@@ -174,7 +175,8 @@ func driveMemorySteps(drives []DriveMemoryEntry, setup driveSetup) []actions.Ste
 ln -s "$GITHUB_WORKSPACE/%[2]s" %[1]q
 if [ -d "$GITHUB_WORKSPACE/.git/info" ] && ! grep -qxF '/%[2]s/' "$GITHUB_WORKSPACE/.git/info/exclude"; then
   printf '%%s\n' '/%[2]s/' >> "$GITHUB_WORKSPACE/.git/info/exclude"
-fi`, dir, mount)}
+fi
+`, dir, mount)}
 		link.Name = "Link drive-memory directory (" + drive.ID + ")"
 		git := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/setup_cache_memory_git.sh"`}
 		git.Name = "Setup drive-memory git repository (" + drive.ID + ")"
@@ -213,7 +215,7 @@ func driveValidation(drive DriveMemoryEntry, dir, ref string, writeMarker bool) 
 		call = "validateMemoryStep(core, { kind: 'drive', writeMarker: true });"
 	}
 	step := runnerTempScriptStep(ref, workflowyaml.GitHubScriptSetupBody(false)+
-		"const { validateMemoryStep } = require('${{ runner.temp }}/gh-aw/actions/validate_memory_step.cjs');\n"+call)
+		"const { validateMemoryStep } = require('${{ runner.temp }}/gh-aw/actions/validate_memory_step.cjs');\n"+call+"\n")
 	step.Name = "Validate drive-memory before commit (" + drive.ID + ")"
 	if writeMarker {
 		step.Name = "Validate drive-memory file types (" + drive.ID + ")"
@@ -274,7 +276,8 @@ func drivePersistenceSteps(drives []DriveMemoryEntry, policy drivePersistence) (
 		guardID := "validate_recovery_drive_" + id
 		root := "${{ github.workspace }}/" + mount
 		guard := runnerTempScriptStep(policy.pin("actions/github-script"), `const { main } = require('${{ runner.temp }}/gh-aw/actions/validate_recovery_envelopes.cjs');
-main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });`)
+main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
+`)
 		guard.Name = "Validate recovery envelopes for drive memory (" + id + ")"
 		guard.ID = actions.StepID(guardID)
 		guard.If = actions.Context("always() && " + policy.masking)
@@ -371,11 +374,12 @@ func buildDriveMemoryUpdateSteps(refs actionrefs.References, prefix string, driv
 	baseline.SetWith("path", actions.Literal(baselineDir))
 	check := runnerTempScriptStep(refs.StrictPin("actions/github-script"), driveDigestPrelude+`const expected = fs.readFileSync(process.env.BASELINE_PATH, 'utf8').trim();
 const actual = memoryTreeDigest(process.env.MEMORY_DIR);
-if (actual !== expected) core.setFailed('Drive memory changed during threat detection; refusing to overwrite a newer version');`)
+if (actual !== expected) core.setFailed('Drive memory changed during threat detection; refusing to overwrite a newer version');
+`)
 	check.Name = "Check drive-memory for concurrent updates (" + drive.ID + ")"
 	check.SetEnv("MEMORY_DIR", actions.Literal(root))
 	check.SetEnv("BASELINE_PATH", actions.Literal(baselineDir+"/"+driveMemoryBaselineFilenameFor(drive.ID)))
-	clear := actions.RunStep{Shell: "bash", Run: fmt.Sprintf(`find "$GITHUB_WORKSPACE/%s" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +`, mount)}
+	clear := actions.RunStep{Shell: "bash", Run: fmt.Sprintf(`find "$GITHUB_WORKSPACE/%s" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +`+"\n", mount)}
 	clear.Name = "Clear drive-memory before update (" + drive.ID + ")"
 	download := actions.ActionStep{Uses: refs.StrictPin("actions/download-artifact")}
 	download.Name = "Download drive-memory artifact (" + drive.ID + ")"
