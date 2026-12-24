@@ -190,6 +190,22 @@ Say hello.
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestCompileEngineFallbackImportedProvider(t *testing.T) {
+	dir := t.TempDir()
+	writeWorkflowFile(t, dir, "engine.md", hostContractEngine)
+	writeWorkflowFile(t, dir, "fallback.md", `---
+on: workflow_dispatch
+imports: [engine.md]
+engine:
+  id: harness-engine
+  model: anthropic/claude-sonnet-4
+  fallback-models: [anthropic/claude-haiku-4]
+---
+Say hello.
+`)
+	require.NoError(t, NewCompiler().CompileWorkflow(filepath.Join(dir, "fallback.md")))
+}
+
 func TestCompileEngineFallbackNative(t *testing.T) {
 	for _, id := range []string{"copilot", "claude", "codex", "gemini", "pi"} {
 		t.Run(id, func(t *testing.T) {
