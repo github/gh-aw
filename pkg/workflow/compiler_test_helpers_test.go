@@ -4,12 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func ensureDefaultMCPGatewayConfig(data *WorkflowData) {
@@ -85,6 +86,13 @@ func lockJobs(t *testing.T, lock string) map[string]map[string]any {
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
 	return workflow.Jobs
+}
+
+func renderedJobSteps(t *testing.T, fragments []string) map[string]any {
+	t.Helper()
+	var job map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(fragments, "")), &job))
+	return job
 }
 
 func lockStep(t *testing.T, job map[string]any, field, value string) map[string]any {
@@ -527,7 +535,10 @@ func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtif
 	for _, step := range buildUsageArtifactInputDownloadSteps(prefix, hasEvals, experimentArtifactName, pinAction) {
 		steps = append(steps, renderedSharedStep(step))
 	}
-	return append(steps, buildUsageArtifactPublishSteps(prefix, hasDetection, true, false, pinAction)...)
+	env := append(buildUsageDetectionEnv(hasDetection), buildUsageRuntimeInvocationEnv("agent"))
+	return append(steps, renderedSharedStep(buildUsageArtifactCollectionStep("agent")),
+		renderedSharedStep(buildUsageActivityGenerationStep(pinAction, usageActivity{daily: true, env: env})),
+		renderedSharedSteps(buildUsageArtifactUploadStepsForRun(prefix, false, pinAction)))
 }
 
 func (c *compilation) generateGitConfigurationStepsForData(data *WorkflowData) []string {

@@ -618,7 +618,7 @@ func (c *compilation) buildPushLedgerChangesJobWrapper(jobs *JobManager, data *W
 		}
 		env.optional("GH_AW_SAFE_OUTPUTS_STAGED", resolveSafeOutputsStagedValue(c.settings.trialMode, staged))
 	}
-	permissions, concurrency := ledgerPersistencePolicy(mem.Ledger, mem.Comment, isGroupConcurrencyQueueEnabled(data))
+	permissions, concurrency := ledgerPersistencePolicy(mem.Ledger, mem.Comment, isGroupConcurrencyQueueEnabled(data.WorkflowPolicy.Features))
 	job := buildPushLedgerChangesJob(ledgerJobInputs{
 		mint: mint, tokens: tokens, setup: setup,
 		permissions: permissions, concurrency: concurrency, runsOn: c.formatFrameworkJobRunsOn(data),

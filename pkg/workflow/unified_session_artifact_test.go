@@ -9,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 )
 
 func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
@@ -81,7 +82,7 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 			}
 			upload := extractWorkflowStepByName(t, steps, "Upload unified agentic session artifact")
 			assert.Contains(t, generate, "id: generate_usage\n")
-			assert.Contains(t, generate, "GH_AW_UAS_FILE_NAME: "+tt.artifactName+"\n")
+			assert.Subset(t, parseGeneratedSteps(t, generate)[0]["env"], map[string]any{"GH_AW_UAS_FILE_NAME": tt.artifactName})
 			assert.Contains(t, upload, "uses: "+compiler.getActionPin("actions/upload-artifact"))
 			assert.Contains(t, upload, "name: "+tt.artifactName+"\n")
 			assert.Contains(t, upload, "path: ${{ steps.generate_usage.outputs.uas_path }}\n")
@@ -273,7 +274,7 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 					data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
 				}
 				paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
-				steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).stepFragments(), "")
+				steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).fragments(), "")
 				if routed || id == "copilot" {
 					assert.Contains(t, paths, "/tmp/gh-aw/runtime/aw_info.json")
 					assert.Contains(t, steps, "if [ -f /tmp/gh-aw/runtime/aw_info.json ]; then cp /tmp/gh-aw/runtime/aw_info.json /tmp/gh-aw/aw_info.json; fi")
@@ -311,7 +312,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						if reusable {
 							artifactName = "${{ needs.activation.outputs.artifact_prefix }}info"
 						}
-						steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).stepFragments(), "")
+						steps := strings.Join(compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)).fragments(), "")
 						download := extractWorkflowStepByName(t, steps, "Download workflow metadata")
 						assert.Contains(t, download, "if: always() && needs.activation.result != 'skipped'\n")
 						assert.Contains(t, download, "continue-on-error: true")

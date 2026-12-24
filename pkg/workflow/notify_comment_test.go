@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -18,8 +21,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestConclusionReportContributions(t *testing.T) {
@@ -87,7 +88,7 @@ func TestConclusionMemoryScopes(t *testing.T) {
 func TestUsageActivityGenerationIncludesJobResults(t *testing.T) {
 	for _, hasGuardrail := range []bool{false, true} {
 		for _, reuseJobDurations := range []bool{false, true} {
-			steps := strings.Join(buildUsageActivityGenerationStep(false, hasGuardrail, reuseJobDurations, func(action string) string { return action }), "")
+			steps := renderedSharedStep(buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{daily: hasGuardrail, reuseJobDurations: reuseJobDurations}))
 			assert.NotContains(t, steps, "GH_AW_JOB_RESULTS:", "result-only metadata is inherited from the conclusion job environment")
 			assert.Equal(t, reuseJobDurations, strings.Contains(steps, "GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}"))
 			assert.Equal(t, hasGuardrail || reuseJobDurations, strings.Contains(steps, "        env:\n"))
@@ -1823,7 +1824,7 @@ func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 		!strings.Contains(allSteps, "uses: actions/github-script@") {
 		t.Errorf("Expected conclusion job to generate usage summaries with actions/github-script.\nGenerated steps:\n%s", allSteps)
 	}
-	if !strings.Contains(allSteps, "require('"+SetupActionDestination+"/generate_usage_artifacts.cjs')") {
+	if !strings.Contains(allSteps, "require(path.join(actionsDir, 'generate_usage_artifacts.cjs'))") {
 		t.Errorf("Expected conclusion job to load usage artifact generation from the setup action directory.\nGenerated steps:\n%s", allSteps)
 	}
 	if !strings.Contains(allSteps, "setupGlobals(core, github, context, exec, io, getOctokit)") {
@@ -2151,8 +2152,8 @@ func TestUsageArtifactDownloadsUseExactNamesWithDownloadArtifactV3(t *testing.T)
 }
 
 func TestUsageArtifactPublishGenerationIncludesDetectionEnvironment(t *testing.T) {
-	generated := buildUsageArtifactPublishSteps("", true, false, false, func(action string) string { return action })
-	steps := parseGeneratedSteps(t, strings.Join(generated, ""))
+	generated := buildUsageActivityGenerationStep(func(action string) string { return action }, usageActivity{env: buildUsageDetectionEnv(true)})
+	steps := parseGeneratedSteps(t, renderedSharedStep(generated))
 	generation := slices.IndexFunc(steps, func(step map[string]any) bool {
 		return step["name"] == "Generate usage activity summary and unified session"
 	})
