@@ -1189,6 +1189,12 @@ Review the repository.
 		return string(lock)
 	}
 	c := newCompiler()
+	t.Run("same detector", func(t *testing.T) {
+		compileDurableVersionLock(t, "claude")
+	})
+	t.Run("Gemini durable", func(t *testing.T) {
+		compileDurableVersionLock(t, "gemini")
+	})
 	writeWorkflowFile(t, ".", path, source+strings.Repeat("x", MaxExpressionSize+1))
 	err := c.CompileWorkflow(path)
 	require.ErrorContains(t, err, "expression size validation failed")
@@ -1213,6 +1219,53 @@ Review the repository.
 			require.Equal(t, "1.0.87", metadata.EngineVersions["copilot"])
 			require.Contains(t, extractJobSection(got, "safe_outputs"), "GH_AW_INFO_VERSION: "+strconv.Quote(tc.version))
 		})
+	}
+
+	func compileDurableVersionLock(t *testing.T, id string) {
+		t.Helper()
+		t.Chdir(t.TempDir())
+		registry := NewEngineRegistry()
+		var outside *versionRecordingEngine
+		if id == "claude" {
+			// Register an outside implementation under a detector-capable runtime ID.
+			outside = &versionRecordingEngine{configRenderingEngine: newConfigRenderingEngine(nil), fallback: "2.0.0"}
+			outside.id = id
+			require.NoError(t, registry.Register(outside))
+		}
+		catalog := NewEngineCatalog(registry)
+		const path = "task.md"
+		c := newHostContractCompiler(t, "file", path, WithEngineCatalog(catalog))
+		writeWorkflowFile(t, ".", path, `---
+	on: workflow_dispatch
+	strict: false
+	inlined-imports: true
+	engine:
+	  id: `+id+`
+	  cooldown: 0
+	  durable: {}
+	safe-outputs:
+	  create-issue:
+	    max: 1
+	  report-failed-jobs: true
+	  threat-detection:
+	    engine:
+	      id: `+id+`
+	      cooldown: 0
+	---
+	Review the repository.
+	`)
+		require.NoError(t, c.CompileWorkflow(path))
+		lock, err := os.ReadFile("task.lock.yml")
+		require.NoError(t, err)
+		for _, job := range []string{"agent", "detection", "safe_outputs", "conclusion"} {
+			require.NotEmpty(t, extractJobSection(string(lock), job), job)
+		}
+		if outside != nil {
+			require.Contains(t, outside.seen, "durable:2.0.0")
+			require.Contains(t, outside.seen, "install:2.0.0")
+			require.Contains(t, outside.seen, "execute:2.0.0")
+			require.Contains(t, extractJobSection(string(lock), "agent"), `GH_AW_ENGINE_VERSION: "2.0.0"`)
+		}
 	}
 }
 
