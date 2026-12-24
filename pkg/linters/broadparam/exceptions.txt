@@ -339,7 +339,6 @@ compiler_worker.go deferredWorkflowOutput.writeInvalid.func1
 compiler_yaml.go compilation.buildJobsAndValidate
 compiler_yaml.go compilation.computeWorkflowHashes
 compiler_yaml.go compilation.finalPinContext
-compiler_yaml.go compilation.generateWorkflowJobsBody
 compiler_yaml.go compilation.prepareWorkflowYAML
 compiler_yaml.go generateWorkflowPreamble
 compiler_yaml.go yamlFinalization.data

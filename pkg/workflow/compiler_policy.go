@@ -64,32 +64,30 @@ type dryRunEffects struct {
 // fixedOptions contains only values selected before reading a workflow.
 type fixedOptions struct {
 	compilerBuild
-	defaultGHHost          string
-	verbose                bool
-	quiet                  bool // If true, suppress success messages (for interactive mode)
-	batchMode              bool // If true, aggregate repetitive notices across workflows
-	engineOverride         string
-	customOutput           string // If set, output will be written to this path instead of default location
-	skipValidation         bool   // If true, skip schema validation
-	lint                   bool   // Enable in-memory Actions/AW AST linting for CLI compilation
-	noEmit                 bool   // If true, validate without generating lock files
-	readOnly               bool   // If true, prevent compilation from populating caches or pulling images
-	verifyAuthorization    bool   // Requires offline, reproducible compiler inputs
-	allowActionRefs        bool   // If true, unresolved action refs are warnings instead of errors
-	approve                bool   // If true, approve safe update changes (skip safe update enforcement)
-	refreshStopTime        bool   // If true, regenerate stop-after times instead of preserving existing ones
-	forceRefreshActionPins bool   // If true, clear action cache and resolve all actions from GitHub API
-	failFast               bool   // If true, stop at first validation error instead of collecting all errors
-	actionTag              string // Override action SHA or tag for actions/setup (when set, overrides actionMode to release)
-	actionsRepo            string // Override the external actions repository (default: github/gh-aw-actions)
-	repositorySlugLocked   bool   // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
-	gitRoot                string // Git repository root directory (if set, used for action cache path)
-	noLogo                 bool   // If true, omit only the ASCII logo from generated headers
-	splitSet               bool   // Explicit mode overrides the existing lock
-	inlinePrompt           bool   // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
-	requireDocker          bool   // If true, fail validation when Docker is not available instead of silently skipping
-	requireSelfHosted      bool   // If true, validate that every generated job selects a self-hosted runner
-	ghesCompatFromCLI      bool   // If true, GHES compat was requested via --ghes CLI flag (takes precedence over aw.json)
+	defaultGHHost        string
+	verbose              bool
+	quiet                bool // If true, suppress success messages (for interactive mode)
+	batchMode            bool // If true, aggregate repetitive notices across workflows
+	engineOverride       string
+	customOutput         string // If set, output will be written to this path instead of default location
+	skipValidation       bool   // If true, skip schema validation
+	lint                 bool   // Enable in-memory Actions/AW AST linting for CLI compilation
+	noEmit               bool   // If true, validate without generating lock files
+	readOnly             bool   // If true, prevent compilation from populating caches or pulling images
+	verifyAuthorization  bool   // Requires offline, reproducible compiler inputs
+	allowActionRefs      bool   // If true, unresolved action refs are warnings instead of errors
+	approve              bool   // If true, approve safe update changes (skip safe update enforcement)
+	refreshStopTime      bool   // If true, regenerate stop-after times instead of preserving existing ones
+	failFast             bool   // If true, stop at first validation error instead of collecting all errors
+	actionTag            string // Override action SHA or tag for actions/setup (when set, overrides actionMode to release)
+	actionsRepo          string // Override the external actions repository (default: github/gh-aw-actions)
+	repositorySlugLocked bool   // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
+	gitRoot              string // Git repository root directory (if set, used for action cache path)
+	noLogo               bool   // If true, omit only the ASCII logo from generated headers
+	splitSet             bool   // Explicit mode overrides the existing lock
+	inlinePrompt         bool   // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
+	requireDocker        bool   // If true, fail validation when Docker is not available instead of silently skipping
+	requireSelfHosted    bool   // If true, validate that every generated job selects a self-hosted runner
 }
 
 // buildSettings is copied from the host and bound once for each workflow.

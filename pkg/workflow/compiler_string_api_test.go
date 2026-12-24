@@ -474,17 +474,20 @@ runs-on: self-hosted
 Greet the user warmly.
 `
 
+	var diagnostics strings.Builder
 	compiler := NewCompiler(
+		WithDiagnosticSink(&diagnostics),
 		WithNoEmit(true),
 		WithSkipValidation(true),
 	)
 	compiler.gitRoot = gitRoot
-	workflowData, err := compiler.ParseWorkflowString(markdown, "workflow.md")
-	require.NoError(t, err)
-
-	_, err = compiler.CompileToYAML(workflowData, "workflow.md")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to load aw.json")
+	for _, path := range []string{"workflow.md", "another.md"} {
+		workflowData, err := compiler.ParseWorkflowString(markdown, path)
+		require.NoError(t, err)
+		_, err = compiler.CompileToYAML(workflowData, path)
+		require.ErrorContains(t, err, "failed to load aw.json")
+	}
+	assert.Equal(t, 1, strings.Count(diagnostics.String(), "failed to load aw.json"))
 }
 
 func TestCompileToYAML_GHESCompatPinsStringAPI(t *testing.T) {

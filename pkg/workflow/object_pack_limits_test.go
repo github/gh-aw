@@ -25,7 +25,6 @@ func TestObjectPackLimitNamesMatchRuntime(t *testing.T) {
 
 func TestObjectPackLimitRepositoryBindings(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 	envs := []map[string]string{

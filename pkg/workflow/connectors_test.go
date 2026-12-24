@@ -383,7 +383,6 @@ func TestConnectorFileAndStringCompilationAgree(t *testing.T) {
 func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(t *testing.T) {
 	c, root := awConnectorCompiler(t)
 	c.repoConfig = &RepoConfig{GatewayDispatch: true}
-	c.repoConfigLoaded = true
 	path := filepath.Join(root, ".github", "workflows", "connector-boundary.md")
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0750))
 	content := connectorGatewayWorkflow(t, "on:\n  tracker-issue-created:\ntools:\n  tracker: [get-issue]\n")

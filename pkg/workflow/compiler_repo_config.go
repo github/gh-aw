@@ -11,14 +11,13 @@ import (
 
 // loadRepoConfig loads and caches repository-level configuration from aw.json.
 func (c *compilerServices) loadRepoConfig(gitRoot string, report *diagnostics.Reporter) (*RepoConfig, error) {
-	if c.repoConfigLoaded {
+	if c.repoConfig != nil || c.repoConfigErr != nil {
 		repoConfigLog.Print("loadRepoConfig: returning cached repo config")
 		return c.repoConfig, c.repoConfigErr
 	}
 
 	repoConfigLog.Printf("loadRepoConfig: loading repo config from git root: %s", gitRoot)
 	c.repoConfig, c.repoConfigErr = LoadRepoConfig(gitRoot)
-	c.repoConfigLoaded = true
 	if c.repoConfigErr != nil {
 		repoConfigLog.Printf("loadRepoConfig: failed to load repo config: %v", c.repoConfigErr)
 		if errors.Is(c.repoConfigErr, repoconfig.ErrWorkQueueConfig) {
@@ -39,6 +38,7 @@ func (c *compilerServices) loadRepoConfig(gitRoot string, report *diagnostics.Re
 	} else {
 		repoConfigLog.Print("loadRepoConfig: repo config loaded successfully")
 		if cfg := c.repoConfig; cfg != nil {
+			c.ghesCompat = c.ghesCompat || cfg.GHES
 			c.repositoryPins.actions = cfg.ActionPins
 			c.repositoryPins.prefixes = cfg.ActionPinPrefixes
 			if len(cfg.ContainerPins) > 0 {

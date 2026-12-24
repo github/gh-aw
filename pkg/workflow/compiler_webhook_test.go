@@ -32,7 +32,6 @@ Event: ${{ github.aw.context.webhook.event }}
 func newWebhookCompiler() *Compiler {
 	compiler := NewCompiler()
 	compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
-	compiler.repoConfigLoaded = true
 	return compiler
 }
 
