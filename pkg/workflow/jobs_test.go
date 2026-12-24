@@ -586,11 +586,6 @@ Inspect the TypeScript code.
 		t.Fatal("expected the locked TypeScript installer to run inside WSL")
 	}
 	lookalike := renderStepForRunner("    steps:\n"+renderedSharedStep(generateTypeScriptLSPInstallStep(nil))+"\n", "windows-latest", "agent")
-	wslArray := func(step, name string) string {
-		_, value, _ := strings.Cut(step, "$"+name+" = @(")
-		value, _, _ = strings.Cut(value, "\n")
-		return value
-	}
 	if !strings.Contains(wslArray(installer, "pathVariables"), "'NPM_CONFIG_USERCONFIG'") {
 		t.Error("expected the WSL wrapper to mark the npm user config as a path")
 	}
@@ -604,6 +599,12 @@ Inspect the TypeScript code.
 			}
 		}
 	}
+}
+
+func wslArray(step, name string) string {
+	_, value, _ := strings.Cut(step, "$"+name+" = @(")
+	value, _, _ = strings.Cut(value, "\n")
+	return value
 }
 
 func decodeWindowsWSLRunScript(t *testing.T, rendered string) string {
