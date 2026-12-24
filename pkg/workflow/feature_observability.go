@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var otlpLog = logger.New("workflow:observability_otlp")
@@ -188,7 +189,7 @@ core.setOutput('token', token);
 }
 
 // isOTLPEnabled returns true when OTLP has been configured in the workflow (including
-// imported frontmatter). It checks whether injectOTLPConfig has already written the
+// imported frontmatter). It checks whether resolveOTLPConfig has already written the
 // OTEL_EXPORTER_OTLP_ENDPOINT env var into workflowData.Env, which is the authoritative
 // result of OTLP detection after all frontmatter (main + imports) has been processed.
 func isOTLPEnabled(data *WorkflowData) bool {
@@ -282,14 +283,6 @@ func generateOTLPAttributesMaskStep() actions.RunStep {
 	return actions.RunStep{StepOptions: actions.StepOptions{Name: "Mask OTLP custom attribute values"}, Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/mask_otlp_attributes.sh\""}
 }
 
-func getOTLPResourceAttributes(workflowData *WorkflowData) map[string]string {
-	resolved := resolvedObservability(workflowData)
-	if resolved.IsSuppressed() || resolved.IsDisabled() {
-		return nil
-	}
-	return resolved.ResourceAttributes
-}
-
 func validateOTLPResourceAttributes(workflowData *WorkflowData) error {
 	return resolvedObservability(workflowData).ValidateResourceAttributes()
 }
@@ -302,28 +295,27 @@ func validateOTLPMetricsURLs(data *WorkflowData) error {
 	return resolvedObservability(data).ValidateMetricsURLs()
 }
 
-func appendObservabilityAllowedDomains(workflowData *WorkflowData, resolved observability.Resolved) {
+func observabilityNetwork(network NetworkPermissions, resolved observability.Resolved) NetworkPermissions {
 	domains := resolved.AllowedDomains()
 	if len(domains) == 0 {
-		return
+		return network
 	}
-	appendNetworkAllowedDomains(workflowData, domains...)
 	for _, domain := range domains {
 		otlpLog.Printf("Added OTLP domain to network allowlist: %s", domain)
 	}
+	return network.WithAddedAllowedDomains(domains...)
 }
 
-func (c *resolver) injectOTLPConfig(workflowData *WorkflowData) {
-	resolved := resolvedObservability(workflowData)
-	defaults := otlpEnvDefaults(workflowData, resolved)
+func resolveOTLPConfig(data *WorkflowData) (model.WorkflowEnv, NetworkPermissions) {
+	resolved := resolvedObservability(data)
+	defaults := otlpEnvDefaults(data.WorkflowID, data.DisplayName, ResolveEngineID(data), resolved)
 	if len(defaults) == 0 {
-		return
+		return data.Env, data.Network
 	}
-	appendObservabilityAllowedDomains(workflowData, resolved)
-	workflowData.Env = withWorkflowEnvDefaults(workflowData.Env, defaults)
+	return withWorkflowEnvDefaults(data.Env, defaults), observabilityNetwork(data.Network, resolved)
 }
 
-func otlpEnvDefaults(data *WorkflowData, resolved observability.Resolved) []workflowEnvDefault {
+func otlpEnvDefaults(id, name, engine string, resolved observability.Resolved) []workflowEnvDefault {
 	metrics := workflowEnvDefault{compilerenv.OTLPMetrics, fmt.Sprintf("${{ vars.%s || 'true' }}", compilerenv.OTLPMetrics)}
 	if resolved.IsDisabled() {
 		return []workflowEnvDefault{metrics}
@@ -337,8 +329,8 @@ func otlpEnvDefaults(data *WorkflowData, resolved observability.Resolved) []work
 		{"OTEL_EXPORTER_OTLP_ENDPOINT", primary.URL},
 		{compilerenv.OTLPProtocol, fmt.Sprintf("${{ vars.%s }}", compilerenv.OTLPProtocol)},
 		metrics,
-		{"OTEL_SERVICE_NAME", otelServiceName(data)},
-		{"OTEL_RESOURCE_ATTRIBUTES", "'" + escapeYAMLSingleQuoted(otelResourceAttributes(data)) + "'"},
+		{"OTEL_SERVICE_NAME", otelServiceName(id, name)},
+		{"OTEL_RESOURCE_ATTRIBUTES", "'" + escapeYAMLSingleQuoted(otelResourceAttributes(name, engine, resolved.ResourceAttributes)) + "'"},
 	}
 	if primary.Headers != "" {
 		defaults = append(defaults, workflowEnvDefault{"OTEL_EXPORTER_OTLP_HEADERS", primary.Headers})
@@ -363,18 +355,15 @@ func otlpEnvDefaults(data *WorkflowData, resolved observability.Resolved) []work
 	return defaults
 }
 
-func otelServiceName(workflowData *WorkflowData) string {
+func otelServiceName(id, name string) string {
 	const defaultServiceName = "gh-aw"
-	if workflowData == nil {
-		return defaultServiceName
-	}
 
 	// Prefer the file-based WorkflowID to avoid collisions across workflows that
 	// may share display names; fall back to workflow Name when WorkflowID is
 	// unavailable (for workflow_call-only contexts).
-	workflowIDOrName := strings.TrimSpace(workflowData.WorkflowID)
+	workflowIDOrName := strings.TrimSpace(id)
 	if workflowIDOrName == "" {
-		workflowIDOrName = workflowData.DisplayName
+		workflowIDOrName = name
 	}
 
 	// SanitizeWorkflowName lowercases the workflow identifier and converts
@@ -403,24 +392,20 @@ func formatOTELResourceAttribute(key, value string) string {
 	return encodeOTELResourceAttributeValue(trimmedKey) + "=" + encodeOTELResourceAttributeValue(trimmedValue)
 }
 
-func otelResourceAttributes(workflowData *WorkflowData) string {
-	workflowNameAttrValue := "unknown"
-	if workflowData != nil {
-		if workflowName := strings.TrimSpace(workflowData.DisplayName); workflowName != "" {
-			workflowNameAttrValue = workflowName
-		}
+func otelResourceAttributes(name, engineID string, resourceAttrs map[string]string) string {
+	workflowNameAttrValue := strings.TrimSpace(name)
+	if workflowNameAttrValue == "" {
+		workflowNameAttrValue = "unknown"
 	}
-
 	attrs := []string{
 		formatOTELResourceAttribute(OTelAttrWorkflowName, workflowNameAttrValue),
 		formatOTELResourceAttribute(OTelAttrRepository, "${{ github.repository }}"),
 		formatOTELResourceAttribute(OTelAttrRunID, "${{ github.run_id }}"),
 		formatOTELResourceAttribute(OTelAttrGitHubRunID, "${{ github.run_id }}"),
 	}
-	if engineID := ResolveEngineID(workflowData); engineID != "" {
+	if engineID != "" {
 		attrs = append(attrs, formatOTELResourceAttribute(OTelAttrEngineID, engineID))
 	}
-	resourceAttrs := getOTLPResourceAttributes(workflowData)
 	if len(resourceAttrs) > 0 {
 		keys := sliceutil.SortedKeys(resourceAttrs)
 		for _, key := range keys {

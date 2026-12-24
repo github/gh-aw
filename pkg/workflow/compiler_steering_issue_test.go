@@ -157,8 +157,9 @@ func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 				data.DailyAICredits = data.DailyAICredits.DryRun()
 			}
 			ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
-			newJobBuilderCompiler().addActivationSteeringIssueStep(ctx)
-			steps := strings.Join(ctx.steps, "")
+			generated, err := newJobBuilderCompiler().jobRefs().activationSteeringIssueSteps(ctx)
+			require.NoError(t, err)
+			steps := renderedSharedSteps(generated)
 			assert.Contains(t, steps, "id: create-steering-issue")
 			assert.NotContains(t, steps, "daily-ai-credits-workflow-guardrail")
 		})
@@ -185,7 +186,7 @@ func TestBuildActivationSteeringIssueAttribution(t *testing.T) {
 	assert.Contains(t, step, `GH_AW_WORKFLOW_ID: "steering-test"`)
 	assert.Contains(t, step, `GH_AW_TRACKER_ID: "tracker-123"`)
 	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE: "owner/repo/steering.md@main"`)
-	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/owner/repo/blob/main/steering.md"`)
+	assert.Contains(t, step, `GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/owner/repo/blob/main/steering.md`)
 	assert.Contains(t, step, "GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}")
 	assert.Contains(t, step, "GH_AW_ENGINE_MODEL: ${{ steps.generate_aw_info.outputs.model }}")
 	assert.Contains(t, step, `GH_AW_ENGINE_VERSION: "1.0.0"`)
@@ -198,9 +199,10 @@ func TestActivationSteeringIssueOmitsUnresolvedRoutedModel(t *testing.T) {
 	data := steeringTestData()
 	data.Engine = &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{}}
 	ctx := &activationJobBuildContext{data: data, outputs: make(map[string]string)}
-	newJobBuilderCompiler().addActivationSteeringIssueStep(ctx)
+	generated, err := newJobBuilderCompiler().jobRefs().activationSteeringIssueSteps(ctx)
+	require.NoError(t, err)
 
-	steps := strings.Join(ctx.steps, "")
+	steps := renderedSharedSteps(generated)
 	assert.Contains(t, steps, "GH_AW_ENGINE_ID: ${{ steps.generate_aw_info.outputs.engine_id }}")
 	assert.NotContains(t, steps, "GH_AW_ENGINE_MODEL:")
 	assert.NotContains(t, steps, "needs.agent")

@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -139,12 +138,11 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 			name: "Generate GitHub App token for failure status comment", id: "activation-app-token",
 		})
 	}
-	steps = append(steps,
-		"      - name: Post command failure status comment\n",
-		fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")),
-	)
-	env := &activationJobBuildContext{data: data}
-	addActivationSafeOutputMessagesEnv(env)
+	step := actions.ActionStep{Uses: refs.Pin("actions/github-script")}
+	step.Name = "Post command failure status comment"
+	if err := setActivationMessages(&step, data.SafeOutputs); err != nil {
+		return nil, err
+	}
 	cmds := data.Triggers.Commands
 	if cmds.Label.Enabled() && (cmds.Label.Decentralized || cmds.Slash.Centralized) {
 		labels, err := json.Marshal(cmds.Label.Names)
@@ -155,24 +153,14 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 		if err != nil {
 			return nil, err
 		}
-		env.steps = append(env.steps,
-			formatYAMLEnv("          ", "GH_AW_FAILURE_STATUS_LABELS", string(labels)),
-			formatYAMLEnv("          ", "GH_AW_FAILURE_STATUS_LABEL_EVENTS", string(events)),
-		)
+		step.SetEnv("GH_AW_FAILURE_STATUS_LABELS", actions.Literal(labels))
+		step.SetEnv("GH_AW_FAILURE_STATUS_LABEL_EVENTS", actions.Literal(events))
 	}
 	if cmds.Slash.Centralized {
-		env.steps = append(env.steps, "          GH_AW_FAILURE_STATUS_MATCHED_COMMAND: ${{ needs.pre_activation.outputs.matched_command }}\n")
+		step.SetEnv("GH_AW_FAILURE_STATUS_MATCHED_COMMAND", actions.Context("needs.pre_activation.outputs.matched_command"))
 	}
-	if len(env.steps) > 0 {
-		steps = append(steps, "        env:\n")
-		steps = append(steps, env.steps...)
-	}
-	steps = append(steps,
-		"        with:\n",
-		fmt.Sprintf("          github-token: %s\n", resolveActivationToken(data)),
-		"          script: |\n",
-		generateCommandFailureStatusScript(),
-	)
+	step.SetWith("github-token", actions.Literal(resolveActivationToken(data)))
+	step.SetWith("script", actions.Literal(generateCommandFailureStatusScript()))
 	return &Job{
 		appTokens:        origins,
 		Name:             commandFailureStatusJob,
@@ -183,7 +171,7 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 		Permissions:      jobPerms,
 		Environment:      placement.environment,
 		Needs:            needs,
-		steps:            jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(setup.stepSlots, jobsteps.Slot{Before: len(setup.steps), Steps: mint})}),
+		steps:            jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(setup.stepSlots, jobsteps.Slot{Before: len(setup.steps), Steps: append(mint, step)})}),
 		setup:            setup.requirements,
 	}, nil
 }

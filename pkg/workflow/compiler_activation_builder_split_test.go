@@ -41,10 +41,10 @@ func TestBuildActivationTextOutputEnvLines(t *testing.T) {
 	data := &WorkflowData{
 		Triggers: TriggerSummary{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]", "copilot[bot]"}}},
 	}
-	lines := buildActivationTextOutputEnvLines(data, "api.github.com")
-	require.Len(t, lines, 2)
-	assert.Contains(t, lines[0], "GH_AW_ALLOWED_BOTS")
-	assert.Contains(t, lines[1], "GH_AW_ALLOWED_DOMAINS")
+	step := activationTextStep("actions/github-script@v9", nil, data.Triggers.TriggerAccess.Bots, "api.github.com")
+	text := renderedSharedStep(step)
+	assert.Contains(t, text, "dependabot[bot],copilot[bot]")
+	assert.Contains(t, text, "api.github.com")
 }
 
 func TestEnsureActivationCommentOutputs(t *testing.T) {

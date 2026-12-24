@@ -42,6 +42,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
@@ -54,7 +56,7 @@ var sandboxedRunStepLog = logger.New("workflow:sandboxed_run_step")
 var sandboxedRunStepSectionOrder = []string{"pre-steps", "steps", "pre-agent-steps", "post-steps"}
 
 func hasSandboxedRunSteps(workflowData *WorkflowData) bool {
-	if hasSandboxedAgentRunSteps(workflowData) {
+	if workflowData != nil && workflowData.SandboxedAgentStepCount > 0 {
 		return true
 	}
 	if workflowData != nil {
@@ -66,10 +68,6 @@ func hasSandboxedRunSteps(workflowData *WorkflowData) bool {
 		}
 	}
 	return false
-}
-
-func hasSandboxedAgentRunSteps(workflowData *WorkflowData) bool {
-	return workflowData != nil && workflowData.SandboxedAgentStepCount > 0
 }
 
 type sandboxedStepExpansion struct {
@@ -115,7 +113,7 @@ func isSandboxedRunStep(step map[string]any) bool {
 
 // expandSandboxedRunSteps rewrites sandboxed run steps in a raw step list into
 // plain run steps with an AWF custom shell. Other steps are returned unchanged.
-func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionName string, workflowData *WorkflowData, actionCache *actioncache.ActionCache) ([]any, error) {
+func (s *sandboxedStepExpansion) expandSandboxedRunSteps(steps []any, sectionName string, workflowData engineInput, actionCache *actioncache.ActionCache) ([]any, error) {
 	result := make([]any, 0, len(steps))
 	for i, raw := range steps {
 		step, ok := raw.(map[string]any)
@@ -158,7 +156,7 @@ func containsSandboxedRunStep(group any) bool {
 	return false
 }
 
-func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, stepIndex int, cache *actioncache.ActionCache) (map[string]any, error) {
+func expandSandboxedRunStep(step map[string]any, workflowData engineInput, stepIndex int, cache *actioncache.ActionCache) (map[string]any, error) {
 	if _, hasUses := step["uses"]; hasUses {
 		return nil, NewValidationError("network", "uses", "step-level 'network' and 'sandbox' are only supported on 'run' steps",
 			"Remove 'network'/'sandbox' from the 'uses' step, or replace it with a 'run' step.")
@@ -191,6 +189,11 @@ func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, ste
 	if err != nil {
 		return nil, err
 	}
+	return cfg.lower(step, workflowData, stepIndex, cache)
+}
+
+// Preserve authored step fields while lowering sandbox limits into the runner environment.
+func (cfg *sandboxedRunStepConfig) lower(step map[string]any, workflowData engineInput, stepIndex int, cache *actioncache.ActionCache) (map[string]any, error) {
 	innerShell, _ := step["shell"].(string)
 	workingDir, _ := step["working-directory"].(string)
 	command, err := buildSandboxedRunStepCommand(innerShell, workingDir)
@@ -552,7 +555,7 @@ func buildSandboxedRunStepCommand(innerShell, workingDir string) (string, error)
 
 // buildSandboxedRunStepAWFConfig builds the AWF config JSON for a sandboxed run
 // step with the same types and helpers as the agent step config.
-func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *WorkflowData, cache *actioncache.ActionCache) (string, error) {
+func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData engineInput, cache *actioncache.ActionCache) (string, error) {
 	firewallConfig := getFirewallConfig(workflowData)
 
 	allowed := GetAllowedDomains(&NetworkPermissions{Allowed: cfg.Allowed})
@@ -650,34 +653,11 @@ func (s *sandboxedStepExpansion) firstSandboxedSection() string {
 
 // sandboxedRunAWFInstallStep returns the private AWF install step used only by
 // sandboxed run steps in agent and custom jobs.
-func sandboxedRunInstaller(workflowData *WorkflowData) *WorkflowStep {
+func sandboxedRunAWFInstallStep(workflowData engineInput) actions.RunStep {
 	firewallConfig := getFirewallConfig(workflowData)
 	version := ""
 	if firewallConfig != nil {
 		version = firewallConfig.Version
 	}
-	installCfg := &AgentSandboxConfig{Runtime: AgentRuntimeDocker}
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
-		installCfg.ChecksumsSHA256 = agentConfig.ChecksumsSHA256
-	}
-	return generateSandboxedRunAWFInstallationStep(version, installCfg)
-}
-
-// Preserve the hand-written layout when the section needs no further rewriting.
-func sandboxedRunAWFInstallStep(data *WorkflowData) GitHubActionStep {
-	install := sandboxedRunInstaller(data)
-	lines := GitHubActionStep{
-		"      - name: " + install.Name,
-		"        if: " + install.If,
-		"        shell: " + install.Shell,
-		"        env:",
-	}
-	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
-		lines = append(lines, "          "+name+": ''")
-	}
-	lines = append(lines, "        run: |")
-	for line := range strings.SplitSeq(strings.TrimSuffix(install.Run, "\n"), "\n") {
-		lines = append(lines, "          "+line)
-	}
-	return lines
+	return generateSandboxedRunAWFInstallationStep(version, getAgentConfig(workflowData))
 }

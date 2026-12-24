@@ -89,6 +89,7 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 
 	// Mock engine setup result
 	engineSetup := &engineSetupResult{
+		agenticEngine: NewCopilotEngine(),
 		engineSetting: "copilot",
 		engineConfig:  &EngineConfig{ID: "copilot"},
 		networkSlice:  NetworkPermissions{Allowed: []string{"defaults"}},
@@ -101,13 +102,7 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	}
 
 	// Call buildInitialWorkflowData
-	workflowData, err := compiler.buildInitialWorkflowData(
-		frontmatterResult,
-		toolsResult,
-		engineSetup,
-		engineSetup.importsResult,
-		PromptConfig{},
-	)
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
 	require.NoError(t, err)
 
 	// Verify all fields are populated correctly
@@ -148,13 +143,14 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 	}
 
 	engineSetup := &engineSetupResult{
+		agenticEngine: NewCopilotEngine(),
 		engineSetting: "copilot",
 		engineConfig:  &EngineConfig{},
 		networkSlice:  NetworkPermissions{},
 		importsResult: &parser.ImportsResult{},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, PromptConfig{})
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
 	require.NoError(t, err)
 
 	// Should not panic and should create valid structure
@@ -202,7 +198,7 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 		},
 	}
 
-	compiler.extractYAMLSections(frontmatter, workflowData)
+	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
@@ -235,7 +231,7 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	// Empty frontmatter
 	frontmatter := map[string]any{}
 
-	compiler.extractYAMLSections(frontmatter, workflowData)
+	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
@@ -460,11 +456,10 @@ func TestResolveObservabilityResolvesRootMetadataReferences(t *testing.T) {
 		},
 		workflowData: workflowData,
 	}
-	compiler := NewCompiler()
 	features, err := resolveSettingsFeatures(mainFM, ctx.engineSetup.importsResult, nil)
 	require.NoError(t, err)
 	workflowData.Observability = features.Observability
-	require.NoError(t, compiler.mergeImportedWorkflowConfiguration(ctx))
+	workflowData.Env, workflowData.Network = resolveOTLPConfig(workflowData)
 
 	assert.Equal(t, map[string]string{"catalogue.version": "root-version"}, workflowData.Observability.Attributes)
 	assert.Equal(t, map[string]string{"catalogue.category": "automation"}, workflowData.Observability.ResourceAttributes)
@@ -1455,17 +1450,10 @@ func TestExtractAdditionalConfigurations_WithSafeOutputs(t *testing.T) {
 	workflowData := &WorkflowData{}
 	importsResult := &parser.ImportsResult{}
 
-	err := compiler.extractAdditionalConfigurations(
-		tmpDir,
-		workflowData,
-		importsResult,
-		"# Test\n\nContent",
-		safeOutputs,
-	)
-
+	result, err := compiler.resolveSafeOutputs(workflowData, tmpDir, "# Test\\n\\nContent", importsResult, safeOutputs)
 	require.NoError(t, err)
-	assert.NotNil(t, workflowData.SafeOutputs)
-	assert.Equal(t, safeOutputs, workflowData.SafeOutputs)
+	assert.NotNil(t, result.config)
+	assert.Equal(t, safeOutputs, result.config)
 }
 
 func TestResolveAgentStepsWithMergedJobs(t *testing.T) {
@@ -1496,7 +1484,7 @@ func TestResolveAgentStepsWithMergedJobs(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, workflowData.Jobs)
 	require.Nil(t, workflowData.Steps)
-	applyResolutionResults(workflowData, &resolutionResults{agentSteps: result})
+	workflowData = assembleWorkflow(*workflowData, authoredChoice(workflowData), &resolvedSections{steps: result, triggers: &triggerResult{summary: workflowData.Triggers}, defaults: &resolvedDefaults{tools: workflowData.Tools, outputs: workflowData.SafeOutputs}})
 	steps, err := workflowData.AgentJobSteps()
 	require.NoError(t, err)
 	require.Len(t, steps, 2)
@@ -1513,7 +1501,7 @@ func TestTriggerResultPreservesSourceAndConditionOrder(t *testing.T) {
 	}}
 	data := &WorkflowData{Triggers: triggers.Summarize(fm), If: "github.actor != 'bot'"}
 	data.Triggers.YAML = "on:\n  # Keep this comment\n  pull_request:"
-	result, err := NewCompiler().processOnSectionAndFilters(fm, data, "review.md")
+	result, err := NewCompiler().processOnSectionAndFilters(fm, data, "review.md", &triggerResult{summary: data.Triggers, condition: data.If})
 	require.NoError(t, err)
 	assert.False(t, result.commandGenerated)
 	assert.Equal(t, data.Triggers.YAML, result.summary.YAML)
@@ -1539,7 +1527,7 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
-	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile, &triggerResult{summary: workflowData.Triggers, condition: workflowData.If})
 
 	require.NoError(t, err)
 	// Basic validation that processing succeeded
@@ -1565,7 +1553,7 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
-	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile, &triggerResult{summary: workflowData.Triggers, condition: workflowData.If})
 
 	require.NoError(t, err)
 	// Verify draft filter was processed
@@ -1591,7 +1579,7 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
-	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile, &triggerResult{summary: workflowData.Triggers, condition: workflowData.If})
 
 	require.NoError(t, err)
 	assert.NotNil(t, workflowData)
@@ -1616,7 +1604,7 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
-	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	_, err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile, &triggerResult{summary: workflowData.Triggers, condition: workflowData.If})
 
 	require.NoError(t, err)
 	assert.NotNil(t, workflowData)
@@ -2038,7 +2026,7 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 		// Missing: network, concurrency, run-name, env, if, runs-on, environment, container, cache
 	}
 
-	compiler.extractYAMLSections(frontmatter, workflowData)
+	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
@@ -2180,6 +2168,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	}
 
 	engineSetup := &engineSetupResult{
+		agenticEngine: NewCopilotEngine(),
 		engineSetting: "copilot",
 		engineConfig:  &EngineConfig{ID: "copilot"},
 		networkSlice:  NetworkPermissions{Allowed: []string{"defaults"}},
@@ -2189,7 +2178,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, PromptConfig{})
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
 	require.NoError(t, err)
 
 	// Verify all mappings
@@ -2423,7 +2412,7 @@ func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
 				"job-discriminator": "${{ inputs.finding_id }}",
 			},
 		}
-		compiler.extractYAMLSections(frontmatter, workflowData)
+		workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
 		assert.Equal(t, "${{ inputs.finding_id }}", workflowData.ConcurrencyJobDiscriminator,
 			"ConcurrencyJobDiscriminator should be populated from frontmatter")
 		assert.NotContains(t, workflowData.Concurrency, "job-discriminator",
@@ -2438,7 +2427,7 @@ func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
 				"group": "gh-aw-${{ github.workflow }}",
 			},
 		}
-		compiler.extractYAMLSections(frontmatter, workflowData)
+		workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
 		assert.Empty(t, workflowData.ConcurrencyJobDiscriminator,
 			"ConcurrencyJobDiscriminator should be empty when not in frontmatter")
 	})

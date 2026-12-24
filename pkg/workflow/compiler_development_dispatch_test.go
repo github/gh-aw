@@ -70,7 +70,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 func TestDryRunWorkflowDispatchRejectsInvalidTriggers(t *testing.T) {
 	for _, source := range []string{"on: 42\n", "on: true\n", "on: [push, 42]\n", "on: [push, {}]\n", "- push\n"} {
 		t.Run(source, func(t *testing.T) {
-			require.Error(t, prepareDryRunWorkflowDispatch(&WorkflowData{Triggers: TriggerSummary{YAML: source}}))
+			require.Error(t, prepareDryRunWorkflowDispatch(&TriggerSummary{YAML: source}))
 		})
 	}
 }
@@ -104,7 +104,7 @@ func TestDryRunWorkflowDispatchPreservesTriggers(t *testing.T) {
 			data := &WorkflowData{Triggers: TriggerSummary{YAML: source}}
 			var before struct{ On map[string]any }
 			require.NoError(t, yaml.Unmarshal([]byte(source), &before))
-			require.NoError(t, prepareDryRunWorkflowDispatch(data))
+			require.NoError(t, prepareDryRunWorkflowDispatch(&data.Triggers))
 			var after struct{ On map[string]any }
 			require.NoError(t, yaml.Unmarshal([]byte(data.Triggers.YAML), &after))
 			require.Contains(t, after.On, "workflow_dispatch")
@@ -116,7 +116,7 @@ func TestDryRunWorkflowDispatchPreservesTriggers(t *testing.T) {
 				assert.Equal(t, source, data.Triggers.YAML, "existing dispatch should not rewrite triggers")
 			}
 			first := data.Triggers.YAML
-			require.NoError(t, prepareDryRunWorkflowDispatch(data))
+			require.NoError(t, prepareDryRunWorkflowDispatch(&data.Triggers))
 			assert.Equal(t, first, data.Triggers.YAML, "dispatch preparation should be idempotent")
 		})
 	}

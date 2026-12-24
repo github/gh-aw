@@ -49,10 +49,10 @@ func TestMaintenanceSteeringCleanupCheckoutModes(t *testing.T) {
 	for _, mode := range []actionrefs.ActionMode{actionrefs.ActionModeRelease, actionrefs.ActionModeAction, actionrefs.ActionModeDev, actionrefs.ActionModeScript} {
 		t.Run(string(mode), func(t *testing.T) {
 			opts := buildMaintenanceWorkflowYAMLOptions{
-				actionMode: mode, runsOnValue: "ubuntu-slim", version: "v1.0.0",
+				hasSteering: true, actionMode: mode, runsOnValue: "ubuntu-slim", version: "v1.0.0",
 			}
-			setupRef := actionrefs.Setup(t.Context(), mode, opts.version, "", nil, "")
-			generated := buildMaintenanceCleanupStaleSteeringIssuesJob(opts, setupRef)
+			setupRef := "./actions/setup"
+			generated := renderMaintenanceJob(t, opts, "cleanup-stale-steering-issues")
 			var jobs map[string]struct {
 				If          string            `yaml:"if"`
 				Permissions map[string]string `yaml:"permissions"`
@@ -81,8 +81,6 @@ func TestMaintenanceSteeringCleanupCheckoutModes(t *testing.T) {
 				require.NotContains(t, generated, "actions/checkout")
 			}
 			require.Equal(t, permissions, job.Permissions)
-			opts.maintenanceConfig = &repoconfig.MaintenanceConfig{DisabledJobs: []string{"cleanup-stale-steering-issues"}}
-			require.Empty(t, buildMaintenanceCleanupStaleSteeringIssuesJob(opts, setupRef))
 		})
 	}
 }

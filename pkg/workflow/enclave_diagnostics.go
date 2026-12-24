@@ -2,7 +2,8 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
@@ -22,7 +23,7 @@ func enclaveDiagnosticsEnabled(input engineInput) bool {
 	return agent != nil && agent.EnclaveDebugPublic != nil && *agent.EnclaveDebugPublic
 }
 
-func validateEnclaveDiagnostics(data *WorkflowData) error {
+func validateEnclaveDiagnostics(data engineInput) error {
 	run := engineSettings(data)
 	return validateEnclaveDiagnosticsForSidecar(run, hasAWFRouterSidecar(run))
 }
@@ -71,63 +72,52 @@ func validateEnclaveDiagnosticsForSidecar(data *EngineRun, sidecar bool) error {
 	return nil
 }
 
-func generateEnclaveDiagnosticsPrepare(yaml *strings.Builder, data *WorkflowData) error {
-	if err := validateEnclaveDiagnostics(data); err != nil {
-		return err
-	}
-	if !enclaveDiagnosticsEnabled(data) {
-		return nil
-	}
-	yaml.WriteString("      - name: Prepare public Docker enclave diagnostics\n")
-	yaml.WriteString("        id: prepare_enclave_diagnostics\n")
-	yaml.WriteString("        env:\n")
-	writeFormattedYAML(yaml, "          DEBUG_RUN_KEY: %s\n", enclaveDiagnosticsRunKey)
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          set -euo pipefail\n")
-	yaml.WriteString("          staging_dir=\"${RUNNER_TEMP}/awf-collector-install-${DEBUG_RUN_KEY}\"\n")
-	yaml.WriteString("          installer_dir=\"\"\n")
-	yaml.WriteString("          cleanup() {\n")
-	yaml.WriteString("            rm -rf -- \"$staging_dir\"\n")
-	yaml.WriteString("            if [[ -n \"$installer_dir\" ]]; then /usr/bin/sudo -n /usr/bin/rm -rf -- \"$installer_dir\"; fi\n")
-	yaml.WriteString("          }\n")
-	yaml.WriteString("          trap cleanup EXIT\n")
-	yaml.WriteString("          DIAGNOSTICS_STAGING=\"$staging_dir\" NODE_OPTIONS= NODE_PATH= node \"${RUNNER_TEMP}/gh-aw/actions/install_enclave_diagnostics.cjs\"\n")
-	yaml.WriteString("          installer_dir=$(/usr/bin/sudo -n /usr/bin/mktemp -d /var/lib/awf-enclave-diagnostics-install.XXXXXX)\n")
-	yaml.WriteString("          [[ \"$installer_dir\" == /var/lib/awf-enclave-diagnostics-install.* ]]\n")
-	yaml.WriteString("          installer_path=\"$installer_dir/install_enclave_diagnostics.py\"\n")
-	yaml.WriteString("          /usr/bin/sudo -n /usr/bin/install -o root -g root -m 0500 -- \"${RUNNER_TEMP}/gh-aw/actions/install_enclave_diagnostics.py\" \"$installer_path\"\n")
-	yaml.WriteString("          installer_sha256=$(/usr/bin/sudo -n /usr/bin/sha256sum \"$installer_path\")\n")
-	writeFormattedYAML(yaml, "          [[ \"${installer_sha256%%%% *}\" == \"%s\" ]]\n", enclaveDiagnosticsInstallerSHA)
-	yaml.WriteString("          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- /usr/bin/python3 -I \"$installer_path\" \"$staging_dir/node.tar.xz\" \"$staging_dir/collector.cjs\"\n")
-	writeFormattedYAML(yaml, "          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- %s/node %s/collector.cjs prepare docker \"$DEBUG_RUN_KEY\" \"$(id -u)\" \"$(id -g)\"\n", enclaveDiagnosticsRoot, enclaveDiagnosticsRoot)
-	return nil
+func generateEnclaveDiagnosticsPrepare() actions.RunStep {
+	step := actions.RunStep{Run: fmt.Sprintf(`set -euo pipefail
+staging_dir="${RUNNER_TEMP}/awf-collector-install-${DEBUG_RUN_KEY}"
+installer_dir=""
+cleanup() {
+  rm -rf -- "$staging_dir"
+  if [[ -n "$installer_dir" ]]; then /usr/bin/sudo -n /usr/bin/rm -rf -- "$installer_dir"; fi
+}
+trap cleanup EXIT
+DIAGNOSTICS_STAGING="$staging_dir" NODE_OPTIONS= NODE_PATH= node "${RUNNER_TEMP}/gh-aw/actions/install_enclave_diagnostics.cjs"
+installer_dir=$(/usr/bin/sudo -n /usr/bin/mktemp -d /var/lib/awf-enclave-diagnostics-install.XXXXXX)
+[[ "$installer_dir" == /var/lib/awf-enclave-diagnostics-install.* ]]
+installer_path="$installer_dir/install_enclave_diagnostics.py"
+/usr/bin/sudo -n /usr/bin/install -o root -g root -m 0500 -- "${RUNNER_TEMP}/gh-aw/actions/install_enclave_diagnostics.py" "$installer_path"
+installer_sha256=$(/usr/bin/sudo -n /usr/bin/sha256sum "$installer_path")
+[[ "${installer_sha256%%%% *}" == "%s" ]]
+/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- /usr/bin/python3 -I "$installer_path" "$staging_dir/node.tar.xz" "$staging_dir/collector.cjs"
+/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- %s/node %s/collector.cjs prepare docker "$DEBUG_RUN_KEY" "$(id -u)" "$(id -g)"
+`, enclaveDiagnosticsInstallerSHA, enclaveDiagnosticsRoot, enclaveDiagnosticsRoot)}
+	step.Name = "Prepare public Docker enclave diagnostics"
+	step.ID = "prepare_enclave_diagnostics"
+	step.SetEnv("DEBUG_RUN_KEY", actions.Literal(enclaveDiagnosticsRunKey))
+	return step
 }
 
-func generateEnclaveDiagnosticsCollect(yaml *strings.Builder, data *WorkflowData) {
-	if !enclaveDiagnosticsEnabled(data) {
-		return
-	}
-	yaml.WriteString("      - name: Collect public Docker enclave diagnostics\n")
-	yaml.WriteString("        id: collect_enclave_diagnostics\n")
-	yaml.WriteString("        if: always() && steps.prepare_enclave_diagnostics.outcome == 'success' && steps.agentic_execution.outcome != 'skipped'\n")
-	yaml.WriteString("        env:\n")
-	writeFormattedYAML(yaml, "          DEBUG_RUN_KEY: %s\n", enclaveDiagnosticsRunKey)
-	yaml.WriteString("          EXECUTION_OUTCOME: ${{ steps.agentic_execution.outcome }}\n")
-	yaml.WriteString("        run: |\n")
-	yaml.WriteString("          set -euo pipefail\n")
-	yaml.WriteString("          printf 'AWF execution outcome: %s\\n' \"$EXECUTION_OUTCOME\"\n")
-	writeFormattedYAML(yaml, "          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- %s/node %s/collector.cjs collect docker \"$DEBUG_RUN_KEY\" \"$(id -u)\" \"$(id -g)\"\n", enclaveDiagnosticsRoot, enclaveDiagnosticsRoot)
-	yaml.WriteString(enclaveDiagnosticsUploadStep())
+func generateEnclaveDiagnosticsCollect() actions.RunStep {
+	step := actions.RunStep{Run: fmt.Sprintf(`set -euo pipefail
+printf 'AWF execution outcome: %%s\n' "$EXECUTION_OUTCOME"
+/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- %s/node %s/collector.cjs collect docker "$DEBUG_RUN_KEY" "$(id -u)" "$(id -g)"
+`, enclaveDiagnosticsRoot, enclaveDiagnosticsRoot)}
+	step.Name = "Collect public Docker enclave diagnostics"
+	step.ID = "collect_enclave_diagnostics"
+	step.If = actions.Context("always() && steps.prepare_enclave_diagnostics.outcome == 'success' && steps.agentic_execution.outcome != 'skipped'")
+	step.SetEnv("DEBUG_RUN_KEY", actions.Literal(enclaveDiagnosticsRunKey))
+	step.SetEnv("EXECUTION_OUTCOME", actions.Literal("${{ steps.agentic_execution.outcome }}"))
+	return step
 }
 
-func enclaveDiagnosticsUploadStep() string {
-	return "      - name: Upload validated public enclave diagnostics or safe collection status\n" +
-		"        id: upload_enclave_diagnostics\n" +
-		"        if: always() && steps.prepare_enclave_diagnostics.outcome == 'success' && steps.collect_enclave_diagnostics.outcome != 'skipped'\n" +
-		"        uses: " + enclaveDiagnosticsUploadAction + "\n" +
-		"        with:\n" +
-		"          name: public-enclave-debug-" + enclaveDiagnosticsRunKey + "\n" +
-		"          path: " + enclaveDiagnosticsRoot + "/" + enclaveDiagnosticsRunKey + "/upload/\n" +
-		"          if-no-files-found: warn\n" +
-		"          retention-days: 1\n"
+func enclaveDiagnosticsUploadStep() actions.ActionStep {
+	step := actions.ActionStep{Uses: enclaveDiagnosticsUploadAction}
+	step.Name = "Upload validated public enclave diagnostics or safe collection status"
+	step.ID = "upload_enclave_diagnostics"
+	step.If = actions.Context("always() && steps.prepare_enclave_diagnostics.outcome == 'success' && steps.collect_enclave_diagnostics.outcome != 'skipped'")
+	step.SetWith("name", actions.Literal("public-enclave-debug-"+enclaveDiagnosticsRunKey))
+	step.SetWith("path", actions.Literal(enclaveDiagnosticsRoot+"/"+enclaveDiagnosticsRunKey+"/upload/"))
+	step.SetWith("if-no-files-found", actions.Literal("warn"))
+	step.SetWith("retention-days", actions.Number(1))
+	return step
 }

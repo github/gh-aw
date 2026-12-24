@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"fmt"
 	"path"
 	"regexp"
 	"slices"
@@ -9,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 )
 
@@ -24,7 +24,7 @@ var directPRTargetExpression = regexp.MustCompile(`^\$\{\{\s*(?:inputs|github\.e
 // checkout_pr_branch.cjs fetches refs/pull/<n>/head (the untrusted PR head),
 // which replaces any safe base-SHA checkout and is inaccessible for fork PRs.
 func ShouldGeneratePRCheckoutStep(data *WorkflowData) bool {
-	if data.Checkout.Disabled || data.Triggers.PullRequestTargetOnly() || isPRCheckoutDisabled(data) {
+	if data.Checkout.Disabled || data.Triggers.PullRequestTargetOnly() || isPRCheckoutDisabled(data.Checkout.Entries) {
 		return false
 	}
 	if !canRestoreAgentConfigFolders(data) {
@@ -33,11 +33,8 @@ func ShouldGeneratePRCheckoutStep(data *WorkflowData) bool {
 	return data.Permissions.HasContentsReadAccess()
 }
 
-func isPRCheckoutDisabled(data *WorkflowData) bool {
-	if data == nil {
-		return false
-	}
-	for _, checkout := range data.Checkout.Entries {
+func isPRCheckoutDisabled(entries []*CheckoutConfig) bool {
+	for _, checkout := range entries {
 		if checkout != nil && checkout.PullRequest != nil && !*checkout.PullRequest {
 			return true
 		}
@@ -45,7 +42,7 @@ func isPRCheckoutDisabled(data *WorkflowData) bool {
 	return false
 }
 
-func (c *compilation) shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
+func shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
 	return ShouldGeneratePRCheckoutStep(data) ||
 		(dynamicWorkflowsEnabled(engine, data.Engine) && canRestoreAgentConfigFolders(data))
 }
@@ -118,65 +115,39 @@ func sortedUniqueStrings(values []string) []string {
 	return result
 }
 
-// generateSaveBaseGitHubFoldersStep generates step strings (for the activation job) that
-// snapshot agent config folders and root instruction files from the workspace into
-// /tmp/gh-aw/base/. The folder and file lists contain platform defaults, the selected
-// engine's manifests, and ambient folders.
-//
-// folders: the agent config directories to snapshot (e.g. ".agents", ".claude", ".github")
-// files:   the root instruction files to snapshot (e.g. "AGENTS.md", "CLAUDE.md")
-func generateSaveBaseGitHubFoldersStep(folders, files []string, stageCopilotSDKAgents bool) []string {
-	var lines []string
-	lines = append(lines, "      - name: Save agent config folders for base branch restoration\n")
-	lines = append(lines, "        env:\n")
-	lines = append(lines, fmt.Sprintf("          GH_AW_AGENT_FOLDERS: \"%s\"\n", strings.Join(folders, " ")))
-	lines = append(lines, fmt.Sprintf("          GH_AW_AGENT_FILES: \"%s\"\n", strings.Join(files, " ")))
-	if stageCopilotSDKAgents {
-		lines = append(lines, "          GH_AW_STAGE_COPILOT_SDK_AGENTS: \"true\"\n")
+func generateSaveBaseGitHubFoldersStep(folders, files []string, stage bool) actions.RunStep {
+	step := actions.RunStep{Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/save_base_github_folders.sh\"\n"}
+	step.Name = "Save agent config folders for base branch restoration"
+	step.SetEnv("GH_AW_AGENT_FOLDERS", actions.Literal(strings.Join(folders, " ")))
+	step.SetEnv("GH_AW_AGENT_FILES", actions.Literal(strings.Join(files, " ")))
+	if stage {
+		step.SetEnv("GH_AW_STAGE_COPILOT_SDK_AGENTS", actions.Literal("true"))
 	}
-	lines = append(lines, "        run: |\n")
-	lines = append(lines, "          bash \"${RUNNER_TEMP}/gh-aw/actions/save_base_github_folders.sh\"\n")
-	return lines
+	return step
 }
 
-// generateRestoreBaseGitHubFoldersStep generates a step (for the agent job) that restores
-// engine-declared agent config folders and files from the activation artifact.
-// This prevents fork PRs from injecting malicious skill or instruction files.
-// With afterPRCheckout set, restoration requires a successful PR checkout.
-// Otherwise it runs whenever the activation snapshot is available.
-//
-// folders: the agent config directories to restore (must match save step)
-// files:   the root instruction files to restore (must match save step)
-func generateRestoreBaseGitHubFoldersStep(yaml *strings.Builder, folders, files []string, afterPRCheckout bool) {
-	prLog.Print("Generating step to restore agent config folders from base branch")
-	yaml.WriteString("      - name: Restore agent config folders from base branch\n")
+func restoreBaseGitHubFoldersStep(folders, files []string, afterPRCheckout bool) actions.RunStep {
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/restore_base_github_folders.sh"`}
+	step.Name = "Restore agent config folders from base branch"
+	step.SetEnv("GH_AW_AGENT_FOLDERS", actions.Literal(strings.Join(folders, " ")))
+	step.SetEnv("GH_AW_AGENT_FILES", actions.Literal(strings.Join(files, " ")))
 	if afterPRCheckout {
-		yaml.WriteString("        if: steps.checkout-pr.outputs.checked_out == 'true'\n")
-	}
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_AGENT_FOLDERS: \"" + strings.Join(folders, " ") + "\"\n")
-	yaml.WriteString("          GH_AW_AGENT_FILES: \"" + strings.Join(files, " ") + "\"\n")
-	if afterPRCheckout {
-		yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/restore_base_github_folders.sh\"\n")
+		step.If = actions.Context("steps.checkout-pr.outputs.checked_out == 'true'")
 	} else {
-		yaml.WriteString("        run: |\n")
-		yaml.WriteString("          if [ -d /tmp/gh-aw/base ]; then\n")
-		yaml.WriteString("            bash \"${RUNNER_TEMP}/gh-aw/actions/restore_base_github_folders.sh\"\n")
-		yaml.WriteString("          fi\n")
+		step.Run = "if [ -d /tmp/gh-aw/base ]; then\n  " + step.Run + "\nfi\n"
 	}
+	return step
 }
 
-// generatePRReadyForReviewCheckout generates a step to checkout the PR branch when PR context is available
-func (c *compilation) generatePRReadyForReviewCheckout(yaml *strings.Builder, data *WorkflowData) {
+// Keep this script on the legacy path until Windows setup imports can be
+// converted without changing the generated runner.temp references.
+func generatePRReadyForReviewCheckout(yaml *strings.Builder, data *WorkflowData, useRequire bool, pins actionPinServices) {
 	prLog.Print("Generating PR checkout step")
 	// Check that permissions allow contents read access
 	if !ShouldGeneratePRCheckoutStep(data) {
 		prLog.Print("Skipping PR checkout step: no contents read access")
 		return // No contents read access, cannot checkout
 	}
-
-	// Determine script loading method based on action mode
-	useRequire := c.setupSource(data).ref != ""
 
 	// Always add the step with a condition that checks if PR context is available
 	yaml.WriteString("      - name: Checkout PR branch\n")
@@ -196,7 +167,7 @@ func (c *compilation) generatePRReadyForReviewCheckout(yaml *strings.Builder, da
 		BuildEventTypeEquals("workflow_dispatch"),
 	)
 	RenderConditionAsIf(yaml, condition, "          ")
-	writePRReadyForReviewCheckoutAction(yaml, data, useRequire, c.pinServices())
+	writePRReadyForReviewCheckoutAction(yaml, data, useRequire, pins)
 }
 
 func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowData, useRequire bool, pins ...actionPinServices) {

@@ -81,6 +81,9 @@ func generateDynamicTools(reads *workflowReadRecorder, data *WorkflowData, markd
 		}
 	}
 
+	if data.SafeOutputs == nil {
+		return dynamicTools, nil
+	}
 	// Add custom job tools from SafeOutputs.Jobs
 	if isWorkQueueParticipant(data) && len(data.SafeOutputs.Steps) > 0 {
 		dynamicTools = append(dynamicTools, generateCustomJobToolDefinition("raw_steps", &SafeJobConfig{
@@ -135,10 +138,6 @@ func generateDynamicTools(reads *workflowReadRecorder, data *WorkflowData, markd
 	if data.SafeOutputs.DispatchWorkflow != nil && len(data.SafeOutputs.DispatchWorkflow.Workflows) > 0 {
 		safeOutputsConfigLog.Printf("Adding %d dispatch_workflow tools", len(data.SafeOutputs.DispatchWorkflow.Workflows))
 
-		if data.SafeOutputs.DispatchWorkflow.WorkflowFiles == nil {
-			data.SafeOutputs.DispatchWorkflow.WorkflowFiles = make(map[string]string)
-		}
-
 		for _, workflowName := range data.SafeOutputs.DispatchWorkflow.Workflows {
 			fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 			if err != nil {
@@ -147,14 +146,12 @@ func generateDynamicTools(reads *workflowReadRecorder, data *WorkflowData, markd
 				continue
 			}
 
-			workflowPath, extension, useMD, found := fileResult.toolSource()
+			workflowPath, _, useMD, found := fileResult.toolSource()
 			if !found {
 				safeOutputsConfigLog.Printf("Warning: no workflow file found for %s (checked .lock.yml, .yml, .md)", workflowName)
 				dynamicTools = append(dynamicTools, generateDispatchWorkflowTool(workflowName, make(map[string]any), data.SafeOutputs.DispatchWorkflow.AllowedRefs, false))
 				continue
 			}
-
-			data.SafeOutputs.DispatchWorkflow.WorkflowFiles[workflowName] = extension
 
 			var workflowInputs map[string]any
 			var inputsErr error
@@ -194,10 +191,6 @@ func generateDynamicTools(reads *workflowReadRecorder, data *WorkflowData, markd
 	if data.SafeOutputs.CallWorkflow != nil && len(data.SafeOutputs.CallWorkflow.Workflows) > 0 {
 		safeOutputsConfigLog.Printf("Adding %d call_workflow tools", len(data.SafeOutputs.CallWorkflow.Workflows))
 
-		if data.SafeOutputs.CallWorkflow.WorkflowFiles == nil {
-			data.SafeOutputs.CallWorkflow.WorkflowFiles = make(map[string]string)
-		}
-
 		for _, workflowName := range data.SafeOutputs.CallWorkflow.Workflows {
 			fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 			if err != nil {
@@ -206,15 +199,12 @@ func generateDynamicTools(reads *workflowReadRecorder, data *WorkflowData, markd
 				continue
 			}
 
-			workflowPath, extension, useMD, found := fileResult.toolSource()
+			workflowPath, _, useMD, found := fileResult.toolSource()
 			if !found {
 				safeOutputsConfigLog.Printf("Warning: no workflow file found for %s (checked .lock.yml, .yml, .md)", workflowName)
 				dynamicTools = append(dynamicTools, generateCallWorkflowTool(workflowName, make(map[string]any)))
 				continue
 			}
-
-			relativePath := fmt.Sprintf("./.github/workflows/%s%s", workflowName, extension)
-			data.SafeOutputs.CallWorkflow.WorkflowFiles[workflowName] = relativePath
 
 			var workflowInputs map[string]any
 			var inputsErr error
@@ -324,23 +314,21 @@ func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, mark
 		}
 		return string(result), nil
 	}
-	if data.SafeOutputs == nil {
-		copied := *data
-		copied.SafeOutputs = &SafeOutputsConfig{}
-		data = &copied
+	outputs := data.SafeOutputs
+	if outputs == nil {
+		outputs = &SafeOutputsConfig{}
 	}
-
 	safeOutputsConfigLog.Print("Generating tools meta JSON for workflow")
 
 	enabledTools := computeEnabledToolNames(data)
 
-	meta := safeoutputs.NewToolsMeta(data.SafeOutputs)
+	meta := safeoutputs.NewToolsMeta(outputs)
 	meta.WorkQueueScoped = isWorkQueueWorker(data)
 	for toolName := range enabledTools {
-		if suffix := enhanceToolDescription(toolName, "", data.SafeOutputs); suffix != "" {
+		if suffix := enhanceToolDescription(toolName, "", outputs); suffix != "" {
 			meta.DescriptionSuffixes[toolName] = suffix
 		}
-		if param := safeoutputs.ComputeRepoParamForTool(toolName, data.SafeOutputs); param != nil {
+		if param := safeoutputs.ComputeRepoParamForTool(toolName, outputs); param != nil {
 			meta.RepoParams[toolName] = param
 		}
 	}
@@ -353,10 +341,10 @@ func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, mark
 	if dynamicTools != nil {
 		meta.DynamicTools = dynamicTools
 	}
-	if data.SafeOutputs.AddLabels != nil && data.SafeOutputs.AddLabels.ItemSchema != nil {
+	if outputs.AddLabels != nil && outputs.AddLabels.ItemSchema != nil {
 		itemSchema, itemSchemaErr := normalizedAddLabelsItemSchema(
-			data.SafeOutputs.AddLabels.ItemSchema,
-			safeoutputs.IssueIntentRequired(data.SafeOutputs.AddLabels.IssueIntent),
+			outputs.AddLabels.ItemSchema,
+			safeoutputs.IssueIntentRequired(outputs.AddLabels.IssueIntent),
 		)
 		if itemSchemaErr != nil {
 			return "", itemSchemaErr

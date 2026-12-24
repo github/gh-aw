@@ -137,30 +137,29 @@ func TestGetEngineArtifactPaths_GeminiEngine(t *testing.T) {
 
 // TestGenerateEngineOutputCleanup_NoOutputFiles verifies that engines with no declared
 // output files produce no cleanup YAML.
+func TestGenerateEngineOutputCleanupExpression(t *testing.T) {
+	const path = "reports/${{ github.run_id }}.json"
+	cleanup, ok := generateCleanupStep([]string{path})
+	require.True(t, ok)
+	var output strings.Builder
+	installation{engineScriptStep(cleanup)}.emit(new(agentResult), &output)
+	require.Contains(t, output.String(), "rm -fr "+path)
+}
+
 func TestGenerateEngineOutputCleanup_NoOutputFiles(t *testing.T) {
-	compiler := NewCompiler()
-	var yaml strings.Builder
-
-	// Claude has no declared output files
-	claudeEngine := NewClaudeEngine()
-	compiler.standaloneSteps().generateEngineOutputCleanup(&yaml, claudeEngine)
-
-	assert.Empty(t, yaml.String(), "generateEngineOutputCleanup should produce no output for engines with no declared files")
+	_, ok := generateCleanupStep(NewClaudeEngine().GetDeclaredOutputFiles())
+	assert.False(t, ok)
 }
 
 // TestGenerateEngineOutputCleanup_WithWorkspaceFiles verifies that workspace files
 // (outside /tmp/gh-aw/) get a cleanup step while /tmp/gh-aw/ files do not.
 func TestGenerateEngineOutputCleanup_WithWorkspaceFiles(t *testing.T) {
-	compiler := NewCompiler()
-	var yaml strings.Builder
-
 	// Codex declares /tmp/gh-aw/ files; those shouldn't get a rm -fr cleanup
 	codexEngine := NewCodexEngine()
 	declaredFiles := codexEngine.GetDeclaredOutputFiles()
 	require.NotEmpty(t, declaredFiles, "Codex must declare files for this test")
 
-	compiler.standaloneSteps().generateEngineOutputCleanup(&yaml, codexEngine)
-	result := yaml.String()
+	step, ok := generateCleanupStep(declaredFiles)
 
 	// If all Codex output files are under /tmp/gh-aw/, no cleanup step should be emitted
 	allUnderTmpGhAw := true
@@ -172,8 +171,9 @@ func TestGenerateEngineOutputCleanup_WithWorkspaceFiles(t *testing.T) {
 	}
 
 	if allUnderTmpGhAw {
-		assert.Empty(t, result, "no cleanup step should be emitted when all files are under /tmp/gh-aw/")
+		assert.False(t, ok, "no cleanup step should be emitted when all files are under /tmp/gh-aw/")
 	} else {
-		assert.Contains(t, result, "Clean up engine output files", "cleanup step should be present for workspace files")
+		require.True(t, ok)
+		assert.Equal(t, "Clean up engine output files", step.Name)
 	}
 }

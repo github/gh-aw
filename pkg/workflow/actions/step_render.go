@@ -4,13 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"go.yaml.in/yaml/v3"
 )
 
 // InsertStepEnv preserves the producer's order without changing its input maps.
@@ -69,7 +71,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			}
 			child.Kind = yaml.MappingNode
 			for _, name := range orderedKeys(entries, order) {
-				entry, err := stepScalar(entries[name], key == "env")
+				entry, err := stepScalar(entries[name], key == "env" && !opts.blockEnv[name], false)
 				if err != nil {
 					return "", err
 				}
@@ -96,7 +98,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			if strings.ContainsAny(comment, "\r\n") {
 				return "", fmt.Errorf("step %s comment must be a single line", key)
 			}
-			child, err = stepScalar(value, key == "working-directory")
+			child, err = stepScalar(value, key == "working-directory", key == "run")
 			if err != nil {
 				return "", err
 			}
@@ -121,6 +123,9 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 		lines := strings.Split(text, "\n")
 		quoteStepValues(lines, &doc)
 		text = strings.Join(lines, "\n")
+	}
+	if run.BlankLineAfter {
+		text += "\n"
 	}
 	return indentStep(text), nil
 }
@@ -169,13 +174,26 @@ func addStepField(parent *yaml.Node, key string, value *yaml.Node, comment strin
 	parent.Content = append(parent.Content, name, value)
 }
 
-func stepScalar(value any, env bool) (*yaml.Node, error) {
+func stepScalar(value any, env, run bool) (*yaml.Node, error) {
+	// Number inputs lower to float64, which YAML can emit as 3.2e+07 instead of 32000000.
+	if n, ok := value.(float64); ok && n >= math.MinInt64 && n < 1<<63 && math.Trunc(n) == n {
+		value = int64(n)
+	}
 	var node yaml.Node
 	if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
+	// Keep plain shell commands plain, including URLs with fragments.
+	if run && node.Style == 0 {
+		return &node, nil
+	}
 	if text, ok := value.(string); ok && (!strings.Contains(text, "\n") || env && !strings.HasPrefix(text, "\n")) {
-		if node.Style == yaml.SingleQuotedStyle || env && !strings.Contains(text, "${{") || needsStepQuotes(text) {
+		// An internal "- " (such as the shell's -- separator) cannot start a YAML sequence.
+		check := text
+		if run && !strings.HasPrefix(text, "- ") {
+			check = strings.ReplaceAll(text, "- ", "x ")
+		}
+		if node.Style == yaml.SingleQuotedStyle || env && !strings.Contains(text, "${{") || needsStepQuotes(check) {
 			node.Style = yaml.DoubleQuotedStyle
 		}
 	}

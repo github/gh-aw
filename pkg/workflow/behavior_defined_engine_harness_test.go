@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 
 	"github.com/stretchr/testify/assert"
@@ -32,6 +33,35 @@ spawnSync(cmd, process.argv.slice(3), { stdio: "inherit" });
 `,
 		},
 	}
+}
+
+func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
+	launch := engineExecution{
+		setup:   installation{{typed: actions.RunStep{Run: "prepare"}}},
+		header:  executionHeader(NewMainEngineRun(&WorkflowData{}), "Launch", ""),
+		command: `${{ vars.ENGINE_COMMAND }} "$@"`,
+		env:     map[string]string{"ENDPOINT": "${{ vars.API_URL }}"},
+	}
+	typed, text := launch.prepared(&mainLaunch{})
+	require.Equal(t, launch.setup, typed)
+	require.Len(t, text, 1)
+	rendered := strings.Join(text[0], "\n")
+	require.Contains(t, rendered, launch.command)
+	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
+	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+}
+
+func TestMainLaunchPreservesSetupExpressions(t *testing.T) {
+	def := newHarnessEngineDefinition()
+	def.Behaviors.ConfigFile = &EngineConfigFileDefinition{StepName: "Write Config", Path: "config", Content: "${{ github.ref }}"}
+	def.Behaviors.LogParser = `function parseLog() { return "${{ github.job }}"; }`
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: def.ID}}), "agent.log")
+	require.Len(t, steps, 4)
+	require.Contains(t, strings.Join(steps[0], "\n"), "${{ github.ref }}")
+	require.Contains(t, strings.Join(steps[2], "\n"), "${{ github.job }}")
+	require.Contains(t, strings.Join(steps[2], "\n"), "if: always()")
 }
 
 func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {
@@ -417,11 +447,11 @@ func TestBehaviorDefinedEngineConfigFileDisablesSC2016(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 
-	step := strings.Join(engine.buildConfigFileStep(), "\n")
+	step := renderedSharedStep(engine.buildConfigFileStep())
 	assert.Contains(t, step, "# shellcheck disable=SC2016\n          BASE_CONFIG=")
 
 	def.Behaviors.ConfigFile.Content = `{"option":true}`
-	step = strings.Join(engine.buildConfigFileStep(), "\n")
+	step = renderedSharedStep(engine.buildConfigFileStep())
 	assert.NotContains(t, step, "# shellcheck disable=SC2016")
 }
 

@@ -4,27 +4,27 @@ import (
 	"strings"
 	"testing"
 
+	yamlparser "github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	yamlparser "github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/require"
 )
 
 func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
-	step := GitHubActionStep{"      - name: setup", "        with:", "          if: unchanged"}
-	for _, condition := range []string{"", "${{ success() || cancelled() }}"} {
-		input := append(GitHubActionStep{}, step...)
-		want := detectionStepCondition
-		if condition != "" {
-			input = append(input, "        if: "+condition)
-			want += " && (success() || cancelled())"
-		}
-		var parsed []map[string]any
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(acceptConditionalAction(input, detectionStepCondition).lines, "\n")), &parsed))
-		require.Equal(t, want, parsed[0]["if"])
-		require.Equal(t, map[string]any{"if": "unchanged"}, parsed[0]["with"])
-	}
+	installer := actions.ActionStep{Uses: "example/setup@v1"}
+	installer.If = actions.Context("success() || cancelled()")
+	installer.SetWith("if", actions.Literal("unchanged"))
+	gated := installStep{typed: installer}.withCondition(detectionStepCondition)
+	require.Equal(t, detectionStepCondition+" && (success() || cancelled())", gated.condition)
+	require.Contains(t, renderedSharedStep(gated.typed), "if: unchanged")
+	require.Equal(t, actions.Context("success() || cancelled()"), installer.If)
+
+	run := installStep{typed: actions.RunStep{Run: "echo 'if: unchanged'"}}.withCondition(detectionStepCondition)
+	require.Equal(t, detectionStepCondition, run.condition)
+	require.Contains(t, renderedSharedStep(run.typed), "if: unchanged")
 }
 
 func TestDetectorInstallationUsesReportedRoles(t *testing.T) {
@@ -47,7 +47,7 @@ func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, &WorkflowData{}, actionPinServices{}, detectionStepCondition)
 	var yaml strings.Builder
 	result := new(agentResult)
-	newJobBuilderCompiler().emitRuntimeSetupSteps(result, &yaml, steps, true)
+	emitRuntimeSetupSteps(result, &yaml, steps, true)
 	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{yaml.String()}, stepSlots: result.generatedSlots(0)}), "")
 	require.Contains(t, rendered, "Ensure Node.js is at daemon-visible path")
 	require.Equal(t, 2, strings.Count(rendered, "if: "+detectionStepCondition+" && (success() || cancelled())"))

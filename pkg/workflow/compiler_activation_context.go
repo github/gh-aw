@@ -178,7 +178,7 @@ func (c *compilation) addActivationWorkflowCallResolutionSteps(ctx *activationJo
 	}
 	if needsActivationHostRepoCheckout(ctx.data) {
 		compilerActivationJobLog.Print("Adding resolve-host-repo step for workflow_call trigger")
-		ctx.steps = append(ctx.steps, c.generateResolveHostRepoStep(ctx.data))
+		ctx.addGenerated(generateResolveHostRepoStep(c.getCachedActionPin("actions/github-script")))
 	}
 	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		compilerActivationJobLog.Print("Adding artifact prefix computation step for workflow_call trigger")
@@ -220,18 +220,19 @@ func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
 func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext, engine CodingAgentEngine) {
 	ctx.engine = engine
 	compilerActivationJobLog.Print("Generating aw_info step in activation job")
-	if decisionStep := generateModelRoutingDecisionStep(ctx.data); decisionStep != "" {
-		ctx.steps = append(ctx.steps, decisionStep)
+	if isModelRoutingRuntimeGuarded(ctx.data) {
+		ctx.addGenerated(generateModelRoutingDecisionStep(ctx.data.Engine, ctx.data.Experiments.Variants()))
 		ctx.outputs[modelRoutingDecisionOutput] = "${{ steps." + modelRoutingDecisionStepID + ".outputs." + modelRoutingDecisionOutput + " }}"
 		if isModelRoutingDynamic(ctx.data) {
 			ctx.outputs[modelRoutingModeOutput] = "${{ " + modelRoutingModeInActivation + " }}"
 			ctx.outputs[modelSelectorOutput] = "${{ " + modelSelectorInActivation + " }}"
 		}
 	}
-	var awInfoYAML strings.Builder
-	c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.reserve(activationRunInfoSlot)
-	ctx.steps = append(ctx.steps, awInfoYAML.String())
+	ctx.addGenerated(ctx.awInfoStep(awInfoSettings{
+		build: c.settings.compilerBuild, pin: c.getCachedActionPin("actions/github-script"),
+		workflowContext: c.settings.executingWorkflowContext(ctx.data.Triggers.YAML),
+		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(ctx.data), dryRun: c.settings.dryRun,
+	}))
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"

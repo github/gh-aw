@@ -3,7 +3,9 @@ package workflow
 import (
 	"fmt"
 	"maps"
+	"strconv"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
@@ -28,7 +30,7 @@ func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *ap
 	}
 	c.appendLedgerTransactionsArtifactUpload(data, &state)
 	c.appendSarifArtifactUploadStep(data, agentArtifactPrefix, &state)
-	if err := c.appendCustomActionSteps(data, in.markdownPath, &state); err != nil {
+	if err := c.appendCustomActionSteps(data, &state); err != nil {
 		return nil, err
 	}
 	addNamedSafeOutputHandlerOutputs(data, state.outputs)
@@ -81,8 +83,14 @@ func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *saf
 			}
 		}
 	}
-	state.slots = append(state.slots, jobsteps.Slot{Before: len(state.steps), Steps: c.connectorGitHubAppSteps(data, "safe-output", routes)})
-	state.steps = append(state.steps, c.connectorIdentitySteps(data, "safe-output", routes)...)
+	timeout := ""
+	if len(routes["safe-output"].brokers) > 0 {
+		timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
+		if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
+			timeout = override
+		}
+	}
+	state.slots = append(state.slots, generatedAt(len(state.steps), c.connectorSteps(data.Connectors.Resolved, data.Engine, "safe-output", routes, timeout)...))
 	if !isWorkQueueParticipant(data) && len(data.SafeOutputs.Scripts) > 0 {
 		consolidatedSafeOutputsJobLog.Printf("Adding setup step for %d custom safe-output script(s)", len(data.SafeOutputs.Scripts))
 		scriptSetupSteps, err := buildCustomScriptFilesStep(data.SafeOutputs.Scripts)
@@ -131,7 +139,7 @@ func (c *compilation) appendHandlerManagerStep(appTokens *appTokenOrigins, engin
 		state.steps = append(state.steps, handlerManagerSteps...)
 		checkouts := NewCheckoutManager(data.Checkout.Entries)
 		checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
-		state.steps = append(state.steps, checkouts.unsignedPushCleanupSteps()...)
+		state.slots = append(state.slots, generatedAt(len(state.steps), checkouts.unsignedPushCleanupSteps()...))
 		state.safeOutputStepNames = append(state.safeOutputStepNames, "process_safe_outputs")
 		addHandlerManagerOutputs(data, state.outputs)
 	}
@@ -149,16 +157,13 @@ func (c *compilation) appendSarifArtifactUploadStep(data *WorkflowData, agentArt
 	}
 }
 
-// appendCustomActionSteps resolves and appends the steps for any custom safe-output actions
+// appendCustomActionSteps appends the steps for any custom safe-output actions
 // declared by the workflow, recording a step name for each so later steps can depend on it.
-func (c *compilation) appendCustomActionSteps(data *WorkflowData, markdownPath string, state *safeOutputsHandlerOutputsAndActionState) error {
+func (c *compilation) appendCustomActionSteps(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
 	if isWorkQueueParticipant(data) {
 		return nil
 	}
 	if len(data.SafeOutputs.Actions) > 0 {
-		if err := c.resolveAllActions(data, markdownPath); err != nil {
-			return err
-		}
 		actionStepYAML, err := c.buildActionSteps(data)
 		if err != nil {
 			return err

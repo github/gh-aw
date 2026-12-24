@@ -133,7 +133,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	// Parse restore-memory configuration.
 	// restore-memory injects read-only memory restore steps into the custom job.
 	// No write-back or commit steps are ever emitted for memory in custom jobs.
-	restoreMemCfg, err := extractRestoreMemoryConfig(configMap, jobName, data)
+	restoreMemCfg, err := extractRestoreMemoryConfig(configMap, jobName, data.EffectiveTools().Memory)
 	if err != nil {
 		return customJobSteps{}, err
 	}
@@ -177,9 +177,8 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 		}
 
 		// Sandboxed run steps need AWF, whose installer ships with the gh-aw setup action.
-		if hasSandboxedRunSteps {
-			installSetup, installLines := c.buildCustomJobAWFInstallSteps(jobName, data, !hasSetupAction)
-			addScaffold(installSetup, installLines)
+		if hasSandboxedRunSteps && !hasSetupAction {
+			addScaffold(c.workflowSetup(c.engines, data, jobSetup{jobName: jobName}), nil)
 		}
 
 		if defaults {
@@ -188,6 +187,13 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 			scaffold = isolateCustomScaffold(scaffold, result.stepSlots, len(result.steps), container)
 		}
 		result.steps = append(result.steps, scaffold...)
+		if hasSandboxedRunSteps {
+			install := sandboxedRunAWFInstallStep(data)
+			if defaults {
+				install.WorkingDirectory = "${{ github.workspace }}"
+			}
+			result.stepSlots = append(result.stepSlots, generatedAt(len(result.steps), install))
+		}
 		result.steps = append(result.steps, preSteps...)
 		result.steps = append(result.steps, regularSteps...)
 	}
@@ -343,20 +349,6 @@ func withSandboxedRunDefaults(steps []any, runDefaults map[string]any) []any {
 		result[i] = merged
 	}
 	return result
-}
-
-// buildCustomJobAWFInstallSteps returns the steps that install AWF in a custom
-// job, reusing the install step of the agent job's sandboxed run steps.
-func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowData, includeSetup bool) (setupResult, []string) {
-	var setup setupResult
-	var lines []string
-	if includeSetup {
-		setup = c.workflowSetup(c.engines, data, jobSetup{jobName: jobName})
-	}
-	for _, line := range sandboxedRunAWFInstallStep(data) {
-		lines = append(lines, line+"\n")
-	}
-	return setup, lines
 }
 
 func formatIndentedYAMLField(fieldName string, value any, trimTrailingNewline bool) (string, error) {

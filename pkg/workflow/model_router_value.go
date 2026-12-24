@@ -50,27 +50,6 @@ func routableSizeAlias(data *EngineRun, model string) string {
 	return mode
 }
 
-func (c *resolver) applySizeAliasRouting(data *WorkflowData) {
-	run := engineSettings(data)
-	mode := routableSizeAlias(run, data.Model)
-	if mode == "" || isModelRoutingEnabled(run) {
-		return
-	}
-	// Size aliases share the sidecar's provider and version gates, not auto's
-	// GitHub-only restriction. Validate the tentative main choice separately.
-	if _, err := subagentRoutingWorkflowEligibility(run, data.Engine.ID, nil); err != nil {
-		return
-	}
-	authored := data.Model
-	data.Model = ""
-	data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, Requested: "router/" + mode, SizeAlias: authored}
-	if reason := modelRoutingValidationFailure(c, data, conciseValidationReason); reason != "" {
-		data.Model = authored
-		data.Engine.ModelRouting = nil
-		modelRouterValueLog.Printf("Preserving size alias %q: %s", authored, reason)
-	}
-}
-
 // routerModelValues maps each router value to its model-routing mode, in documentation order.
 var routerModelValues = []struct {
 	value string

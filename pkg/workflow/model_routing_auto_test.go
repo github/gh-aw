@@ -326,7 +326,7 @@ func TestAutoModelRouting_Stage2RollbackForCopilotAndPi(t *testing.T) {
 				},
 			}
 
-			outcome := NewCompiler().resolveAutoModelRouting(data, data.Model, false, false, "workflow.md")
+			outcome := NewCompiler().resolveAutoModelRouting(data, data.Model, false, false, "workflow.md").auto
 
 			require.NotNil(t, outcome)
 			require.False(t, outcome.Routed)

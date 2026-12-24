@@ -9,12 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestConnectorSafeScriptThreatWarningPolicy(t *testing.T) {
@@ -307,7 +308,7 @@ func TestPrepareSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.
 		},
 	}
 
-	result, err := NewCompiler().standaloneSteps().prepareSafeOutputsConfig("", data, []string{"setup"})
+	result, err := generateSafeOutputsConfigIfEnabled(data, nil, "setup")
 	require.NoError(t, err)
 	assert.Contains(t, result, "needs.setup.outputs.pull_request_number")
 	assert.NotContains(t, result, "needs.approval_allowlist")
@@ -536,7 +537,7 @@ func TestGenerateSafeOutputsConfigNormalizeClosingKeywordsPerType(t *testing.T) 
 func TestPopulateDispatchWorkflowFilesNoSafeOutputs(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: nil}
 	// Should not panic
-	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, "/some/path")
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data.SafeOutputs, isWorkQueueParticipant(data), "/some/path")
 }
 
 func TestGenerateSafeOutputsConfigAddsDataFlagsForBodyHandlers(t *testing.T) {
@@ -606,7 +607,7 @@ func TestPopulateDispatchWorkflowFilesNoWorkflows(t *testing.T) {
 		},
 	}
 	// Should not panic or modify anything
-	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, "/some/path")
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data.SafeOutputs, isWorkQueueParticipant(data), "/some/path")
 	assert.Nil(t, data.SafeOutputs.DispatchWorkflow.WorkflowFiles, "WorkflowFiles should remain nil")
 }
 
@@ -631,7 +632,7 @@ func TestPopulateDispatchWorkflowFilesFindsLockFile(t *testing.T) {
 		},
 	}
 
-	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, markdownPath)
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data.SafeOutputs, isWorkQueueParticipant(data), markdownPath)
 
 	require.NotNil(t, data.SafeOutputs.DispatchWorkflow.WorkflowFiles, "WorkflowFiles should be populated")
 	assert.Equal(t, ".lock.yml", data.SafeOutputs.DispatchWorkflow.WorkflowFiles["deploy"],

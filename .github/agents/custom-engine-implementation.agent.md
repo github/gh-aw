@@ -47,10 +47,15 @@ credentials during [activation](../../pkg/workflow/compiler_activation_steps.go)
 That interface still takes `*WorkflowData`. Test that an unrelated secret
 is excluded and a missing required credential fails without logging its value.
 
-Typed steps are still being adopted. `WorkflowExecutor` currently returns
-`[]GitHubActionStep`, not `[]actions.RunStep`. Keep conversion at the
-existing rendering boundary; don't assemble YAML lines in helpers. For a
-job that accepts typed steps, see the [activation metadata example](../../pkg/workflow/compiler_yaml.go).
+Built-ins return an [installation](../../pkg/workflow/installation.go) from
+`getInstallationSteps`. Set `typed` on each step and tag Node and firewall
+installers with `installNode` and `installAWF`. Keep the Node condition for
+the ARC path step. Detection uses those roles, not names or script text.
+Return [engineExecution](../../pkg/workflow/engine_execution.go) from
+`prepareExecution`, keeping setup separate from the launch. Use `actions.Step`
+for setup and pass expressions through the environment, not the command.
+Render only at the public `WorkflowExecutor` boundary with `.actions()` and
+`.steps(nil)`. External engines still return `[]GitHubActionStep`.
 
 ## Verification
 

@@ -22,6 +22,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var copilotInstallLog = logger.New("workflow:copilot_engine_installation")
@@ -62,25 +63,26 @@ func getWorkspaceCommandPrefixFor(config *EngineConfig) string {
 //     (BYOK mode — the external provider handles authentication, so COPILOT_GITHUB_TOKEN
 //     is not required for model routing).
 func (e *CopilotEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowEngineSettings(workflowData))
-	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
+	return BuildEngineSecretValidationStep(workflowData, e.secretValidationConfig(workflowEngineSettings(workflowData)))
+}
+
+func (e *CopilotEngine) secretValidationConfig(run *EngineRun) EngineSecretValidationConfig {
+	provider := e.ResolveLLMProvider(run)
+	if provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(run) {
+		copilotInstallLog.Print("Skipping secret validation step: permissions.copilot-requests=write enabled, using GitHub Actions token")
+		return EngineSecretValidationConfig{}
+	}
+	if engineEnvHasNonEmptyValue(run, constants.CopilotProviderBaseURL) ||
+		engineEnvHasNonEmptyValue(run, constants.CopilotProviderAPIKey) ||
+		engineEnvHasNonEmptyValue(run, constants.CopilotProviderBearerToken) {
+		copilotInstallLog.Print("Skipping COPILOT_GITHUB_TOKEN validation: BYOK provider credentials are configured")
+		return EngineSecretValidationConfig{}
+	}
+	return EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "GitHub Copilot CLI",
 		DocsURL:     llmProviderDocsURL(provider),
-		Skip: func(workflowData *WorkflowData) bool {
-			if provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData) {
-				copilotInstallLog.Print("Skipping secret validation step: permissions.copilot-requests=write enabled, using GitHub Actions token")
-				return true
-			}
-			if engineEnvHasNonEmptyValue(workflowData, constants.CopilotProviderBaseURL) ||
-				engineEnvHasNonEmptyValue(workflowData, constants.CopilotProviderAPIKey) ||
-				engineEnvHasNonEmptyValue(workflowData, constants.CopilotProviderBearerToken) {
-				copilotInstallLog.Print("Skipping COPILOT_GITHUB_TOKEN validation: BYOK provider credentials are configured")
-				return true
-			}
-			return false
-		},
-	})
+	}
 }
 
 // GetSecretFailureMessage returns a Copilot-specific guidance message shown in the agentic
@@ -115,14 +117,19 @@ func (e *CopilotEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubAc
 
 func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name())
-	inlineDriverWriteStep := buildInlineCopilotSDKDriverWriteStep(workflowData)
-	sdkInstallStep := buildCopilotSDKInstallStep(workflowData)
-
-	// Skip standard Copilot CLI installation if custom command is specified.
-	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
-		return getCustomCopilotCommandInstallationSteps(workflowData, inlineDriverWriteStep, sdkInstallStep, pins)
+	var steps installation
+	custom := workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != ""
+	if !custom {
+		steps = copilotCLIInstallation(workflowData, pins)
 	}
+	steps = append(steps, buildInlineCopilotSDKDriverWriteStep(workflowData)...)
+	if sdk := buildCopilotSDKInstallStep(workflowData); sdk != nil {
+		steps = append(steps, installStep{typed: sdk})
+	}
+	return buildNpmEngineInstallStepsWithAWF(steps, workflowData, !custom, pins)
+}
 
+func copilotCLIInstallation(workflowData *EngineRun, pins actionPinServices) installation {
 	// Keep EngineConfig unchanged so detection/eval clones resolve the same default.
 	// The shared installer generator binds an omitted version to the compiler's
 	// reviewed default version and checksum instead of resolving it at runtime.
@@ -148,38 +155,10 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actio
 	// when the CLI is not already at the daemon-visible destination where AWF expects it.
 	rootless := workflowData != nil && workflowData.Runner().UseRootlessCLIInstallation()
 	compiledVersion := pins.compiledVersion
-	npmSteps := generateCopilotInstallerSteps(copilotVersion, "Install GitHub Copilot CLI", rootless, compiledVersion, string(constants.CopilotSessionIDMinVersion), getNVXGuestLibc(workflowData), checksumsSHA256, resolveEngineCooldownDays(workflowData))
-	if len(inlineDriverWriteStep) > 0 {
-		npmSteps = append(npmSteps, inlineDriverWriteStep)
-	}
-	if len(sdkInstallStep) > 0 {
-		npmSteps = append(npmSteps, sdkInstallStep)
-	}
-	return buildNpmEngineInstallStepsWithAWF(installation{}.appendActions(npmSteps...), workflowData, true, pins)
+	return generateCopilotInstallerSteps(copilotVersion, "Install GitHub Copilot CLI", rootless, compiledVersion, string(constants.CopilotSessionIDMinVersion), getNVXGuestLibc(workflowData), checksumsSHA256, resolveEngineCooldownDays(workflowData))
 }
 
-func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) installation {
-	var steps installation
-	if len(inlineDriverWriteStep) > 0 {
-		steps = steps.appendActions(inlineDriverWriteStep)
-	}
-	if len(sdkInstallStep) > 0 {
-		steps = steps.appendActions(sdkInstallStep)
-	}
-
-	if runFirewallEnabled(workflowData) {
-		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping AWF runtime installation because firewall is enabled", workflowData.EngineConfig().Command)
-		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false, pins)
-	}
-	if len(sdkInstallStep) > 0 {
-		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping Copilot SDK install step", workflowData.EngineConfig().Command)
-	} else {
-		copilotInstallLog.Printf("Skipping installation steps: custom command specified (%s)", workflowData.EngineConfig().Command)
-	}
-	return steps
-}
-
-func buildCopilotSDKInstallStep(workflowData *EngineRun) GitHubActionStep {
+func buildCopilotSDKInstallStep(workflowData *EngineRun) actions.Step {
 	spec := selectCopilotSDKInstallSpec(workflowData.EngineConfig())
 	if spec.stepName == "" {
 		return nil
@@ -227,31 +206,16 @@ func selectDefaultCopilotSDKInstallSpec(config *EngineConfig) copilotSDKInstallS
 	return getCopilotSDKInstallSpec(command)
 }
 
-// specToInstallStep converts a copilotSDKInstallSpec into a GitHubActionStep.
-// When the spec has runLines set it emits a "run: |" multi-line block; otherwise
-// it emits a single "run: <command>" line.
-func specToInstallStep(spec copilotSDKInstallSpec) GitHubActionStep {
+func specToInstallStep(spec copilotSDKInstallSpec) actions.RunStep {
+	step := actions.RunStep{Run: spec.command}
+	step.Name = spec.stepName
 	if spec.npm != nil {
-		return GitHubActionStep{
-			"      - name: " + spec.stepName,
-			"        shell: bash",
-			"        run: " + spec.npm.installCommand(),
-		}
+		step.Shell = "bash"
+		step.Run = spec.npm.installCommand()
+	} else if len(spec.runLines) > 0 {
+		step.Run = strings.Join(spec.runLines, "\n") + "\n"
 	}
-	if len(spec.runLines) > 0 {
-		step := GitHubActionStep{
-			"      - name: " + spec.stepName,
-			"        run: |",
-		}
-		for _, line := range spec.runLines {
-			step = append(step, "          "+line)
-		}
-		return step
-	}
-	return GitHubActionStep{
-		"      - name: " + spec.stepName,
-		"        run: " + spec.command,
-	}
+	return step
 }
 
 // sdkDriverInstallCommand returns a synthetic command string for the given driver filename
@@ -435,12 +399,12 @@ func normalizeCommandToken(token string) string {
 //
 // If a custom command is specified in the agent config, the installation is skipped
 // as the custom command replaces the AWF binary.
-func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) GitHubActionStep {
+func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) actions.Step {
 	// If custom command is specified, skip installation (command replaces binary)
 	if agentConfig != nil && agentConfig.Command != "" {
 		copilotInstallLog.Print("Skipping AWF binary installation (custom command specified)")
 		// Return empty step - custom command will be used in execution
-		return GitHubActionStep([]string{})
+		return nil
 	}
 
 	// Use default version for logging when not specified
@@ -464,18 +428,13 @@ func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig
 		installCmd += " --rootless"
 	}
 
-	stepLines := []string{
-		"      - name: Install AWF binary",
-		"        run: " + installCmd,
-	}
-
-	return GitHubActionStep(stepLines)
+	return actions.RunStep{StepOptions: actions.StepOptions{Name: "Install AWF binary"}, Run: installCmd}
 }
 
 // generateSandboxedRunAWFInstallationStep installs a native AWF executable in
 // runner-temp storage that is not mounted into sandboxed steps. It deliberately
 // does not add the private directory to PATH; callers use its absolute path.
-func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) *WorkflowStep {
+func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) actions.RunStep {
 	if version == "" {
 		version = string(constants.DefaultFirewallVersion)
 	}
@@ -486,15 +445,8 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	}
 	installCmd += " --rootless --sandboxed-run"
 
-	env := make(map[string]string)
-	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
-		env[name] = ""
-	}
-	return &WorkflowStep{
-		Name:  "Install AWF binary for sandboxed run steps",
-		If:    "always()",
+	step := actions.RunStep{
 		Shell: "/bin/bash --noprofile --norc -pe -o pipefail {0}",
-		Env:   env,
 		Run: strings.Join([]string{
 			"export PATH=" + sandboxedRunStepHostPath,
 			`test ! -e "$RUNNER_TEMP/gh-aw-sandboxed-run-events"`,
@@ -504,123 +456,110 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 			installCmd, "",
 		}, "\n"),
 	}
+	step.Name = "Install AWF binary for sandboxed run steps"
+	step.If = actions.Context("always()")
+	step.Env = make(map[string]actions.Expression)
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		step.Env[name] = actions.Literal("")
+	}
+	return step
 }
 
 // Docker enclaves keep the orchestrator rootless and delegate storage operations
 // only to the authenticated, version-matched upstream helper.
 const dockerEnclaveHelperInstallerSHA = "cff7d304f9a3fa7240dda32a101aef1bf2dad828759f8d1ecddea22ea2798cb7"
 
-func generateDockerEnclaveStorageHelperInstallStep(version string, agentConfig *AgentSandboxConfig) GitHubActionStep {
+func generateDockerEnclaveStorageHelperInstallStep(version string, agentConfig *AgentSandboxConfig) actions.Step {
 	if agentConfig != nil && agentConfig.Command != "" {
-		return GitHubActionStep{}
+		return nil
 	}
 	if version == "" {
 		version = string(constants.DefaultFirewallVersion)
 	}
 	version = "v" + strings.TrimPrefix(version, "v")
 	if !versionAtLeast(version, string(constants.DefaultFirewallVersion), string(constants.AWFDockerEnclaveSetupMinVersion)) {
-		return GitHubActionStep{}
+		return nil
 	}
-	step := GitHubActionStep{
-		"      - name: Install authenticated Docker enclave storage helper",
-		"        shell: bash",
-		"        env:",
-		"          AWF_HELPER_VERSION: " + version,
-	}
+	step := actions.RunStep{Shell: "bash"}
+	step.Name = "Install authenticated Docker enclave storage helper"
+	step.SetEnv("AWF_HELPER_VERSION", actions.Literal(version))
 	if agentConfig != nil && agentConfig.ChecksumsSHA256 != "" {
-		step = append(step, "          AWF_HELPER_CHECKSUMS_SHA256: "+agentConfig.ChecksumsSHA256)
+		step.SetEnv("AWF_HELPER_CHECKSUMS_SHA256", actions.Literal(agentConfig.ChecksumsSHA256))
 	}
-	step = append(step, "        run: |")
-	step = append(step, dockerEnclaveStorageHelperSetupLines()...)
-	step = append(step, dockerEnclaveStorageHelperReleaseLines()...)
-	step = append(step, dockerEnclaveStorageHelperInstallLines()...)
-	step = append(step, dockerEnclaveStorageHelperProbeLines()...)
+	step.Run = dockerEnclaveStorageHelperSetup + dockerEnclaveStorageHelperRelease + dockerEnclaveStorageHelperInstall + dockerEnclaveStorageHelperProbe
 	return step
 }
 
-func dockerEnclaveStorageHelperSetupLines() []string {
-	return []string{
-		`          set -euo pipefail`,
-		`          test "$(/usr/bin/id -u)" -ne 0`,
-		`          test -x /usr/bin/python3`,
-		`          test -x /usr/bin/sudo`,
-		`          test -x /usr/sbin/visudo`,
-		`          source "${RUNNER_TEMP}/gh-aw/actions/release_integrity.sh"`,
-		`          checksums_sha256=$(release_artifact_sha256 github/gh-aw-firewall "$AWF_HELPER_VERSION" checksums.txt "${AWF_HELPER_CHECKSUMS_SHA256:-}")`,
-		`          install_dir="${RUNNER_TEMP}/awf-helper-install-$$-${RANDOM}"`,
-		`          mkdir -m 700 "$install_dir"`,
-		`          installer_dir=""`,
-		`          cleanup() {`,
-		`            rm -f "$install_dir/checksums.txt" "$install_dir/enclave-storage-helper.py"`,
-		`            rmdir "$install_dir"`,
-		`            if [[ -n "$installer_dir" ]]; then /usr/bin/sudo -n /usr/bin/rm -rf -- "$installer_dir"; fi`,
-		`          }`,
-		`          trap cleanup EXIT`,
-	}
+const dockerEnclaveStorageHelperSetup = `set -euo pipefail
+test "$(/usr/bin/id -u)" -ne 0
+test -x /usr/bin/python3
+test -x /usr/bin/sudo
+test -x /usr/sbin/visudo
+source "${RUNNER_TEMP}/gh-aw/actions/release_integrity.sh"
+checksums_sha256=$(release_artifact_sha256 github/gh-aw-firewall "$AWF_HELPER_VERSION" checksums.txt "${AWF_HELPER_CHECKSUMS_SHA256:-}")
+install_dir="${RUNNER_TEMP}/awf-helper-install-$$-${RANDOM}"
+mkdir -m 700 "$install_dir"
+installer_dir=""
+cleanup() {
+  rm -f "$install_dir/checksums.txt" "$install_dir/enclave-storage-helper.py"
+  rmdir "$install_dir"
+  if [[ -n "$installer_dir" ]]; then /usr/bin/sudo -n /usr/bin/rm -rf -- "$installer_dir"; fi
 }
+trap cleanup EXIT
+`
 
-func dockerEnclaveStorageHelperReleaseLines() []string {
-	return []string{
-		`          curl --proto '=https' --proto-redir '=https' -fsSL --retry 8 --retry-max-time 180 --connect-timeout 15 --max-time 60 \`,
-		`            "https://github.com/github/gh-aw-firewall/releases/download/$AWF_HELPER_VERSION/checksums.txt" \`,
-		`            -o "$install_dir/checksums.txt"`,
-		`          verify_release_digest "$install_dir/checksums.txt" "$checksums_sha256"`,
-		`          helper_sha256=$(awk '$2 == "enclave-storage-helper.py" { count++; digest = $1 } END { if (count != 1 || digest !~ /^[0-9a-f]{64}$/) exit 1; print digest }' "$install_dir/checksums.txt")`,
-		`          curl --proto '=https' --proto-redir '=https' -fsSL --retry 8 --retry-max-time 180 --connect-timeout 15 --max-time 60 \`,
-		`            "https://github.com/github/gh-aw-firewall/releases/download/$AWF_HELPER_VERSION/enclave-storage-helper.py" \`,
-		`            -o "$install_dir/enclave-storage-helper.py"`,
-		`          verify_release_digest "$install_dir/enclave-storage-helper.py" "$helper_sha256"`,
-	}
-}
+const dockerEnclaveStorageHelperRelease = `curl --proto '=https' --proto-redir '=https' -fsSL --retry 8 --retry-max-time 180 --connect-timeout 15 --max-time 60 \
+  "https://github.com/github/gh-aw-firewall/releases/download/$AWF_HELPER_VERSION/checksums.txt" \
+  -o "$install_dir/checksums.txt"
+verify_release_digest "$install_dir/checksums.txt" "$checksums_sha256"
+helper_sha256=$(awk '$2 == "enclave-storage-helper.py" { count++; digest = $1 } END { if (count != 1 || digest !~ /^[0-9a-f]{64}$/) exit 1; print digest }' "$install_dir/checksums.txt")
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 8 --retry-max-time 180 --connect-timeout 15 --max-time 60 \
+  "https://github.com/github/gh-aw-firewall/releases/download/$AWF_HELPER_VERSION/enclave-storage-helper.py" \
+  -o "$install_dir/enclave-storage-helper.py"
+verify_release_digest "$install_dir/enclave-storage-helper.py" "$helper_sha256"
+`
 
-func dockerEnclaveStorageHelperInstallLines() []string {
-	return []string{
-		`          installer_dir=$(/usr/bin/sudo -n /usr/bin/mktemp -d /var/lib/awf-helper-install.XXXXXX)`,
-		`          [[ "$installer_dir" == /var/lib/awf-helper-install.* ]]`,
-		`          installer_path="$installer_dir/install_awf_enclave_helper.py"`,
-		`          /usr/bin/sudo -n /usr/bin/install -o root -g root -m 0500 -- "${RUNNER_TEMP}/gh-aw/actions/install_awf_enclave_helper.py" "$installer_path"`,
-		`          installer_sha256=$(/usr/bin/sudo -n /usr/bin/sha256sum "$installer_path")`,
-		`          [[ "${installer_sha256%% *}" == "` + dockerEnclaveHelperInstallerSHA + `" ]]`,
-		`          runner_uid=$(/usr/bin/id -u)`,
-		`          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- /usr/bin/python3 -I "$installer_path" "$install_dir/checksums.txt" "$install_dir/enclave-storage-helper.py" "$checksums_sha256" "$helper_sha256" "${AWF_HELPER_VERSION#v}" "$runner_uid"`,
-	}
-}
+const dockerEnclaveStorageHelperInstall = `installer_dir=$(/usr/bin/sudo -n /usr/bin/mktemp -d /var/lib/awf-helper-install.XXXXXX)
+[[ "$installer_dir" == /var/lib/awf-helper-install.* ]]
+installer_path="$installer_dir/install_awf_enclave_helper.py"
+/usr/bin/sudo -n /usr/bin/install -o root -g root -m 0500 -- "${RUNNER_TEMP}/gh-aw/actions/install_awf_enclave_helper.py" "$installer_path"
+installer_sha256=$(/usr/bin/sudo -n /usr/bin/sha256sum "$installer_path")
+[[ "${installer_sha256%% *}" == "` + dockerEnclaveHelperInstallerSHA + `" ]]
+runner_uid=$(/usr/bin/id -u)
+/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- /usr/bin/python3 -I "$installer_path" "$install_dir/checksums.txt" "$install_dir/enclave-storage-helper.py" "$checksums_sha256" "$helper_sha256" "${AWF_HELPER_VERSION#v}" "$runner_uid"
+`
 
-func dockerEnclaveStorageHelperProbeLines() []string {
-	return []string{
-		`          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- \`,
-		`            /usr/bin/python3 -I /var/lib/awf/enclave-storage-helper.py probe "${AWF_HELPER_VERSION#v}" \`,
-		`            | /usr/bin/python3 -I -c 'import json, os, sys; p = json.load(sys.stdin); assert p == {"version": sys.argv[1], "uid": os.getuid(), "maxBytes": 4 * 1024**3, "stateRoot": "/var/lib/awf/enclave-storage/" + str(os.getuid()) + "/host-state"}, p' "${AWF_HELPER_VERSION#v}"`,
-	}
-}
+const dockerEnclaveStorageHelperProbe = `/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- \
+  /usr/bin/python3 -I /var/lib/awf/enclave-storage-helper.py probe "${AWF_HELPER_VERSION#v}" \
+  | /usr/bin/python3 -I -c 'import json, os, sys; p = json.load(sys.stdin); assert p == {"version": sys.argv[1], "uid": os.getuid(), "maxBytes": 4 * 1024**3, "stateRoot": "/var/lib/awf/enclave-storage/" + str(os.getuid()) + "/host-state"}, p' "${AWF_HELPER_VERSION#v}"
+`
 
 // generateDockerComposeInstallStep creates a step that installs the Docker Compose
 // CLI plugin. ARC/DinD runners may not have Docker Compose pre-installed, but AWF
 // requires it to orchestrate the squid-proxy, agent, and api-proxy containers.
-func generateDockerComposeInstallStep() GitHubActionStep {
-	return GitHubActionStep([]string{
-		"      - name: Install Docker Compose plugin",
-		"        shell: bash",
-		"        run: |",
-		`          set -euo pipefail`,
-		`          export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"`,
-		`          mkdir -p "$DOCKER_CONFIG/cli-plugins"`,
-		`          arch="$(uname -m)"`,
-		`          case "$arch" in x86_64|amd64) arch="x86_64"; digest="9040bd35b2cc0783ce6c5de491de7e52e24d4137dbfc5de8a524f718fc23556c" ;; aarch64|arm64) arch="aarch64"; digest="d1148609319706a57b755ff0f61d604a63a8cf57adb24c17535baa766ff14b4f" ;; *) echo "Unsupported architecture for docker compose plugin: $arch" >&2; exit 1 ;; esac`,
-		`          download="$(mktemp)"`,
-		`          trap 'rm -f "$download"' EXIT`,
-		`          curl --proto '=https' --proto-redir '=https' -fsSL "https://github.com/docker/compose/releases/download/v2.36.2/docker-compose-linux-$arch" -o "$download"`,
-		`          if command -v sha256sum >/dev/null 2>&1; then`,
-		`            actual="$(sha256sum "$download")"`,
-		`          elif command -v shasum >/dev/null 2>&1; then`,
-		`            actual="$(shasum -a 256 "$download")"`,
-		`          else`,
-		`            echo "ERROR: No sha256sum or shasum found" >&2; exit 1`,
-		`          fi`,
-		`          if [[ "${actual%% *}" != "$digest" ]]; then`,
-		`            echo "ERROR: Trusted SHA256 verification failed for Docker Compose; refusing installation" >&2; exit 1`,
-		`          fi`,
-		`          install -m 0755 "$download" "$DOCKER_CONFIG/cli-plugins/docker-compose"`,
-		`          docker compose version`,
-	})
+func generateDockerComposeInstallStep() actions.RunStep {
+	step := actions.RunStep{Shell: "bash"}
+	step.Name = "Install Docker Compose plugin"
+	step.Run = `set -euo pipefail
+export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
+mkdir -p "$DOCKER_CONFIG/cli-plugins"
+arch="$(uname -m)"
+case "$arch" in x86_64|amd64) arch="x86_64"; digest="9040bd35b2cc0783ce6c5de491de7e52e24d4137dbfc5de8a524f718fc23556c" ;; aarch64|arm64) arch="aarch64"; digest="d1148609319706a57b755ff0f61d604a63a8cf57adb24c17535baa766ff14b4f" ;; *) echo "Unsupported architecture for docker compose plugin: $arch" >&2; exit 1 ;; esac
+download="$(mktemp)"
+trap 'rm -f "$download"' EXIT
+curl --proto '=https' --proto-redir '=https' -fsSL "https://github.com/docker/compose/releases/download/v2.36.2/docker-compose-linux-$arch" -o "$download"
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "$download")"
+elif command -v shasum >/dev/null 2>&1; then
+  actual="$(shasum -a 256 "$download")"
+else
+  echo "ERROR: No sha256sum or shasum found" >&2; exit 1
+fi
+if [[ "${actual%% *}" != "$digest" ]]; then
+  echo "ERROR: Trusted SHA256 verification failed for Docker Compose; refusing installation" >&2; exit 1
+fi
+install -m 0755 "$download" "$DOCKER_CONFIG/cli-plugins/docker-compose"
+docker compose version
+`
+	return step
 }

@@ -42,7 +42,8 @@ func awQueueDispatcherFixture() *WorkflowData {
 
 func compileAWQueuePolicy(t *testing.T, c *compilation, data *WorkflowData, path string) workqueue.PolicyEnv {
 	t.Helper()
-	bound, err := c.prepareWorkQueuePolicy(data, path)
+	_, err := bindWorkflow(c, data, path, queueBinding)
+	bound := c.compileState.features.queue
 	require.NoError(t, err)
 	c.compileState.features.queue = bound
 	require.NoError(t, c.settings.validateWorkQueueTargets(data, path))

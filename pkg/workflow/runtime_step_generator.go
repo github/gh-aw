@@ -99,6 +99,30 @@ func generateEnvCaptureStep(envVar, captureCmd, gate string) actions.RunStep {
 		Run: fmt.Sprintf(`echo "%s=$(%s)" >> "$GITHUB_ENV"`, envVar, captureCmd)}
 }
 
+func actionInputScalar(v any) actions.Expression {
+	// Number is float64. Keep larger integers as text rather than rounding their digits.
+	const maxExactInt = 1 << 53
+	switch value := v.(type) {
+	case bool:
+		return actions.Boolean(value)
+	case int:
+		if int64(value) >= -maxExactInt && int64(value) <= maxExactInt {
+			return actions.Number(value)
+		}
+	case int64:
+		if value >= -maxExactInt && value <= maxExactInt {
+			return actions.Number(value)
+		}
+	case uint64:
+		if value <= maxExactInt {
+			return actions.Number(value)
+		}
+	case float64:
+		return actions.Number(value)
+	}
+	return actions.Literal(fmt.Sprint(v))
+}
+
 func mergeRuntimeWithFields(req *RuntimeRequirement) map[string]actions.Expression {
 	fields := make(map[string]actions.Expression)
 	for k, v := range req.Runtime.ExtraWithFields {
@@ -114,20 +138,7 @@ func mergeRuntimeWithFields(req *RuntimeRequirement) map[string]actions.Expressi
 		}
 	}
 	for k, v := range req.ExtraFields {
-		switch value := v.(type) {
-		case bool:
-			fields[k] = actions.Boolean(value)
-		case int:
-			fields[k] = actions.Number(value)
-		case int64:
-			fields[k] = actions.Number(value)
-		case uint64:
-			fields[k] = actions.Number(value)
-		case float64:
-			fields[k] = actions.Number(value)
-		default:
-			fields[k] = actions.Literal(fmt.Sprint(value))
-		}
+		fields[k] = actionInputScalar(v)
 	}
 	if req.Runtime.ID == "uv" {
 		fields["enable-cache"] = actions.Boolean(false)
@@ -202,14 +213,13 @@ func generateGhAWRuntimeSetupStepWithPins(req *RuntimeRequirement, data engineIn
 		version = getDefaultGhAWRuntimeVersion(build.version)
 	}
 	step, err := generateGhAwSetupStep(ghAwSetupStepConfig{
-		actionMode:           actionModeForRuntimeSetup(build.release),
-		ifCondition:          req.IfCondition,
-		cliVersion:           version,
-		actionRepo:           req.Runtime.ActionRepo,
-		fallbackActionRefTag: version,
-		workflowData:         data,
-		withFields:           mergeRuntimeWithFields(req),
-		actionPins:           pins,
+		actionMode:  actionModeForRuntimeSetup(build.release),
+		ifCondition: req.IfCondition,
+		cliVersion:  version,
+		actionRepo:  req.Runtime.ActionRepo,
+		pinContext:  pins.pinContext(data),
+		withFields:  mergeRuntimeWithFields(req),
+		actionPins:  pins.actionReferences,
 	})
 	if err != nil {
 		runtimeStepGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", req.Runtime.ActionRepo, version, err)

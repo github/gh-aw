@@ -53,7 +53,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				require.Equal(t, workflow == "true", data.Triggers.RunGating.Admission)
 				assert.Zero(t, compiler.BatchReport().WarningCount)
 				run := compiler.testBuild(t, data, compiler.inputsFor(filepath.Join(root, "workflow.md")))
-				output, err := run.compileToYAML(workflowForCompile(data))
+				output, err := run.compileToYAML(data)
 				require.NoError(t, err)
 				var header strings.Builder
 				inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})

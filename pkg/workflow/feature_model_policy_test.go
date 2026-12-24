@@ -254,6 +254,30 @@ imports:
 	})
 	assert.Contains(t, stderr, "models.allowed must be an array")
 	assert.Positive(t, compiler.BatchReport().WarningCount)
+
+	t.Run("warning survives a later memory error", func(t *testing.T) {
+		path := filepath.Join(dir, "ledger.md")
+		require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+strict: false
+engine: copilot
+imports:
+  - policy.md
+checkout: false
+tools:
+  ledger:
+    type: log
+---
+# Ledger
+`), 0o600))
+		c := NewCompiler()
+		warnings := captureStderrOutput(t, func() {
+			_, err := c.ParseWorkflowFile(path)
+			require.ErrorContains(t, err, "tools.ledger requires the workflow repository checkout")
+		})
+		assert.Contains(t, warnings, "models.allowed must be an array")
+		assert.Positive(t, c.BatchReport().WarningCount)
+	})
 }
 
 func TestParseFrontmatterConfig_IgnoresRetiredModelSections(t *testing.T) {

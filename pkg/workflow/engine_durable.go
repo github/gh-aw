@@ -9,7 +9,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/model/engine"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 type DurableConfig = engine.DurableConfig
@@ -20,6 +22,25 @@ type DurableExecutionPlan struct {
 	Files             []string
 	InstallationSteps []GitHubActionStep
 	ExecutionSteps    []GitHubActionStep
+}
+
+type preparedDurablePlan struct {
+	*DurableExecutionPlan
+	installation installation
+	setup        installation
+	capture      []actions.Step
+}
+
+func publicDurablePlan(plan *preparedDurablePlan, err error) (*DurableExecutionPlan, error) {
+	if err != nil {
+		return nil, err
+	}
+	result := &DurableExecutionPlan{Files: plan.Files, InstallationSteps: plan.installation.actions()}
+	result.ExecutionSteps = append(plan.setup.actions(), plan.ExecutionSteps...)
+	for _, step := range plan.capture {
+		result.ExecutionSteps = append(result.ExecutionSteps, workflowyaml.EngineStep(step))
+	}
+	return result, nil
 }
 
 func durableWorkflowID(input engineInput) string {
@@ -63,12 +84,12 @@ func (c engineResolution) validateEngineDurable(data *WorkflowData) error {
 	return err
 }
 
-func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*DurableExecutionPlan, error) {
+func validatedDurablePlan(engine CodingAgentEngine, data *WorkflowData, pins actionPinServices) (*preparedDurablePlan, error) {
 	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 	if err != nil {
 		return nil, err
 	}
-	if plan == nil || len(plan.ExecutionSteps) == 0 {
+	if plan == nil || plan.DurableExecutionPlan == nil || len(plan.ExecutionSteps) == 0 {
 		return nil, fmt.Errorf("engine %q returned an incomplete durable execution plan", engine.GetID())
 	}
 	if err := validateDurableFiles(plan.Files); err != nil {

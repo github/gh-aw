@@ -1,8 +1,8 @@
 package workflow
 
 import (
-	"fmt"
-	"strings"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -29,23 +29,15 @@ func buildLedgerMutationHandlerConfig(repoMemoryConfig *RepoMemoryConfig) map[st
 	return map[string]any{"max": safeoutputs.LedgerMutationDefaultMax}
 }
 
-// generateLedgerAuditMergeStep merges the redacted ledger transaction log written by the
-// trusted ledger MCP server into the safe-output file, so audit entries are ingested,
-// validated, bounded, and reported by the log-only `ledger_mutation` handler.
-// The merge runs on the runner after the agent step and never fails the workflow.
-func (c *compilation) generateLedgerAuditMergeStep(yaml *strings.Builder, data *WorkflowData) {
-	if data == nil || !repoMemoryLedgerEnabled(data.EffectiveTools().Memory.Repo) {
-		return
+// The audit log is ingested even after a failed agent run.
+func ledgerAuditMergeSteps(repo *RepoMemoryConfig, pin func(string) string) []actions.Step {
+	if !repoMemoryLedgerEnabled(repo) {
+		return nil
 	}
-	yaml.WriteString("      - name: Merge ledger audit entries\n")
-	yaml.WriteString("        if: always()\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
-	yaml.WriteString("        env:\n")
-	yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}\n")
-	yaml.WriteString("        with:\n")
-	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/merge_ledger_transactions.cjs');\n")
-	yaml.WriteString("            await main();\n")
+	step := runnerTempScriptStep(pin("actions/github-script"), workflowyaml.GitHubScriptSetupBody(false)+
+		"const { main } = require('${{ runner.temp }}/gh-aw/actions/merge_ledger_transactions.cjs');\nawait main();\n")
+	step.Name = "Merge ledger audit entries"
+	step.If = actions.Context("always()")
+	step.SetEnv("GH_AW_SAFE_OUTPUTS", actions.Literal("${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}"))
+	return []actions.Step{step}
 }
