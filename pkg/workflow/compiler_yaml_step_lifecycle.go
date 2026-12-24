@@ -85,7 +85,7 @@ func (result *agentResult) writeAgentSection(out *strings.Builder, data *Workflo
 			section.Append(jobsteps.Authored(step))
 		}
 		if section.Len() > 0 {
-			result.insertList(out, name, section)
+			result.insertList(out, name, section.AsFragment())
 		}
 		return nil
 	}

@@ -100,7 +100,11 @@ func quoteEnvValuesContainingColonSpace(yamlStr string) string {
 	envIndent := 0
 	envChildIndent := -1
 
+	var block yamlBlockScalarState
 	for i, line := range lines {
+		if block.update(line) {
+			continue
+		}
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
 			continue
