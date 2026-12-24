@@ -25,7 +25,8 @@ analyzing MCP tool usage, and generating a concise report suitable for AI agents
 
 When a single run is provided, generates a detailed Markdown report for that run.
 When two or more runs are provided, the first is used as the base (reference) and the
-remaining runs are compared against it, producing a diff report.
+remaining runs are compared against it, producing a diff report. Multi-run diffs
+include UAS trace alignment by default. Use --dtw=false to skip alignment.
 
 Available unified JSONL sessions are retained and automatically exported to
 sibling .atif trajectories, without changing the report format.
@@ -83,6 +84,7 @@ type auditCommandOptions struct {
 	models           bool
 	delivery         bool
 	adoption         bool
+	noDTW            bool
 	dtwProfile       string
 	dtwPath          bool
 }
@@ -138,7 +140,8 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 	if err != nil || handled {
 		return err
 	}
-	if opts.dtwProfile != "" && (len(args) < 2 || opts.group || cmd.Flags().Changed(detectorFlag)) {
+	dtwRequested := (!opts.noDTW && cmd.Flags().Changed("dtw")) || cmd.Flags().Changed("dtw-profile") || opts.dtwPath
+	if dtwRequested && (len(args) < 2 || opts.group || cmd.Flags().Changed(detectorFlag)) {
 		return errors.New("--dtw requires a multi-run audit without --group or --detector")
 	}
 	if opts.search != "" && (len(args) != 1 || opts.group) {
@@ -177,7 +180,7 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 
 func getAuditCommandOptions(cmd *cobra.Command) (auditCommandOptions, error) {
 	opts := auditCommandOptions{}
-	opts.dtwProfile, opts.dtwPath = auditDTWFlags(cmd)
+	opts.noDTW, opts.dtwProfile, opts.dtwPath = auditDTWFlags(cmd)
 	opts.outputDir, _ = cmd.Flags().GetString("output")
 	opts.verbose, _ = cmd.Flags().GetBool("verbose")
 	opts.jsonOutput, _ = cmd.Flags().GetBool("json")
@@ -364,6 +367,7 @@ func runAuditMulti(ctx context.Context, args []string, opts auditCommandOptions)
 
 	auditCommandLog.Printf("Running multi-run diff audit: base=%d, compare_count=%d, format=%s", baseComponents.Number, len(compareRunIDs), opts.format)
 	return RunAuditDiff(ctx, baseComponents.Number, compareRunIDs, AuditOptions{
+		NoDTW:        opts.noDTW,
 		DTWProfile:   opts.dtwProfile,
 		DTWPath:      opts.dtwPath,
 		Owner:        owner,

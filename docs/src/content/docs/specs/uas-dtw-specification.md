@@ -163,6 +163,8 @@ Appendix D also shows why evaluating symbolic projections only on tool-name over
 
 ## 8. Implementation and future consumers
 
+Audit multi-run diffs select `full` by default. `--dtw-profile` overrides that choice. `--dtw=false` skips trace comparison and omits the `dtw` result. Only `--dtw-path` requests aligned event pairs.
+
 See the [decision record](https://github.com/github/gh-aw/blob/main/docs/adr/uas-dtw.md) and [benchmark measurements](https://github.com/github/gh-aw/blob/main/pkg/uasdtw/README.md). Future logs and authorized CAO jobs could partition by workflow revision and coverage, compute bounded pair matrices, choose observed medoids and validate candidate clusters at matched coverage. Version catalogs separately, review novelty and mine candidate regressions outside DTW. Detectors should inspect denial and retry evidence directly. Experiments should compare treatment and control within task strata, reporting independent channels and excluded pairs. Graders require separate thresholds and reference provenance.
 
 ## 9. References

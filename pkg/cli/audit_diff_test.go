@@ -29,17 +29,20 @@ func TestAuditDTWCachedDiff(t *testing.T) {
 			return cmd.ExecuteContext(t.Context())
 		})
 	}
-	plain, _ := run("123", "124", "--json")
-	require.NotContains(t, plain, `"dtw"`)
-	for _, args := range [][]string{{"123", "124", "--dtw", "--json"}, {"diff", "123", "124", "--dtw-profile", "full", "--json"}} {
-		stdout, _ := run(args...)
+	for _, args := range [][]string{{"123", "124"}, {"diff", "123", "124"}} {
+		stdout, _ := run(append(args, "--json")...)
 		var diff AuditDiff
 		require.NoError(t, json.Unmarshal([]byte(stdout), &diff))
 		require.NotNil(t, diff.DTW)
+		require.Equal(t, "full", diff.DTW.Profile)
 		require.Equal(t, 1, *diff.DTW.AdditionalDenials)
 		require.Empty(t, diff.DTW.Channels["behavior"].Path)
 		require.Zero(t, *diff.DTW.Channels["behavior"].Distance)
+		plain, _ := run(append(args, "--dtw=false", "--json")...)
+		require.NotContains(t, plain, `"dtw"`)
 	}
+	_, pretty := run("123", "124")
+	require.Contains(t, pretty, "UAS DTW (full v1)")
 	stdout, _ := run("123", "124", "--dtw-path", "--format", "markdown")
 	require.Contains(t, stdout, "behavior alignment")
 	require.Contains(t, stdout, "Additional observed denials: 1")
@@ -48,7 +51,7 @@ func TestAuditDTWCachedDiff(t *testing.T) {
 	require.Contains(t, stderr, "UAS DTW (behavior v1)")
 	require.Contains(t, stderr, "mcp.guard.blocked")
 	require.NoError(t, os.Remove(filepath.Join(resolveAuditOutputDir(root, 124), "usage", "aw_session.jsonl")))
-	missing, _ := run("123", "124", "--dtw", "--json")
+	missing, _ := run("123", "124", "--json")
 	require.Contains(t, missing, `"rightStatus": "missing"`)
 	require.NotContains(t, missing, `"distance":`)
 }
@@ -83,9 +86,13 @@ func TestAuditDTWPolicyChanges(t *testing.T) {
 }
 
 func TestAuditDTWValidation(t *testing.T) {
-	for _, args := range [][]string{{"123", "--dtw"}, {"123", "124", "--group", "--dtw"}, {"123", "124", "--dtw-profile", "invalid", "--repo", "owner/repo"}} {
+	for _, args := range [][]string{
+		{"123", "--dtw"}, {"123", "--dtw-profile", "full"}, {"123", "--dtw-path"},
+		{"123", "124", "--group", "--dtw"}, {"123", "124", "--dtw-profile", "invalid"},
+		{"123", "124", "--dtw=false", "--dtw-path"}, {"diff", "123", "124", "--dtw=false", "--dtw-profile", "model"},
+	} {
 		cmd := NewAuditCommand()
-		cmd.SetArgs(args)
+		cmd.SetArgs(append(args, "--repo", "owner/repo"))
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
 		require.ErrorContains(t, cmd.ExecuteContext(t.Context()), "--dtw")

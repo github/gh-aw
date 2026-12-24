@@ -18,6 +18,10 @@ and mixed edits continue to require write-or-higher repository permission.
 
 ### Breaking changes
 
+Multi-run `gh aw audit` diffs now include full-profile UAS trace alignment by
+default. Pass `--dtw=false` to skip alignment and retain the previous report
+and JSON shape. Single-run audits, grouped findings and detectors are unchanged.
+
 Frontmatter settings that cannot be decoded into the compiler's typed
 configuration now fail compilation with an error naming the setting instead of
 printing a warning that some settings may be ignored and writing a lock file.

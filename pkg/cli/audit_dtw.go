@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -16,30 +17,37 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const defaultAuditDTWProfile = "full"
+
 func addAuditDTWFlags(cmd *cobra.Command) {
-	cmd.Flags().Bool("dtw", false, "Compare ordered unified session evidence in multi-run mode (full profile)")
-	cmd.Flags().String("dtw-profile", "full", "Enable DTW with a profile: "+strings.Join(uasdtw.Profiles(), ", "))
-	cmd.Flags().Bool("dtw-path", false, "Enable DTW and include aligned UAS event indices")
+	cmd.Flags().Bool("dtw", true, "Compare ordered unified session evidence in multi-run diffs (use --dtw=false to skip)")
+	cmd.Flags().String("dtw-profile", defaultAuditDTWProfile, "Select a DTW profile: "+strings.Join(uasdtw.Profiles(), ", "))
+	cmd.Flags().Bool("dtw-path", false, "Include aligned UAS event indices in multi-run diffs")
 }
 
-func auditDTWFlags(cmd *cobra.Command) (string, bool) {
+func auditDTWFlags(cmd *cobra.Command) (disabled bool, profile string, path bool) {
 	enabled, _ := cmd.Flags().GetBool("dtw")
-	path, _ := cmd.Flags().GetBool("dtw-path")
-	if !enabled && !path && !cmd.Flags().Changed("dtw-profile") {
-		return "", false
+	path, _ = cmd.Flags().GetBool("dtw-path")
+	if cmd.Flags().Changed("dtw-profile") {
+		profile, _ = cmd.Flags().GetString("dtw-profile")
 	}
-	profile, _ := cmd.Flags().GetString("dtw-profile")
-	if profile == "" {
-		profile = "full"
-	}
-	return profile, path
+	return !enabled, profile, path
 }
 
-func validateAuditDTW(profile string) error {
-	if profile != "" && !slices.Contains(uasdtw.Profiles(), profile) {
-		return fmt.Errorf("invalid --dtw-profile %q: choose %s", profile, strings.Join(uasdtw.Profiles(), ", "))
+func resolveAuditDTWProfile(opts AuditOptions) (string, error) {
+	if opts.NoDTW {
+		if opts.DTWProfile != "" || opts.DTWPath {
+			return "", errors.New("--dtw=false cannot be combined with --dtw-profile or --dtw-path")
+		}
+		return "", nil
 	}
-	return nil
+	if opts.DTWProfile == "" {
+		return defaultAuditDTWProfile, nil
+	}
+	if !slices.Contains(uasdtw.Profiles(), opts.DTWProfile) {
+		return "", fmt.Errorf("invalid --dtw-profile %q: choose %s", opts.DTWProfile, strings.Join(uasdtw.Profiles(), ", "))
+	}
+	return opts.DTWProfile, nil
 }
 
 type auditTrace struct {

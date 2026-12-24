@@ -33,6 +33,7 @@ against that base. This enables tracking behavioral drift across multiple runs a
 
 This command downloads artifacts for all runs (using cached data when available),
 analyzes their data, and produces a diff showing:
+- Ordered unified session comparisons (use --dtw=false to skip)
 - New domains that appeared in the comparison run
 - Removed domains that were in the base run but not the comparison
 - Status changes (domains that flipped between allowed and denied)
@@ -87,8 +88,9 @@ analyzes their data, and produces a diff showing:
 				repo = parts[1]
 			}
 
-			profile, path := auditDTWFlags(cmd)
+			noDTW, profile, path := auditDTWFlags(cmd)
 			return RunAuditDiff(cmd.Context(), baseRunID, compareRunIDs, AuditOptions{
+				NoDTW:        noDTW,
 				DTWProfile:   profile,
 				DTWPath:      path,
 				Owner:        owner,
@@ -125,9 +127,11 @@ func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, o
 	artifactSets := opts.ArtifactSets
 
 	auditDiffLog.Printf("Starting audit diff: base=%d, compare=%v", baseRunID, compareRunIDs)
-	if err := validateAuditDTW(opts.DTWProfile); err != nil {
+	profile, err := resolveAuditDTWProfile(opts)
+	if err != nil {
 		return err
 	}
+	opts.DTWProfile = profile
 
 	if format != "" && format != "pretty" && format != "markdown" {
 		return fmt.Errorf("invalid --format value %q: must be one of pretty, markdown", format)

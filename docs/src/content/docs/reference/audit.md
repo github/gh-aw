@@ -26,9 +26,9 @@ In single-run mode, a job URL without a step anchor extracts the first failing s
 | `--stdin` | off | Read run IDs or URLs from stdin (one per line) instead of positional arguments |
 | `--verbose` | off | Print detailed progress information |
 | `--format <fmt>` | `pretty` | Diff output format: `pretty` or `markdown` (multi-run only) |
-| `--dtw` | off | Compare ordered Unified Agent Session evidence in multi-run diffs |
-| `--dtw-profile <name>` | `full` | Enable DTW for `behavior`, `network`, `security`, `model`, `efficiency`, `execution`, or `full` |
-| `--dtw-path` | off | Enable DTW and include the aligned pairs of zero-based session event indices |
+| `--dtw` | on for multi-run diffs | Compare ordered Unified Agent Session evidence. Use `--dtw=false` to skip alignment |
+| `--dtw-profile <name>` | `full` | Select `behavior`, `network`, `security`, `model`, `efficiency`, `execution`, or `full` |
+| `--dtw-path` | off | Include the aligned pairs of zero-based session event indices |
 | `--group` | off | Group audit findings so each `[run, code]` pair appears once with an occurrence count and representative entry |
 | `--no-baseline` | off | Skip baseline lookup and comparison for single-run audits; the Comparison section reports no baseline found |
 | `--search <query>` | off | Retrieve relevant unified-session evidence with local BM25 ranking (single-run only; incompatible with `--group` and job/step URLs) |
@@ -41,12 +41,15 @@ By default a single-run audit renders a Comparison section against an earlier ru
 ### Comparing ordered traces
 
 ```bash
-gh aw audit 12345 12346 --dtw
+gh aw audit 12345 12346
 gh aw audit 12345 12346 --dtw-profile behavior --dtw-path
-gh aw audit 12345 12346 --dtw-profile full --json | jq '.dtw.channels'
+gh aw audit 12345 12346 --json | jq '.dtw.channels'
+gh aw audit 12345 12346 --dtw=false
 ```
 
-The first run is the baseline. Each subsequent run gets its own comparison. The deprecated `gh aw audit diff 12345 12346 --dtw` spelling also works. DTW is unavailable for single runs, grouped findings and detector mode.
+Multi-run diffs use Dynamic Time Warping (DTW) by default to compare each subsequent run against the first. This also applies to the deprecated `gh aw audit diff 12345 12346` spelling. To skip alignment and omit `dtw` from JSON, pass `--dtw=false` without `--dtw-profile` or `--dtw-path`. Single runs, grouped findings and detector mode do not use DTW.
+
+The comparison follows [Amin et al., ETHOGRAM (2026), §3.3](https://arxiv.org/abs/2612.35583v1) for ordered alignment and normalization. Audit compares symbolic and numeric observations instead of embedding each tool call.
 
 The full profile independently aligns behavior, model decisions, network traffic, security events, resource usage and execution. It compares outcomes directly. `efficiency` selects resource usage. Look at both evidence columns before interpreting a distance: `partial` covers only observed steps; missing evidence has no distance. Identical repeated operations can cost zero. Read retry counts, denial changes and security events separately, even with the behavior-only profile.
 
