@@ -38,11 +38,11 @@ func resolvePlugins(
 }
 
 // CompileToYAML callers can supply or change plugins after parsing.
-func (c engineBinding) validateResolvedPlugins(workflowData *WorkflowData) error {
+func (c *compilation) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
-	engine, err := c.getAgenticEngine(ResolveEngineID(workflowData))
+	engine, err := c.engines.getAgenticEngine(ResolveEngineID(workflowData))
 	if err != nil {
 		return err
 	}
@@ -57,22 +57,8 @@ func (c engineBinding) validateResolvedPlugins(workflowData *WorkflowData) error
 	if err != nil {
 		return err
 	}
-	workflowData.Plugins = resolved
-	return nil
-}
-
-func isPluginsEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
-	return workflowData != nil && workflowData.Plugins().Enabled()
-}
-
-func (c *compilation) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
-	if !isPluginsEnabled(workflowData) {
-		return nil
-	}
-
-	// Publish pins only after every reference resolves successfully.
-	refs := workflowData.Plugins.CloneReferences()
+	// Resolve owns its references. Publish only after every pin succeeds.
+	refs := resolved.References
 	for i, ref := range refs {
 		parsed := plugins.ParseRef(ref.Plugin)
 		if !parsed.IsRemote || parsed.Ref == "" {
@@ -101,4 +87,9 @@ func (c *compilation) resolveFrontmatterPluginRefs(workflowData *WorkflowData) e
 
 	workflowData.Plugins = plugins.Config{References: refs}
 	return nil
+}
+
+func isPluginsEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
+	return workflowData != nil && workflowData.Plugins().Enabled()
 }

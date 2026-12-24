@@ -53,7 +53,7 @@ func configureWorkQueueMemory(data *WorkflowData) error {
 	if outputs == nil {
 		outputs = &SafeOutputsConfig{WorkQueueEnabled: true}
 	} else {
-		// Validation adds generated entries even for directly constructed workflows.
+		// Preparation adds generated entries even for directly constructed workflows.
 		outputs = new(*outputs)
 		outputs.Scripts = maps.Clone(outputs.Scripts)
 		outputs.ClaimAdapters = maps.Clone(outputs.ClaimAdapters)

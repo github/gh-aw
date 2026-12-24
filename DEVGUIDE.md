@@ -1016,7 +1016,7 @@ Understanding the architectural patterns used in this codebase will help you mak
 #### 1. Where compiler behavior belongs
 
 Use these rules for new code in `pkg/workflow`. The migration is in progress:
-some jobs still store text and some checks still fill in defaults. Don't copy
+some jobs still store text. Don't copy
 those patterns or assume the compiler enforces these boundaries yet.
 
 | Rule | Before | After |
@@ -1025,6 +1025,11 @@ those patterns or assume the compiler enforces these boundaries yet.
 | Finish the workflow before reading it | Each job decides whether to use samples. | Choose `useSamples` in [bindBuildSettings](pkg/workflow/compiler_policy.go) before building jobs. Read the bound value without changing the resolved workflow. |
 | Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
 | Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
+
+For repository-dependent values and inputs a caller may edit after parsing, use
+[prepareWorkflow](pkg/workflow/compiler.go) on the build's private copy. For example,
+resolve worker policy and set the worker run name there. Keep `validateWorkflowData`
+and its checks read-only: repeating a check must not change the workflow.
 
 For a source-only setting, follow `DailyAICredits` in [resolveSettingsFeatures](pkg/workflow/feature_slices.go).
 Decode the main value and ordered imports with `resolveImportedSectionValue` (or
