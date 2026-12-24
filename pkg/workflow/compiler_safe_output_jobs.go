@@ -329,7 +329,7 @@ func (c *compilation) buildCallWorkflowJob(jobs *JobManager, data *WorkflowData,
 	// envelope is only forwarded when the worker explicitly declares a `payload`
 	// input; GitHub Actions rejects a `uses:` step that passes an input the
 	// called workflow does not declare, so it must not be added unconditionally.
-	inputs, err := buildCallWorkflowInputs(&c.settings.workflowReads, workflowName, markdownPath, jobName, c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report))
+	inputs, err := buildCallWorkflowInputs(&c.settings.workflowReads, workflowName, markdownPath, jobName, c.settings.getSharedImportCache())
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +472,7 @@ func (c *compilation) prepareCallWorkflowPermissions(access *workerAccess, calle
 	var importedPerms *callWorkflowPermissionImport
 	var permErr error
 	if markdownPath != "" {
-		importedPerms, permErr = extractCallWorkflowPermissionImport(&c.settings.workflowReads, workflowName, markdownPath, c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report))
+		importedPerms, permErr = extractCallWorkflowPermissionImport(&c.settings.workflowReads, workflowName, markdownPath, c.settings.getSharedImportCache())
 		if permErr != nil {
 			return fmt.Errorf("extracting worker permissions for call-workflow job %q: %w", jobName, permErr)
 		} else if importedPerms != nil && importedPerms.permissions != nil {

@@ -35,7 +35,7 @@ func (c *resolver) normalizeWorkflowConnectors(result *parser.FrontmatterResult,
 func (c *resolver) normalizeImportedConnectors(frontmatter map[string]any, path, content string) error {
 	var imported []parser.ConnectorImport
 	if frontmatterDeclaresImports(frontmatter) {
-		imports, err := parser.ProcessImportsFromFrontmatterWithSource(frontmatter, filepath.Dir(path), c.sharedImports(c.gitRoot, c.readOnly, &c.report), path, content)
+		imports, err := parser.ProcessImportsFromFrontmatterWithSource(frontmatter, filepath.Dir(path), c.getSharedImportCache(), path, content)
 		if err != nil {
 			return err
 		}

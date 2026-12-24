@@ -103,7 +103,7 @@ func (r *resolver) setupEngineAndImportsWithConnectors(
 	if err := c.validateEarlyEngineSetting(result.Frontmatter, engineSetting, engineConfig); err != nil {
 		return nil, formatUnknownEngineError(result, cleanPath, content, err)
 	}
-	cache := r.sharedImports(r.gitRoot, r.readOnly, &r.report)
+	cache := r.getSharedImportCache()
 	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, cache, mainNetwork, mainStrict)
 	if err != nil {
 		return nil, err

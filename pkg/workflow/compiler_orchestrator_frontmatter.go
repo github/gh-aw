@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"os"
 	"path/filepath"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
@@ -94,7 +94,7 @@ func (c *resolver) parseFrontmatter(markdownPath string, text *string) (*frontma
 		content = []byte(*text)
 	}
 	contentString := string(content)
-	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.sharedImports(c.gitRoot, c.readOnly, &c.report)))
+	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 	if err != nil {
 		return nil, createFrontmatterError(cleanPath, contentString, err, 2)
 	}

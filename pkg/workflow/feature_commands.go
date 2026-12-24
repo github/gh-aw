@@ -1,11 +1,11 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"path/filepath"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 )
 

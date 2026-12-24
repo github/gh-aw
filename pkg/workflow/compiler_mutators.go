@@ -2,13 +2,13 @@ package workflow
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"os"
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
@@ -157,6 +157,10 @@ func (c *Compiler) getSharedImportCache() *parser.ImportCache {
 	if c.activeImports != nil {
 		return c.activeImports
 	}
+	return c.operation.getSharedImportCache()
+}
+
+func (c *operation) getSharedImportCache() *parser.ImportCache {
 	return c.sharedImports(c.gitRoot, c.readOnly, &c.report)
 }
 

@@ -3,10 +3,10 @@ package workflow
 import (
 	"context"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actioncache"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"slices"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 

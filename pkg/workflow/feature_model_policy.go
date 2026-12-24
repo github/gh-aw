@@ -2,10 +2,10 @@ package workflow
 
 import (
 	"errors"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 

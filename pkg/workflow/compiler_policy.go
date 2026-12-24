@@ -389,7 +389,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		return nil, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
 	}
 	data.SafeOutputs = cloneRenderSafeOutputs(data.SafeOutputs, actions, c.compileState.features.queue.ApprovalReads)
-	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads, data.SafeOutputs, isWorkQueueParticipant(data), path, c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report)); err != nil {
+	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads, data.SafeOutputs, isWorkQueueParticipant(data), path, c.settings.getSharedImportCache()); err != nil {
 		return nil, err
 	}
 	populateCallWorkflowFiles(&c.settings.workflowReads, data.SafeOutputs, path)

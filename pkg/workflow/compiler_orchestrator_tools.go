@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"maps"
 	"strings"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
@@ -214,7 +214,7 @@ func (c *resolver) resolveToolsConfiguration(
 	if err := ValidateToolsSection(topTools); err != nil {
 		return nil, err
 	}
-	includedTools, includedMCPServers, includedToolFiles, err := parser.ExpandIncludesWithSeparatedToolsAndMCPServers(effectiveMarkdown, markdownDir, c.sharedImports(c.gitRoot, c.readOnly, &c.report))
+	includedTools, includedMCPServers, includedToolFiles, err := parser.ExpandIncludesWithSeparatedToolsAndMCPServers(effectiveMarkdown, markdownDir, c.getSharedImportCache())
 	if err != nil {
 		orchestratorToolsLog.Printf("Failed to expand includes for tools: %v", err)
 		return nil, fmt.Errorf("failed to expand includes for tools: %w", err)
@@ -530,7 +530,7 @@ func (c *resolver) resolveMarkdownArtifacts(
 	includedToolFiles []string,
 	inlinedImports bool,
 ) (*markdownArtifacts, error) {
-	markdownContent, includedMarkdownFiles, err := parser.ExpandIncludesWithManifest(effectiveMarkdown, markdownDir, false, c.sharedImports(c.gitRoot, c.readOnly, &c.report))
+	markdownContent, includedMarkdownFiles, err := parser.ExpandIncludesWithManifest(effectiveMarkdown, markdownDir, false, c.getSharedImportCache())
 	if err != nil {
 		return nil, fmt.Errorf("failed to expand includes in markdown: %w", err)
 	}
@@ -538,7 +538,7 @@ func (c *resolver) resolveMarkdownArtifacts(
 	promptMarkdown := ""
 	if usesInlinePrompt(c.inlinePrompt, c.stringInput) || inlinedImports {
 		var promptIncludedFiles []string
-		promptMarkdown, promptIncludedFiles, err = parser.ExpandIncludesWithManifest(result.Markdown, markdownDir, false, c.sharedImports(c.gitRoot, c.readOnly, &c.report))
+		promptMarkdown, promptIncludedFiles, err = parser.ExpandIncludesWithManifest(result.Markdown, markdownDir, false, c.getSharedImportCache())
 		if err != nil {
 			return nil, fmt.Errorf("failed to expand includes in main workflow prompt: %w", err)
 		}

@@ -47,7 +47,7 @@ func (c *operation) resolveContinuationTarget(outputs *SafeOutputsConfig, markdo
 		return nil
 	}
 	config := outputs.RequestContinuation
-	file, awContext, err := resolveRequestContinuationDispatchTarget(&c.workflowReads, config.Workflow, markdownPath, c.sharedImports(c.gitRoot, c.readOnly, &c.report))
+	file, awContext, err := resolveRequestContinuationDispatchTarget(&c.workflowReads, config.Workflow, markdownPath, c.getSharedImportCache())
 	if err != nil {
 		return err
 	}
@@ -248,22 +248,22 @@ func (c *compilation) workQueueWorkerContinuationRoute(mdPath string) (string, e
 	if err != nil {
 		return "", err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report)))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), c.settings.getSharedImportCache()))
 	if err != nil || result == nil {
 		return "", err
 	}
 	source := resolver{operation: c.settings, engineBinding: c.engines}
-	resolver := source.inspectionResolver(mdPath, c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report))
+	resolver := source.inspectionResolver(mdPath, c.settings.getSharedImportCache())
 	config := resolver.extractSafeOutputsConfig(result.Frontmatter)
 	var imported []string
 	if frontmatterDeclaresImports(result.Frontmatter) {
-		imports, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, filepath.Dir(mdPath), c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report), mdPath, string(content))
+		imports, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, filepath.Dir(mdPath), c.settings.getSharedImportCache(), mdPath, string(content))
 		if err != nil {
 			return "", err
 		}
 		imported = append(imported, ExtractImportedSafeOutputs(imports.Frontmatters)...)
 	}
-	included, err := parser.ExpandIncludesForSafeOutputs(result.Markdown, filepath.Dir(mdPath), c.settings.sharedImports(c.settings.gitRoot, c.settings.readOnly, &c.settings.report))
+	included, err := parser.ExpandIncludesForSafeOutputs(result.Markdown, filepath.Dir(mdPath), c.settings.getSharedImportCache())
 	if err != nil {
 		return "", err
 	}

@@ -83,7 +83,7 @@ func (c *operation) validateWorkQueueTargets(data *WorkflowData, markdownPath st
 		if err != nil {
 			return fmt.Errorf("work-queue: approved worker %q: %w", name, err)
 		}
-		worker, err := mdHasWorkQueueWorker(sourcePath, c.sharedImports(c.gitRoot, c.readOnly, &c.report))
+		worker, err := mdHasWorkQueueWorker(sourcePath, c.getSharedImportCache())
 		if err != nil {
 			return err
 		}

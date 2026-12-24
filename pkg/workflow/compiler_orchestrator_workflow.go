@@ -461,8 +461,7 @@ func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext, data 
 	if err := validateSubagentRoutingEnv(data, ctx.envValues); err != nil {
 		return formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	resolution := c.engineResolutionFor(ctx.engineSetup.engines)
-	if err := resolution.validateWorkflowEngineSettings(ctx.cleanPath, data, c.validateEngineVersion); err != nil {
+	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, data, ctx.engineSetup.engines); err != nil {
 		return err
 	}
 	return c.validateWorkflowToolConfigurations(ctx, data)
@@ -489,20 +488,21 @@ func (c *resolver) validateWorkflowModelAliasMap(path string, setup *engineSetup
 	return c.validateModelAliasMap(setup.modelPolicy.Aliases, setup.modelPolicy.MainAliases, engineModel, path)
 }
 
-func (c engineResolution) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData, validateVersion func(*WorkflowData) error) error {
+func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData, engines engineBinding) error {
+	resolution := c.engineResolutionFor(engines)
 	// Preserve legacy ParseWorkflowFile error precedence: return the first
 	// engine-setting validation failure in the same order the monolithic
 	// implementation executed these checks.
 	checks := []func() error{
 		func() error {
-			return validateRunInstallScripts(c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
+			return validateRunInstallScripts(&c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
 		},
-		func() error { return validateVersion(workflowData) },
-		func() error { return c.validateEngineDurable(workflowData) },
+		func() error { return c.validateEngineVersion(workflowData) },
+		func() error { return resolution.validateEngineDurable(workflowData) },
 		func() error { return validatePlaywrightMode(workflowData.Tools) },
 		func() error { return validateLSPSupport(workflowData) },
 		func() error { return validateEngineHarnessScript(workflowData.Engine) },
-		func() error { return validateEngineFallbackModelsWithPins(workflowData, c.enginePins()) },
+		func() error { return validateEngineFallbackModelsWithPins(workflowData, resolution.enginePins()) },
 		func() error { return validateEngineDriver(workflowData.Engine) },
 		func() error { return validateEngineMCPSessionTimeout(workflowData.Engine) },
 		func() error { return validateEngineMCPToolTimeout(workflowData.Engine) },
@@ -663,7 +663,7 @@ type safeOutputResult struct {
 }
 
 func (c *resolver) resolveSafeOutputs(data *WorkflowData, markdownDir, markdown string, importsResult *parser.ImportsResult, safeOutputs *SafeOutputsConfig) (*safeOutputResult, error) {
-	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.sharedImports(c.gitRoot, c.readOnly, &c.report))
+	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.getSharedImportCache())
 	if err != nil {
 		return nil, fmt.Errorf("failed to expand includes for safe-outputs: %w", err)
 	}
