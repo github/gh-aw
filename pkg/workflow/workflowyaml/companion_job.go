@@ -19,6 +19,7 @@ type CompanionJob struct {
 	Concurrency                        string
 	Reason, Schedule                   string
 	SpaceBeforeSteps                   bool
+	ConditionFirst                     bool
 	Permissions, Outputs               []JobEntry
 	// A group keeps adjacent steps together without an intervening blank line.
 	Groups [][]actions.Step
@@ -39,13 +40,16 @@ func (j CompanionJob) Write(b *strings.Builder) error {
 			fmt.Fprintf(b, "      %s: %s\n", entry[0], entry[1])
 		}
 	}
+	if j.ConditionFirst {
+		field("if", "${{ "+j.Condition+" }}")
+	}
 	if j.Name != "" {
 		field("name", j.Name)
 	}
 	if j.Needs != "" {
 		field("needs", j.Needs)
 	}
-	if j.Condition != "" {
+	if j.Condition != "" && !j.ConditionFirst {
 		field("if", "${{ "+j.Condition+" }}")
 	}
 	field("runs-on", j.Runner)

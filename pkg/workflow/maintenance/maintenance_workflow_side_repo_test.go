@@ -61,6 +61,14 @@ func TestEffectiveSideRepoToken(t *testing.T) {
 	})
 }
 
+func TestSideRepoMaintenanceRejectsInvalidSlug(t *testing.T) {
+	for _, repo := range []string{"org/name\nother: value", `org/name"`, "org/$(name)"} {
+		if _, err := buildSideRepoMaintenanceWorkflowYAML(sideRepoMaintenanceRenderContext{repoSlug: repo}); err == nil {
+			t.Errorf("accepted invalid repository %q", repo)
+		}
+	}
+}
+
 func TestSideRepoMaintenanceFederatedMintPermissions(t *testing.T) {
 	app := &githubapp.Config{
 		AppID:              "${{ vars.APP_CLIENT_ID }}",

@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -353,7 +354,13 @@ func newSideRepoMaintenanceRenderContext(ctx context.Context, opts generateSideR
 	return renderCtx
 }
 
+var sideRepoSlug = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$`)
+
 func buildSideRepoMaintenanceWorkflowYAML(renderCtx sideRepoMaintenanceRenderContext) (string, error) {
+	// The static slug also appears in a shell argument and header comments.
+	if !sideRepoSlug.MatchString(renderCtx.repoSlug) {
+		return "", fmt.Errorf("invalid side repository: %q", renderCtx.repoSlug)
+	}
 	var yaml strings.Builder
 	yaml.WriteString(buildSideRepoMaintenanceHeader(renderCtx.build, renderCtx.repoSlug, !renderCtx.noLogo))
 	yaml.WriteString(buildSideRepoMaintenanceOnSection(renderCtx))
@@ -378,7 +385,7 @@ func buildSideRepoMaintenanceHeader(build workflowyaml.Build, repoSlug string, l
 }
 
 func buildSideRepoMaintenanceOnSection(renderCtx sideRepoMaintenanceRenderContext) string {
-	onSection := `name: ` + workflowyaml.CompanionScalar("Agentic Maintenance ("+renderCtx.repoSlug+")") + `
+	onSection := `name: Agentic Maintenance (` + renderCtx.repoSlug + `)
 
 on:
   workflow_dispatch:

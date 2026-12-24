@@ -381,9 +381,7 @@ jobs:
 	body := workflowyaml.GitHubScriptSetupBody(false) + "const { main } = require('" + SetupActionDestination + "/route_slash_command.cjs');\nawait main();\n"
 	route.SetWith("script", actions.Literal(workflowyaml.RunnerTempScript(body)))
 	j := workflowyaml.CompanionJob{ID: "route", Runner: runsOn, Timeout: 15, Permissions: centralSlashRoutePermissions(mergedEvents), SpaceBeforeSteps: true}
-	checkout := workflowyaml.RepositoryCheckoutStep(nil)
-	checkout.Uses = checkoutRef
-	j.Add(checkout)
+	j.Add(workflowyaml.CheckoutWithRef(checkoutRef))
 	j.Add(workflowyaml.SetupScriptsStep(setupActionRef))
 	j.Add(route)
 	if err := j.Write(&b); err != nil {
@@ -534,7 +532,7 @@ func writeCentralRouteTypeSummary(b *strings.Builder, routesByTrigger map[string
 		for _, route := range routes {
 			b.WriteString("#     ")
 			b.WriteString(prefix)
-			b.WriteString(trigger)
+			b.WriteString(strings.NewReplacer("\n", " ", "\r", " ").Replace(trigger))
 			b.WriteString(" -> ")
 			b.WriteString(route.Workflow)
 			b.WriteString(" [")
