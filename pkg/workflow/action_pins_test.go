@@ -2074,7 +2074,7 @@ func TestApplyActionPinToTypedStep_OutdatedWarning(t *testing.T) {
 	data := &WorkflowData{}
 	var pinErr error
 	output := captureStderrOutput(t, func() {
-		_, pinErr = applyActionPinToTypedStep(step, data)
+		_, pinErr = applyActionPinToTypedStep(step, &data.Document)
 	})
 
 	if pinErr != nil {
@@ -2103,7 +2103,7 @@ func TestApplyActionPinToTypedStep_NoOutdatedWarningForCurrentVersion(t *testing
 	data := &WorkflowData{}
 	var pinErr error
 	output := captureStderrOutput(t, func() {
-		_, pinErr = applyActionPinToTypedStep(step, data)
+		_, pinErr = applyActionPinToTypedStep(step, &data.Document)
 	})
 
 	if pinErr != nil {
@@ -2317,7 +2317,7 @@ func TestMapPinnedUsesPreservesExactMappingPerStepThroughSanitization(t *testing
 func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
 	pins := actionPinServices{actionReferences: actionReferences{actions: map[string]string{"actions/github-script@v9": "internal/missing@v1"}}}
 	step := &WorkflowStep{Uses: "actions/github-script@v9"}
-	_, err := applyActionPinToTypedStepWithPins(step, &WorkflowData{}, pins)
+	_, err := applyActionPinToTypedStepWithPins(step, &WorkflowDocument{}, pins)
 	if err == nil {
 		t.Fatal("expected unresolved exact mapping to fail")
 	}
