@@ -66,7 +66,7 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 	if workflowData.MCPScripts.Enabled() {
 		detectFromMCPScripts(&workflowData.MCPScripts, requirements)
 	}
-	detectFromInlineEngineDriver(workflowData, requirements)
+	detectFromInlineEngineDriver(workflowData.Engine, requirements)
 
 	// When using a custom image runner, ensure Node.js is set up.
 	// Standard GitHub-hosted runners (ubuntu-*, windows-*) have Node.js pre-installed,
@@ -84,7 +84,7 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 	// When a custom harness script is configured for an engine that currently supports
 	// harness wrappers, require Node.js runtime setup with the default version so workflows
 	// consistently execute the harness with Node 24.
-	if requiresNodeForEngineHarness(workflowData) {
+	if requiresNodeForEngineHarness(workflowData.Engine) {
 		nodeRuntime := findRuntimeByID("node")
 		if nodeRuntime != nil {
 			updateRequiredRuntime(nodeRuntime, string(constants.DefaultNodeVersion), requirements)
@@ -95,7 +95,7 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 	// Node 24 runs TypeScript natively; earlier versions do not support this.
 	// This only applies to file-extension-based driver detection, not to engine.command
 	// configurations (e.g. "ts-node driver.ts") which manage their own toolchain.
-	if requiresNode24ForTypeScriptSDKDriver(workflowData) {
+	if requiresNode24ForTypeScriptSDKDriver(workflowData.Engine) {
 		nodeRuntime := findRuntimeByID("node")
 		if nodeRuntime != nil {
 			updateRequiredRuntime(nodeRuntime, string(constants.DefaultNodeVersion), requirements)
@@ -162,12 +162,12 @@ func finishRuntimeRequirements(entries map[string]runtimes.Entry, requirements m
 
 // requiresNodeForEngineHarness returns true when workflow runtime setup must ensure Node.js
 // for engine.harness execution based on current engine wrapper support.
-func requiresNodeForEngineHarness(workflowData *WorkflowData) bool {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.HarnessScript == "" {
+func requiresNodeForEngineHarness(engine *EngineConfig) bool {
+	if engine == nil || engine.HarnessScript == "" {
 		return false
 	}
 
-	engineID := workflowData.Engine.ID
+	engineID := engine.ID
 	if engineID == "" {
 		engineID = string(constants.DefaultEngine)
 	}
@@ -185,27 +185,27 @@ func requiresNodeForEngineHarness(workflowData *WorkflowData) bool {
 //
 // This does not apply when engine.command is set (e.g., "ts-node driver.ts"), since those
 // configurations manage their own TypeScript toolchain independently.
-func requiresNode24ForTypeScriptSDKDriver(workflowData *WorkflowData) bool {
-	if workflowData == nil || workflowData.Engine == nil {
+func requiresNode24ForTypeScriptSDKDriver(engine *EngineConfig) bool {
+	if engine == nil {
 		return false
 	}
-	if !workflowData.Engine.CopilotSDK {
+	if !engine.CopilotSDK {
 		return false
 	}
 	// engine.command takes precedence; the user manages the toolchain explicitly.
-	if workflowData.Engine.Command != "" {
+	if engine.Command != "" {
 		return false
 	}
-	ext := filepath.Ext(workflowData.Engine.Driver)
+	ext := filepath.Ext(engine.Driver)
 	return strings.EqualFold(ext, ".ts") || strings.EqualFold(ext, ".mts")
 }
 
-func detectFromInlineEngineDriver(workflowData *WorkflowData, requirements map[string]*RuntimeRequirement) {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.InlineDriver == nil {
+func detectFromInlineEngineDriver(engine *EngineConfig, requirements map[string]*RuntimeRequirement) {
+	if engine == nil || engine.InlineDriver == nil {
 		return
 	}
 
-	runtime := findRuntimeByID(workflowData.Engine.InlineDriver.Runtime)
+	runtime := findRuntimeByID(engine.InlineDriver.Runtime)
 	if runtime != nil {
 		updateRequiredRuntime(runtime, "", requirements)
 	}

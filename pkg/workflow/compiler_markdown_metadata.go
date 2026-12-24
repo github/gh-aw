@@ -47,7 +47,7 @@ func (c *compilation) collectMarkdownMetadataCatalogs(data *WorkflowData) (full,
 	workflow = sortedMarkdownMetadata(records)
 	// Records are keyed by kind and digest and the first entry wins, so adding
 	// repository records afterwards matches a single combined scan.
-	scanRepositoryArtifactMetadata(c.settings.requestContext(), &c.settings.workflowReads, root, scan)
+	scanRepositoryArtifactMetadata(c.settings.requestContext(c.settings.ctx), &c.settings.workflowReads, root, scan)
 	return sortedMarkdownMetadata(records), workflow
 }
 

@@ -19,7 +19,7 @@ var workflowBuilderLog = logger.New("workflow:workflow_builder")
 // buildInitialWorkflowData creates the initial WorkflowData struct with basic fields populated.
 //
 //nolint:largefunc // Keep the existing workflow-data assembly together when adding metadata inputs.
-func (c *resolver) buildInitialWorkflowData(
+func buildInitialWorkflowData(
 	result *parser.FrontmatterResult,
 	r *resolutionResults,
 ) (*WorkflowData, error) {
@@ -66,7 +66,7 @@ func (c *resolver) buildInitialWorkflowData(
 	}
 	if !hasExplicitConcurrencyGroup(result.Frontmatter) {
 		if importedConcurrency := resolveImportedConcurrencyGroup(importsResult.Frontmatters); importedConcurrency != nil {
-			concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
+			concurrency = extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
 		}
 	}
 	// The external capability hook must see the authored tools and sandbox,
@@ -87,7 +87,7 @@ func (c *resolver) buildInitialWorkflowData(
 	if err != nil {
 		return nil, err
 	}
-	concurrency, discriminator, runName := c.extractYAMLSections(result.Frontmatter, concurrency)
+	concurrency, discriminator, runName := extractYAMLSections(result.Frontmatter, concurrency)
 	source := &WorkflowData{
 		WebFetchFallback: fallback, ConcurrencyJobDiscriminator: discriminator, RunName: runName,
 		WorkflowPolicy: r.policy,

@@ -20,6 +20,10 @@ var importsLog = logger.New("workflow:imports")
 // MergeTools merges two tools maps, combining allowed arrays when keys coincide
 // Handles newline-separated JSON objects from multiple imports/includes
 func (c *resolver) MergeTools(topTools map[string]any, includedToolsJSON string) (map[string]any, error) {
+	return mergeTools(topTools, includedToolsJSON)
+}
+
+func mergeTools(topTools map[string]any, includedToolsJSON string) (map[string]any, error) {
 	importsLog.Print("Merging tools from imports")
 
 	if includedToolsJSON == "" || includedToolsJSON == "{}" {
@@ -63,6 +67,10 @@ func (c *resolver) MergeTools(topTools map[string]any, includedToolsJSON string)
 // MergeMCPServers merges mcp-servers from imports with top-level mcp-servers
 // Takes object maps and merges them directly
 func (c *resolver) MergeMCPServers(topMCPServers map[string]any, importedMCPServersJSON string) (map[string]any, error) {
+	return mergeMCPServers(topMCPServers, importedMCPServersJSON)
+}
+
+func mergeMCPServers(topMCPServers map[string]any, importedMCPServersJSON string) (map[string]any, error) {
 	importsLog.Print("Merging MCP servers from imports")
 
 	if importedMCPServersJSON == "" || importedMCPServersJSON == "{}" {

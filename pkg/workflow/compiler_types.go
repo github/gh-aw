@@ -70,7 +70,6 @@ type operation struct {
 	stringInput bool
 	fileContext
 
-	importCache   *parser.ImportCache  // Shared cache for imported workflow files
 	workflowReads workflowReadRecorder // Direct observations, or the last completed operation on the host.
 }
 
@@ -85,6 +84,7 @@ type fileInputs struct {
 }
 
 type fileContext struct {
+	importCache        *parser.ImportCache
 	ctx                context.Context
 	markdownPath       string
 	workflowIdentifier string

@@ -50,7 +50,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
-	if !c.settings.workflowStrict(data) {
+	if !c.settings.workflowStrict(data.WorkflowPolicy) {
 		ctx.addGenerated(buildPolicyStrictEnforcementStep())
 	}
 

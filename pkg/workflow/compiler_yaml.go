@@ -431,7 +431,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		checkouts:      checkouts,
 		appTokens:      jobs.appTokenOrigins(),
 		inventory:      c.compileState.headerInventory(renderData.Document.UnresolvedActions, *fullMetadata),
-		header:         c.settings.headerInputs(c.engines, c.settings.workflowStrict(renderData), c.settings.effectiveUseSamples(renderData)),
+		header:         c.settings.headerInputs(c.engines, c.settings.workflowStrict(renderData.WorkflowPolicy), c.settings.effectiveUseSamples(renderData)),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
 		stripTelemetry: effects.StripTelemetry,
 		readOnlyCache:  effects.ReadOnlyCacheMode && !c.settings.ghesArtifactCompat,

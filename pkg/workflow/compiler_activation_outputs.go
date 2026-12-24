@@ -146,7 +146,7 @@ func (c *compilation) configureActivationNeedsAndCondition(data *WorkflowData, c
 	}
 
 	if ctx.workflowRunRepoSafety != "" {
-		ctx.activationCondition = c.combineJobIfConditions(ctx.activationCondition, ctx.workflowRunRepoSafety)
+		ctx.activationCondition = combineJobIfConditions(ctx.activationCondition, ctx.workflowRunRepoSafety)
 	}
 }
 

@@ -193,7 +193,7 @@ func (c *compilation) validateFeatureConfig(workflowData *WorkflowData, markdown
 			} else {
 				c.settings.report.Notice(formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
 			}
-			c.recordLowSeverityWarning(markdownPath, DetectionFlagDeprecationWarning)
+			recordLowSeverityWarning(&c.settings.report, markdownPath, DetectionFlagDeprecationWarning)
 			break
 		}
 	}
@@ -296,7 +296,7 @@ func (c *compilation) validateToolConfiguration(engines engineBinding, workflowD
 	if err := c.validateCoreToolConfiguration(engines, workflowData, markdownPath); err != nil {
 		return err
 	}
-	if err := validatePrivateToPublicFlowsPolicy(&c.settings.report, c.settings.workflowStrict(workflowData), workflowData.Tools); err != nil {
+	if err := validatePrivateToPublicFlowsPolicy(&c.settings.report, c.settings.workflowStrict(workflowData.WorkflowPolicy), workflowData.Tools); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateSteeringIssuePermissions(workflowData, workflowPermissions); err != nil {

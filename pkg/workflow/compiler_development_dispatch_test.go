@@ -59,7 +59,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 				assert.Equal(t, []string{"admin", "maintainer"}, result.Triggers.TriggerAccess.Roles)
 			}
 			assert.Empty(t, result.Triggers.TriggerAccess.Bots)
-			assert.True(t, compiler.standaloneSteps().needsRoleCheck(result))
+			assert.True(t, needsRoleCheck(compiler.dryRun, result))
 			assert.Equal(t, tc.on, data.Triggers.YAML)
 			assert.Equal(t, tc.roles, data.Triggers.TriggerAccess.Roles)
 			assert.Equal(t, []string{"trusted[bot]"}, data.Triggers.TriggerAccess.Bots)

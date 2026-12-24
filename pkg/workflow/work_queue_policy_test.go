@@ -490,11 +490,11 @@ func TestDurableValidationAllowsUnresolvedWorkQueueObserver(t *testing.T) {
 	}
 	// Should not fail with the work-queue worker rejection while policy is unresolved.
 	resolution := compiler.newEngineResolution()
-	err := resolution.validateEngineDurable(data)
+	err := resolution.engines.validateEngineDurable(data, resolution.pins)
 	if err != nil {
 		require.NotContains(t, err.Error(), "does not support workflow_call or work-queue workers")
 	}
 
 	data.Tools.WorkQueue.PolicyResolved = true
-	require.EqualError(t, resolution.validateEngineDurable(data), "engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
+	require.EqualError(t, resolution.engines.validateEngineDurable(data, resolution.pins), "engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 }

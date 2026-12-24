@@ -277,7 +277,7 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 				WorkflowPolicy: policy,
 			}
 
-			err = validateSecretsSerializationExpressions(&compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData), workflowData)
+			err = validateSecretsSerializationExpressions(&compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData.WorkflowPolicy), workflowData)
 
 			if tt.wantError {
 				require.Error(t, err, "expected an error but got none")
@@ -340,7 +340,7 @@ func TestValidateSecretsSerializationViaValidateExpressions(t *testing.T) {
 		Prompt:      PromptConfig{MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}"},
 	}
 
-	err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData), workflowData, "/tmp/test.md")
+	err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData.WorkflowPolicy), workflowData, "/tmp/test.md")
 	require.Error(t, err, "expected validateExpressions to surface secrets serialization error")
 	require.ErrorContains(t, err, "secrets serialization expression(s) detected")
 }
@@ -356,7 +356,7 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 			WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 		}
 
-		err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData), workflowData, "/tmp/test.md")
+		err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData.WorkflowPolicy), workflowData, "/tmp/test.md")
 		require.NoError(t, err, "non-strict toJSON(secrets) should warn but not error")
 		assert.Equal(t, 1, compiler.BatchReport().WarningCount, "expected one warning")
 	})
@@ -371,7 +371,7 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 			WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 		}
 
-		err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData), workflowData, "/tmp/test.md")
+		err := validateExpressions(&compiler.workflowReads, &compiler.report, compiler.effectiveStrictMode(), compiler.workflowStrict(workflowData.WorkflowPolicy), workflowData, "/tmp/test.md")
 		require.Error(t, err, "dangerous constructor operand should still be rejected")
 		require.ErrorContains(t, err, "constructor")
 		assert.Equal(t, 1, compiler.BatchReport().WarningCount, "secrets serialization warning should still be emitted")

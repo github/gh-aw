@@ -53,7 +53,7 @@ func TestCompilerStartBatch(t *testing.T) {
 	})
 
 	for batch := 1; batch <= 2; batch++ {
-		compiler.standaloneSteps().recordLowSeverityWarning("test.md", "warning")
+		recordLowSeverityWarning(&compiler.standaloneSteps().settings.report, "test.md", "warning")
 		compiler.StartBatch()
 		require.Zero(t, compiler.BatchReport().WarningCount)
 		require.True(t, compiler.GetSharedActionPinWarnings()["session-warning"])

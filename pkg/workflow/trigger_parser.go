@@ -22,7 +22,7 @@ func (c *resolver) parseOnSection(frontmatter map[string]any, t TriggerSummary, 
 	}
 
 	var err error
-	t.Commands, err = c.resolveCommands(onMap, otherEvents, markdownPath)
+	t.Commands, err = resolveCommands(&c.report, c.split, onMap, otherEvents, markdownPath)
 	if err != nil {
 		return t, err
 	}
@@ -43,11 +43,11 @@ func (c *resolver) parseOnSection(frontmatter map[string]any, t TriggerSummary, 
 	if err == nil {
 		yamlStr := strings.TrimSuffix(string(onEventsYAML), "\n")
 		yamlStr = parser.QuoteCronExpressions(yamlStr)
-		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
-		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
+		yamlStr = commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
+		yamlStr = addZizmorIgnoreForWorkflowRun(yamlStr)
 		t.YAML = yamlStr
 	} else {
-		t.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
+		t.YAML = extractTopLevelYAMLSection(frontmatter, "on")
 	}
 	return t, nil
 }

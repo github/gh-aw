@@ -73,13 +73,13 @@ func resolveSettingsFeatures(fm map[string]any, imports *parser.ImportsResult, e
 	return &result, nil
 }
 
-func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext) (*triggerResult, error) {
+func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext, data *WorkflowData) (*triggerResult, error) {
 	fm := ctx.frontmatter.Frontmatter
 	imports := ctx.engineSetup.importsResult
-	t := ctx.workflowData.Triggers
-	t.YAML = ctx.schedules.addFriendlyScheduleComments(c.extractTopLevelYAMLSection(fm, "on"))
+	t := data.Triggers
+	t.YAML = ctx.schedules.addFriendlyScheduleComments(extractTopLevelYAMLSection(fm, "on"))
 	t.ScheduleSources = ctx.schedules.sources
-	condition, conclusion, err := c.extractIfCondition(fm)
+	condition, conclusion, err := extractIfCondition(fm)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func (c *resolver) resolveActivationSettings(ctx *workflowBuildContext) (*trigge
 	if t.ActivationCredentials, err = resolveActivationCredentials(fm, imports); err != nil {
 		return nil, err
 	}
-	if t.ActivationChecks, err = resolveActivationChecks(c.report.Warning, fm, c.workflowStrict(ctx.workflowData)); err != nil {
+	if t.ActivationChecks, err = resolveActivationChecks(c.report.Warning, fm, c.workflowStrict(data.WorkflowPolicy)); err != nil {
 		return nil, err
 	}
 	if t.RunGating, err = c.resolveRunGating(fm, ctx.cleanPath); err != nil {

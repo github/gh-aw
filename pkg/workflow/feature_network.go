@@ -19,7 +19,7 @@ func decodeMainNetwork(frontmatter map[string]any) (network.Config, error) {
 	return cfg, nil
 }
 
-func (c *resolver) resolveNetwork(
+func resolveNetwork(failFast bool,
 	strict bool,
 	mainCfg network.Config,
 	importsResult *parser.ImportsResult,
@@ -32,7 +32,7 @@ func (c *resolver) resolveNetwork(
 		Strict:           strict,
 		IsKnownEcosystem: isKnownEcosystemIdentifier,
 		ValidEcosystems:  getValidEcosystemIdentifiers,
-		FailFast:         c.failFast,
+		FailFast:         failFast,
 	})
 	if err != nil {
 		return network.Config{}, wrapNetworkValidationError(err)

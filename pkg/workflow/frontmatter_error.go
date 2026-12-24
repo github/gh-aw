@@ -123,7 +123,7 @@ func findEngineIDPosition(result *parser.FrontmatterResult) (int, int) {
 // createFrontmatterError creates a detailed error for frontmatter parsing issues
 // frontmatterLineOffset is the line number where the frontmatter content begins (1-based)
 // Returns error in VSCode-compatible format: filename:line:column: error message
-func (c *resolver) createFrontmatterError(filePath, content string, err error, frontmatterLineOffset int) error {
+func createFrontmatterError(filePath, content string, err error, frontmatterLineOffset int) error {
 	frontmatterErrorLog.Printf("Creating frontmatter error for file: %s, offset: %d", filePath, frontmatterLineOffset)
 
 	errorStr := err.Error()

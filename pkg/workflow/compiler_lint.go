@@ -66,14 +66,14 @@ func (c *compilation) lintFinalWorkflow(data *WorkflowData, content, sourcePath 
 		return nil
 	}
 	if c.worker != nil {
-		finish := runner.PrepareWorkerLint(c.settings.requestContext(), input)
+		finish := runner.PrepareWorkerLint(c.settings.requestContext(c.settings.ctx), input)
 		c.worker.finishLint = func(parent *diagnostics.Reporter) error {
 			diagnostics, err := finish()
 			return report(parent, diagnostics, err)
 		}
 		return nil
 	}
-	diagnostics, err := runner.Run(c.settings.requestContext(), input)
+	diagnostics, err := runner.Run(c.settings.requestContext(c.settings.ctx), input)
 	return report(&c.settings.report, diagnostics, err)
 }
 
@@ -102,7 +102,7 @@ func (c *compilation) actionAdvisoryIndex(content string) map[string][]workflowl
 	if c.settings.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.settings.actionAdvisories.LookupIndex(c.settings.requestContext(), c.settings.actionCache, content)
+	index, err := c.settings.actionAdvisories.LookupIndex(c.settings.requestContext(c.settings.ctx), c.settings.actionCache, content)
 	if err == nil {
 		return index
 	}
@@ -167,14 +167,14 @@ func (c *operation) compilerLintInput(data *WorkflowData, graph *actions.Workflo
 	}
 	resolvedAgentSandbox := isSandboxEnabled(&data.Sandbox, &data.Network)
 	input := workflowlint.Input{
-		Workflow: graph, Document: lintPolicyDocument(data.Document.Source, c.workflowStrict(data)), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
+		Workflow: graph, Document: lintPolicyDocument(data.Document.Source, c.workflowStrict(data.WorkflowPolicy)), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: access.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: &resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data.SafeOutputs),
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
-	host := ghcli.RequestHost(c.requestContext())
+	host := ghcli.RequestHost(c.requestContext(c.ctx))
 	if !c.verifyAuthorization && !c.ghesArtifactCompat && (host == "" || host == "github.com") {
 		if resolver := c.actionResolver; resolver != nil {
 			input.CommitVerifier = resolver
