@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/validationerror"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
@@ -226,7 +227,7 @@ func parseCacheRetentionDays(cacheMap map[string]any, entry *CacheEntry) error {
 		return nil
 	}
 	entry.RetentionDays = &parsed
-	return validateIntRange(parsed, 1, 90, "retention-days")
+	return validationerror.ValidateIntRange(parsed, 1, 90, "retention-days")
 }
 
 func parseCacheScope(cacheMap map[string]any, entry *CacheEntry) error {

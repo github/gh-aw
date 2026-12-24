@@ -30,6 +30,8 @@ The `validationerror` package centralizes field, value, reason, and suggestion d
 | `NewPayload` | `func NewPayload(field, value, reason, suggestion string) Payload` | Constructs a payload from its field, value, reason, and suggestion |
 | `Format` | `func Format(header string, p Payload, truncateValue bool) string` | Formats a header and payload as a deterministic multi-line message |
 | `FormatFieldError` | `func FormatFieldError(p Payload, truncateValue bool) string` | Formats the payload with the standard `Validation failed for field '<field>'` header |
+| `NestedYAMLExample` | `func NestedYAMLExample(fieldName string, value any) string` | Renders a dotted field path as a nested YAML mapping example |
+| `ValidateIntRange` | `func ValidateIntRange(value, minVal, maxVal int, fieldName string) error` | Returns a descriptive error when an integer is outside an inclusive range |
 | `Payload.ValidationField` | `func (p Payload) ValidationField() string` | Returns the field that failed validation |
 | `Payload.ValidationValue` | `func (p Payload) ValidationValue() string` | Returns the offending value, if present |
 | `Payload.ValidationReason` | `func (p Payload) ValidationReason() string` | Returns the reason validation failed |
