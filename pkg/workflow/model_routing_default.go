@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
@@ -233,15 +234,15 @@ func (c *resolver) chooseModel(ctx *workflowBuildContext, data *WorkflowData) mo
 // received the implicit routing default. It runs once per compiled workflow from
 // the compilation path, so parse-only callers (such as dry-run baselines) stay
 // silent. Batch compilation counts workflows for one aggregated notice instead.
-func (c *operation) reportDefaultModelRouting(engineID, markdownPath string) {
-	if c.batchMode {
-		c.report.DefaultRoutingCount++
+func reportDefaultModelRouting(report *diagnostics.Reporter, batchMode, quiet bool, engineID, markdownPath string) {
+	if batchMode {
+		report.DefaultRoutingCount++
 		return
 	}
-	if c.quiet {
+	if quiet {
 		return
 	}
-	c.report.Notice(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
+	report.Notice(console.FormatInfoMessageStderr(defaultModelRoutingNotice(filepath.Base(markdownPath), engineID)))
 }
 
 // DefaultModelRoutingBatchNotice is the aggregated informational notice for
@@ -416,14 +417,13 @@ func argsMayChooseModel(args []string) bool {
 // ineligible. formatErr formats the first validation error, defaulting to
 // error.Error when nil.
 func modelRoutingValidationFailure(c *resolver, data *WorkflowData, formatErr func(error) string) string {
-	engineID := data.Engine.ID
+	run := workflowEngineSettings(data)
+	pins := c.pinServices()
 	validators := []func() error{
-		func() error {
-			return validateModelRoutingWithCache(workflowEngineSettings(data), engineID, c.actionCache)
-		},
+		func() error { return validateModelRoutingWithCache(run, data.Engine.ID, c.actionCache) },
 		func() error { return validateSandboxAgentImagesWithCache(data, c.actionCache) },
-		func() error { return c.validatePiEngineConfig(data) },
-		func() error { return c.validateEngineFallbackModels(data) },
+		func() error { return validatePiEngineConfig(run) },
+		func() error { return validateEngineFallbackModelsWithPins(pins.settings(data), pins) },
 	}
 	for _, validate := range validators {
 		if err := validate(); err != nil {

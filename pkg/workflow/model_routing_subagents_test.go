@@ -110,7 +110,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.NotContains(t, proxy["routing"].(map[string]any), "candidateModels")
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["allowedModels"])
 	stderr := testutil.CaptureStderr(t, func() {
-		(&Compiler{}).warnRoutedSubAgentModels(data)
+		warnRoutedSubAgentModels((&Compiler{}).report.Warning, nil, data)
 	})
 	require.Contains(t, stderr, "configured image is older or its version is unknown")
 	setRoutingCandidateModelsProxyImage(data, "latest")
@@ -122,7 +122,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.NotContains(t, proxy["routing"].(map[string]any), "candidateModels")
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["allowedModels"])
 	stderr = testutil.CaptureStderr(t, func() {
-		(&Compiler{}).warnRoutedSubAgentModels(data)
+		warnRoutedSubAgentModels((&Compiler{}).report.Warning, nil, data)
 	})
 	require.Contains(t, stderr, "sub-agent models are limited to engine.model-routing.allowed-models")
 }

@@ -451,7 +451,7 @@ func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext, data 
 	c.warnCopilotIntegrationModelAvailability(data, ctx.cleanPath)
 	c.warnClaudeCopilotSettingsOverride(data, ctx.cleanPath)
 	c.warnUnknownConfiguredModels(data, ctx.cleanPath)
-	c.warnRoutedSubAgentModels(data)
+	warnRoutedSubAgentModels(c.report.Warning, c.actionCache, data)
 	if err := validateModelRoutingWithCache(run, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return formatEngineSetupError(ctx, err)
 	}

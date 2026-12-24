@@ -290,7 +290,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 		return err
 	}
 
-	if err := c.validateCodexCompatibility(engines, workflowData); err != nil {
+	if err := validateCodexCompatibility(c.settings.report.Warning, engines, run); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -896,9 +896,9 @@ type postLintReport struct {
 
 func (r postLintReport) publish(c *operation) {
 	if r.implicitEngine != nil {
-		c.reportDefaultModelRouting(*r.implicitEngine, r.markdownPath)
+		reportDefaultModelRouting(&c.report, c.batchMode, c.quiet, *r.implicitEngine, r.markdownPath)
 	}
-	c.reportAutoModelRouting(r.autoRouting, r.markdownPath)
+	reportAutoModelRouting(&c.report, r.autoRouting, r.markdownPath)
 	if r.safeUpdateViolation != "" {
 		c.report.AddSafeUpdateWarning(buildSafeUpdateWarningPrompt(r.safeUpdateViolation))
 		c.report.Warning(formatCompilerMessage(r.markdownPath, "warning", r.safeUpdateViolation))

@@ -119,7 +119,7 @@ func TestPiCompiledDisabledBash(t *testing.T) {
 	require.Contains(t, generated, "--exclude-tools bash")
 	data.Engine.Driver = "custom.cjs"
 	data.Tools.Edit = nil
-	require.ErrorContains(t, compiler.validatePiEngineConfig(data), "tool restrictions require")
+	require.ErrorContains(t, validatePiEngineConfig(workflowEngineSettings(data)), "tool restrictions require")
 }
 
 func TestPiInlineActivationTargets(t *testing.T) {

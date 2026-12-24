@@ -409,7 +409,8 @@ func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
 	config := (AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, compiler.pinServices(), nil)}).WithCompilerActionPins(compiler)
 
 	stderr := captureStderrOutput(t, func() {
-		require.NoError(t, compiler.validateEngineFallbackModels(data))
+		pins := compiler.pinServices()
+		require.NoError(t, validateEngineFallbackModelsWithPins(pins.settings(data), pins))
 		_, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)
 	})

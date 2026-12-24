@@ -56,7 +56,7 @@ var engineValidationLog = logger.New("workflow:engine_validation")
 // to "latest". Unpinned "latest" versions change unpredictably and undermine
 // supply chain security guarantees.
 func (c *resolver) validateEngineVersion(workflowData *WorkflowData) error {
-	if err := c.validatePiEngineConfig(workflowData); err != nil {
+	if err := validatePiEngineConfig(workflowEngineSettings(workflowData)); err != nil {
 		return err
 	}
 	if workflowData.Engine == nil || workflowData.Engine.Version == "" {

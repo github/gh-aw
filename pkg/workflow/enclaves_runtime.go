@@ -95,7 +95,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 			if hasEnabledAWFArg(args, "--no-enable-api-proxy") {
 				return fmt.Errorf("enclaves[%d] cloud-hypervisor agent runtime requires the API proxy; remove --no-enable-api-proxy", i)
 			}
-			if !cloudHypervisorEnclaveCopilotRouteConfigured(workflowData) {
+			if !cloudHypervisorEnclaveCopilotRouteConfigured(workflowEngineSettings(workflowData)) {
 				return fmt.Errorf("enclaves[%d] cloud-hypervisor agent runtime requires a configured Copilot API proxy provider route (COPILOT_GITHUB_TOKEN or COPILOT_PROVIDER_API_KEY); use a GitHub-backed primary engine or configure Copilot BYOK credentials", i)
 			}
 		}
@@ -199,9 +199,8 @@ func validateCloudHypervisorEnclaveVersion(firewallConfig *FirewallConfig, minVe
 	return nil
 }
 
-func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bool {
+func cloudHypervisorEnclaveCopilotRouteConfigured(run *EngineRun) bool {
 	env := make(map[string]string)
-	run := workflowEngineSettings(workflowData)
 	engine := run.ResolvedRuntime()
 	if engine == nil && runEngineID(run) == "" {
 		engine = NewCopilotEngine()
@@ -210,11 +209,11 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 		return false
 	}
 	if copilot, ok := engine.(*CopilotEngine); ok {
-		env = copilot.buildCopilotBaseStepEnv(workflowEngineSettings(workflowData), copilot.ResolveLLMProvider(run), "", isCopilotBYOKMode(workflowEngineSettings(workflowData), true), hasCopilotRequestsWritePermission(workflowEngineSettings(workflowData)))
+		env = copilot.buildCopilotBaseStepEnv(run, copilot.ResolveLLMProvider(run), "", isCopilotBYOKMode(run, true), hasCopilotRequestsWritePermission(run))
 	} else if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(run) == LLMProviderGitHub {
-		env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowEngineSettings(workflowData))
+		env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, run)
 	}
-	applyEngineAndAgentEnv(env, workflowEngineSettings(workflowData), enclavesLog)
+	applyEngineAndAgentEnv(env, run, enclavesLog)
 	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(run))
 	// Provider routes are configured by credentials in the emitted step environment,
 	// not by apiProxy.providers (pricing overlays) or a target hostname alone.

@@ -153,19 +153,15 @@ func renderGitHubBrokerTokenStep(pin, stepID string) []actions.Step {
 			"core.setOutput('token', await getBrokerToken('github-app', { mask: token => core.setSecret(token) }));\n")
 }
 
-func validateTokenBrokerInference(data *WorkflowData) error {
-	run := workflowEngineSettings(data)
-	if !tokenBrokerRequestEnabled(run) {
-		return nil
-	}
+func validateTokenBrokerInference(run *EngineRun) error {
 	if usesTokenBrokerInference(run) {
 		return errTokenBrokerInferenceRequiresRenewal
 	}
 	return nil
 }
 
-func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Permissions) error {
-	if !tokenBrokerRequestEnabled(workflowEngineSettings(data)) || permissions == nil {
+func validateTokenBrokerRequestPermissions(enabled bool, permissions *Permissions) error {
+	if !enabled || permissions == nil {
 		return nil
 	}
 	if level, exists := permissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionWrite {

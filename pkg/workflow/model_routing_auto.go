@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
@@ -81,7 +82,7 @@ func autoModelRoutingStage1Ineligibility(data *WorkflowData, authored string) st
 	if !apiProxySupportsRoutingFallback(workflowEngineSettings(data)) {
 		return fmt.Sprintf("AWF version does not support router fallback (requires %s or newer)", constants.AWFModelRoutingFallbackMinVersion)
 	}
-	return autoModelThreatDetectionProviderChange(data, authored)
+	return autoModelThreatDetectionProviderChange(data.SafeOutputs, authored)
 }
 
 func conciseValidationReason(err error) string {
@@ -96,11 +97,11 @@ func conciseValidationReason(err error) string {
 // autoModelThreatDetectionProviderChange reports when clearing an authored
 // `copilot/auto` model would switch an explicit Claude or Codex threat-detection
 // engine from GitHub Copilot to its native provider.
-func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string) string {
-	if authored != "copilot/auto" || !IsDetectionJobEnabled(data.SafeOutputs) {
+func autoModelThreatDetectionProviderChange(outputs *SafeOutputsConfig, authored string) string {
+	if authored != "copilot/auto" || !IsDetectionJobEnabled(outputs) {
 		return ""
 	}
-	td := data.SafeOutputs.ThreatDetection
+	td := outputs.ThreatDetection
 	if td == nil || td.Model != "" || td.EngineConfig == nil || td.EngineConfig.LLMProvider != "" {
 		return ""
 	}
@@ -115,18 +116,18 @@ func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string)
 // main-agent `model: auto` or `model: copilot/auto` after routing eligibility
 // and validation have settled. It runs only from the compilation path so
 // parse-only callers stay quiet, and remains a warning even in strict mode.
-func (c *operation) reportAutoModelRouting(outcome *AutoModelRoutingOutcome, markdownPath string) {
+func reportAutoModelRouting(report *diagnostics.Reporter, outcome *AutoModelRoutingOutcome, markdownPath string) {
 	if outcome == nil {
 		return
 	}
 	message := FormatAutoModelRoutingWarning(outcome)
-	c.report.RecordDiagnostic(CompilerDiagnostic{
+	report.RecordDiagnostic(CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
 		Message: message,
 	})
-	c.report.IncrementWarningCount()
-	c.report.Notice(console.FormatWarningMessage(
+	report.IncrementWarningCount()
+	report.Notice(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 }
 

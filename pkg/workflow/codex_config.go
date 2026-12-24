@@ -374,16 +374,12 @@ func (e *CodexEngine) renderConfigurationStep(workflowData *EngineRun, mcpTools 
 	return installCommandStep("Configure Codex", command, env), nil
 }
 
-func (c *compilation) validateCodexCompatibility(engines engineBinding, workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.Engine == nil {
+func validateCodexCompatibility(warn func(string), engines engineBinding, run *EngineRun) error {
+	if run == nil || run.EngineConfig() == nil {
 		return nil
 	}
-	config := workflowData.Engine
-	engineID := workflowData.EngineID()
-	if engineID == "" {
-		engineID = config.ID
-	}
-	engine, err := engines.getAgenticEngine(engineID)
+	config := run.EngineConfig()
+	engine, err := engines.getAgenticEngine(config.ID)
 	if err != nil {
 		return err
 	}
@@ -396,19 +392,19 @@ func (c *compilation) validateCodexCompatibility(engines engineBinding, workflow
 	if config.Command != "" {
 		return nil
 	}
-	provider := NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData))
+	provider := NewCodexEngine().ResolveLLMProvider(run)
 	if provider != LLMProviderOpenAI && provider != LLMProviderGitHub {
 		return NewValidationError("engine.model-provider", string(provider),
 			"Codex requires an OpenAI Responses-compatible provider",
 			"Use openai or github, or configure a Responses-compatible bridge with engine.env.OPENAI_BASE_URL.\n\nExample:\nengine:\n  id: codex\n  model-provider: openai")
 	}
-	if provider == LLMProviderGitHub && !workflowFirewallEnabled(workflowData) {
+	if provider == LLMProviderGitHub && !runFirewallEnabled(run) {
 		return NewValidationError("sandbox.agent", "false",
 			"Codex with the GitHub provider requires the AWF sandbox",
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
-	if tools := workflowData.Tools; tools.IsDisabled("web-fetch") && tools.WebSearch != nil {
-		c.settings.report.Warning(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
+	if tools := run.Tools(); tools.IsDisabled("web-fetch") && tools.WebSearch != nil {
+		warn(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 	}
 	return nil
 }

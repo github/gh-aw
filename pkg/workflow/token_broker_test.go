@@ -387,9 +387,9 @@ func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
 		}},
 		Engine: &EngineConfig{ID: "copilot"},
 	}
-	require.ErrorIs(t, validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
+	require.ErrorIs(t, validateTokenBrokerInference(workflowEngineSettings(data)), errTokenBrokerInferenceRequiresRenewal)
 	data.TokenBroker.CopilotRequest = false
-	require.NoError(t, validateTokenBrokerInference(data))
+	require.NoError(t, validateTokenBrokerInference(workflowEngineSettings(data)))
 }
 
 func TestTokenBrokerDoesNotReplaceBYOK(t *testing.T) {
@@ -412,7 +412,7 @@ func TestTokenBrokerRejectsLegacyInferenceFallback(t *testing.T) {
 			tokenBrokerURLEnv:      "https://not-runtime.invalid",
 		}},
 	}
-	require.ErrorContains(t, validateTokenBrokerInference(data), "renewable credential provider")
+	require.ErrorContains(t, validateTokenBrokerInference(workflowEngineSettings(data)), "renewable credential provider")
 }
 
 func TestTokenBrokerWithoutTaskConsumer(t *testing.T) {
@@ -534,7 +534,7 @@ func TestTokenBrokerRejectsCopilotFallback(t *testing.T) {
 			ID: "claude", FallbackModels: []string{"copilot/claude-sonnet-4.5"},
 		},
 	}
-	require.ErrorContains(t, validateTokenBrokerInference(data), "main agent job")
+	require.ErrorContains(t, validateTokenBrokerInference(workflowEngineSettings(data)), "main agent job")
 }
 
 func TestTokenBrokerDoesNotReplaceNonGitHubCopilotProvider(t *testing.T) {
@@ -557,9 +557,9 @@ func TestTokenBrokerRequestRejectsCopilotRequestsPermission(t *testing.T) {
 	}
 	permissions := tokenperms.New()
 	permissions.Set(PermissionCopilotRequests, PermissionWrite)
-	require.ErrorIs(t, validateTokenBrokerRequestPermissions(data, permissions), errTokenBrokerRequestPermissionConflict)
+	require.ErrorIs(t, validateTokenBrokerRequestPermissions(data.TokenBroker.CopilotRequest, permissions), errTokenBrokerRequestPermissionConflict)
 	permissions.Set(PermissionCopilotRequests, PermissionNone)
-	require.NoError(t, validateTokenBrokerRequestPermissions(data, permissions))
+	require.NoError(t, validateTokenBrokerRequestPermissions(data.TokenBroker.CopilotRequest, permissions))
 }
 
 func TestTokenBrokerRequestPermissionCompilerError(t *testing.T) {

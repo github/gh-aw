@@ -172,10 +172,10 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	if err := validateCodexCopilotAwfVersion(workflowData); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := validateTokenBrokerRequestPermissions(workflowData, workflowPermissions); err != nil {
+	if err := validateTokenBrokerRequestPermissions(workflowData.TokenBroker.CopilotRequest, workflowPermissions); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := validateTokenBrokerInference(workflowData); err != nil {
+	if err := validateTokenBrokerInference(workflowEngineSettings(workflowData)); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateTokenBrokerGitHubConfig(workflowData); err != nil {
