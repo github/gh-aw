@@ -87,7 +87,7 @@ func TestPiSubagentArgumentsAreIsolated(t *testing.T) {
 	require.NotContains(t, args, "parent.jsonl")
 	require.NotContains(t, args, "rpc")
 	require.NotContains(t, args, "custom.cjs")
-	require.True(t, piSessionSettings(data).Enabled, "child isolation must not mutate the parent configuration")
+	require.True(t, piSessionSettings(workflowEngineSettings(data)).Enabled, "child isolation must not mutate the parent configuration")
 }
 
 func TestPiDurableSubagentsRemainEphemeral(t *testing.T) {

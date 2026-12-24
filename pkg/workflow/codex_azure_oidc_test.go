@@ -73,7 +73,7 @@ func TestCodexAzureOIDCAuthentication(t *testing.T) {
 		})
 	}
 	assert.False(t, isCodexAzureOIDC(nil))
-	assert.False(t, isCodexAzureOIDC(&WorkflowData{}))
+	assert.False(t, isCodexAzureOIDC(workflowEngineSettings(&WorkflowData{})))
 }
 
 func TestCodexAzureOIDCWorkflow(t *testing.T) {
@@ -135,14 +135,14 @@ func TestCodexAzureOIDCFallbackKeepsKeylessProvider(t *testing.T) {
 		},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
-	assert.Empty(t, fallbackProviderSecretNames(data))
+	assert.Empty(t, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	env := NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), true, true, "GH_AW_MODEL_AGENT_CODEX")
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 	assert.Equal(t, "azure", env["GH_AW_CODEX_OIDC_AUTH"])
 
 	data.Engine.FallbackModels = append(data.Engine.FallbackModels, "anthropic/claude-sonnet-4-6")
-	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(data))
+	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	env = NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), true, true, "GH_AW_MODEL_AGENT_CODEX")
 	assert.Contains(t, env, "ANTHROPIC_API_KEY")
 	assert.NotContains(t, env, "CODEX_API_KEY")
@@ -230,7 +230,7 @@ func TestValidateOpenAIWIFEngineAuth(t *testing.T) {
 					awfImageRoleAPIProxy: tt.apiProxy,
 				}}}
 			}
-			err := validateOpenAIWIFEngineAuthAtPath(workflow, "engine")
+			err := validateOpenAIWIFEngineAuthAtPath(workflowEngineSettings(workflow), "engine")
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.errContains)
@@ -665,7 +665,7 @@ func TestCodexOpenAIWIFFallbackKeepsKeylessProvider(t *testing.T) {
 		},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
-	assert.Empty(t, fallbackProviderSecretNames(data))
+	assert.Empty(t, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	env := map[string]string{}
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	assert.NotContains(t, env, "CODEX_API_KEY")
@@ -675,7 +675,7 @@ func TestCodexOpenAIWIFFallbackKeepsKeylessProvider(t *testing.T) {
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 	data.Engine.FallbackModels = append(data.Engine.FallbackModels, "anthropic/claude-sonnet-4-6")
-	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(data))
+	assert.Equal(t, []string{"ANTHROPIC_API_KEY"}, fallbackProviderSecretNames(workflowEngineSettings(data)))
 	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	assert.Contains(t, env, "ANTHROPIC_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")

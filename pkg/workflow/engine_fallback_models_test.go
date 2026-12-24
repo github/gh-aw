@@ -36,7 +36,7 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 				Engine:  &EngineConfig{ID: id, FallbackModels: fallbacks},
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
-			require.ErrorContains(t, validateEngineFallbackModels(data), "same provider")
+			require.ErrorContains(t, validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{}), "same provider")
 			env := map[string]string{}
 			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.NotContains(t, env, "GH_AW_FALLBACK_MODELS")
@@ -124,12 +124,12 @@ func TestEngineFallbackModelsValidation(t *testing.T) {
 		{"single model", EngineConfig{ID: "gemini"}, "", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateEngineFallbackModels(&WorkflowData{
+			err := validateEngineFallbackModelsWithPins(workflowEngineSettings(&WorkflowData{
 				Model:   tc.model,
 				Engine:  &tc.config,
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: tc.disabled}},
-			})
+			}), actionPinServices{})
 			if tc.want == "" {
 				require.NoError(t, err)
 			} else {
@@ -165,7 +165,7 @@ func TestEngineFallbackAliasEnvOverrides(t *testing.T) {
 		Engine:  &EngineConfig{ID: "copilot", FallbackModels: []string{"gemini/secondary"}},
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
-	require.ErrorContains(t, validateEngineFallbackModels(data), "same provider")
+	require.ErrorContains(t, validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{}), "same provider")
 }
 
 func TestCompileEngineFallbackProviders(t *testing.T) {
@@ -377,7 +377,7 @@ func TestEngineFallbackModelsWithAutomaticPrimaryAndAutoRetryRejection(t *testin
 				Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 				ModelPolicy: modelpolicy.Resolved{Aliases: tc.mappings},
 			}
-			err := validateEngineFallbackModels(data)
+			err := validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{})
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 			} else {

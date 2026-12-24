@@ -114,7 +114,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	})
 	require.Contains(t, stderr, "configured image is older or its version is unknown")
 	setRoutingCandidateModelsProxyImage(data, "latest")
-	require.False(t, apiProxySupportsRoutingCandidateModels(data))
+	require.False(t, apiProxySupportsRoutingCandidateModelsWithCache(workflowEngineSettings(data), nil))
 
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
 	data.Network.Firewall.Version = "v0.28.31"

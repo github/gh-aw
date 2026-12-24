@@ -194,10 +194,6 @@ func isAutomaticFallbackRetryModel(model string) bool {
 	return strings.EqualFold(base, "auto")
 }
 
-func validateEngineFallbackModels(data *WorkflowData) error {
-	return validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{})
-}
-
 func (c *resolver) validateEngineFallbackModels(data *WorkflowData) error {
 	pins := c.pinServices()
 	return validateEngineFallbackModelsWithPins(pins.settings(data), pins)

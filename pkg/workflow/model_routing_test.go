@@ -502,7 +502,7 @@ func TestValidateModelRoutingRequiresMinimumAWFVersion(t *testing.T) {
 			Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.28"},
 		},
 	}
-	err := validateModelRouting(data, "copilot")
+	err := validateModelRoutingWithCache(workflowEngineSettings(data), "copilot", nil)
 	require.ErrorContains(t, err, "requires AWF v0.28.29 or newer")
 }
 
@@ -511,7 +511,7 @@ func TestValidateModelRoutingRejectsCostSpeed(t *testing.T) {
 		t.Run("rejects cost-speed/"+version, func(t *testing.T) {
 			data := routedPolicyWorkflowData("copilot", version, nil, nil, []string{"gpt-5.4-mini"})
 			data.Engine.ModelRouting.Goal = "cost-speed"
-			err := validateModelRouting(data, "copilot")
+			err := validateModelRoutingWithCache(workflowEngineSettings(data), "copilot", nil)
 			require.ErrorContains(t, err, "engine.model-routing.goal")
 			require.ErrorContains(t, err, "cost-speed model routing is no longer supported")
 			require.ErrorContains(t, err, "model: router")
@@ -519,7 +519,7 @@ func TestValidateModelRoutingRejectsCostSpeed(t *testing.T) {
 		})
 		t.Run("accepts cost/"+version, func(t *testing.T) {
 			data := routedPolicyWorkflowData("copilot", version, nil, nil, []string{"gpt-5.4-mini"})
-			require.NoError(t, validateModelRouting(data, "copilot"))
+			require.NoError(t, validateModelRoutingWithCache(workflowEngineSettings(data), "copilot", nil))
 		})
 	}
 }
@@ -555,7 +555,7 @@ func TestValidateModelRoutingEngineCompatibility(t *testing.T) {
 				},
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.37"}},
 			}
-			err := validateModelRouting(data, tc.engine)
+			err := validateModelRoutingWithCache(workflowEngineSettings(data), tc.engine, nil)
 			if tc.wantError != "" {
 				require.ErrorContains(t, err, tc.wantError)
 			} else {

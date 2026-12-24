@@ -93,8 +93,8 @@ func TestTokenBrokerHelperPaths(t *testing.T) {
 		TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
 	}
 	for _, steps := range [][]actions.Step{
-		compiler.jobRefs().buildTokenBrokerRequestStep(data, ""),
-		compiler.jobRefs().buildTokenBrokerInvalidationStep(data),
+		compiler.jobRefs().buildTokenBrokerRequestStep(workflowEngineSettings(data), ""),
+		compiler.jobRefs().buildTokenBrokerInvalidationStep(workflowEngineSettings(data)),
 		compiler.jobRefs().buildGitHubBrokerTokenStep("broker-token"),
 	} {
 		script := workflowyaml.SharedSteps(steps...)
@@ -259,7 +259,7 @@ func TestTokenBrokerTaskOnly(t *testing.T) {
 			source := "---\non: workflow_dispatch\nstrict: false\nengine: claude\ntoken-broker:\n  copilot-task: true\nsafe-outputs:\n  threat-detection: false\n" + handler + "---\nTest task."
 			data, err := compiler.ParseWorkflowString(source, "broker.md")
 			require.NoError(t, err)
-			assert.False(t, usesTokenBrokerInference(data))
+			assert.False(t, usesTokenBrokerInference(workflowEngineSettings(data)))
 			assert.True(t, usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs))
 			output, err := compiler.CompileToYAML(data, "broker.md")
 			require.NoError(t, err)
@@ -399,7 +399,7 @@ func TestTokenBrokerDoesNotReplaceBYOK(t *testing.T) {
 			"COPILOT_PROVIDER_BASE_URL": "https://provider.invalid",
 		}},
 	}
-	assert.False(t, usesTokenBrokerInference(data))
+	assert.False(t, usesTokenBrokerInference(workflowEngineSettings(data)))
 	steps := NewCopilotEngine().GetExecutionSteps(NewMainEngineRun(data), "broker.log")
 	assert.NotContains(t, strings.Join(steps[0], "\n"), tokenBrokerURLEnv+":")
 }

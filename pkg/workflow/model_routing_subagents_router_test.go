@@ -401,7 +401,7 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 				{Name: "helper", Content: "---\nmodel: router/economy\n---\nClassify.\n"},
 			},
 		}
-		err := validateSubagentModelRouting(data, "copilot")
+		err := validateSubagentModelRouting(workflowEngineSettings(data), "copilot")
 		require.ErrorContains(t, err, "Copilot token-broker")
 	})
 

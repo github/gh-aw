@@ -165,7 +165,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 			if tt.edit != nil {
 				tt.edit(d)
 			}
-			err := validateDatabricksOIDC(d)
+			err := validateDatabricksOIDC(workflowEngineSettings(d))
 			if tt.want == "" {
 				require.NoError(t, err)
 			} else {
@@ -177,7 +177,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 
 func TestDatabricksOIDCSecretsAndPermissions(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: "claude", Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "databricks"}}}
-	assert.True(t, claudeSkipsStaticSecret(LLMProviderAnthropic, data))
+	assert.True(t, claudeSkipsStaticSecret(LLMProviderAnthropic, workflowEngineSettings(data)))
 	assert.NotContains(t, NewClaudeEngine().GetRequiredSecretNames(NewMainEngineRun(data)), "ANTHROPIC_API_KEY")
 	assert.Empty(t, NewClaudeEngine().GetSecretValidationStep(data))
 	require.ErrorContains(t, validateOIDCPermissions(data, nil), "permissions.id-token: write")
@@ -435,9 +435,9 @@ func TestDatabricksOIDCRequiresDeclaredAuth(t *testing.T) {
 				data.Env.YAML = "env:\n  AWF_AUTH_PROVIDER: " + tt.value + "\n"
 			}
 			if tt.want == "" {
-				require.NoError(t, validateDatabricksOIDC(data))
+				require.NoError(t, validateDatabricksOIDC(workflowEngineSettings(data)))
 			} else {
-				require.ErrorContains(t, validateDatabricksOIDC(data), tt.want)
+				require.ErrorContains(t, validateDatabricksOIDC(workflowEngineSettings(data)), tt.want)
 			}
 		})
 	}

@@ -174,7 +174,7 @@ func TestCodexGitHubInferenceUsesDirectShellTools(t *testing.T) {
 				assert.Equal(t, !test.disableShell, features["shell_tool"])
 				assert.Equal(t, false, features["code_mode"])
 				assert.Equal(t, false, features["code_mode_only"])
-				assert.Equal(t, codexHome(data)+"/models.json", config["model_catalog_json"])
+				assert.Equal(t, codexHome(workflowEngineSettings(data))+"/models.json", config["model_catalog_json"])
 				assert.Contains(t, output.String(), "codex debug models --bundled |")
 				assert.Contains(t, output.String(), "--direct-tools")
 			} else {
@@ -356,7 +356,7 @@ func TestCodexHomeStaysWithinManagedTemporaryDirectory(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{Engine: &EngineConfig{Env: map[string]string{"CODEX_HOME": test.home}}}
-			assert.Equal(t, test.want, codexHome(data))
+			assert.Equal(t, test.want, codexHome(workflowEngineSettings(data)))
 		})
 	}
 }

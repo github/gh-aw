@@ -444,7 +444,7 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 
 		data, err := compiler.ParseWorkflowFile(wfPath)
 		require.NoError(t, err)
-		require.True(t, isModelRoutingEnabled(data))
+		require.True(t, isModelRoutingEnabled(workflowEngineSettings(data)))
 
 		compiler = NewCompiler()
 		compiler.gitRoot = tmpDir
@@ -479,8 +479,8 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 
 		data, err := compiler.ParseWorkflowFile(wfPath)
 		require.NoError(t, err)
-		require.False(t, isModelRoutingEnabled(data))
-		require.True(t, hasAWFRouterSidecarWithCache(data, compiler.GetSharedActionCache()),
+		require.False(t, isModelRoutingEnabled(workflowEngineSettings(data)))
+		require.True(t, hasAWFRouterSidecarWithCache(workflowEngineSettings(data), compiler.GetSharedActionCache()),
 			"sub-agent-only auto routing should activate the router sidecar using cache-only pins")
 
 		yamlOut, err := compiler.CompileToYAML(data, wfPath)

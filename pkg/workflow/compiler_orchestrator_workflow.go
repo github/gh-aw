@@ -456,7 +456,7 @@ func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext, data 
 		return formatEngineSetupError(ctx, err)
 	}
 	// Diagnose unsupported providers before checking their inferred API targets.
-	if err := validateDeclarativeModelRoutingTarget(data, ctx.envValues); err != nil {
+	if err := validateDeclarativeModelRoutingTarget(run, ctx.envValues); err != nil {
 		return formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	if err := validateSubagentRoutingEnv(run, ctx.envValues); err != nil {

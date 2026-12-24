@@ -39,7 +39,7 @@ func TestBehaviorDefinedEngine_CopilotClientKey(t *testing.T) {
 						Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: disabled}},
 					}
 					firewallEnabled := engine.behaviorDefinedFirewallEnabled(NewMainEngineRun(data))
-					backend := engine.resolveBackend(data)
+					backend := engine.resolveBackend(workflowEngineSettings(data))
 					env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, NewMainEngineRun(data), firewallEnabled, backend)
 					command := engine.buildBehaviorDefinedExecutionCommand(def.Behaviors.Execution, NewMainEngineRun(data), "/tmp/test.log", "true", firewallEnabled, backend)
 					keyExport := `export OPENAI_API_KEY="$COPILOT_DUMMY_BYOK"`
@@ -80,7 +80,7 @@ func TestBehaviorDefinedEngine_CopilotAWFStartupEnvironment(t *testing.T) {
 			if useCopilotRequests {
 				data.Permissions = tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 			}
-			backend := engine.resolveBackend(data)
+			backend := engine.resolveBackend(workflowEngineSettings(data))
 			env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, NewMainEngineRun(data), true, backend)
 			require.NotContains(t, env, "OPENAI_API_KEY")
 			childCommand := `test "$OPENAI_API_KEY" = "$COPILOT_DUMMY_BYOK" && test -z "${COPILOT_GITHUB_TOKEN:-}" && printf 'client-placeholder-ok\n'`

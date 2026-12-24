@@ -99,7 +99,7 @@ func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 	google := &WorkflowData{Model: "google/gemini-2.5-pro", Engine: &EngineConfig{ID: "pi"}}
 	assert.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(google)), "GEMINI_API_KEY")
 	assert.Equal(t, "google", engine.ResolveLLMProvider(NewMainEngineRun(google)).String())
-	assert.Equal(t, "google", piConfiguredProvider(google))
+	assert.Equal(t, "google", piConfiguredProvider(workflowEngineSettings(google)))
 	domains, err := GetDefaultDomainsForEngine(constants.PiEngine, google.Model)
 	require.NoError(t, err)
 	assert.Contains(t, domains, "generativelanguage.googleapis.com")

@@ -182,28 +182,20 @@ func apiProxySupportsModelSelector(data *EngineRun) bool {
 	return apiProxySupportsVersion(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckOptionalImage)
 }
 
-func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
-	return apiProxySupportsRoutingEffortsWithCache(workflowEngineSettings(data), nil)
-}
-
 func apiProxySupportsRoutingEffortsWithCache(data *EngineRun, cache *actioncache.ActionCache) bool {
 	return apiProxySupportsVersionWithCache(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckRoutedImage, cache)
 }
 
 // apiProxySupportsRoutingFallback reports whether the workflow's effective AWF
 // release and apiProxy image support router fallback (AWF v0.29.21+). Unlike
-// apiProxySupportsRoutingEndpoints, it can be called before ModelRouting is
+// apiProxySupportsRoutingEndpointsWithCache, it can be called before ModelRouting is
 // enabled during implicit default and authored model: auto eligibility checks.
 func apiProxySupportsRoutingFallback(data *EngineRun) bool {
 	return apiProxySupportsVersion(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckOptionalImage)
 }
 
-// apiProxySupportsRoutingEndpoints reports whether both the effective AWF release
+// apiProxySupportsRoutingEndpointsWithCache reports whether both the effective AWF release
 // and its apiProxy image support apiProxy.routing.endpoints (AWF v0.29.21+).
-func apiProxySupportsRoutingEndpoints(data *WorkflowData) bool {
-	return apiProxySupportsRoutingEndpointsWithCache(workflowEngineSettings(data), nil)
-}
-
 func apiProxySupportsRoutingEndpointsWithCache(data *EngineRun, cache *actioncache.ActionCache) bool {
 	return apiProxySupportsVersionWithCache(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckRoutedImage, cache)
 }

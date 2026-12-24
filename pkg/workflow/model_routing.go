@@ -183,7 +183,7 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 		return nil
 	}
 	var warnings []string
-	if warning := modelRoutingOverrideWarning(data); warning != "" {
+	if warning := modelRoutingOverrideWarning(run); warning != "" {
 		warnings = append(warnings, warning)
 	}
 	allowed, blocked := resolveModelPolicyForAWFConfig(data.ModelPolicy)
@@ -224,31 +224,29 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 	return append(warnings, routing.subAgentModelPolicyWarnings(data, allowed, blocked)...)
 }
 
-func modelRoutingOverrideWarning(data *WorkflowData) string {
-	run := workflowEngineSettings(data)
+func modelRoutingOverrideWarning(run *EngineRun) string {
 	if !isModelRoutingEnabled(run) {
 		return ""
 	}
+	config := run.EngineConfig()
 	var warnings []string
 	// A dynamic model expression is the routing selector, not a fixed model.
-	if data.Model != "" && !isModelRoutingDynamic(run) {
+	if run.Model() != "" && !isModelRoutingDynamic(run) {
 		warnings = append(warnings, "model")
 	}
-	if data.Engine != nil {
-		for key := range data.Engine.Env {
-			if engineconfig.IsModelRoutingOverrideEnvKey(key) {
-				warnings = append(warnings, "engine.env."+key)
-			}
+	for key := range config.Env {
+		if engineconfig.IsModelRoutingOverrideEnvKey(key) {
+			warnings = append(warnings, "engine.env."+key)
 		}
-		if builtinEnginePolicies[data.Engine.ID].routing.modelConfig && data.Engine.Config != "" {
-			var config struct {
-				Settings struct {
-					DefaultThinkingLevel string `json:"defaultThinkingLevel"`
-				} `json:"settings"`
-			}
-			if decodeModelRoutingJSONDocument(data.Engine.Config, &config) == nil && config.Settings.DefaultThinkingLevel != "" {
-				warnings = append(warnings, "engine.config.settings.defaultThinkingLevel")
-			}
+	}
+	if builtinEnginePolicies[config.ID].routing.modelConfig && config.Config != "" {
+		var overrides struct {
+			Settings struct {
+				DefaultThinkingLevel string `json:"defaultThinkingLevel"`
+			} `json:"settings"`
+		}
+		if decodeModelRoutingJSONDocument(config.Config, &overrides) == nil && overrides.Settings.DefaultThinkingLevel != "" {
+			warnings = append(warnings, "engine.config.settings.defaultThinkingLevel")
 		}
 	}
 	if len(warnings) == 0 {
@@ -381,10 +379,6 @@ func modelRoutingProvider(engineName string, data *EngineRun) LLMProvider {
 	return LLMProviderGitHub
 }
 
-func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
-	return apiProxySupportsRoutingCandidateModelsWithCache(workflowEngineSettings(data), nil)
-}
-
 func apiProxySupportsRoutingCandidateModelsWithCache(data *EngineRun, cache *actioncache.ActionCache) bool {
 	if !isModelRoutingEnabled(data) {
 		return false
@@ -423,10 +417,6 @@ func matchesModelPolicy(model, qualifiedModel string, rules []string) bool {
 		}
 	}
 	return false
-}
-
-func validateModelRouting(workflowData *WorkflowData, engineName string) error {
-	return validateModelRoutingWithCache(workflowEngineSettings(workflowData), engineName, nil)
 }
 
 func validateModelRoutingWithCache(workflowData *EngineRun, engineName string, cache *actioncache.ActionCache) error {

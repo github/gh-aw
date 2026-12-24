@@ -16,7 +16,7 @@ func TestAWFNativeFallbackModels(t *testing.T) {
 				Engine:  &EngineConfig{ID: id, FallbackModels: []string{"secondary", "last"}},
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
-			require.NoError(t, validateEngineFallbackModels(data))
+			require.NoError(t, validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{}))
 			require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
 			env := map[string]string{}
 			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
@@ -60,7 +60,7 @@ func TestAWFNativeFallbackGates(t *testing.T) {
 			if tc.image != "" {
 				data.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{awfImageRoleAPIProxy: tc.image + "@sha256:" + strings.Repeat("a", 64)}}}
 			}
-			require.Error(t, validateEngineFallbackModels(data))
+			require.Error(t, validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{}))
 			env := map[string]string{}
 			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.NotContains(t, env, "GH_AW_FALLBACK_MODELS")
@@ -82,7 +82,7 @@ func TestAWFNativeFallbackProviderPrefixes(t *testing.T) {
 	data.Engine.FallbackModels = []string{"google/secondary", "gemini/last"}
 	require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
 	data.Engine.FallbackModels = []string{"anthropic/last"}
-	require.Error(t, validateEngineFallbackModels(data))
+	require.Error(t, validateEngineFallbackModelsWithPins(workflowEngineSettings(data), actionPinServices{}))
 
 	data.Engine.ID = "pi"
 	data.Model = "codex/gpt-5.4"

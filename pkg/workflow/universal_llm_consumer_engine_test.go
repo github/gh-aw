@@ -136,9 +136,9 @@ func TestUniversalLLMConsumerEngine_CrushRoutingBackend(t *testing.T) {
 			ID: "crush",
 		},
 	}
-	assert.Equal(t, UniversalLLMBackendCodex, engine.resolveBackend(workflow))
+	assert.Equal(t, UniversalLLMBackendCodex, engine.resolveBackend(workflowEngineSettings(workflow)))
 	workflow.Engine.ModelRouting = &CopilotModelRoutingConfig{}
-	assert.Equal(t, UniversalLLMBackendCopilot, engine.resolveBackend(workflow))
+	assert.Equal(t, UniversalLLMBackendCopilot, engine.resolveBackend(workflowEngineSettings(workflow)))
 }
 
 func TestUniversalLLMConsumerEngine_ProviderURLsFollowNetworkTopology(t *testing.T) {

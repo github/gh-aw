@@ -19,6 +19,13 @@ copying a built-in engine's implementation. `GetInstallationSteps` and
 `GetExecutionSteps` receive `*EngineRun` for the selected role, not the
 whole workflow. Don't resolve the model again or mutate the run.
 
+Use that same run for provider, fallback, API target and sign-in checks.
+For example, pass the detector's run to `GetGeminiAPITarget` even when
+the main agent uses Gemini too. The two runs can have different endpoints.
+For workflow validation, pass just the section being checked, such as
+`workflowData.Engine` for a model catalogue setting. Only project main
+agent settings when a check actually needs the main agent's run.
+
 For example, a helper that only packages a trusted, fixed version check
 needs the command, not the run:
 
