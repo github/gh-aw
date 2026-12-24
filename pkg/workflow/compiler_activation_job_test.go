@@ -587,7 +587,7 @@ func TestGenerateResolveHostRepoStep(t *testing.T) {
 	c := newJobBuilderCompiler(WithVersion("dev"))
 	c.settings.actionMode = ActionModeDev
 
-	result := c.generateResolveHostRepoStep(nil)
+	result := renderedSharedStep(generateResolveHostRepoStep(c.getCachedActionPin("actions/github-script")))
 
 	assert.Contains(t, result, "resolve-host-repo",
 		"step should have the correct id")
