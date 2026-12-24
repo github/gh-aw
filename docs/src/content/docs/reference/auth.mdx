@@ -180,7 +180,7 @@ If your workflow fails at the Copilot inference step even with the token set, ve
 
 ### `GH_AW_GITHUB_TOKEN`
 
-`GH_AW_GITHUB_TOKEN` is an optional "magic" GitHub Actions secret used as the default fallback token for GitHub operations outside engine inference.
+`GH_AW_GITHUB_TOKEN` is an optional "magic" GitHub Actions secret used in the default token chains for GitHub read operations and safe-output writes.
 
 Use it when your workflow needs authenticated GitHub access beyond the default `GITHUB_TOKEN`, for example:
 
@@ -189,9 +189,15 @@ Use it when your workflow needs authenticated GitHub access beyond the default `
 - Safe outputs or tools that need broader repo/API access than the default token provides
 - Fallback when `github-app.ignore-if-missing: true` is used and app secrets are unavailable
 
-Fallback chain:
+GitHub read tools and default checkout use this precedence:
 
-`custom github-token` → `secrets.GH_AW_GITHUB_TOKEN` → `secrets.GITHUB_TOKEN`
+`custom github-token` → `secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN` → `secrets.GH_AW_GITHUB_TOKEN` → `secrets.GITHUB_TOKEN`
+
+Safe-output writes use a separate precedence:
+
+`per-output github-token` or `safe-outputs.github-token` → `secrets.GH_AW_GITHUB_TOKEN` → `secrets.GITHUB_TOKEN`
+
+A configured custom token is used alone in either chain; the remaining secrets are not fallbacks for it. See [GitHub tools authentication](/gh-aw/reference/github-tools/#additional-authentication-for-github-tools) for details about the read token. [Issue #92170](https://github.com/github/gh-aw/issues/92170) tracks a separate defect on this page.
 
 The compiler's activation job checks configured magic tokens for unsupported OAuth-token formats. It passes the relevant secrets through step-level environment variables for that validation; workflow authors should not move these compiler-managed values into workflow- or job-level `env`, or use a GitHub Environment as a workaround for scanner findings. A scanner policy finding on these compiler-generated references is distinct from a compiler error or an authored top-level secret binding, which can expose the value to the agent. Configure activation API access with `on.github-token` or `on.github-app`; those settings control the token used by activation operations but do not change the compiler-managed validation step.
 
