@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
@@ -25,6 +24,41 @@ func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
 	run := installStep{typed: actions.RunStep{Run: "echo 'if: unchanged'"}}.withCondition(detectionStepCondition)
 	require.Equal(t, detectionStepCondition, run.condition)
 	require.Contains(t, renderedSharedStep(run.typed), "if: unchanged")
+}
+
+func TestRegisteredDetectorEnvPreservesCommentedMappingAndScalarNewlines(t *testing.T) {
+	steps := []GitHubActionStep{{
+		"# Registered execution step",
+		"id: agentic_execution",
+		"env:",
+		"  SINGLE_KEEP: |",
+		"    token",
+		"  SINGLE_STRIP: |-",
+		"    token",
+		"  MULTI_KEEP: |",
+		"    line one",
+		"    line two",
+		"  MULTI_STRIP: |-",
+		"    line one",
+		"    line two",
+	}}
+	env := registeredDetectorEnv(steps)
+	want := map[string]string{
+		"SINGLE_KEEP":  "token\n",
+		"SINGLE_STRIP": "token",
+		"MULTI_KEEP":   "line one\nline two\n",
+		"MULTI_STRIP":  "line one\nline two",
+	}
+	require.Equal(t, want, env)
+
+	step := actions.RunStep{Run: "true"}
+	setRegisteredDetectorStepEnv(&step, env)
+	var rendered []struct {
+		Env map[string]string `yaml:"env"`
+	}
+	require.NoError(t, yamlparser.Unmarshal([]byte(renderedSharedStep(step)), &rendered))
+	require.Len(t, rendered, 1)
+	require.Equal(t, want, rendered[0].Env)
 }
 
 func TestDetectorInstallationUsesReportedRoles(t *testing.T) {
@@ -113,7 +147,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		}
 		require.True(t, found)
 		steps = nil
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(c.executeDetectorEngine(new(jobsteps.Slot), engines, data, id), "")), &steps))
+		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(detectionTestSteps(c.executeDetectorEngine(engines, data, id)...), "")), &steps))
 		found = false
 		for _, step := range steps {
 			if step.ID == "detection_agentic_execution" {

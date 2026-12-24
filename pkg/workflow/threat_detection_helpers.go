@@ -36,9 +36,6 @@ func appendDeferredPromptProducers(needs []string, mappings []*ExpressionMapping
 	return needs
 }
 
-// stepEnvIndent is the indentation prefix used for env var lines in rendered step YAML.
-const stepEnvIndent = "        "
-
 func detectionConclusion(enabled, report bool, workflowEnv scriptEnv) conclusionReport {
 	if !enabled {
 		return conclusionReport{commentEnv: scriptEnv{

@@ -107,8 +107,7 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
 	}
-	setup.steps, setup.stepSlots = steps, slots
-	setup.steps, setup.stepSlots = steps, slots
+	setup.stepSlots = slots
 	job.addSetup(setup.setupResult)
 	if !hasEvals {
 		// Two Decisions requests time out after two minutes each. Bound the new

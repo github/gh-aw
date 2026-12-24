@@ -65,15 +65,27 @@ func injectZizmorUnverifiedCreatorAnnotations(yamlStr string) string {
 	return strings.Join(result, "\n")
 }
 
+func renderDetectionStep(step actions.Step, fields map[string]any) (string, error) {
+	if _, authored := step.(actions.RawStep); authored {
+		// Detection historically emits multiline custom scripts as literal blocks.
+		return renderAuthoredStep(fields, DefaultMarshalOptions...)
+	}
+	return renderGeneratedStep(step, fields)
+}
+
+func renderAuthoredStep(fields map[string]any, options ...yaml.EncodeOption) (string, error) {
+	section, err := marshalYAMLWithOptions(map[string]any{"steps": stepList{fields}}, options...)
+	if err != nil {
+		return "", fmt.Errorf("writing authored step: %w", err)
+	}
+	var out strings.Builder
+	writeStepsSection(&out, unquoteUsesWithComments(string(section)))
+	return strings.TrimSuffix(out.String(), "\n"), nil
+}
+
 func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
 	if _, authored := step.(actions.RawStep); authored {
-		section, err := marshalYAMLWithOptions(map[string]any{"steps": stepList{fields}})
-		if err != nil {
-			return "", fmt.Errorf("writing authored step: %w", err)
-		}
-		var out strings.Builder
-		writeStepsSection(&out, unquoteUsesWithComments(string(section)))
-		return strings.TrimSuffix(out.String(), "\n"), nil
+		return renderAuthoredStep(fields)
 	}
 	if action, ok := step.(actions.ActionStep); ok {
 		const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
