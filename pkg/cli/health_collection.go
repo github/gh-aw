@@ -85,6 +85,9 @@ const healthMaximumAPIRequests = 1000
 
 var errHealthAPIBudget = errors.New("health API request budget reached")
 var healthRunGH = ghcli.RunGHCombinedContext
+var healthRunGHWithLimit = func(ctx context.Context, limit int, args ...string) ([]byte, error) {
+	return valueCommandOutput(ghcli.ExecGHContext(ctx, args...), limit)
+}
 
 func (collection *HealthCollection) context() context.Context {
 	if collection.ctx != nil {
@@ -167,6 +170,10 @@ func stopHealthCollection(collection *HealthCollection, err error) {
 }
 
 func healthAPI(collection *HealthCollection, endpoint string, extra ...string) ([]byte, error) {
+	return healthAPIWithLimit(collection, endpoint, 0, extra...)
+}
+
+func healthAPIWithLimit(collection *HealthCollection, endpoint string, outputLimit int, extra ...string) ([]byte, error) {
 	if err := checkHealthTimeBudget(collection); err != nil {
 		return nil, err
 	}
@@ -174,6 +181,9 @@ func healthAPI(collection *HealthCollection, endpoint string, extra ...string) (
 	if collection.fleetResponses != nil {
 		cacheKey = strings.Join(append([]string{endpoint}, extra...), "\x00")
 		if cached, ok := collection.fleetResponses[cacheKey]; ok {
+			if outputLimit > 0 && len(cached) > outputLimit {
+				return nil, fmt.Errorf("health API cached response exceeds the output limit (%d bytes)", outputLimit)
+			}
 			return cached, nil
 		}
 	}
@@ -190,7 +200,18 @@ func healthAPI(collection *HealthCollection, endpoint string, extra ...string) (
 	// Only log the endpoint path, never response bodies or request headers.
 	endpointPath, _, _ := strings.Cut(endpoint, "?")
 	healthLog.Printf("Health API request %d started: %s", collection.APIRequests, endpointPath)
-	out, err := healthRunGH(ctx, "Fetching health evidence...", args...)
+	var out []byte
+	var err error
+	if outputLimit > 0 {
+		out, err = healthRunGHWithLimit(ctx, outputLimit, args...)
+		err = ghcli.EnrichGHError(err)
+	} else {
+		out, err = healthRunGH(ctx, "Fetching health evidence...", args...)
+	}
+	if err == nil && outputLimit > 0 && len(out) > outputLimit {
+		out = nil
+		err = fmt.Errorf("health API response exceeds the output limit (%d bytes)", outputLimit)
+	}
 	healthLog.Printf("Health API request %d finished: elapsed=%s failed=%t", collection.APIRequests, time.Since(started).Round(time.Millisecond), err != nil)
 	if err == nil && cacheKey != "" {
 		collection.fleetResponses[cacheKey] = out

@@ -220,8 +220,8 @@ func TestHealthRepresentativeJobsFindFailureOnLaterPage(t *testing.T) {
 }
 
 func TestHealthDependencyEvidenceKeepsVerifiedPartialObservations(t *testing.T) {
-	original := healthRunGH
-	t.Cleanup(func() { healthRunGH = original })
+	original, originalLimited := healthRunGH, healthRunGHWithLimit
+	t.Cleanup(func() { healthRunGH, healthRunGHWithLimit = original, originalLimited })
 
 	content := "##[group]Run npm ci\nshell: /usr/bin/bash -e {0}\n##[endgroup]\nnpm error code ERESOLVE\n"
 	archive := dependencyTestArchive(t, map[string]string{
@@ -250,6 +250,10 @@ func TestHealthDependencyEvidenceKeepsVerifiedPartialObservations(t *testing.T) 
 			return nil, fmt.Errorf("unexpected health API request %s", endpoint)
 		}
 	}
+	healthRunGHWithLimit = func(ctx context.Context, limit int, args ...string) ([]byte, error) {
+		assert.Positive(t, limit)
+		return healthRunGH(ctx, "Fetching bounded health evidence...", args...)
+	}
 
 	collection := &HealthCollection{
 		Host: "github.com", repoOverride: "octo/repo",
@@ -262,6 +266,34 @@ func TestHealthDependencyEvidenceKeepsVerifiedPartialObservations(t *testing.T) 
 	require.Len(t, collection.DependencyEvidence[42], 2)
 	assert.Equal(t, "recovered", collection.DependencyEvidence[42][0].Status)
 	assert.Equal(t, "incomplete", collection.DependencyEvidence[42][1].Status)
+}
+
+func TestHealthAPILimitedUsesBoundedRunner(t *testing.T) {
+	original := healthRunGHWithLimit
+	t.Cleanup(func() { healthRunGHWithLimit = original })
+
+	const outputLimit = 1024
+	var gotLimit int
+	healthRunGHWithLimit = func(_ context.Context, limit int, _ ...string) ([]byte, error) {
+		gotLimit = limit
+		return []byte("bounded response"), nil
+	}
+	collection := &HealthCollection{
+		Host:         "github.com",
+		APIRateLimit: &GitHubAPIRateLimitState{Remaining: 4000},
+	}
+
+	out, err := healthAPIWithLimit(collection, "repos/octo/repo/actions/runs/42/logs", outputLimit)
+	require.NoError(t, err)
+	require.Equal(t, outputLimit, gotLimit)
+	require.Equal(t, "bounded response", string(out))
+
+	healthRunGHWithLimit = func(_ context.Context, _ int, _ ...string) ([]byte, error) {
+		return make([]byte, outputLimit+1), nil
+	}
+	out, err = healthAPIWithLimit(collection, "repos/octo/repo/actions/runs/43/logs", outputLimit)
+	require.ErrorContains(t, err, "exceeds the output limit")
+	require.Nil(t, out)
 }
 
 func TestHealthShortJobPageDoesNotOverrideKnownTotal(t *testing.T) {
