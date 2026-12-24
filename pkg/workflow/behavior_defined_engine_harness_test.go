@@ -52,6 +52,33 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
 }
 
+func TestMainLaunchPublicBindingOrder(t *testing.T) {
+	values := &launchValues{}
+	values.bind("${{ github.ref }}")
+	values.bind("${{ github.sha }}")
+	launch := engineExecution{
+		header: executionHeader(nil, "", ""), command: "test", values: values,
+		env: map[string]string{"Z_CUSTOM": "value"},
+	}
+	steps := launch.steps(nil)
+	require.Len(t, steps, 1)
+	require.Contains(t, strings.Join(steps[0], "\n"), "id: agentic_execution")
+	require.Equal(t, []string{
+		"          Z_CUSTOM: value",
+		`          GH_AW_LAUNCH_VALUE_0: "${{ github.ref }}"`,
+		`          GH_AW_LAUNCH_VALUE_1: "${{ github.sha }}"`,
+	}, []string(steps[0][len(steps[0])-3:]))
+}
+
+func TestMainLaunchAuthoredArguments(t *testing.T) {
+	for _, arg := range []string{"--label=prefix-${{ github.ref }}", "${{ env.LABEL || 'default' }}"} {
+		run := NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: "claude", Args: []string{arg}}})
+		launch := NewClaudeEngine().prepareExecution(run, "agent.log", actionPinServices{})
+		require.Contains(t, stepsToString(launch.steps(nil)), arg)
+		require.Contains(t, stepsToString(launch.prepared(&mainLaunch{}).actions()), arg)
+	}
+}
+
 func TestMainLaunchAuthorCommandOnly(t *testing.T) {
 	const command = `check "${{ github.ref }}"`
 	_, err := actions.LowerStep(actions.RunStep{Run: command}, "", &actions.Workflow{})

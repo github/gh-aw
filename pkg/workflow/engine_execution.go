@@ -36,7 +36,7 @@ func executionHeader(data *EngineRun, name, toolComment string) actions.RunStep 
 	if toolComment != "" {
 		step.Before = map[string]string{"timeout-minutes": strings.TrimSuffix(toolComment, "\n")}
 	}
-	if config := data.EngineConfig(); config != nil && config.Command != "" {
+	if config := data.EngineConfig(); config != nil && (config.Command != "" || len(config.Args) != 0) {
 		step = actions.WithAuthorText(step)
 	}
 	return step
@@ -70,31 +70,30 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 }
 
 func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
-	steps := e.prepared(main)
-	if e.header.Name == "" || len(e.header.Env) != 0 {
-		return steps.actions()
+	if main != nil || e.header.ID == "" || len(e.header.Env) != 0 {
+		return e.prepared(main).actions()
 	}
-	// Public engine consumers still expect the original command and env layout.
-	launch := steps[len(steps)-1].typed.(actions.RunStep)
-	fields, err := actions.LowerStep(launch, "", &actions.Workflow{})
+	// The public API keeps the original env quoting and ordered trailing bindings.
+	e.header.Run = e.values.finish(e.command, nil)
+	fields, err := actions.LowerStep(e.header, "", &actions.Workflow{})
 	if err != nil {
 		panic("invalid engine launch: " + err.Error())
 	}
 	delete(fields, "run")
-	delete(fields, "env")
-	header, err := actions.RenderStep(launch, fields)
+	header, err := actions.RenderStep(e.header, fields)
 	if err != nil {
 		panic("cannot render engine launch: " + err.Error())
 	}
-	env := make(map[string]string, len(launch.Env))
-	for key, value := range launch.Env {
-		env[key] = string(value.(actions.Literal))
+	var bindings []launchBinding
+	if e.values != nil {
+		bindings = e.values.bindings
 	}
-	return append(e.setup.actions(), FormatStepWithCommandAndEnv(strings.Split(strings.TrimSuffix(header, "\n"), "\n"), strings.TrimSuffix(launch.Run, "\n"), env))
+	lines := strings.Split(strings.TrimSuffix(header, "\n"), "\n")
+	return append(e.setup.actions(), formatExecutionStep(lines, e.header.Run, e.env, bindings...))
 }
 
 func (e engineExecution) prepared(main *mainLaunch) installation {
-	if e.header.Name == "" {
+	if e.header.ID == "" {
 		return e.setup
 	}
 	var first []launchBinding

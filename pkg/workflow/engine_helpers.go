@@ -410,7 +410,7 @@ func FormatStepWithCommandAndEnv(stepLines []string, command string, env map[str
 }
 
 // Preserve the public line-oriented engine API, not used by compiled jobs.
-func formatExecutionStep(stepLines []string, command string, env map[string]string) []string {
+func formatExecutionStep(stepLines []string, command string, env map[string]string, bindings ...launchBinding) []string {
 	engineHelpersLog.Printf("Formatting step with command and %d environment variables", len(env))
 	// Add the run section
 	stepLines = append(stepLines, "        run: |")
@@ -427,11 +427,14 @@ func formatExecutionStep(stepLines []string, command string, env map[string]stri
 	}
 
 	// Add environment variables
-	if len(env) > 0 {
+	if len(env) > 0 || len(bindings) > 0 {
 		stepLines = append(stepLines, "        env:")
 		for _, key := range sliceutil.SortedKeys(env) {
 			value := env[key]
 			stepLines = appendEnvVarLine(stepLines, key, value)
+		}
+		for _, binding := range bindings {
+			stepLines = append(stepLines, binding.line())
 		}
 	}
 
