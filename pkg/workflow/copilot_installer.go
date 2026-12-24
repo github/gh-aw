@@ -78,4 +78,3 @@ func copilotRuntimeCooldownDays(version string, days int) int {
 	}
 	return days
 }
-
