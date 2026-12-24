@@ -870,6 +870,10 @@ func processedRunFromCachedData(data RunData, audit *AuditData, outputDir string
 	backfillContinuationRequests(&data.ContinuationRequests, run, runDir, false)
 	data.ContinuationRequestCount = continuationRequestCount(data.ContinuationRequests)
 	mergeContinuationRequestsIntoAudit(audit, data.ContinuationRequests)
+	var dependencyEvidence []AuditDependencyObservation
+	if audit != nil && audit.DependencyEvidence != nil {
+		dependencyEvidence = normalizeAuditDependencyEvidence(*audit.DependencyEvidence)
+	}
 	return ProcessedRun{
 		Run: WorkflowRun{
 			DatabaseID:       data.RunID,
@@ -911,6 +915,7 @@ func processedRunFromCachedData(data RunData, audit *AuditData, outputDir string
 		Ledger:               data.Ledger,
 		WorkQueue:            data.WorkQueue,
 		Friction:             data.Friction,
+		DependencyEvidence:   dependencyEvidence,
 		cachedData:           &data,
 		cachedAudit:          audit,
 	}

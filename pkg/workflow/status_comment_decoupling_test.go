@@ -115,7 +115,7 @@ Check the triggering item.
 				} else {
 					workflow.Triggers.Commands.Label.Names, workflow.Triggers.Commands.Label.Decentralized = []string{"check"}, true
 				}
-				slashRoutes, labelRoutes, _ := collectCentralCommandRoutes([]*WorkflowData{workflow})
+				slashRoutes, labelRoutes, _ := collectCentralCommandRoutes(CommandWorkflowInputs([]*WorkflowData{workflow}))
 				routes := slashRoutes["check"]
 				if !tt.slash {
 					routes = labelRoutes["check"]

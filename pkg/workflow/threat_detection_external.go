@@ -12,13 +12,13 @@ import (
 	"strconv"
 	"strings"
 
+	yamlparser "github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-
-	yamlparser "github.com/goccy/go-yaml"
 )
 
 func (codexEngine *CodexEngine) detectorConfigurationStep(detectionData *EngineRun, candidateMode bool) actions.RunStep {
@@ -443,9 +443,9 @@ func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBi
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(threatDetectionData)
 	if arcDind && installSteps.hasNode() {
-		c.generateArcDindToolCacheRedirectStep(&yaml, "")
+		mixed.addGenerated(&yaml, []actions.Step{arcDindToolCacheRedirectStep("")})
 	}
-	c.emitRuntimeSetupSteps(mixed, &yaml, installSteps, arcDind)
+	emitRuntimeSetupSteps(mixed, &yaml, installSteps, arcDind)
 	return []string{yaml.String()}
 }
 
@@ -483,9 +483,9 @@ func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(detectionData)
 	if arcDind {
-		c.generateArcDindToolCacheRedirectStep(&yaml, detectionStepCondition)
+		mixed.addGenerated(&yaml, []actions.Step{arcDindToolCacheRedirectStep(detectionStepCondition)})
 	}
-	c.emitRuntimeSetupSteps(mixed, &yaml, steps, arcDind)
+	emitRuntimeSetupSteps(mixed, &yaml, steps, arcDind)
 	if prereqs.PreAgentSteps != "" {
 		var section struct {
 			Steps []map[string]any `yaml:"pre-agent-steps"`
