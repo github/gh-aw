@@ -572,7 +572,7 @@ func experimentalFeatureChecks(w *WorkflowData) []experimentalFeatureCheck {
 	tools := w.EffectiveTools()
 	return []experimentalFeatureCheck{
 		{"sandboxed-run-steps", hasSandboxedRunSteps(w)},
-		{"copilot-dynamic-workflows", w.EngineID() == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()},
+		{"copilot-dynamic-workflows", engineConfigID(w.Engine) == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()},
 		{"rate-limit", w.Triggers.TriggerAccess.RateLimit != nil},
 		{"skip-if-decision", isSkipIfDecisionEnabled(workflowEngineSettings(w))},
 		{"token-broker", isTokenBrokerEnabled(workflowEngineSettings(w))},

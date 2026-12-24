@@ -292,7 +292,7 @@ func (c engineBinding) setupJobEnv(data *WorkflowData, split bool) actions.StepO
 	if data.Source != "" {
 		opts.SetEnv("GH_AW_INFO_BODY_MODIFIED", actions.Literal("false"))
 	}
-	if v := data.EngineID(); v != "" {
+	if v := runEngineID(workflowEngineSettings(data)); v != "" {
 		opts.SetEnv("GH_AW_INFO_ENGINE_ID", actions.Literal(v))
 	}
 	if v := resolveBYOKGenAIProviderName(data); v != "" {
@@ -343,7 +343,7 @@ func generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
 	step.SetEnv("GH_AW_ACTIONS_SOURCE_DIR", actions.Literal(scriptModeActionsSourcePath()))
 	step.SetEnv("INPUT_DESTINATION", actions.Literal(SetupActionDestination))
 	step.SetEnv("INPUT_JOB_NAME", actions.Literal("${{ github.job }}"))
-	if engineID := data.EngineID(); engineID != "" {
+	if engineID := runEngineID(workflowEngineSettings(data)); engineID != "" {
 		step.SetEnv("GH_AW_INFO_ENGINE_ID", actions.Literal(engineID))
 	}
 	if provider := resolveBYOKGenAIProviderName(data); provider != "" {

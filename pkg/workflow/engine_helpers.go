@@ -89,11 +89,18 @@ func ResolveEngineID(input extensionSettings) string {
 	return runEngineID(extensionRun(input))
 }
 
-func runEngineID(workflowData *EngineRun) string {
-	if workflowData == nil || workflowData.EngineConfig() == nil {
+func runEngineID(run *EngineRun) string {
+	if run == nil {
 		return ""
 	}
-	return workflowData.EngineConfig().ID
+	return engineConfigID(run.EngineConfig())
+}
+
+func engineConfigID(config *EngineConfig) string {
+	if config == nil {
+		return ""
+	}
+	return config.ID
 }
 
 // engineEnvHasNonEmptyValue reports whether the given env var key is present in

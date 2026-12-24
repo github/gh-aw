@@ -375,7 +375,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	generatePRReadyForReviewCheckout(yaml, data, c.setupSource(data).ref != "", c.pinServices())
 
 	// Add Node.js setup if the engine requires it and it's not already set up in custom steps
-	engine, err := in.getAgenticEngine(data.EngineID())
+	engine, err := in.getAgenticEngine(engineConfigID(data.Engine))
 	if err != nil {
 		return nil, fmt.Errorf("agentic engine could not be resolved from the 'engine' field, expected a supported engine id such as 'copilot' or 'claude': %w", err)
 	}
@@ -489,12 +489,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) {
-		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, data.EngineID(), routing))
+		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, engineConfigID(data.Engine), routing))
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) || data.Skills.Enabled() {
-		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(data.EngineID()))
+		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(engineConfigID(data.Engine)))
 	}
 
 	// Add pre-agent-steps (if any) after base-branch restore but before MCP setup.

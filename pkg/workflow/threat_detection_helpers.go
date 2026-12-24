@@ -393,7 +393,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	if data == nil {
 		return ""
 	}
-	engineID := normalizeThreatDetectionEngineID(data, data.EngineID())
+	engineID := normalizeThreatDetectionEngineID(data, engineConfigID(data.Engine))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
 	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(workflowEngineSettings(data)) {
 		return data.Engine.ModelRouting.SizeAlias

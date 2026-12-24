@@ -131,7 +131,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 		opts.BashCommand = "threat_detection_result"
 	}
 	opts.Model = resolveThreatDetectionModel(data, id, engine)
-	originalID := data.EngineID()
+	originalID := engineConfigID(data.Engine)
 	if so := data.SafeOutputs; so != nil && so.ThreatDetection != nil {
 		if override := so.ThreatDetection.EngineConfig; override != nil && override.ID != "" {
 			originalID = override.ID
@@ -157,7 +157,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices) detectorSettings {
 	run := workflowEngineSettings(data)
 	if id == "" {
-		id = data.EngineID()
+		id = engineConfigID(data.Engine)
 	}
 	if id == "" {
 		id = "claude"

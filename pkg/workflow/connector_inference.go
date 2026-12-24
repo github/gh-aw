@@ -263,7 +263,7 @@ func (c *resolver) validateConnectorInferenceConsumers(data *WorkflowData) error
 			return errors.New("sandbox.agent.targets.copilot auth-header and extra-body-fields overrides conflict with connector inference")
 		}
 	}
-	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || c.getThreatDetectionEngineID(data) != data.EngineID() {
+	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || c.getThreatDetectionEngineID(data) != engineConfigID(data.Engine) {
 		return nil
 	}
 	detector := data.SafeOutputs.ThreatDetection

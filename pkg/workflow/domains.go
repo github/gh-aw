@@ -760,7 +760,7 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 			return nil, nil, err
 		}
 	}
-	engine, err := engines.getAgenticEngine(data.EngineID())
+	engine, err := engines.getAgenticEngine(engineConfigID(data.Engine))
 	if err != nil {
 		return nil, nil, err
 	}

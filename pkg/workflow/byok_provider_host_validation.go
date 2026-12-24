@@ -18,7 +18,7 @@ func (c *compilation) validateBYOKProviderHostAllowlist(engines engineBinding, w
 		return nil
 	}
 	target := ""
-	if workflowData.EngineID() == "copilot" && workflowFirewallEnabled(workflowData) {
+	if runEngineID(workflowEngineSettings(workflowData)) == "copilot" && workflowFirewallEnabled(workflowData) {
 		env := make(map[string]string)
 		applyEngineAndAgentEnv(env, workflowEngineSettings(workflowData), nil)
 		if strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {

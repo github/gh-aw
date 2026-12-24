@@ -250,7 +250,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 	if data.Runner.IsArcDind() {
 		return errors.New("connector Azure OIDC readers require privileged local Docker; remove runner.topology: arc-dind")
 	}
-	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, data.EngineID()) ||
+	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, engineConfigID(data.Engine)) ||
 		(engine != nil && (engine.IsInlineDefinition || engine.Command != "")) ||
 		data.Container != nil || data.Services != nil || data.Enclaves.Enabled() {
 		return errHost

@@ -161,7 +161,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		engineConfigBuilder.WriteByte('\n')
 		engineConfigBuilder.WriteString(envValue)
 	}
-	if data.EngineID() == detectionEngineID {
+	if engineConfigID(data.Engine) == detectionEngineID {
 		if agentConfig := data.Sandbox.Agent; agentConfig != nil {
 			for _, targetName := range sliceutil.SortedKeys(agentConfig.Targets) {
 				target := agentConfig.Targets[targetName]

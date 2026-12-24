@@ -51,7 +51,7 @@ func resolveBYOKGenAIEndpoint(workflowData *WorkflowData) string {
 // keeps the engine-derived provider for GitHub-hosted inference.
 func resolveBYOKGenAIProviderName(workflowData *WorkflowData) string {
 	run := workflowEngineSettings(workflowData)
-	if workflowData.EngineID() != "copilot" || !isCopilotBYOKMode(run, workflowFirewallEnabled(workflowData)) {
+	if runEngineID(run) != "copilot" || !isCopilotBYOKMode(run, workflowFirewallEnabled(workflowData)) {
 		return ""
 	}
 	authProvider := resolveEngineAuthProvider(workflowData)

@@ -343,7 +343,7 @@ func (c engineBinding) getThreatDetectionEngineID(data *WorkflowData) string {
 	if hasExplicitEngine {
 		engineID = data.SafeOutputs.ThreatDetection.EngineConfig.ID
 	} else {
-		engineID = data.EngineID()
+		engineID = runEngineID(workflowEngineSettings(data))
 	}
 
 	if engineID == "" {
@@ -386,7 +386,7 @@ func normalizeThreatDetectionEngineID(data *WorkflowData, engineID string) strin
 }
 
 func sameThreatDetectionEngine(data *WorkflowData, engineID string) bool {
-	return data != nil && normalizeThreatDetectionEngineID(data, data.EngineID()) == normalizeThreatDetectionEngineID(data, engineID)
+	return data != nil && normalizeThreatDetectionEngineID(data, runEngineID(workflowEngineSettings(data))) == normalizeThreatDetectionEngineID(data, engineID)
 }
 
 var bundledDetectionEngineIDs = []string{"copilot", "claude", "codex", "pi", "gemini", "agy"}

@@ -287,7 +287,7 @@ func shouldWarnClaudeCopilotRequestsPermission(workflowData *WorkflowData, workf
 	if workflowData == nil || workflowPermissions == nil {
 		return false
 	}
-	if workflowData.EngineID() != "claude" || tokenBrokerRequestEnabled(run) {
+	if runEngineID(run) != "claude" || tokenBrokerRequestEnabled(run) {
 		return false
 	}
 	if NewClaudeEngine().ResolveLLMProvider(run) != LLMProviderGitHub {
