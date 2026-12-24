@@ -284,7 +284,7 @@ func TestRepoMemoryWikiStepsGeneration(t *testing.T) {
 	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &builder, data, "agent")
 
 	output := builder.String()
-	assert.Contains(t, output, `TARGET_REPO: "${{ github.repository }}.wiki"`,
+	assert.Contains(t, output, `TARGET_REPO: ${{ github.repository }}.wiki`,
 		"Wiki mode should append .wiki to TARGET_REPO")
 	assert.Contains(t, output, "- name: Clone wiki-memory branch (default)",
 		"Wiki mode should use wiki-memory step name")

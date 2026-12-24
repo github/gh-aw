@@ -307,7 +307,9 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	// Add cache-memory validation (after agent execution)
 	// This filters and validates files before they are committed, saved, or uploaded.
-	result.addGenerated(yaml, cacheValidationSteps(stores.Cache, c.getCachedActionPin))
+	result.addGenerated(yaml, cacheValidationSteps(stores.Cache, func(repo string) string {
+		return getCachedActionPinWithPins(repo, data, c.pinServices())
+	}))
 
 	// Commit validated cache-memory changes to the current integrity branch.
 	result.addGenerated(yaml, cacheCommitSteps(stores.Cache))
