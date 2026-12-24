@@ -723,16 +723,16 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		}
 	}
 	awfConfig := AWFCommandConfig{
-		EngineName:          engineID,
-		EngineCommand:       threatDetectCmd,
-		LogFile:             constants.ThreatDetectionLogPath,
-		StreamOutput:        true,
-		Run:                 threatDetectionData,
-		ExcludeEnvVarNames:  excludeEnvVarNames,
-		AllowedDomains:      allowedDomains,
-		PathSetup:           pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
-		detectionTargets: targetBindings,
-		actionPins:          pins,
+		EngineName:         engineID,
+		EngineCommand:      threatDetectCmd,
+		LogFile:            constants.ThreatDetectionLogPath,
+		StreamOutput:       true,
+		Run:                threatDetectionData,
+		ExcludeEnvVarNames: excludeEnvVarNames,
+		AllowedDomains:     allowedDomains,
+		PathSetup:          pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
+		detectionTargets:   targetBindings,
+		actionPins:         pins,
 	}
 	command := BuildAWFCommand(awfConfig)
 	command = injectComponentExecutionStartedInShellScript(command, "detection", detectionExecutionEvidencePath)
