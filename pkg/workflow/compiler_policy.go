@@ -260,6 +260,11 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if err := c.prepareWorkflow(data, path); err != nil {
 			return nil, err
 		}
+		data.Skills = c.resolveFrontmatterSkillRefs(data.Skills, path)
+		data.Plugins, err = c.resolveFrontmatterPluginRefs(data.Plugins, ResolveEngineID(data))
+		if err != nil {
+			return nil, err
+		}
 	}
 	if c.settings.effectiveUseSamples(data) && data.SafeOutputs != nil {
 		outputs := *data.SafeOutputs
@@ -377,8 +382,13 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		c.settings.warnSplitPortability(data, path)
 	}
 	data.SafeOutputs = cloneRenderSafeOutputs(data.SafeOutputs, c.compileState.features.queue.ApprovalReads)
-	if err := c.resolveSafeOutputActionSchemas(data, path); err != nil {
+	// Dynamic tools need action input schemas before the first job is built.
+	actions, err := c.resolveAllActions(data, path)
+	if err != nil {
 		return nil, fmt.Errorf("failed to resolve safe-output action schemas: %w", err)
+	}
+	if actions != nil {
+		data.SafeOutputs.Actions = actions
 	}
 	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads, data.SafeOutputs, isWorkQueueParticipant(data), path, c.settings.getSharedImportCache()); err != nil {
 		return nil, err

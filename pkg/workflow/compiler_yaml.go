@@ -352,17 +352,6 @@ func cloneRenderSafeOutputs(outputs *SafeOutputsConfig, approvalReads bool) *Saf
 	}
 
 	working := *outputs
-	if len(outputs.Actions) > 0 {
-		working.Actions = make(map[string]*SafeOutputActionConfig, len(outputs.Actions))
-		for name, action := range outputs.Actions {
-			if action == nil {
-				working.Actions[name] = nil
-				continue
-			}
-			copied := *action
-			working.Actions[name] = &copied
-		}
-	}
 	if outputs.DispatchWorkflow != nil {
 		working.WorkQueueApprovalReads = approvalReads
 		dispatch := *outputs.DispatchWorkflow

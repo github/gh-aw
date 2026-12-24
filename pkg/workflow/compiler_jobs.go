@@ -388,21 +388,6 @@ func (c *compilation) assembleOptionalJobs(in outputJobInputs, data *WorkflowDat
 	return nil
 }
 
-func (c *compilation) resolveSafeOutputActionSchemas(data *WorkflowData, markdownPath string) error {
-	// Resolve custom safe-output actions early so that tool schemas (derived from action.yml)
-	// are available when buildInitialJobs → generateMCPSetup → generateToolsMetaJSON →
-	// generateDynamicTools runs. Without this early resolution the dynamic_tools entry for
-	// each action tool would have an empty schema because Inputs/ActionDescription are nil.
-	actions, err := c.resolveAllActions(data, markdownPath)
-	if err != nil {
-		return err
-	}
-	if actions != nil {
-		bindWorkflow(data, workflowBindings{actions: actions})
-	}
-	return nil
-}
-
 // buildEvalsJobWrapper builds and adds the BinEval evals job if evals are declared in frontmatter.
 func (c *compilation) buildEvalsJobWrapper(jobs *JobManager, data *WorkflowData) error {
 	evalsJob, err := c.buildEvalsJob(data)

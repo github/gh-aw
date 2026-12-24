@@ -336,7 +336,6 @@ compiler_jobs.go compilation.getCustomJobsDependingOnPreActivation
 compiler_jobs.go compilation.getCustomJobsReferencedInPromptWithNoActivationDep
 compiler_jobs.go compilation.isActivationJobNeeded
 compiler_jobs.go compilation.referencesCustomJobOutputs
-compiler_jobs.go compilation.resolveSafeOutputActionSchemas
 compiler_jobs.go compilation.shouldAddCheckoutStep
 compiler_jobs.go compilation.workflowEnvForJobs
 compiler_jobs.go engineBinding.getActivationRenderedEngineEnvValues

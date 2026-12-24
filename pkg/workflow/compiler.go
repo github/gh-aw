@@ -220,12 +220,6 @@ func (c *compilation) prepareWorkflow(data *WorkflowData, path string) error {
 		c.settings.actionMode = mode
 		c.refs.actionMode = mode
 	}
-	skills := c.resolveFrontmatterSkillRefs(data.Skills, path)
-	plugins, err := c.resolveFrontmatterPluginRefs(data.Plugins, ResolveEngineID(data))
-	if err != nil {
-		return err
-	}
-	bindWorkflow(data, workflowBindings{refs: &pinnedReferences{skills: skills, plugins: plugins}})
 	return nil
 }
 
