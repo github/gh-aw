@@ -242,7 +242,7 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 				},
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: test.model}},
 			}
-			run := engineSettings(data)
+			run := workflowEngineSettings(data)
 			generated := subagentModelDeclarations(run, data.SubAgentModels, "copilot", true, nil)
 			var declarations []struct {
 				Name     string   `json:"name"`

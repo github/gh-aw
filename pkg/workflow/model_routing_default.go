@@ -61,8 +61,7 @@ const modelRoutingActiveDownstream = "needs.activation.outputs." + modelRoutingD
 
 // isModelRoutingImplicit reports whether routing comes from the compiler default
 // rather than an authored or imported engine.model-routing block.
-func isModelRoutingImplicit(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingImplicit(data *EngineRun) bool {
 	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Implicit
 }
 
@@ -76,8 +75,7 @@ func modelRoutingRuntimeVariables(engineID string) (agentVar, defaultVar string,
 // isModelRoutingRuntimeGuarded reports whether the activation job decides at run
 // time whether routing applies: from the engine's model variables for the
 // implicit default, or from the main agent's model expression for dynamic routing.
-func isModelRoutingRuntimeGuarded(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingRuntimeGuarded(data *EngineRun) bool {
 	if !isModelRoutingImplicit(data) && !isModelRoutingDynamic(data) {
 		return false
 	}
@@ -87,8 +85,7 @@ func isModelRoutingRuntimeGuarded(input engineInput) bool {
 
 // isModelRoutingUnconditional reports whether routing applies to every run, so
 // compile-time emissions can omit the non-routed model settings.
-func isModelRoutingUnconditional(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingUnconditional(data *EngineRun) bool {
 	return isModelRoutingEnabled(data) && !isModelRoutingRuntimeGuarded(data)
 }
 
@@ -215,7 +212,7 @@ func (c *resolver) chooseModel(ctx *workflowBuildContext, data *WorkflowData) mo
 		main := ctx.engineSetup.mainEngine
 		return c.resolveAutoModelRouting(data, authored, !main.AuthoredAutoModelLocally, main.CanPinGitHubProviderLocally, filepath.Base(ctx.cleanPath))
 	}
-	run := engineSettings(data)
+	run := workflowEngineSettings(data)
 	if mode := routableSizeAlias(run, data.Model); mode != "" && !isModelRoutingEnabled(run) {
 		if _, err := subagentRoutingWorkflowEligibility(run, data.Engine.ID, nil); err == nil {
 			trial := choice

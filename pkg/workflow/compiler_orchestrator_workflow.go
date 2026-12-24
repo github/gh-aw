@@ -502,7 +502,7 @@ func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData
 		func() error { return validatePlaywrightMode(workflowData.Tools) },
 		func() error { return validateLSPSupport(workflowData) },
 		func() error { return validateEngineHarnessScript(workflowData.Engine) },
-		func() error { return validateEngineFallbackModelsWithPins(workflowData, pins) },
+		func() error { return validateEngineFallbackModelsWithPins(pins.settings(workflowData), pins) },
 		func() error { return validateEngineDriver(workflowData.Engine) },
 		func() error { return validateEngineMCPSessionTimeout(workflowData.Engine) },
 		func() error { return validateEngineMCPToolTimeout(workflowData.Engine) },

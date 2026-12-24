@@ -147,7 +147,7 @@ func emitContextWindowSupportWarning(report *diagnostics.Reporter, engines engin
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.ContextWindow == 0 {
 		return
 	}
-	engine, err := engines.getAgenticEngine(ResolveEngineID(workflowData))
+	engine, err := engines.getAgenticEngine(runEngineID(workflowData))
 	if err != nil {
 		return
 	}

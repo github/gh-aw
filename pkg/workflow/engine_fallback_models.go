@@ -67,8 +67,7 @@ func isUnshadowedBuiltinChain(name string, mappings map[string][]string) bool {
 	return check(name)
 }
 
-func fallbackModelProviders(input engineInput) []LLMProvider {
-	data := engineSettings(input)
+func fallbackModelProviders(data *EngineRun) []LLMProvider {
 	if data == nil || data.EngineConfig() == nil || len(data.EngineConfig().FallbackModels) == 0 {
 		return nil
 	}
@@ -118,8 +117,7 @@ func fallbackModelProviders(input engineInput) []LLMProvider {
 	return providers
 }
 
-func fallbackProviderSecretNames(input engineInput) []string {
-	data := engineSettings(input)
+func fallbackProviderSecretNames(data *EngineRun) []string {
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
 		if fallbackUsesOIDC(data, provider) {
@@ -201,11 +199,10 @@ func validateEngineFallbackModels(data *WorkflowData) error {
 }
 
 func (c *resolver) validateEngineFallbackModels(data *WorkflowData) error {
-	return validateEngineFallbackModelsWithPins(data, c.pinServices())
+	return validateEngineFallbackModelsWithPins(c.pinServices().settings(data), c.pinServices())
 }
 
-func validateEngineFallbackModelsWithPins(input engineInput, pins actionPinServices) error {
-	data := pins.settings(input)
+func validateEngineFallbackModelsWithPins(data *EngineRun, pins actionPinServices) error {
 	if data == nil || data.EngineConfig() == nil || len(data.EngineConfig().FallbackModels) == 0 {
 		return nil
 	}

@@ -50,8 +50,7 @@ type modelRoutingRuntimeConflict struct {
 // modelRoutingRuntimeCompatibility returns the first runtime, topology, mount,
 // or host setting that prevents AWF from routing the primary agent, or nil when
 // the compiler cannot rule routing out.
-func modelRoutingRuntimeCompatibility(input engineInput) *modelRoutingRuntimeConflict {
-	data := engineSettings(input)
+func modelRoutingRuntimeCompatibility(data *EngineRun) *modelRoutingRuntimeConflict {
 	agentConfig := getAgentConfig(data)
 	if agentConfig != nil && agentConfig.Disabled {
 		return nil
@@ -125,8 +124,7 @@ func modelRoutingRuntimeSupportConflict(data *EngineRun, agentConfig *AgentSandb
 
 // validateModelRoutingRuntimeCompatibility rejects explicit model routing on a
 // runtime, topology, mount, or host that AWF refuses to route.
-func validateModelRoutingRuntimeCompatibility(input engineInput) error {
-	data := engineSettings(input)
+func validateModelRoutingRuntimeCompatibility(data *EngineRun) error {
 	if !isModelRoutingEnabled(data) {
 		return nil
 	}

@@ -20,8 +20,7 @@ type piSessionConfig struct {
 	Export  bool   `json:"export"`
 }
 
-func piSessionSettings(input engineInput) piSessionConfig {
-	data := engineSettings(input)
+func piSessionSettings(data *EngineRun) piSessionConfig {
 	var parsed struct {
 		Session piSessionConfig `json:"session"`
 	}

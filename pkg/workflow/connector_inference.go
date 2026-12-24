@@ -220,8 +220,7 @@ func connectorInferenceEnvKey(key string) bool {
 		key == "GITHUB_COPILOT_BASE_URL" || key == "COPILOT_MODEL"
 }
 
-func usesConnectorInference(input engineInput) bool {
-	data := engineSettings(input)
+func usesConnectorInference(data *EngineRun) bool {
 	return data != nil && data.UsesConnectorInference()
 }
 
@@ -264,7 +263,7 @@ func (c *resolver) validateConnectorInferenceConsumers(data *WorkflowData) error
 			return errors.New("sandbox.agent.targets.copilot auth-header and extra-body-fields overrides conflict with connector inference")
 		}
 	}
-	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || c.getThreatDetectionEngineID(data) != ResolveEngineID(data) {
+	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || c.getThreatDetectionEngineID(data) != runEngineID(data) {
 		return nil
 	}
 	detector := data.SafeOutputs.ThreatDetection

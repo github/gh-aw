@@ -542,7 +542,7 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *EngineRun, pins
 	if !ok {
 		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	}
-	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
+	for _, copilotTarget := range copilotAllowlistTargets(workflowData) {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
 	}
 	return allowedDomains
@@ -612,8 +612,7 @@ func (e *CopilotEngine) buildCopilotStepEnv(
 	return env
 }
 
-func (e *CopilotEngine) buildCopilotBaseStepEnv(input engineInput, llmProvider LLMProvider, timeoutValue string, isBYOKMode, useCopilotRequests bool) map[string]string {
-	workflowData := engineSettings(input)
+func (e *CopilotEngine) buildCopilotBaseStepEnv(workflowData *EngineRun, llmProvider LLMProvider, timeoutValue string, isBYOKMode, useCopilotRequests bool) map[string]string {
 	env := map[string]string{"COPILOT_AGENT_RUNNER_TYPE": "STANDALONE", "GITHUB_STEP_SUMMARY": AgentStepSummaryPath, "GITHUB_HEAD_REF": "${{ github.head_ref }}", "GITHUB_REF_NAME": "${{ github.ref_name }}", "GITHUB_WORKSPACE": "${{ github.workspace }}", "RUNNER_TEMP": "${{ runner.temp }}", "GH_AW_TIMEOUT_MINUTES": timeoutValue, "GITHUB_SERVER_URL": "${{ github.server_url }}", "GITHUB_API_URL": "${{ github.api_url }}", "GH_AW_LLM_PROVIDER": string(llmProvider)}
 	// Auto-configure Copilot BYOK routing when engine.model-provider selects a non-GitHub provider.
 	// Explicit engine.env values still win later via maps.Copy.

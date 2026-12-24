@@ -11,23 +11,16 @@ import (
 type EngineRun = agentrun.EngineRun
 type detectorSettings = agentrun.DetectionOptions
 
-// Shared policy checks run during workflow validation as well as rendering.
-// Renderers take only the concrete run, never the source workflow.
-type engineInput interface {
+// Only legacy extension entry points accept both call forms. Compiler helpers
+// take the selected run directly, including when it is the detector.
+type extensionSettings interface {
 	EngineVisibleTools() map[string]any
 }
 
-func engineSettings(input engineInput) *EngineRun {
-	return actionPinServices{}.settings(input)
-}
-
-func (p actionPinServices) settings(input engineInput) *EngineRun {
+func extensionRun(input extensionSettings) *EngineRun {
 	switch data := input.(type) {
 	case *WorkflowData:
-		if data == nil {
-			return nil
-		}
-		return agentrun.MainSettings(data, p.mainOptions(data))
+		return workflowEngineSettings(data)
 	case *EngineRun:
 		return data
 	case nil:
@@ -64,7 +57,14 @@ func (p actionPinServices) runHost() agentrun.Host {
 }
 
 func workflowEngineSettings(data *WorkflowData) *EngineRun {
-	return engineSettings(data)
+	return actionPinServices{}.settings(data)
+}
+
+func (p actionPinServices) settings(data *WorkflowData) *EngineRun {
+	if data == nil {
+		return nil
+	}
+	return agentrun.MainSettings(data, p.mainOptions(data))
 }
 
 func (p actionPinServices) mainOptions(data *WorkflowData) agentrun.MainOptions {
@@ -131,7 +131,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 		opts.BashCommand = "threat_detection_result"
 	}
 	opts.Model = resolveThreatDetectionModel(data, id, engine)
-	originalID := ResolveEngineID(data)
+	originalID := runEngineID(data)
 	if so := data.SafeOutputs; so != nil && so.ThreatDetection != nil {
 		if override := so.ThreatDetection.EngineConfig; override != nil && override.ID != "" {
 			originalID = override.ID
@@ -156,7 +156,7 @@ func (c engineBinding) newDetectionEngineRun(data *WorkflowData, engine CodingAg
 
 func detectionBaseOptions(data *WorkflowData, id string, pins actionPinServices) detectorSettings {
 	if id == "" {
-		id = ResolveEngineID(data)
+		id = runEngineID(data)
 	}
 	if id == "" {
 		id = "claude"

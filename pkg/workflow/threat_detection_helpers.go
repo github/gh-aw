@@ -150,8 +150,7 @@ func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectio
 	return merged
 }
 
-func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvider, bool) {
-	data := engineSettings(input)
+func resolveWorkflowEngineProvider(data *EngineRun, engineID string) (LLMProvider, bool) {
 	if data == nil {
 		return "", false
 	}
@@ -394,7 +393,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	if data == nil {
 		return ""
 	}
-	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
+	engineID := normalizeThreatDetectionEngineID(data, runEngineID(data))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
 	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(data) {
 		return data.Engine.ModelRouting.SizeAlias

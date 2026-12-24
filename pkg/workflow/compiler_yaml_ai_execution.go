@@ -374,7 +374,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	generatePRReadyForReviewCheckout(yaml, data, c.setupSource(data).ref != "", c.pinServices())
 
 	// Add Node.js setup if the engine requires it and it's not already set up in custom steps
-	engine, err := in.getAgenticEngine(ResolveEngineID(data))
+	engine, err := in.getAgenticEngine(runEngineID(data))
 	if err != nil {
 		return nil, fmt.Errorf("agentic engine could not be resolved from the 'engine' field, expected a supported engine id such as 'copilot' or 'claude': %w", err)
 	}
@@ -397,7 +397,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	if guard := generateMicroVMRunnerGuard(installRun); guard != nil {
 		result.insert(yaml, "microvm-guard", guard)
 	}
-	routing := bindInlineRouting(engineSettings(data), engine.GetID(), pins.effectiveCache())
+	routing := bindInlineRouting(workflowEngineSettings(data), engine.GetID(), pins.effectiveCache())
 	var plan *preparedDurablePlan
 	if data.Engine != nil && data.Engine.Durable != nil {
 		// The durable plan historically precedes MCP setup, so its cached execution
@@ -488,12 +488,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) {
-		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, ResolveEngineID(data), routing))
+		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, runEngineID(data), routing))
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) || data.Skills.Enabled() {
-		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(ResolveEngineID(data)))
+		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(runEngineID(data)))
 	}
 
 	// Add pre-agent-steps (if any) after base-branch restore but before MCP setup.

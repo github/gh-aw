@@ -65,7 +65,7 @@ func validateModelRoutingProviderTarget(data *EngineRun, engineName string) erro
 }
 
 // A fixed model can select GitHub credentials even when routing ignores it.
-func modelRoutingEngineCredentialProvider(engineName string, input engineInput) LLMProvider {
+func modelRoutingEngineCredentialProvider(engineName string, input *EngineRun) LLMProvider {
 	if native := builtinEnginePolicies[engineName].routing.nativeProvider(); native != "" {
 		return resolveEngineLLMProviderFromModel(input, native)
 	}

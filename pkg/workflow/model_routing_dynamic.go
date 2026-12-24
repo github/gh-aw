@@ -56,8 +56,7 @@ const (
 
 // isModelRoutingDynamic reports whether the activation job chooses routing and
 // its mode from the main agent's model expression.
-func isModelRoutingDynamic(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingDynamic(data *EngineRun) bool {
 	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Selector != ""
 }
 

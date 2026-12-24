@@ -264,8 +264,7 @@ func validateCodexManagedConfig(config *codexNativeConfig, firewallEnabled, gith
 	return nil
 }
 
-func codexHome(input engineInput) string {
-	workflowData := engineSettings(input)
+func codexHome(workflowData *EngineRun) string {
 	if workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().Durable != nil {
 		return durableSessionDirectory("codex")
 	}
@@ -380,7 +379,7 @@ func (c *compilation) validateCodexCompatibility(engines engineBinding, workflow
 		return nil
 	}
 	config := workflowData.Engine
-	engineID := ResolveEngineID(workflowData)
+	engineID := runEngineID(workflowData)
 	if engineID == "" {
 		engineID = config.ID
 	}

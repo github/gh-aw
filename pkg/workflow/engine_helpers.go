@@ -77,8 +77,7 @@ type EngineInstallConfig struct {
 // getEngineEnvOverrides returns the engine.env map from workflowData, or nil if not set.
 // This is used to pass user-provided env overrides to steps such as secret validation,
 // so that overridden token expressions are used instead of the default "${{ secrets.KEY }}".
-func getEngineEnvOverrides(input engineInput) map[string]string {
-	workflowData := engineSettings(input)
+func getEngineEnvOverrides(workflowData *EngineRun) map[string]string {
 	if workflowData == nil || workflowData.EngineConfig() == nil {
 		return nil
 	}
@@ -86,8 +85,11 @@ func getEngineEnvOverrides(input engineInput) map[string]string {
 }
 
 // ResolveEngineID returns the resolved engine ID, or an empty string if absent.
-func ResolveEngineID(input engineInput) string {
-	workflowData := engineSettings(input)
+func ResolveEngineID(input extensionSettings) string {
+	return runEngineID(extensionRun(input))
+}
+
+func runEngineID(workflowData *EngineRun) string {
 	if workflowData == nil || workflowData.EngineConfig() == nil {
 		return ""
 	}
@@ -96,8 +98,7 @@ func ResolveEngineID(input engineInput) string {
 
 // engineEnvHasNonEmptyValue reports whether the given env var key is present in
 // engine.env and has a non-empty (after trimming whitespace) value.
-func engineEnvHasNonEmptyValue(input engineInput, key string) bool {
-	workflowData := engineSettings(input)
+func engineEnvHasNonEmptyValue(workflowData *EngineRun, key string) bool {
 	if workflowData == nil || workflowData.EngineConfig() == nil {
 		return false
 	}
@@ -109,8 +110,7 @@ func engineEnvHasNonEmptyValue(input engineInput, key string) bool {
 // when engine.cwd is configured. This variable is consumed by JS harness processes (via
 // process_runner.cjs) and by shell-based engine command prefixes so the engine spawns in
 // the user-specified working directory rather than the default GITHUB_WORKSPACE.
-func applyEngineCwdEnv(env map[string]string, input engineInput) {
-	workflowData := engineSettings(input)
+func applyEngineCwdEnv(env map[string]string, workflowData *EngineRun) {
 	applySkipIfDecisionEnv(env, workflowData)
 	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Cwd == "" {
 		return
@@ -143,8 +143,7 @@ func applyOptionalEngineToolTimeouts(env map[string]string, workflowData *Engine
 }
 
 // applyEngineMaxTurnsEnv sets GH_AW_MAX_TURNS from the budgets slice or the default expression.
-func applyEngineMaxTurnsEnv(env map[string]string, input engineInput) {
-	workflowData := engineSettings(input)
+func applyEngineMaxTurnsEnv(env map[string]string, workflowData *EngineRun) {
 	if workflowData != nil && workflowData.Budgets().MaxTurns != "" {
 		env["GH_AW_MAX_TURNS"] = workflowData.Budgets().MaxTurns
 		return
@@ -207,8 +206,7 @@ func buildShellHarnessCommand(engineName, command string) string {
 }
 
 // applyEngineAndAgentEnv merges custom environment variables from engine and agent configs.
-func applyEngineAndAgentEnv(env map[string]string, input engineInput, log *logger.Logger) {
-	workflowData := engineSettings(input)
+func applyEngineAndAgentEnv(env map[string]string, workflowData *EngineRun, log *logger.Logger) {
 	if workflowData == nil {
 		return
 	}
@@ -236,8 +234,7 @@ func applyEngineAndAgentEnv(env map[string]string, input engineInput, log *logge
 	}
 }
 
-func applyPlaywrightBrowserEnv(env map[string]string, input engineInput) {
-	workflowData := engineSettings(input)
+func applyPlaywrightBrowserEnv(env map[string]string, workflowData *EngineRun) {
 	if hasPlaywrightTool(workflowData.EffectiveTools()) {
 		env["PLAYWRIGHT_BROWSERS_PATH"] = playwrightBrowsersPath
 	}

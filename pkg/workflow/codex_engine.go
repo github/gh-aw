@@ -73,8 +73,7 @@ func configureCodexDetection(opts *detectorSettings, data *WorkflowData) {
 	}
 }
 
-func codexDaybreakBlueEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
+func codexDaybreakBlueEnabled(workflowData *EngineRun) bool {
 	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().ID != "codex" {
 		return false
 	}
@@ -148,27 +147,23 @@ func (e *CodexEngine) secretValidationConfig(run *EngineRun) EngineSecretValidat
 	}
 }
 
-func codexSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
-	workflowData := engineSettings(input)
+func codexSkipsStaticSecret(provider LLMProvider, workflowData *EngineRun) bool {
 	return isCodexAzureOIDC(workflowData) || isCodexOpenAIWIF(workflowData) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
 
 // Entra token exchange is owned by the AWF sidecar, never by the Codex process.
-func isCodexAzureOIDC(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isCodexAzureOIDC(workflowData *EngineRun) bool {
 	return isAzureOIDCWithAWF(workflowData) &&
 		NewCodexEngine().ResolveLLMProvider(workflowData) == LLMProviderOpenAI
 }
 
-func isCodexOpenAIWIF(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isCodexOpenAIWIF(workflowData *EngineRun) bool {
 	return isOpenAIWIFWithAWF(workflowData) &&
 		NewCodexEngine().ResolveLLMProvider(workflowData) == LLMProviderOpenAI
 }
 
-func codexOIDCAuthMode(input engineInput) string {
-	workflowData := engineSettings(input)
+func codexOIDCAuthMode(workflowData *EngineRun) string {
 	if isCodexAzureOIDC(workflowData) {
 		return "azure"
 	}
@@ -232,7 +227,7 @@ func codexPluginMarketplaceName(index int) string {
 
 // GetPluginInstallationSteps checks out plugins before pre-agent steps.
 func (e *CodexEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
+	return e.getPluginInstallationSteps(workflowEngineSettings(workflowData), actionPinServices{}).actions()
 }
 
 func (e *CodexEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
@@ -242,7 +237,7 @@ func (e *CodexEngine) getPluginInstallationSteps(workflowData *EngineRun, pins a
 // GetPostConfigPluginInstallationSteps registers plugins in the execution home without
 // allowing subsequent configuration generation to overwrite their marketplace state.
 func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.postConfigPluginInstallation(engineSettings(workflowData)).actions()
+	return e.postConfigPluginInstallation(workflowEngineSettings(workflowData)).actions()
 }
 
 func (e *CodexEngine) postConfigPluginInstallation(workflowData *EngineRun) installation {
@@ -344,8 +339,7 @@ func (e *CodexEngine) codexModelEnvVar(workflowData *EngineRun) string {
 	}
 }
 
-func (e *CodexEngine) codexCommandName(input engineInput) string {
-	workflowData := engineSettings(input)
+func (e *CodexEngine) codexCommandName(workflowData *EngineRun) string {
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		codexEngineLog.Printf("Using custom command: %s", workflowData.EngineConfig().Command)
 		return workflowData.EngineConfig().Command
@@ -566,7 +560,7 @@ func (e *CodexEngine) executionBindings(data *EngineRun, _ actionPinServices) ma
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)
 func (e *CodexEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return defaultGetSquidLogsSteps(engineSettings(workflowData), codexEngineLog)
+	return defaultGetSquidLogsSteps(workflowEngineSettings(workflowData), codexEngineLog)
 }
 
 // RenderMCPConfig is implemented in codex_mcp.go

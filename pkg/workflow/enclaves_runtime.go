@@ -143,7 +143,7 @@ func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *Enclave
 			return fmt.Errorf("agent acceptance requires only the static public %s repository", cloudHypervisorAgentAcceptanceRepo)
 		}
 	}
-	if ResolveEngineID(data) != cloudHypervisorAgentAcceptanceEngine || enclave.Agent.Engine != cloudHypervisorAgentAcceptanceEngine ||
+	if runEngineID(data) != cloudHypervisorAgentAcceptanceEngine || enclave.Agent.Engine != cloudHypervisorAgentAcceptanceEngine ||
 		enclave.Agent.Model != cloudHypervisorAgentAcceptanceModel || enclave.Agent.Profile != "" {
 		return fmt.Errorf("agent acceptance requires a Copilot primary and agent.engine: %s, agent.model: %s without a profile override", cloudHypervisorAgentAcceptanceEngine, cloudHypervisorAgentAcceptanceModel)
 	}
@@ -203,7 +203,7 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 	env := make(map[string]string)
 	run := workflowEngineSettings(workflowData)
 	engine := run.ResolvedRuntime()
-	if engine == nil && ResolveEngineID(run) == "" {
+	if engine == nil && runEngineID(run) == "" {
 		engine = NewCopilotEngine()
 	}
 	if engine == nil {

@@ -572,7 +572,7 @@ func experimentalFeatureChecks(w *WorkflowData) []experimentalFeatureCheck {
 	tools := w.EffectiveTools()
 	return []experimentalFeatureCheck{
 		{"sandboxed-run-steps", hasSandboxedRunSteps(w)},
-		{"copilot-dynamic-workflows", ResolveEngineID(w) == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()},
+		{"copilot-dynamic-workflows", runEngineID(w) == string(constants.CopilotEngine) && w.Engine.DynamicWorkflowsEnabled()},
 		{"rate-limit", w.Triggers.TriggerAccess.RateLimit != nil},
 		{"skip-if-decision", isSkipIfDecisionEnabled(workflowEngineSettings(w))},
 		{"token-broker", isTokenBrokerEnabled(workflowEngineSettings(w))},
@@ -822,8 +822,7 @@ func (c *compilation) validateWIFEngineAuth(engines engineBinding, workflowData 
 	return nil
 }
 
-func validateDatabricksOIDC(input engineInput) error {
-	data := engineSettings(input)
+func validateDatabricksOIDC(data *EngineRun) error {
 	if data == nil || data.EngineConfig() == nil {
 		return nil
 	}
@@ -954,8 +953,7 @@ func validateTargetAuthSchemes(data *WorkflowData) error {
 	return nil
 }
 
-func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath string) error {
-	workflowData := engineSettings(input)
+func validateOpenAIWIFEngineAuthAtPath(workflowData *EngineRun, engineConfigPath string) error {
 	if workflowData == nil || workflowData.EngineConfig() == nil {
 		return nil
 	}
@@ -1074,8 +1072,7 @@ func validateAzureWIFEngineAuth(engine *EngineConfig) error {
 	return nil
 }
 
-func validateClaudeAzureOIDC(input engineInput, engineConfigPath string) error {
-	data := engineSettings(input)
+func validateClaudeAzureOIDC(data *EngineRun, engineConfigPath string) error {
 	if data == nil || data.EngineConfig() == nil {
 		return nil
 	}

@@ -76,7 +76,7 @@ func validateSandboxConfigWithCache(run *EngineRun, cache *actioncache.ActionCac
 		}
 		sandboxValidationLog.Printf("sandbox.agent: false permitted by features.%s: true", flag)
 
-		if ResolveEngineID(run) == string(constants.CodexEngine) &&
+		if runEngineID(run) == string(constants.CodexEngine) &&
 			NewCodexEngine().ResolveLLMProvider(run) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",
@@ -85,7 +85,7 @@ func validateSandboxConfigWithCache(run *EngineRun, cache *actioncache.ActionCac
 				"Enable the agent sandbox or select a non-Copilot model.",
 			)
 		}
-		if ResolveEngineID(run) == string(constants.ClaudeEngine) &&
+		if runEngineID(run) == string(constants.ClaudeEngine) &&
 			NewClaudeEngine().ResolveLLMProvider(run) == LLMProviderGitHub {
 			return NewValidationError(
 				"sandbox.agent",

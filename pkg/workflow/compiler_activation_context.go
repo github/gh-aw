@@ -62,7 +62,7 @@ func (ctx *activationJobBuildContext) reserve(name string) {
 }
 
 func resolveActivationEngineID(workflowData *WorkflowData) string {
-	engineID := strings.TrimSpace(ResolveEngineID(workflowData))
+	engineID := strings.TrimSpace(runEngineID(workflowData))
 	if engineID == "" {
 		return string(constants.DefaultEngine)
 	}
@@ -95,7 +95,7 @@ func (c *compilation) newActivationJobBuildContext(
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
 	c.addActivationExperimentSteps(data, ctx)
 
-	engine, err := in.getAgenticEngine(ResolveEngineID(data))
+	engine, err := in.getAgenticEngine(runEngineID(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get agentic engine: %w", err)
 	}

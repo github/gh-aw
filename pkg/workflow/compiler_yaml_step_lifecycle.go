@@ -344,7 +344,7 @@ await main(core, context);
 		}
 	}
 	if len(data.SubAgentModels) > 0 {
-		if models := subagentModelDeclarations(engineSettings(data), data.SubAgentModels, engineID, true, in.cache); models != "" {
+		if models := subagentModelDeclarations(workflowEngineSettings(data), data.SubAgentModels, engineID, true, in.cache); models != "" {
 			step.SetEnv("GH_AW_INFO_SUB_AGENT_MODELS", actions.Literal(models))
 		}
 	}

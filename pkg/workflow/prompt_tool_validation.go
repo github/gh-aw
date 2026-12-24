@@ -61,7 +61,7 @@ func (check promptToolCheck) validatePromptTools(engines engineBinding, data *Wo
 	}
 	contents = append(contents, collectRuntimePrompt(check.reads, check.runtimePath, data.Prompt))
 	var capabilities EngineCapabilities
-	if engine, err := engines.getAgenticEngine(ResolveEngineID(data)); err == nil {
+	if engine, err := engines.getAgenticEngine(runEngineID(data)); err == nil {
 		capabilities = engine.GetCapabilities()
 	}
 	seen := make(map[promptToolRequirement]bool)
@@ -412,7 +412,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	// Framework-generated servers are not necessarily present in the tools map.
 	switch requirement.server {
 	case "native-read":
-		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
+		return runEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
 	case "safeoutputs":
 		return slices.Contains(collectSafeOutputsManifestTools(data, useSamples...), requirement.tool)
 	case "mcpscripts":
@@ -466,7 +466,7 @@ func promptShellAvailable(data *WorkflowData, command, fullCommand string, capab
 	if !capabilities.BashCommandAllowlist {
 		return true
 	}
-	engine := ResolveEngineID(data)
+	engine := runEngineID(data)
 	tools := withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(data))
 	value, present := tools["bash"]
 	if !present || isToolExplicitlyFalse(value) {

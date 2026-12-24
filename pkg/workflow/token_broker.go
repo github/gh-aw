@@ -29,15 +29,14 @@ func isTokenBrokerEnabled(data *EngineRun) bool {
 	).Enabled()
 }
 
-func usesTokenBrokerInference(input engineInput) bool {
-	data := engineSettings(input)
+func usesTokenBrokerInference(data *EngineRun) bool {
 	if !tokenBrokerRequestEnabled(data) {
 		return false
 	}
 	if slices.Contains(fallbackModelProviders(data), LLMProviderGitHub) {
 		return true
 	}
-	engineID := ResolveEngineID(data)
+	engineID := runEngineID(data)
 	if engineID == "copilot" && isCopilotBYOKMode(data, runFirewallEnabled(data)) {
 		return false
 	}
@@ -50,8 +49,7 @@ func usesTokenBrokerInference(input engineInput) bool {
 	return false
 }
 
-func tokenBrokerRequestEnabled(input engineInput) bool {
-	data := engineSettings(input)
+func tokenBrokerRequestEnabled(data *EngineRun) bool {
 	return data != nil && data.TokenBroker().CopilotRequest
 }
 
@@ -65,8 +63,7 @@ func usesTokenBrokerTasks(data *WorkflowData) bool {
 		(outputs.CreatePullRequests != nil && hasCopilotAssignee(outputs.CreatePullRequests.Assignees))
 }
 
-func usesTokenBrokerGitHubTool(input engineInput) bool {
-	data := engineSettings(input)
+func usesTokenBrokerGitHubTool(data *EngineRun) bool {
 	return data != nil && data.EffectiveTools().GitHub != nil && data.EffectiveTools().GitHub.TokenBroker
 }
 
@@ -177,8 +174,7 @@ func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Perm
 	return nil
 }
 
-func (refs jobActionRefs) buildTokenBrokerRequestStep(input engineInput, condition string) []actions.Step {
-	data := engineSettings(input)
+func (refs jobActionRefs) buildTokenBrokerRequestStep(data *EngineRun, condition string) []actions.Step {
 	if !usesTokenBrokerInference(data) {
 		return nil
 	}
@@ -191,16 +187,14 @@ func renderTokenBrokerRequestStep(scriptPin, condition string) []actions.Step {
 			"core.setOutput('token', await getBrokerToken('copilot-request', { mask: token => core.setSecret(token) }, 'github'));\n")
 }
 
-func (refs jobActionRefs) buildTokenBrokerInvalidationStep(input engineInput) []actions.Step {
-	data := engineSettings(input)
+func (refs jobActionRefs) buildTokenBrokerInvalidationStep(data *EngineRun) []actions.Step {
 	if data == nil || (!usesTokenBrokerInference(data) && !data.BrokerTasks()) {
 		return nil
 	}
 	return refs.buildBrokerInvalidationStep(data)
 }
 
-func (refs jobActionRefs) buildBrokerInvalidationStep(input engineInput) []actions.Step {
-	data := engineSettings(input)
+func (refs jobActionRefs) buildBrokerInvalidationStep(data *EngineRun) []actions.Step {
 	return renderBrokerInvalidationStep(refs.Pin("actions/github-script"), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())
 }
 

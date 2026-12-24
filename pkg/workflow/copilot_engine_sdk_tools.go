@@ -33,8 +33,7 @@ type copilotSDKToolConfig struct {
 	ExplicitlyDisabledTools []string                   `json:"explicitlyDisabledTools,omitempty"`
 }
 
-func isCopilotSDKMode(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isCopilotSDKMode(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.EngineConfig() != nil && workflowData.EngineConfig().CopilotSDK
 }
 

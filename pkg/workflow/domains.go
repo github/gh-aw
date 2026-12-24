@@ -723,7 +723,7 @@ func (c *compilation) computeAllowedDomainsForSanitization(data *WorkflowData) (
 		return "", err
 	}
 	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.MCPConnectionTools())...)
-	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
+	return mergeAPITargetDomains(base, geminiAPITarget(data, engineID)), nil
 }
 
 // The agent policy is stable across jobs in one build. Standalone queries
@@ -760,13 +760,13 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 			return nil, nil, err
 		}
 	}
-	engine, err := engines.getAgenticEngine(ResolveEngineID(data))
+	engine, err := engines.getAgenticEngine(runEngineID(data))
 	if err != nil {
 		return nil, nil, err
 	}
 	if data.Engine != nil && data.Engine.Durable != nil {
 		if behaviorEngine, ok := engine.(*BehaviorDefinedEngine); ok {
-			engine, _, err = behaviorEngine.durableExecutionEngine(engineSettings(data))
+			engine, _, err = behaviorEngine.durableExecutionEngine(workflowEngineSettings(data))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -836,7 +836,7 @@ func computeAgentFirewallDomainBase(data *WorkflowData) (string, error) {
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.
-	for _, copilotTarget := range GetCopilotAllowlistTargets(data) {
+	for _, copilotTarget := range copilotAllowlistTargets(data) {
 		base = mergeAPITargetDomains(base, copilotTarget)
 	}
 
@@ -878,8 +878,7 @@ func rejectRawAWFDomainOverrides(data *WorkflowData) error {
 	return nil
 }
 
-func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
-	data := engineSettings(input)
+func explicitGeminiAPITargetHost(data *EngineRun, engineID string) string {
 	if data == nil || data.EngineConfig() == nil || data.EngineConfig().Env == nil {
 		return ""
 	}

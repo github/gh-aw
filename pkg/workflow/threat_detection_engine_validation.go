@@ -13,7 +13,7 @@ func (c engineBinding) validateBundledDetectionEngine(data *WorkflowData) error 
 	if !IsDetectionJobEnabled(data.SafeOutputs) || data.SafeOutputs.ThreatDetection.EngineDisabled {
 		return nil
 	}
-	mainID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
+	mainID := normalizeThreatDetectionEngineID(data, runEngineID(data))
 	id := c.getThreatDetectionEngineID(data)
 	if id != mainID && isThreatDetectionCapableEngineID(id) && !slices.Contains(declarableDetectionEngineIDs, id) {
 		return fmt.Errorf("safe-outputs.threat-detection.engine %q cannot replace main engine %q; built-in cross-engine detection supports copilot, claude, and codex only", id, mainID)

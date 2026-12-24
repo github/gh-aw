@@ -42,7 +42,7 @@ func decodeCodexBootstrap(t *testing.T, output string) map[string]any {
 
 func renderCodexMCPConfigForTest(t *testing.T, engine *CodexEngine, output *strings.Builder, tools map[string]any, mcpTools []string, data *WorkflowData) error {
 	t.Helper()
-	step, err := engine.renderConfigurationStep(engineSettings(data), mcpTools, false)
+	step, err := engine.renderConfigurationStep(workflowEngineSettings(data), mcpTools, false)
 	if err != nil {
 		return err
 	}
@@ -558,7 +558,7 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 func TestCodexCommandExpressionBoundInBootstrapAndPluginSteps(t *testing.T) {
 	const command = "${{ inputs.codex_command }}"
 	engine := NewCodexEngine()
-	run := engineSettings(&WorkflowData{
+	run := workflowEngineSettings(&WorkflowData{
 		Engine:  &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub, Command: command},
 		Plugins: testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 	})

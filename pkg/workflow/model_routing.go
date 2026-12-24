@@ -44,8 +44,7 @@ func decodeModelRoutingJSONDocument(raw string, value any) error {
 	return nil
 }
 
-func isModelRoutingEnabled(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingEnabled(data *EngineRun) bool {
 	return data != nil && data.EngineConfig() != nil && data.EngineConfig().ModelRouting != nil
 }
 
@@ -198,7 +197,7 @@ func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache
 	}
 	modelRoutingLog.Printf("Collecting sub-agent model routing warnings: sub_agents=%d, warnings_so_far=%d", len(data.SubAgentModels), len(warnings))
 	namespace := modelRoutingNamespace(data, data.Engine.ID)
-	routing := bindInlineRouting(engineSettings(data), "", cache)
+	routing := bindInlineRouting(workflowEngineSettings(data), "", cache)
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
 			continue
@@ -351,8 +350,7 @@ func modelPolicyRuleCoversFamily(rule, prefix, namespace string) bool {
 // modelRoutingNativeProvider returns the AWF routing provider (anthropic or openai)
 // when engine.model-routing runs on the engine's native provider, or "" when it runs
 // on GitHub Copilot (or is not supported).
-func modelRoutingNativeProvider(engineName string, input engineInput) string {
-	data := engineSettings(input)
+func modelRoutingNativeProvider(engineName string, data *EngineRun) string {
 	engineName = strings.ToLower(engineName)
 	native := builtinEnginePolicies[engineName].routing.nativeProvider()
 	if native == "" || modelRoutingProvider(engineName, data) != native {
@@ -363,16 +361,14 @@ func modelRoutingNativeProvider(engineName string, input engineInput) string {
 
 // modelRoutingNamespace returns the provider namespace of the router's candidates:
 // the native provider for native routing, otherwise github-copilot.
-func modelRoutingNamespace(input engineInput, engineName string) string {
-	data := engineSettings(input)
+func modelRoutingNamespace(data *EngineRun, engineName string) string {
 	if provider := modelRoutingNativeProvider(engineName, data); provider != "" {
 		return provider
 	}
 	return copilotRoutingNamespace
 }
 
-func modelRoutingProvider(engineName string, input engineInput) LLMProvider {
-	data := engineSettings(input)
+func modelRoutingProvider(engineName string, data *EngineRun) LLMProvider {
 	engineName = strings.ToLower(engineName)
 	if provider := builtinEnginePolicies[engineName].routing.defaultProvider; provider != "" {
 		return resolveEngineLLMProvider(data, provider)
@@ -387,8 +383,7 @@ func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
 	return apiProxySupportsRoutingCandidateModelsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingCandidateModelsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
-	data := engineSettings(input)
+func apiProxySupportsRoutingCandidateModelsWithCache(data *EngineRun, cache *actioncache.ActionCache) bool {
 	if !isModelRoutingEnabled(data) {
 		return false
 	}
@@ -432,8 +427,7 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	return validateModelRoutingWithCache(workflowData, engineName, nil)
 }
 
-func validateModelRoutingWithCache(input engineInput, engineName string, cache *actioncache.ActionCache) error {
-	workflowData := engineSettings(input)
+func validateModelRoutingWithCache(workflowData *EngineRun, engineName string, cache *actioncache.ActionCache) error {
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
 	}

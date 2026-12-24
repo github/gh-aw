@@ -114,7 +114,7 @@ func (c *resolver) warnEngineCannotResolveModelAlias(data *WorkflowData, markdow
 	if data == nil || data.Engine == nil {
 		return
 	}
-	engineID := ResolveEngineID(data)
+	engineID := runEngineID(data)
 	if engineID == "" || engineRunsSharedModelResolution(engineID) {
 		return
 	}
@@ -160,7 +160,7 @@ func (c *resolver) warnClaudeCopilotSettingsOverride(data *WorkflowData, markdow
 	if data == nil {
 		return
 	}
-	if ResolveEngineID(data) == string(constants.ClaudeEngine) {
+	if runEngineID(data) == string(constants.ClaudeEngine) {
 		warnClaudeCopilotSettingsArgs(&c.report, "engine.args", workflowEngineSettings(data), markdownPath)
 	}
 }

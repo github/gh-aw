@@ -112,14 +112,12 @@ func (e *ClaudeEngine) secretValidationConfig(run *EngineRun) EngineSecretValida
 	}
 }
 
-func claudeSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
-	workflowData := engineSettings(input)
+func claudeSkipsStaticSecret(provider LLMProvider, workflowData *EngineRun) bool {
 	return provider == LLMProviderAnthropic && anthropicUsesOIDC(workflowData) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
 
-func isDatabricksOIDC(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isDatabricksOIDC(workflowData *EngineRun) bool {
 	return workflowData != nil && hasDatabricksOIDC(workflowData.EngineConfig())
 }
 
@@ -129,8 +127,7 @@ func hasDatabricksOIDC(engine *EngineConfig) bool {
 
 // isAnthropicWIF returns true when the workflow is configured to use Anthropic
 // Workload Identity Federation (github-oidc auth type with provider=anthropic).
-func isAnthropicWIF(input engineInput) bool {
-	workflowData := engineSettings(input)
+func isAnthropicWIF(workflowData *EngineRun) bool {
 	if workflowData == nil || workflowData.EngineConfig() == nil || workflowData.EngineConfig().Auth == nil {
 		return false
 	}
@@ -189,7 +186,7 @@ func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins action
 // Claude Code loads plugin directories through the --plugin-dir flag added by
 // appendClaudePluginArgs, so no CLI installation command is required.
 func (e *ClaudeEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
+	return e.getPluginInstallationSteps(workflowEngineSettings(workflowData), actionPinServices{}).actions()
 }
 
 func (e *ClaudeEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
@@ -491,8 +488,7 @@ func (e *ClaudeEngine) claudeAllowedDomains(data *EngineRun, pins actionPinServi
 	return domains
 }
 
-func claudeSecretEnvVarNames(input engineInput) []string {
-	data := engineSettings(input)
+func claudeSecretEnvVarNames(data *EngineRun) []string {
 	return append(engineCoreSecretVarNames("claude"), llmProviderSecretNames(NewClaudeEngine().ResolveLLMProvider(data))...)
 }
 
@@ -665,7 +661,7 @@ func (e *ClaudeEngine) GetHarnessScriptName() string {
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)
 func (e *ClaudeEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return defaultGetSquidLogsSteps(engineSettings(workflowData), claudeLog)
+	return defaultGetSquidLogsSteps(workflowEngineSettings(workflowData), claudeLog)
 }
 
 func isEditToolExplicitlyDisabled(tools map[string]any) bool {
