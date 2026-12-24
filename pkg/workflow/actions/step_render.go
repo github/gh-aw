@@ -9,9 +9,10 @@ import (
 	"strconv"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"go.yaml.in/yaml/v3"
 )
 
 // InsertStepEnv preserves the producer's order without changing its input maps.
@@ -122,6 +123,9 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 		lines := strings.Split(text, "\n")
 		quoteStepValues(lines, &doc)
 		text = strings.Join(lines, "\n")
+	}
+	if run.BlankLineAfter {
+		text += "\n"
 	}
 	return indentStep(text), nil
 }

@@ -12,11 +12,12 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestMCPScriptsPostAgentPlacement(t *testing.T) {
@@ -30,10 +31,12 @@ func TestMCPScriptsPostAgentPlacement(t *testing.T) {
 	assert.Equal(t, logs+1, slices.Index(outputs.artifactPaths, constants.TmpMcpScriptsLogsDir))
 
 	var summary strings.Builder
-	compiler.generateSummarySteps(&summary, &agentResult{data: data}, engine, outputs.summaryStep)
-	scripts := strings.Index(summary.String(), "Parse MCP Scripts logs")
+	built := &agentResult{data: data}
+	compiler.generateSummarySteps(&summary, built, engine, outputs.summaryStep)
+	text := renderAgentSteps(t, built, summary.String())
+	scripts := strings.Index(text, "Parse MCP Scripts logs")
 	require.GreaterOrEqual(t, scripts, 0)
-	assert.Less(t, scripts, strings.Index(summary.String(), "Parse MCP Gateway logs"))
+	assert.Less(t, scripts, strings.Index(text, "Parse MCP Gateway logs"))
 }
 
 func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {

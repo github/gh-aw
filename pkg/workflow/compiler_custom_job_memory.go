@@ -86,8 +86,8 @@ func (c *compilation) buildRestoreMemorySteps(appTokens *appTokenOrigins, cfg *r
 	}
 
 	if cfg.CommentMemory {
-		if config, ok := c.commentMemoryEarlyConfig(data); ok {
-			steps = append(steps, config)
+		if config := commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin); len(config) > 0 {
+			steps = append(steps, config...)
 			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(appTokens, data, jobName, "comment-memory-restore-app-token")...)
 			steps = append(steps, commentMemoryRestoreStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, "comment-memory-restore-app-token")))
 		}

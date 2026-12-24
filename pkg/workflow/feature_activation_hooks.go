@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
@@ -106,20 +105,10 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(slots *[]jobsteps.S
 	}
 
 	if plan.Comment {
-		if config, ok := c.commentMemoryEarlyConfig(data); ok {
+		if config := commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin); len(config) > 0 {
 			*slots = append(*slots, jobsteps.Slot{Before: len(steps), Steps: c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)})
-			*slots = append(*slots, generatedAt(len(steps), config))
-			var commentMemorySteps strings.Builder
-			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")
-			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-			commentMemorySteps.WriteString("        with:\n")
-			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-			commentMemorySteps.WriteString("          script: |\n")
-			commentMemorySteps.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
-			commentMemorySteps.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-			commentMemorySteps.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/setup_comment_memory_files.cjs');\n")
-			commentMemorySteps.WriteString("            await main();\n")
-			steps = append(steps, commentMemorySteps.String())
+			prepare := prepareCommentMemoryStep(c.getCachedActionPin("actions/github-script"), commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID))
+			*slots = append(*slots, generatedAt(len(steps), append(config, prepare)...))
 		}
 	}
 
