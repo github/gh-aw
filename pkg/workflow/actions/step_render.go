@@ -144,7 +144,7 @@ func formatBlockEnv(lines []string, step *yaml.Node, blocks map[string]bool) {
 		env := step.Content[i+1]
 		for j := 0; j < len(env.Content); j += 2 {
 			key, value := env.Content[j], env.Content[j+1]
-			if !blocks[key.Value] || !strings.Contains(value.Value, "\n") {
+			if !blocks[key.Value] || !strings.Contains(value.Value, "\n") || strings.HasSuffix(value.Value, "\n\n") {
 				continue
 			}
 			first := strings.TrimLeft(value.Value, "\n")
@@ -156,7 +156,7 @@ func formatBlockEnv(lines []string, step *yaml.Node, blocks map[string]bool) {
 				lines[line] = strings.Replace(lines[line], "|2", "|", 1)
 				lines[line+strings.Count(strings.TrimSuffix(value.Value, "\n"), "\n")+1] += "\n"
 			} else if value.Style == yaml.DoubleQuotedStyle && strings.IndexFunc(value.Value, func(r rune) bool { return r > 0xffff }) >= 0 &&
-				strings.IndexFunc(value.Value, func(r rune) bool { return r != '\n' && !unicode.IsPrint(r) }) < 0 && !strings.HasSuffix(value.Value, "\n\n") {
+				strings.IndexFunc(value.Value, func(r rune) bool { return r != '\n' && !unicode.IsPrint(r) }) < 0 {
 				header := "|-"
 				if strings.HasSuffix(value.Value, "\n") {
 					header = "|"
