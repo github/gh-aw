@@ -124,7 +124,7 @@ func TestExtractToolsStartupTimeout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := compiler.extractToolsStartupTimeout(tt.tools)
+			result, err := extractToolsStartupTimeout(tt.tools)
 
 			if tt.shouldError {
 				if err == nil {

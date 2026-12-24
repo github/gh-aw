@@ -36,7 +36,7 @@ func decodeMainBudgets(frontmatter map[string]any) (budgets.Config, error) {
 	return cfg, nil
 }
 
-func (c *resolver) resolveBudgets(
+func resolveBudgets(
 	mainBudgets budgets.Config,
 	importsResult *parser.ImportsResult,
 	engineMaxTurns string,

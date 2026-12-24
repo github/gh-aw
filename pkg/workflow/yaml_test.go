@@ -37,7 +37,7 @@ steps:
 	frontmatter["post-steps"] = frontmatter["steps"]
 	for _, key := range []string{"steps", "post-steps"} {
 		t.Run(key, func(t *testing.T) {
-			section := compiler.extractTopLevelYAMLSection(frontmatter, key)
+			section := extractTopLevelYAMLSection(frontmatter, key)
 			var decoded map[string][]struct{ Run string }
 			if err := yamlv3.Unmarshal([]byte(section), &decoded); err != nil {
 				t.Fatalf("invalid YAML: %v\n%s", err, section)
@@ -47,7 +47,7 @@ steps:
 			}
 		})
 	}
-	if got := compiler.extractTopLevelYAMLSection(frontmatter, "on"); !strings.HasSuffix(got, "\n  workflow_dispatch:") {
+	if got := extractTopLevelYAMLSection(frontmatter, "on"); !strings.HasSuffix(got, "\n  workflow_dispatch:") {
 		t.Errorf("expected an empty workflow_dispatch mapping value, got:\n%s", got)
 	}
 }
@@ -66,7 +66,7 @@ func TestExtractTopLevelYAMLSectionNullValues(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(input), &frontmatter); err != nil {
 		t.Fatal(err)
 	}
-	section := NewCompiler().extractTopLevelYAMLSection(frontmatter, "steps")
+	section := extractTopLevelYAMLSection(frontmatter, "steps")
 	for _, want := range []string{"EMPTY:", "optional:", "- null"} {
 		found := false
 		for line := range strings.SplitSeq(section, "\n") {
@@ -430,7 +430,6 @@ func TestMarshalWithFieldOrder_OrdersNestedEnvWithSecretsRecursively(t *testing.
 }
 
 func TestExtractTopLevelYAMLSectionExcludesOnNeeds(t *testing.T) {
-	compiler := NewCompiler()
 
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -439,7 +438,7 @@ func TestExtractTopLevelYAMLSectionExcludesOnNeeds(t *testing.T) {
 		},
 	}
 
-	result := compiler.extractTopLevelYAMLSection(frontmatter, "on")
+	result := extractTopLevelYAMLSection(frontmatter, "on")
 
 	if strings.Contains(result, "needs:") {
 		t.Errorf("on.needs must not appear in compiled on: section, but found it in:\n%s", result)
@@ -458,7 +457,6 @@ func TestExtractTopLevelYAMLSectionExcludesOnNeeds(t *testing.T) {
 }
 
 func TestExtractTopLevelYAMLSectionWithOrdering(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name          string
@@ -498,7 +496,7 @@ func TestExtractTopLevelYAMLSectionWithOrdering(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.extractTopLevelYAMLSection(tt.frontmatter, tt.key)
+			result := extractTopLevelYAMLSection(tt.frontmatter, tt.key)
 			if result == "" {
 				t.Error("Expected non-empty result")
 				return

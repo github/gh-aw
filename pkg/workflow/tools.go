@@ -39,8 +39,7 @@ type resolvedDefaults struct {
 }
 
 // applyDefaults resolves shared settings after command lowering.
-func applyDefaults(ctx *workflowBuildContext, resolved *triggerResult, outputs *SafeOutputsConfig) (*resolvedDefaults, error) {
-	data := ctx.workflowData
+func applyDefaults(ctx *workflowBuildContext, data *WorkflowData, resolved *triggerResult, outputs *SafeOutputsConfig) (*resolvedDefaults, error) {
 	cfg, err := decodeSection(ctx.frontmatter.Frontmatter, "token-broker", tokenbroker.Decode)
 	if err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
@@ -167,7 +166,7 @@ func (c *resolver) commandTriggers(t TriggerSummary) (TriggerSummary, string, er
 		return t, "", fmt.Errorf("failed to marshal %s events: %w", kind, err)
 	}
 	text := parser.QuoteCronExpressions(strings.TrimSuffix(string(merged), "\n"))
-	t.YAML = c.commentOutProcessedFieldsInOnSection(text, map[string]any{})
+	t.YAML = commentOutProcessedFieldsInOnSection(text, map[string]any{})
 	part, err := commandCondition(t.Commands, hasSkipConditionsSearchGate(t.SkipConditions))
 	return t, part, err
 }

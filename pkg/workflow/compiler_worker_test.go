@@ -135,7 +135,7 @@ func TestResolverIsolatesReadsAndReports(t *testing.T) {
 	require.Equal(t, 3, host.report.WarningCount)
 	require.Equal(t, 2, host.report.FeatureUsage["old"])
 	require.True(t, host.report.TipsShown["new"])
-	host.acceptResolution(parse)
+	host.acceptResolution(&parse.operation)
 	require.Equal(t, 4, host.report.WarningCount)
 	require.Equal(t, 3, host.report.FeatureUsage["old"])
 	require.Equal(t, []CompilerDiagnostic{{Path: "old.md"}, {Path: file.path}}, host.report.Diagnostics)
@@ -244,11 +244,11 @@ Save the report to /tmp/report.txt.
 	}
 	compile := func(c *Compiler, path string) error {
 		c.SetWorkflowIdentifier(path)
-		c.standaloneSteps().recordLowSeverityWarning(path, "before")
+		recordLowSeverityWarning(&c.standaloneSteps().settings.report, path, "before")
 		warnEngineReleaseCooldown(&c.report, engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
-		c.standaloneSteps().recordLowSeverityWarning(path, "after")
+		recordLowSeverityWarning(&c.standaloneSteps().settings.report, path, "after")
 		emitTipOnce(&c.report, c.quiet, path, "shared tip")
-		c.addScheduleWarning(path)
+		addScheduleWarning(&c.report, path)
 		c.report.FeatureUsage["example"]++
 		c.IncrementExperimentalWarningCount()
 		data := &WorkflowData{}

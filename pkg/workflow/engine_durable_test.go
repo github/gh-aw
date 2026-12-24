@@ -26,7 +26,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		`{"id":"pi","durable":{},"model":"openai/gpt-5"}`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			config, model, err := NewCompiler().extractEngineConfigFromJSON(source)
+			config, model, err := extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
 			require.Equal(t, "pi", config.ID)
 			require.Equal(t, "openai/gpt-5", model)
@@ -45,7 +45,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		`{"pi":{"durable":null}}`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			config, _, err := NewCompiler().extractEngineConfigFromJSON(source)
+			config, _, err := extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
 			require.Error(t, config.DurableError)
 		})

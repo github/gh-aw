@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -11,8 +12,8 @@ import (
 var roleLog = logger.New("workflow:role_checks")
 
 // needsRoleCheck determines if the workflow needs permission checks with full context
-func (c *compilation) needsRoleCheck(data *WorkflowData) bool {
-	if c.settings.dryRun {
+func needsRoleCheck(dryRun bool, data *WorkflowData) bool {
+	if dryRun {
 		return true
 	}
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
@@ -31,7 +32,7 @@ func (c *compilation) needsRoleCheck(data *WorkflowData) bool {
 		return true
 	}
 
-	if c.hasSafeEventsOnly(data) {
+	if hasSafeEventsOnly(data.Triggers) {
 		roleLog.Print("Role check not needed: workflow uses only safe events")
 		return false
 	}
@@ -42,22 +43,22 @@ func (c *compilation) needsRoleCheck(data *WorkflowData) bool {
 }
 
 // hasSafeEventsOnly checks if the workflow uses only safe events that don't require permission checks
-func (c *compilation) hasSafeEventsOnly(data *WorkflowData) bool {
+func hasSafeEventsOnly(summary model.TriggerSummary) bool {
 	// Preserve existing behavior where skip-if-match and skip-if-no-match
 	// (authored or imported) are treated as non-safe by role checks, even
 	// though imported search gates no longer patch frontmatter["on"].
-	if hasSkipConditionsSearchGate(data.Triggers.SkipConditions) {
+	if hasSkipConditionsSearchGate(summary.SkipConditions) {
 		return false
 	}
 
-	return data.Triggers.SafeEventsOnly && (!slices.Contains(data.Triggers.Names, "workflow_dispatch") || slices.Contains(data.Triggers.TriggerAccess.Roles, "write"))
+	return summary.SafeEventsOnly && (!slices.Contains(summary.Names, "workflow_dispatch") || slices.Contains(summary.TriggerAccess.Roles, "write"))
 }
 
 // buildWorkflowRunRepoSafetyCondition generates the if condition to ensure workflow_run is from same repo and not a fork.
 // The condition uses:
 // (event_name != 'workflow_run') OR (workflow_run payload exists AND repository payload exists AND repository IDs match AND not from fork).
 // This allows all non-workflow_run events, but requires fail-closed repository checks for workflow_run events.
-func (c *compilation) buildWorkflowRunRepoSafetyCondition() string {
+func buildWorkflowRunRepoSafetyCondition() string {
 	// Check that event is NOT workflow_run
 	eventNotWorkflowRun := BuildNotEquals(
 		BuildPropertyAccess("github.event_name"),
@@ -105,7 +106,7 @@ func (c *compilation) buildWorkflowRunRepoSafetyCondition() string {
 
 // combineJobIfConditions combines an existing if condition with workflow_run repository safety check
 // Returns the combined condition, or just one of them if the other is empty
-func (c *compilation) combineJobIfConditions(existingCondition, workflowRunRepoSafety string) string {
+func combineJobIfConditions(existingCondition, workflowRunRepoSafety string) string {
 	// If no workflow_run safety check needed, return existing condition
 	if workflowRunRepoSafety == "" {
 		return existingCondition

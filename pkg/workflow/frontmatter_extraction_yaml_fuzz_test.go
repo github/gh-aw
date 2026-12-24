@@ -38,7 +38,7 @@ func FuzzCommentOutProcessedFieldsInOnSectionTopLevelLabels(f *testing.F) {
           core.info('label')
 `, topAQuoted, topBQuoted, nestedAQuoted, nestedBQuoted)
 
-		result := compiler.commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
+		result := commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
 
 		mustContain := func(expected string) {
 			if !strings.Contains(result, expected) {
@@ -91,7 +91,7 @@ func FuzzCommentOutProcessedFieldsInOnSectionNoTopLevelLabels(f *testing.F) {
           core.info('label')
 `, nestedAQuoted, nestedBQuoted)
 
-		result := compiler.commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
+		result := commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
 
 		// Commented on.steps content is the trailing block of the on: section, so it is
 		// de-indented to column 0 (yamllint comments-indentation).

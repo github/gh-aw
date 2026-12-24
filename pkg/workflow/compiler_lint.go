@@ -167,7 +167,7 @@ func (c *operation) compilerLintInput(data *WorkflowData, graph *actions.Workflo
 	}
 	resolvedAgentSandbox := isSandboxEnabled(&data.Sandbox, &data.Network)
 	input := workflowlint.Input{
-		Workflow: graph, Document: lintPolicyDocument(data.Document.Source, c.workflowStrict(data)), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
+		Workflow: graph, Document: lintPolicyDocument(data.Document.Source, c.workflowStrict(data.WorkflowPolicy)), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: access.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: &resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data.SafeOutputs),

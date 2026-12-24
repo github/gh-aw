@@ -193,7 +193,7 @@ func TestAgenticWorkflowsSyntaxVariations(t *testing.T) {
 			tools := extractToolsMapFromFrontmatter(frontmatter)
 
 			// Merge tools
-			mergedTools, err := c.mergeImportedTools(tools, nil, nil, "")
+			mergedTools, err := mergeImportedTools(tools, nil, nil, "")
 
 			if tt.shouldWork {
 				require.NoError(t, err, "agentic-workflows tool should merge without errors for: %s", tt.description)
@@ -382,7 +382,7 @@ func TestAgenticWorkflowsErrorCases(t *testing.T) {
 			tools := extractToolsMapFromFrontmatter(frontmatter)
 
 			// Merge tools
-			mergedTools, err := c.mergeImportedTools(tools, nil, nil, "")
+			mergedTools, err := mergeImportedTools(tools, nil, nil, "")
 
 			if tt.expectedError {
 				require.Error(t, err, "should fail for: %s", tt.description)

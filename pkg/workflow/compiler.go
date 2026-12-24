@@ -271,7 +271,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	if err := validateExpressions(&c.settings.workflowReads, &c.settings.report, c.settings.effectiveStrictMode(), c.settings.workflowStrict(workflowData), workflowData, markdownPath); err != nil {
+	if err := validateExpressions(&c.settings.workflowReads, &c.settings.report, c.settings.effectiveStrictMode(), c.settings.workflowStrict(workflowData.WorkflowPolicy), workflowData, markdownPath); err != nil {
 		return err
 	}
 	promptCheck := promptToolCheck{

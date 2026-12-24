@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"path/filepath"
 	"strings"
 
@@ -8,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 )
 
-func (c *resolver) resolveCommands(
+func resolveCommands(report *diagnostics.Reporter, split bool,
 	onMap map[string]any,
 	otherEvents map[string]any,
 	markdownPath string,
@@ -18,11 +19,11 @@ func (c *resolver) resolveCommands(
 		return commands.Config{}, err
 	}
 	if cfg.Slash.Deprecated {
-		c.report.Warning(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
+		report.Warning(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
 	}
 	// Split callers have no command router. Resolve native events before
 	// conflict validation so the callee enforces command matching and access.
-	if c.split {
+	if split {
 		cfg.Slash.Centralized = false
 	}
 	return commands.Resolve(cfg, commands.ResolveOptions{

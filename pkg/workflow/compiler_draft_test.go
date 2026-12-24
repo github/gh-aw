@@ -537,7 +537,7 @@ func TestCommentOutProcessedFieldsInOnSection(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.commentOutProcessedFieldsInOnSection(tt.input, map[string]any{})
+			result := commentOutProcessedFieldsInOnSection(tt.input, map[string]any{})
 
 			if result != tt.expected {
 				t.Errorf("%s\nExpected:\n%s\nGot:\n%s", tt.description, tt.expected, result)
@@ -547,9 +547,8 @@ func TestCommentOutProcessedFieldsInOnSection(t *testing.T) {
 }
 
 func TestCommentOutProcessedFieldsInOnSectionBlankLineInBlock(t *testing.T) {
-	compiler := NewCompiler()
 
-	result := compiler.commentOutProcessedFieldsInOnSection(`on:
+	result := commentOutProcessedFieldsInOnSection(`on:
   steps: |
     echo hello
 
@@ -565,9 +564,8 @@ func TestCommentOutProcessedFieldsInOnSectionBlankLineInBlock(t *testing.T) {
 }
 
 func TestCommentOutProcessedFieldsInOnSection_PullRequestReviewMaxStack(t *testing.T) {
-	compiler := NewCompiler()
 
-	result := compiler.commentOutProcessedFieldsInOnSection(`on:
+	result := commentOutProcessedFieldsInOnSection(`on:
   pull_request_review:
     types: [submitted]
     max-stack: 2
@@ -577,10 +575,9 @@ func TestCommentOutProcessedFieldsInOnSection_PullRequestReviewMaxStack(t *testi
 }
 
 func TestCommentOutProcessedFieldsInOnSectionTrailingSpaceOnNonBlankLine(t *testing.T) {
-	compiler := NewCompiler()
 
 	// The "echo hello" line intentionally includes trailing spaces.
-	result := compiler.commentOutProcessedFieldsInOnSection(`on:
+	result := commentOutProcessedFieldsInOnSection(`on:
   steps: |
     echo hello   
     echo world

@@ -545,7 +545,6 @@ This workflow imports a codex engine with env vars.
 
 // TestExtractEngineConfigFromJSON tests the extractEngineConfigFromJSON function
 func TestExtractEngineConfigFromJSON(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name        string
@@ -595,7 +594,7 @@ func TestExtractEngineConfigFromJSON(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config, _, err := compiler.extractEngineConfigFromJSON(tt.engineJSON)
+			config, _, err := extractEngineConfigFromJSON(tt.engineJSON)
 
 			if tt.expectError {
 				if err == nil {

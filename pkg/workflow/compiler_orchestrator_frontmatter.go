@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"os"
 	"path/filepath"
 
@@ -95,7 +96,7 @@ func (c *resolver) parseFrontmatter(markdownPath string, text *string) (*frontma
 	contentString := string(content)
 	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 	if err != nil {
-		return nil, c.createFrontmatterError(cleanPath, contentString, err, 2)
+		return nil, createFrontmatterError(cleanPath, contentString, err, 2)
 	}
 	document.Location.Virtual = text != nil
 	result := document.FrontmatterResult()
@@ -108,7 +109,7 @@ func (c *resolver) parseFrontmatter(markdownPath string, text *string) (*frontma
 	}
 
 	// Preprocess schedule fields to convert human-friendly format to cron expressions
-	schedules, err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, contentString)
+	schedules, err := preprocessScheduleFields(&c.report, c.fileContext, c.release, result.Frontmatter, cleanPath, contentString)
 	if err != nil {
 		orchestratorFrontmatterLog.Printf("Schedule preprocessing failed: %v", err)
 		return nil, err
@@ -121,14 +122,14 @@ func (c *resolver) parseFrontmatter(markdownPath string, text *string) (*frontma
 
 	// Create a copy of frontmatter without internal markers for schema validation
 	// Keep the original frontmatter with markers for YAML generation
-	frontmatterForValidation := c.copyFrontmatterWithoutInternalMarkers(result.Frontmatter)
+	frontmatterForValidation := copyFrontmatterWithoutInternalMarkers(result.Frontmatter)
 
 	// Check if user accidentally used "triggers:" instead of the correct "on:" keyword
 	if _, hasTriggers := frontmatterForValidation["triggers"]; hasTriggers {
 		return nil, fmt.Errorf("%s: invalid frontmatter key 'triggers:' — use 'on:' to define workflow triggers", cleanPath)
 	}
 
-	if sharedResult, handled, err := c.parseSharedOrRedirectWorkflow(cleanPath, content, result, frontmatterForValidation); err != nil {
+	if sharedResult, handled, err := parseSharedOrRedirectWorkflow(cleanPath, content, result, frontmatterForValidation); err != nil {
 		return nil, err
 	} else if handled {
 		sharedResult.document = document
@@ -154,7 +155,7 @@ func isMainWorkflowFrontmatter(frontmatter map[string]any) bool {
 	return parser.HasConnectorTriggers(frontmatter) || (present && !parser.IsImportSafeSharedWorkflowOn(on))
 }
 
-func (c *resolver) parseSharedOrRedirectWorkflow(
+func parseSharedOrRedirectWorkflow(
 	cleanPath string,
 	content []byte,
 	result *parser.FrontmatterResult,
@@ -210,11 +211,11 @@ func (c *resolver) validateMainWorkflowFrontmatter(
 	if err != nil {
 		return skills.Config{}, err
 	}
-	if err := c.validateMainWorkflowMarkdownConstraints(result.Markdown); err != nil {
+	if err := validateMainWorkflowMarkdownConstraints(result.Markdown); err != nil {
 		return skills.Config{}, err
 	}
 
-	c.emitMainWorkflowWarnings(cleanPath, result.Markdown)
+	emitMainWorkflowWarnings(&c.report, cleanPath, result.Markdown)
 	return skillsCfg, nil
 }
 
@@ -269,7 +270,7 @@ func (c *resolver) validateMainWorkflowSchemaAndEventFilters(cleanPath string, f
 	return skillsCfg, nil
 }
 
-func (c *resolver) validateMainWorkflowMarkdownConstraints(markdown string) error {
+func validateMainWorkflowMarkdownConstraints(markdown string) error {
 	// Validate that @include/@import directives are not used inside template regions
 	if err := validateNoIncludesInTemplateRegions(markdown); err != nil {
 		orchestratorFrontmatterLog.Printf("Template region validation failed: %v", err)
@@ -285,20 +286,20 @@ func (c *resolver) validateMainWorkflowMarkdownConstraints(markdown string) erro
 	return nil
 }
 
-func (c *resolver) emitMainWorkflowWarnings(cleanPath, markdown string) {
+func emitMainWorkflowWarnings(report *diagnostics.Reporter, cleanPath, markdown string) {
 	// Warn when experiment comparison expressions use double-quoted string literals.
 	// GitHub Actions expression syntax only supports single-quoted string literals, so
 	// the compiler converts double quotes to single quotes automatically — but authors
 	// should fix the source to use single quotes to keep it consistent with the output.
 	for _, w := range detectDoubleQuotedExperimentComparisons(markdown) {
-		c.report.Warning(formatCompilerMessage(cleanPath, "warning", w))
+		report.Warning(formatCompilerMessage(cleanPath, "warning", w))
 	}
 
 	// Warn when template separators are embedded in the middle of a line.
 	// Keeping separators on their own lines improves compatibility with the
 	// template renderer and avoids brittle inline condition blocks.
 	for _, w := range detectMidlineTemplateSeparators(markdown) {
-		c.report.Warning(formatCompilerMessage(cleanPath, "warning", w))
+		report.Warning(formatCompilerMessage(cleanPath, "warning", w))
 	}
 }
 
@@ -343,7 +344,7 @@ func createFrontmatterParseResult(
 // This is used for schema validation while preserving markers in the original for YAML generation.
 // As an optimization, it checks whether any internal markers are present before allocating a copy.
 // If no markers exist (the common case for most workflows), the original map is returned as-is.
-func (c *resolver) copyFrontmatterWithoutInternalMarkers(frontmatter map[string]any) map[string]any {
+func copyFrontmatterWithoutInternalMarkers(frontmatter map[string]any) map[string]any {
 	// Fast path: check if any internal markers are present before allocating a copy.
 	// Markers may appear in on.issues, on.pull_request, on.discussion, and on.issue_comment sub-maps.
 	hasMarkers := false

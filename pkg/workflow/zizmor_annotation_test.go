@@ -8,7 +8,6 @@ import (
 )
 
 func TestAddZizmorIgnoreForWorkflowRun(t *testing.T) {
-	c := NewCompiler()
 
 	tests := []struct {
 		name     string
@@ -108,7 +107,7 @@ func TestAddZizmorIgnoreForWorkflowRun(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := c.addZizmorIgnoreForWorkflowRun(tt.input)
+			result := addZizmorIgnoreForWorkflowRun(tt.input)
 			if result != tt.expected {
 				t.Errorf("Expected:\n%s\n\nGot:\n%s", tt.expected, result)
 			}

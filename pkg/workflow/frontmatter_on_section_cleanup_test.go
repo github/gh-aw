@@ -47,7 +47,7 @@ func TestOnSectionFiltersAfterCompilerOnlyFields(t *testing.T) {
 						}
 						input = strings.Join(lines, "\n")
 					}
-					result := NewCompiler().commentOutProcessedFieldsInOnSection(input, nil)
+					result := commentOutProcessedFieldsInOnSection(input, nil)
 					var compiled map[string]any
 					require.NoError(t, yaml.Unmarshal([]byte(result), &compiled))
 					on, ok := compiled["on"].(map[string]any)
@@ -75,7 +75,7 @@ func TestOnSectionForkFilterFourSpaceIndentation(t *testing.T) {
         types:
             - labeled
 `, event)
-			result := NewCompiler().commentOutProcessedFieldsInOnSection(input, nil)
+			result := commentOutProcessedFieldsInOnSection(input, nil)
 			var compiled map[string]any
 			require.NoError(t, yaml.Unmarshal([]byte(result), &compiled))
 			on := compiled["on"].(map[string]any)

@@ -34,7 +34,7 @@ func (c *resolver) resolveActivationChecks(
 }
 
 func (c *compilation) validateActivationChecksForCompile(data *WorkflowData, markdownPath string) error {
-	if _, _, err := activationchecks.Resolve(data.Triggers.ActivationChecks, c.settings.workflowStrict(data)); err != nil {
+	if _, _, err := activationchecks.Resolve(data.Triggers.ActivationChecks, c.settings.workflowStrict(data.WorkflowPolicy)); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	return nil

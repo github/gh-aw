@@ -64,7 +64,7 @@ func (c *Compiler) validateEnvSecrets(frontmatter map[string]any) error {
 }
 
 func (c *resolver) validateEarlyEnvSecrets(frontmatter map[string]any) error {
-	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	mainEngine := decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
 	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(c.effectiveStrictMode(), frontmatter, mainEngine)
 }
 
@@ -90,7 +90,7 @@ func (c *resolver) validateEnvSecretsWithModels(frontmatter map[string]any, mode
 	if err := validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), env, hasEnv, "env"); err != nil {
 		return err
 	}
-	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	mainEngine := decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
 	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(c.effectiveStrictMode(), mainEngine, models)
 }
 

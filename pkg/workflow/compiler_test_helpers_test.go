@@ -71,11 +71,10 @@ func (c *compilation) generateDeferredPromptSubstitutionStep(engines engineBindi
 	}
 }
 
-func stepBuildContext(frontmatter map[string]any, data *WorkflowData, imports *parser.ImportsResult) *workflowBuildContext {
+func stepBuildContext(frontmatter map[string]any, imports *parser.ImportsResult) *workflowBuildContext {
 	return &workflowBuildContext{
-		frontmatter:  &parser.FrontmatterResult{Frontmatter: frontmatter},
-		engineSetup:  &engineSetupResult{importsResult: imports},
-		workflowData: data,
+		frontmatter: &parser.FrontmatterResult{Frontmatter: frontmatter},
+		engineSetup: &engineSetupResult{importsResult: imports},
 	}
 }
 

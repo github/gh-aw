@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"errors"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
@@ -57,8 +58,8 @@ func wrapModelPolicyError(err error) error {
 	return err
 }
 
-func (c *resolver) emitModelPolicyWarnings(warnings []string) {
+func emitModelPolicyWarnings(report *diagnostics.Reporter, warnings []string) {
 	for _, w := range warnings {
-		c.report.Warning(console.FormatWarningMessage(w))
+		report.Warning(console.FormatWarningMessage(w))
 	}
 }

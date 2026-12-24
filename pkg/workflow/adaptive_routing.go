@@ -147,8 +147,7 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 	return ""
 }
 
-func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext) error {
-	data := ctx.workflowData
+func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext, data *WorkflowData) error {
 	if err := wrapModelPolicyError(ctx.engineSetup.modelDiagnostics.Adaptive); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}

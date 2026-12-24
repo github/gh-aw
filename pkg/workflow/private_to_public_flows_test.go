@@ -374,7 +374,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 				},
 			}
 
-			err := validatePrivateToPublicFlowsPolicy(&compiler.report, compiler.workflowStrict(workflowData), workflowData.Tools)
+			err := validatePrivateToPublicFlowsPolicy(&compiler.report, compiler.workflowStrict(workflowData.WorkflowPolicy), workflowData.Tools)
 			if tt.wantError {
 				require.Error(t, err)
 				require.ErrorContains(t, err, "tools.github.private-to-public-flows")

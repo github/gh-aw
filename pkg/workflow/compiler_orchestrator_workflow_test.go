@@ -56,7 +56,6 @@ func TestProtectedSessionCaptureRejectsEvals(t *testing.T) {
 
 // TestBuildInitialWorkflowData_BasicFields tests that buildInitialWorkflowData correctly populates basic fields
 func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
-	compiler := NewCompiler()
 
 	// Mock frontmatter result
 	frontmatterResult := &parser.FrontmatterResult{
@@ -102,7 +101,7 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	}
 
 	// Call buildInitialWorkflowData
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
+	workflowData, err := buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
 	require.NoError(t, err)
 
 	// Verify all fields are populated correctly
@@ -130,7 +129,6 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 
 // TestBuildInitialWorkflowData_EmptyFields tests buildInitialWorkflowData with minimal/empty fields
 func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
-	compiler := NewCompiler()
 
 	frontmatterResult := &parser.FrontmatterResult{
 		Frontmatter:      map[string]any{},
@@ -150,7 +148,7 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 		importsResult: &parser.ImportsResult{},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
+	workflowData, err := buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
 	require.NoError(t, err)
 
 	// Should not panic and should create valid structure
@@ -198,7 +196,7 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 		},
 	}
 
-	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
+	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = extractYAMLSections(frontmatter, workflowData.Concurrency)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
@@ -231,7 +229,7 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	// Empty frontmatter
 	frontmatter := map[string]any{}
 
-	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
+	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = extractYAMLSections(frontmatter, workflowData.Concurrency)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
@@ -410,7 +408,6 @@ func TestResolveObservabilityResolvesRootMetadataReferences(t *testing.T) {
 				},
 			},
 		},
-		workflowData: workflowData,
 	}
 	features, err := resolveSettingsFeatures(mainFM, ctx.engineSetup.importsResult, nil)
 	require.NoError(t, err)
@@ -503,7 +500,7 @@ func TestProcessAndMergeSteps_NoSteps(t *testing.T) {
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "steps")
 	require.NoError(t, err)
 
 	// CustomSteps should be empty when no steps are defined
@@ -529,7 +526,7 @@ func TestProcessAndMergeSteps_MainStepsOnly(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "steps")
 	require.NoError(t, err)
 
 	// CustomSteps should contain the main workflow steps
@@ -569,7 +566,7 @@ func TestProcessAndMergeSteps_WithImportedSteps(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "steps")
 	require.NoError(t, err)
 
 	// CustomSteps should contain both imported and main steps
@@ -614,7 +611,7 @@ func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "steps")
 	require.NoError(t, err)
 
 	// CustomSteps should contain both copilot-setup and main steps
@@ -635,7 +632,7 @@ func TestProcessAndMergePostSteps_NoPostSteps(t *testing.T) {
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "post-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "post-steps")
 	require.NoError(t, err)
 
 	assert.Empty(t, steps)
@@ -664,7 +661,7 @@ func TestProcessAndMergePostSteps_WithPostSteps(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "post-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "post-steps")
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, steps)
@@ -696,7 +693,7 @@ func TestProcessAndMergePostSteps_WithImportedPostSteps(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "post-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "post-steps")
 	require.NoError(t, err)
 
 	assert.Contains(t, testSection(t, "steps", steps), "Main post step")
@@ -715,7 +712,7 @@ func TestProcessAndMergePreSteps_NoPreSteps(t *testing.T) {
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "pre-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "pre-steps")
 	require.NoError(t, err)
 
 	assert.Empty(t, steps)
@@ -733,7 +730,7 @@ func TestProcessAndMergePreSteps_WithPreSteps(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "pre-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "pre-steps")
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, steps)
@@ -764,7 +761,7 @@ func TestProcessAndMergePreSteps_WithImportedPreSteps(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "pre-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "pre-steps")
 	require.NoError(t, err)
 
 	assert.Contains(t, testSection(t, "steps", steps), "Main pre step")
@@ -783,7 +780,7 @@ func TestProcessAndMergePreAgentSteps_NoPreAgentSteps(t *testing.T) {
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "pre-agent-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "pre-agent-steps")
 	require.NoError(t, err)
 
 	assert.Empty(t, steps)
@@ -801,7 +798,7 @@ func TestProcessAndMergePreAgentSteps_WithPreAgentSteps(t *testing.T) {
 	}
 	importsResult := &parser.ImportsResult{}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "pre-agent-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "pre-agent-steps")
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, steps)
@@ -832,7 +829,7 @@ func TestProcessAndMergePreAgentSteps_WithImportedPreAgentSteps(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "pre-agent-steps")
+	steps, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "pre-agent-steps")
 	require.NoError(t, err)
 
 	assert.Contains(t, testSection(t, "steps", steps), "Main pre-agent step")
@@ -1436,7 +1433,7 @@ func TestResolveAgentStepsWithMergedJobs(t *testing.T) {
 		},
 	}
 
-	result, err := compiler.resolveAgentSteps(stepBuildContext(frontmatter, workflowData, importsResult))
+	result, err := compiler.resolveAgentSteps(stepBuildContext(frontmatter, importsResult), workflowData)
 	require.NoError(t, err)
 	require.Nil(t, workflowData.Jobs)
 	require.Nil(t, workflowData.Steps)
@@ -1982,7 +1979,7 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 		// Missing: network, concurrency, run-name, env, if, runs-on, environment, container, cache
 	}
 
-	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
+	workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = extractYAMLSections(frontmatter, workflowData.Concurrency)
 	env, _, err := mergeWorkflowEnv(frontmatter, nil)
 	require.NoError(t, err)
 	jobs, err := resolveJobSettings(&compiler.report, frontmatter, &parser.ImportsResult{})
@@ -2049,7 +2046,7 @@ func TestProcessAndMergeSteps_InvalidImportedSteps(t *testing.T) {
 		},
 	}
 
-	_, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "steps")
+	_, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "steps")
 	require.Error(t, err, "non-list imported steps should return an error")
 	require.ErrorContains(t, err, "imported steps YAML is not recognized")
 }
@@ -2070,7 +2067,7 @@ func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 		},
 	}
 
-	_, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, workflowData, importsResult), "post-steps")
+	_, err := compiler.mergeAgentSection(stepBuildContext(frontmatter, importsResult), workflowData, "post-steps")
 	require.Error(t, err, "non-list imported post-steps should return an error")
 	require.ErrorContains(t, err, "imported post-steps YAML is not recognized")
 }
@@ -2096,7 +2093,6 @@ func TestProcessAndMergeServices_EmptyImportedServices(t *testing.T) {
 
 // TestBuildInitialWorkflowData_FieldMapping tests correct field mapping in buildInitialWorkflowData
 func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
-	compiler := NewCompiler()
 
 	// Test that all fields from toolsResult and engineSetup are correctly mapped
 	frontmatterResult := &parser.FrontmatterResult{
@@ -2134,7 +2130,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
+	workflowData, err := buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{}})
 	require.NoError(t, err)
 
 	// Verify all mappings
@@ -2310,7 +2306,7 @@ func TestExtractConcurrencySection(t *testing.T) {
 				"job-discriminator": "${{ inputs.finding_id }}",
 			},
 		}
-		result := compiler.extractConcurrencySection(frontmatter)
+		result := extractConcurrencySection(frontmatter)
 		assert.NotContains(t, result, "job-discriminator", "job-discriminator should be stripped from serialized concurrency YAML")
 		assert.Contains(t, result, "group:", "group field should remain in serialized YAML")
 		assert.Contains(t, result, "queue: max", "queue field should remain in serialized YAML")
@@ -2324,7 +2320,7 @@ func TestExtractConcurrencySection(t *testing.T) {
 				"job-discriminator": "${{ inputs.finding_id }}",
 			},
 		}
-		compiler.extractConcurrencySection(frontmatter)
+		extractConcurrencySection(frontmatter)
 		// Original frontmatter should still have job-discriminator
 		concurrencyMap := frontmatter["concurrency"].(map[string]any)
 		_, hasDiscriminator := concurrencyMap["job-discriminator"]
@@ -2338,7 +2334,7 @@ func TestExtractConcurrencySection(t *testing.T) {
 				"cancel-in-progress": false,
 			},
 		}
-		result := compiler.extractConcurrencySection(frontmatter)
+		result := extractConcurrencySection(frontmatter)
 		assert.Contains(t, result, "group:", "group field should be present")
 		assert.NotContains(t, result, "job-discriminator", "no job-discriminator should appear")
 	})
@@ -2349,7 +2345,7 @@ func TestExtractConcurrencySection(t *testing.T) {
 				"job-discriminator": "${{ inputs.finding_id }}",
 			},
 		}
-		result := compiler.extractConcurrencySection(frontmatter)
+		result := extractConcurrencySection(frontmatter)
 		assert.Empty(t, result, "when only job-discriminator is present the workflow-level concurrency should be empty (compiler generates defaults)")
 	})
 }
@@ -2357,7 +2353,6 @@ func TestExtractConcurrencySection(t *testing.T) {
 // TestExtractYAMLSections_ConcurrencyJobDiscriminator verifies that extractYAMLSections
 // populates WorkflowData.ConcurrencyJobDiscriminator from the frontmatter.
 func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
-	compiler := NewCompiler()
 
 	t.Run("job-discriminator is extracted and stored", func(t *testing.T) {
 		workflowData := &WorkflowData{}
@@ -2368,7 +2363,7 @@ func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
 				"job-discriminator": "${{ inputs.finding_id }}",
 			},
 		}
-		workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
+		workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = extractYAMLSections(frontmatter, workflowData.Concurrency)
 		assert.Equal(t, "${{ inputs.finding_id }}", workflowData.ConcurrencyJobDiscriminator,
 			"ConcurrencyJobDiscriminator should be populated from frontmatter")
 		assert.NotContains(t, workflowData.Concurrency, "job-discriminator",
@@ -2383,7 +2378,7 @@ func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
 				"group": "gh-aw-${{ github.workflow }}",
 			},
 		}
-		workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = compiler.extractYAMLSections(frontmatter, workflowData.Concurrency)
+		workflowData.Concurrency, workflowData.ConcurrencyJobDiscriminator, workflowData.RunName = extractYAMLSections(frontmatter, workflowData.Concurrency)
 		assert.Empty(t, workflowData.ConcurrencyJobDiscriminator,
 			"ConcurrencyJobDiscriminator should be empty when not in frontmatter")
 	})

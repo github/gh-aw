@@ -119,7 +119,7 @@ func (c *Compiler) bindBuildSettings(data *WorkflowData, file fileInputs) buildS
 	} else if data.Document.Source != nil {
 		settings.split = data.WorkflowPolicy.Split
 	}
-	settings.workflowStrictMode = c.workflowStrict(data)
+	settings.workflowStrictMode = c.workflowStrict(data.WorkflowPolicy)
 	settings.useSamples = c.effectiveUseSamples(data)
 	settings.bound = true
 	return settings
@@ -260,8 +260,9 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if err := c.prepareWorkflow(data, path); err != nil {
 			return nil, err
 		}
-		data.Skills = c.resolveFrontmatterSkillRefs(data.Skills, path)
-		data.Plugins, err = c.resolveFrontmatterPluginRefs(data.Plugins, ResolveEngineID(data))
+		request := c.settings.requestContext()
+		data.Skills = resolveFrontmatterSkillRefs(request, c.settings.actionResolver, &c.settings.report, data.Skills, path)
+		data.Plugins, err = c.engines.resolveFrontmatterPluginRefs(request, c.settings.actionResolver, data.Plugins, ResolveEngineID(data))
 		if err != nil {
 			return nil, err
 		}

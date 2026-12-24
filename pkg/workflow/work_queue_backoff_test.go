@@ -14,9 +14,9 @@ import (
 func TestScheduleSourcesRecordFuzzyScheduleAndSeed(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.SetWorkflowIdentifier("test-workflow.md")
-	fuzzy, err := compiler.preprocessScheduleFields(map[string]any{"on": map[string]any{"schedule": "daily around 12:00"}}, "", "")
+	fuzzy, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, map[string]any{"on": map[string]any{"schedule": "daily around 12:00"}}, "", "")
 	require.NoError(t, err)
-	literal, err := compiler.preprocessScheduleFields(map[string]any{"on": map[string]any{"schedule": []any{map[string]any{"cron": "0 9 * * 1"}}}}, "", "")
+	literal, err := preprocessScheduleFields(&compiler.report, compiler.fileContext, compiler.release, map[string]any{"on": map[string]any{"schedule": []any{map[string]any{"cron": "0 9 * * 1"}}}}, "", "")
 	require.NoError(t, err)
 	require.Len(t, fuzzy.sources, 1)
 	assert.True(t, strings.HasPrefix(fuzzy.sources[0].FuzzyCron, "FUZZY:DAILY_AROUND:"), fuzzy.sources[0].FuzzyCron)

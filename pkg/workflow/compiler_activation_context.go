@@ -233,7 +233,7 @@ func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext,
 	ctx.addGenerated(ctx.awInfoStep(awInfoSettings{
 		build: c.settings.compilerBuild, pin: c.getCachedActionPin("actions/github-script"),
 		workflowContext: c.settings.executingWorkflowContext(ctx.data.Triggers.YAML),
-		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(ctx.data), dryRun: c.settings.dryRun,
+		cache:           c.settings.actionCache, strict: c.settings.workflowStrict(ctx.data.WorkflowPolicy), dryRun: c.settings.dryRun,
 	}))
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
