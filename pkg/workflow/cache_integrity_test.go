@@ -411,9 +411,9 @@ func TestCacheMemoryStepsIncludeGitSetup(t *testing.T) {
 		"Should include git setup step")
 	assert.Contains(t, output, "setup_cache_memory_git.sh",
 		"Should reference the git setup script")
-	assert.Contains(t, output, "GH_AW_MIN_INTEGRITY: unapproved",
+	assert.Contains(t, output, `GH_AW_MIN_INTEGRITY: "unapproved"`,
 		"Should set the integrity level env var")
-	assert.Contains(t, output, "GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory",
+	assert.Contains(t, output, `GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory"`,
 		"Should set the cache dir env var")
 }
 
@@ -511,7 +511,7 @@ func TestCacheMemoryGitCommitSteps(t *testing.T) {
 		"Should reference the git commit script")
 	assert.Contains(t, output, "if: always()",
 		"Git commit step should always run")
-	assert.Contains(t, output, "GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory",
+	assert.Contains(t, output, `GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory"`,
 		"Should set the cache dir env var")
 }
 
@@ -580,7 +580,7 @@ func TestCacheMemoryArtifactUploadAddsGitIntegrityCheck(t *testing.T) {
 
 	assert.Contains(t, output, "- name: Check cache-memory git integrity",
 		"Should include pre-upload git integrity check step")
-	assert.Contains(t, output, "GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory",
+	assert.Contains(t, output, `GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory"`,
 		"Should set cache dir env var for integrity script")
 	assert.Contains(t, output, "run: bash \"${RUNNER_TEMP}/gh-aw/actions/check_cache_memory_git_integrity.sh\"",
 		"Should run shared integrity script before upload")
@@ -612,13 +612,13 @@ func TestCacheMemoryGitSetupStep_AllowedExtensionsEnvVar(t *testing.T) {
 			name:              "specific extensions - env var emitted",
 			allowedExtensions: []string{".json", ".md", ".txt"},
 			expectEnvVar:      true,
-			expectedValue:     "GH_AW_ALLOWED_EXTENSIONS: '.json:.md:.txt'",
+			expectedValue:     `GH_AW_ALLOWED_EXTENSIONS: ".json:.md:.txt"`,
 		},
 		{
 			name:              "single extension - env var emitted",
 			allowedExtensions: []string{".json"},
 			expectEnvVar:      true,
-			expectedValue:     "GH_AW_ALLOWED_EXTENSIONS: '.json'",
+			expectedValue:     `GH_AW_ALLOWED_EXTENSIONS: ".json"`,
 		},
 	}
 
@@ -641,9 +641,9 @@ func TestCacheMemoryGitSetupStep_AllowedExtensionsEnvVar(t *testing.T) {
 			}
 
 			// Always verify the other env vars are present
-			assert.Contains(t, output, "GH_AW_CACHE_DIR: /tmp/gh-aw/cache-memory",
+			assert.Contains(t, output, `GH_AW_CACHE_DIR: "/tmp/gh-aw/cache-memory"`,
 				"Should always set cache dir env var")
-			assert.Contains(t, output, "GH_AW_MIN_INTEGRITY: none",
+			assert.Contains(t, output, `GH_AW_MIN_INTEGRITY: "none"`,
 				"Should always set integrity level env var")
 		})
 	}
@@ -672,7 +672,7 @@ func TestCacheMemorySteps_PreAgentSanitizationEnvVar(t *testing.T) {
 	newJobBuilderCompiler().generateCacheMemorySteps(&builder, data)
 	output := builder.String()
 
-	assert.Contains(t, output, "GH_AW_ALLOWED_EXTENSIONS: '.json:.md:.txt'",
+	assert.Contains(t, output, `GH_AW_ALLOWED_EXTENSIONS: ".json:.md:.txt"`,
 		"Should pass allowed extensions to git setup step for pre-agent sanitization")
 }
 
@@ -767,8 +767,6 @@ func TestCacheMemoryAllowedExtensions_ValidationAndEscaping(t *testing.T) {
 		var builder strings.Builder
 		builder.WriteString(renderedSharedStep(cacheGitSetup(cache, "/tmp/gh-aw/cache-memory", "none", "")))
 		output := builder.String()
-		// Single quote must be doubled for safe YAML single-quoted scalar embedding
-		assert.Contains(t, output, "GH_AW_ALLOWED_EXTENSIONS: '.json:.it'''",
-			"Single quotes in extension values must be escaped as '' in YAML output")
+		assert.Contains(t, output, `GH_AW_ALLOWED_EXTENSIONS: ".json:.it'"`)
 	})
 }

@@ -180,7 +180,7 @@ func buildSinglePushRepoMemoryStep(refs actionrefs.References, memory RepoMemory
 	if memory.ID != writer {
 		condition = combineGitHubIfExpressions(condition, repoMemoryUploadNotEmpty(memory.ID))
 	}
-	step.If = actions.Context(condition)
+	step.If = actions.Context(conditions.StripExpressionWrapper(condition))
 	token := "${{ github.token }}"
 	if memory.GitHubAppForWrite() != nil {
 		token = repoMemoryAppToken(memory, PermissionWrite)
