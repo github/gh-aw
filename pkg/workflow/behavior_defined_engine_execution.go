@@ -38,9 +38,23 @@ func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFil
 	return launch
 }
 
-func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() []actions.Step {
-	steps := []actions.Step{e.buildConfigFileStep(), e.buildHarnessWriteStep(""), e.buildLogParserWriteStep()}
-	return slices.DeleteFunc(steps, func(step actions.Step) bool { return step == nil })
+func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() installation {
+	var steps installation
+	for _, step := range []actions.Step{e.buildConfigFileStep(), e.buildHarnessWriteStep(""), e.buildLogParserWriteStep()} {
+		if step == nil {
+			continue
+		}
+		if run, ok := step.(actions.RunStep); ok && strings.Contains(run.Run, "${{") {
+			legacy := installCommandStep(run.Name, strings.TrimSuffix(run.Run, "\n"), nil)
+			if condition, ok := run.If.(actions.Context); ok {
+				legacy = legacy.withCondition(string(condition))
+			}
+			steps = append(steps, legacy)
+			continue
+		}
+		steps = append(steps, installStep{typed: step})
+	}
+	return steps
 }
 
 func (e *BehaviorDefinedEngine) buildBehaviorDefinedEngineCommand(exec *EngineExecutionDefinition, workflowData *EngineRun) string {

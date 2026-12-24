@@ -27,7 +27,7 @@ type DurableExecutionPlan struct {
 type preparedDurablePlan struct {
 	*DurableExecutionPlan
 	installation installation
-	setup        []actions.Step
+	setup        installation
 	capture      []actions.Step
 }
 
@@ -36,10 +36,7 @@ func publicDurablePlan(plan *preparedDurablePlan, err error) (*DurableExecutionP
 		return nil, err
 	}
 	result := &DurableExecutionPlan{Files: plan.Files, InstallationSteps: plan.installation.actions()}
-	for _, step := range plan.setup {
-		result.ExecutionSteps = append(result.ExecutionSteps, workflowyaml.EngineStep(step))
-	}
-	result.ExecutionSteps = append(result.ExecutionSteps, plan.ExecutionSteps...)
+	result.ExecutionSteps = append(plan.setup.actions(), plan.ExecutionSteps...)
 	for _, step := range plan.capture {
 		result.ExecutionSteps = append(result.ExecutionSteps, workflowyaml.EngineStep(step))
 	}

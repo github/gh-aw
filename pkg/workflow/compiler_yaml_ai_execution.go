@@ -79,7 +79,7 @@ func emitEngineExecutionSteps(result *agentResult, pins actionPinServices, yaml 
 
 	var steps []GitHubActionStep
 	if agent.durablePlan != nil {
-		result.addGenerated(yaml, agent.durablePlan.setup)
+		agent.durablePlan.setup.emit(result, yaml)
 		steps = agent.durablePlan.ExecutionSteps
 		if _, prepared := engine.(actionPinDurableEngine); !prepared {
 			steps = newMainLaunch(data).legacySteps(steps)
@@ -90,7 +90,7 @@ func emitEngineExecutionSteps(result *agentResult, pins actionPinServices, yaml 
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {
 			generated, deferred := p.prepareExecution(run, logFile, pins).prepared(main)
-			result.addGenerated(yaml, generated)
+			generated.emit(result, yaml)
 			steps = deferred
 		} else {
 			steps = main.legacySteps(engine.GetExecutionSteps(run, logFile))

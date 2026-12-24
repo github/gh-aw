@@ -37,7 +37,7 @@ spawnSync(cmd, process.argv.slice(3), { stdio: "inherit" });
 
 func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	launch := engineExecution{
-		setup:   []actions.Step{actions.RunStep{Run: "prepare"}},
+		setup:   installation{{typed: actions.RunStep{Run: "prepare"}}},
 		header:  executionHeader(NewMainEngineRun(&WorkflowData{}), "Launch", ""),
 		command: `${{ vars.ENGINE_COMMAND }} "$@"`,
 		env:     map[string]string{"ENDPOINT": "${{ vars.API_URL }}"},
@@ -49,6 +49,19 @@ func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	require.Contains(t, rendered, launch.command)
 	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
 	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+}
+
+func TestMainLaunchPreservesSetupExpressions(t *testing.T) {
+	def := newHarnessEngineDefinition()
+	def.Behaviors.ConfigFile = &EngineConfigFileDefinition{StepName: "Write Config", Path: "config", Content: "${{ github.ref }}"}
+	def.Behaviors.LogParser = `function parseLog() { return "${{ github.job }}"; }`
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Engine: &EngineConfig{ID: def.ID}}), "agent.log")
+	require.Len(t, steps, 4)
+	require.Contains(t, strings.Join(steps[0], "\n"), "${{ github.ref }}")
+	require.Contains(t, strings.Join(steps[2], "\n"), "${{ github.job }}")
+	require.Contains(t, strings.Join(steps[2], "\n"), "if: always()")
 }
 
 func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {

@@ -28,6 +28,16 @@ type installStep struct {
 
 type installation []installStep
 
+func (steps installation) emit(result *agentResult, yaml *strings.Builder) {
+	for _, step := range steps {
+		if step.typed != nil {
+			result.addGenerated(yaml, []actions.Step{step.typed})
+		} else {
+			agentSteps{step.lines}.writeTo(yaml)
+		}
+	}
+}
+
 func (steps installation) actions() []GitHubActionStep {
 	var actions []GitHubActionStep
 	for _, step := range steps {
@@ -100,8 +110,7 @@ func (step installStep) withCondition(gate string) installStep {
 	return step
 }
 
-// Verification commands with expressions still have a text header and no
-// condition of their own. Keep the detector gate until those scripts migrate.
+// Expression-bearing commands still have a text header without a condition.
 func acceptConditionalAction(action GitHubActionStep, gate string) installStep {
 	lines := slices.Insert(slices.Clone(action), 1, stepIndent(action)+"if: "+gate)
 	return installStep{lines: lines, condition: gate}

@@ -4,15 +4,12 @@ import (
 	"maps"
 	"slices"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // Only the launch has a command and bindings. Setup and durable capture
 // are independent steps, even when their scripts mention agentic_execution.
 type engineExecution struct {
-	setup   []actions.Step
+	setup   installation
 	header  []string
 	command string
 	env     map[string]string
@@ -62,15 +59,11 @@ func newMainLaunch(data *WorkflowData) *mainLaunch {
 }
 
 func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
-	typed, deferred := e.prepared(main)
-	var steps []GitHubActionStep
-	for _, step := range typed {
-		steps = append(steps, workflowyaml.EngineStep(step))
-	}
-	return append(steps, deferred...)
+	setup, deferred := e.prepared(main)
+	return append(setup.actions(), deferred...)
 }
 
-func (e engineExecution) prepared(main *mainLaunch) ([]actions.Step, []GitHubActionStep) {
+func (e engineExecution) prepared(main *mainLaunch) (installation, []GitHubActionStep) {
 	if len(e.header) == 0 {
 		return e.setup, nil
 	}
