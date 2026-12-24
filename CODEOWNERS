@@ -3,3 +3,11 @@
 # This repository is maintained by:
 
 - @dsyme @eaftan @pelikhan @krzysztof-cieslak
+
+# Work queue compiler/runtime and parity checks: @elefthei is primary; @dsyme is backup.
+/actions/setup/js/work_queue_*.cjs @elefthei @dsyme
+/actions/setup/js/smoke_work_queue_workflows.test.cjs @elefthei @dsyme
+/pkg/workqueue/ @elefthei @dsyme
+/pkg/workflow/work_queue* @elefthei @dsyme
+/specs/work-queue/ @elefthei @dsyme
+/docs/adr/91099-javascript-work-queue-runtime.md @elefthei @dsyme
