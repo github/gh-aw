@@ -1,9 +1,9 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"fmt"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -256,115 +256,91 @@ func buildAWFNVXConfig(nvx *AgentNVXConfig) *AWFNVXConfig {
 	}
 }
 
-func generateNVXSetupStep(nvx *AgentNVXConfig, awfVersion string) GitHubActionStep {
+func generateNVXSetupStep(nvx *AgentNVXConfig, awfVersion string) actions.RunStep {
 	effective := effectiveNVXConfig(nvx)
-	env := map[string]string{
-		"GH_AW_AWF_VERSION":                         awfVersion,
-		"GH_AW_NVX_LAYER_SOURCE":                    effective.LayerPath,
-		"GH_AW_NVX_OPENVMM_SOURCE":                  effective.OpenVMMPath,
-		"GH_AW_NVX_KERNEL_SOURCE":                   effective.KernelPath,
-		"GH_AW_NVX_INITRAMFS_SOURCE":                effective.InitramfsPath,
-		"GH_AW_NVX_ARTIFACT_MANIFEST_SOURCE":        effective.ArtifactManifestPath,
-		"GH_AW_NVX_ARTIFACT_MANIFEST_BUNDLE_SOURCE": effective.ArtifactManifestBundlePath,
-		"GH_AW_NVX_SIGNER_WORKFLOW":                 effective.SignerWorkflow,
-		"GH_AW_NVX_MOUNT_POLICY":                    effective.MountPolicy,
+	step := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/nvx_host_preflight.sh"`}
+	step.Name = "Verify and stage trusted NVX artifacts"
+	step.Env = map[string]actions.Expression{
+		"GH_AW_AWF_VERSION": actions.Literal(awfVersion),
+		"GH_AW_NVX_LAYER_SOURCE": actions.Literal(effective.LayerPath),
+		"GH_AW_NVX_OPENVMM_SOURCE": actions.Literal(effective.OpenVMMPath),
+		"GH_AW_NVX_KERNEL_SOURCE": actions.Literal(effective.KernelPath),
+		"GH_AW_NVX_INITRAMFS_SOURCE": actions.Literal(effective.InitramfsPath),
+		"GH_AW_NVX_ARTIFACT_MANIFEST_SOURCE": actions.Literal(effective.ArtifactManifestPath),
+		"GH_AW_NVX_ARTIFACT_MANIFEST_BUNDLE_SOURCE": actions.Literal(effective.ArtifactManifestBundlePath),
+		"GH_AW_NVX_SIGNER_WORKFLOW": actions.Literal(effective.SignerWorkflow),
+		"GH_AW_NVX_MOUNT_POLICY": actions.Literal(effective.MountPolicy),
 	}
-	keys := make([]string, 0, len(env))
-	for key := range env {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	step := GitHubActionStep{
-		"      - name: Verify and stage trusted NVX artifacts",
-		"        env:",
-	}
-	for _, key := range keys {
-		step = append(step, fmt.Sprintf("          %s: %s", key, strconv.Quote(env[key])))
-	}
-	step = append(step, `        run: bash "${RUNNER_TEMP}/gh-aw/actions/nvx_host_preflight.sh"`)
 	return step
 }
 
 func buildNVXAgentSteps(config *AgentNVXConfig, awfVersion string, useSamples bool) agentStepSlots {
-	var after agentSteps
+	var after []actions.RunStep
 	if !useSamples {
 		after = append(after, generateNVXAssetCollectionStep())
 	}
-	step := GitHubActionStep{
-		"      - name: Remove staged NVX artifacts",
-		"        if: always()",
-		"        run: |",
-	}
-	step = append(step, generateNVXKVMACLTeardownLines()...)
-	step = append(step, generateNVXArtifactTeardownLines()...)
-	return agentStepSlots{
-		beforeMCPSetup: agentSteps{generateNVXSetupStep(config, awfVersion)},
-		afterAgent:     append(after, step),
-	}
+	step := actions.RunStep{Run: nvxKVMACLTeardown + nvxArtifactTeardown}
+	step.Name = "Remove staged NVX artifacts"
+	step.If = actions.Context("always()")
+	return agentStepSlots{beforeMCPSetup: generateNVXSetupStep(config, awfVersion), afterAgent: append(after, step)}
 }
 
-func generateNVXKVMACLTeardownLines() GitHubActionStep {
-	return GitHubActionStep{
-		`          acl_uid="${GH_AW_NVX_KVM_ACL_UID:-}"`,
-		`          if [[ -n "$acl_uid" ]]; then`,
-		`            acl_exists="${GH_AW_NVX_KVM_ACL_EXISTS:-}"`,
-		`            acl_permissions="${GH_AW_NVX_KVM_ACL_PERMISSIONS:-}"`,
-		`            sudo_bin="${GH_AW_NVX_KVM_SUDO:-}"`,
-		`            setfacl_bin="${GH_AW_NVX_KVM_SETFACL:-}"`,
-		`            getfacl_bin="${GH_AW_NVX_KVM_GETFACL:-}"`,
-		`            if [[ ! "$acl_uid" =~ ^[0-9]+$ || ! "$acl_permissions" =~ ^[r-][w-][x-]$ || ( "$acl_exists" != true && "$acl_exists" != false ) ]]; then`,
-		`              echo "::error::refusing to restore invalid NVX KVM ACL state"`,
-		"              exit 1",
-		"            fi",
-		`            case "$sudo_bin" in /usr/sbin/sudo|/usr/bin/sudo|/sbin/sudo|/bin/sudo) ;; *) echo "::error::refusing an untrusted NVX KVM cleanup tool"; exit 1 ;; esac`,
-		`            case "$setfacl_bin" in /usr/sbin/setfacl|/usr/bin/setfacl|/sbin/setfacl|/bin/setfacl) ;; *) echo "::error::refusing an untrusted NVX KVM cleanup tool"; exit 1 ;; esac`,
-		`            case "$getfacl_bin" in /usr/sbin/getfacl|/usr/bin/getfacl|/sbin/getfacl|/bin/getfacl) ;; *) echo "::error::refusing an untrusted NVX KVM cleanup tool"; exit 1 ;; esac`,
-		`            if [[ -e /dev/kvm ]]; then`,
-		`              if [[ ! -c /dev/kvm ]]; then echo "::error::refusing to change ACLs on a non-character /dev/kvm"; exit 1; fi`,
-		`              current_acl="$("$getfacl_bin" -ncp /dev/kvm)"`,
-		`              current_acl_permissions=""`,
-		`              while IFS= read -r acl_entry; do`,
-		`                acl_entry="${acl_entry%%#effective:*}"`,
-		`                if [[ "$acl_entry" == "user:${acl_uid}:"* ]]; then current_acl_permissions="${acl_entry#user:${acl_uid}:}"; break; fi`,
-		`              done <<<"$current_acl"`,
-		`              if [[ -n "$current_acl_permissions" && ! "$current_acl_permissions" =~ ^[r-][w-][x-]$ ]]; then echo "::error::refusing to restore malformed NVX KVM ACL state"; exit 1; fi`,
-		`              if [[ "$acl_exists" == true && "$current_acl_permissions" != "$acl_permissions" ]]; then`,
-		`                sudo -n "$sudo_bin" "$setfacl_bin" -m "u:${acl_uid}:${acl_permissions}" /dev/kvm`,
-		`              elif [[ "$acl_exists" == false && "$current_acl_permissions" == rw- ]]; then`,
-		`                sudo -n "$sudo_bin" "$setfacl_bin" -x "u:${acl_uid}" /dev/kvm`,
-		`              elif [[ "$acl_exists" == false && -n "$current_acl_permissions" ]]; then`,
-		`                echo "::error::refusing to remove an unexpected NVX KVM ACL entry"`,
-		"                exit 1",
-		"              fi",
-		"            fi",
-		"          fi",
-	}
-}
+const nvxKVMACLTeardown = `acl_uid="${GH_AW_NVX_KVM_ACL_UID:-}"
+if [[ -n "$acl_uid" ]]; then
+  acl_exists="${GH_AW_NVX_KVM_ACL_EXISTS:-}"
+  acl_permissions="${GH_AW_NVX_KVM_ACL_PERMISSIONS:-}"
+  sudo_bin="${GH_AW_NVX_KVM_SUDO:-}"
+  setfacl_bin="${GH_AW_NVX_KVM_SETFACL:-}"
+  getfacl_bin="${GH_AW_NVX_KVM_GETFACL:-}"
+  if [[ ! "$acl_uid" =~ ^[0-9]+$ || ! "$acl_permissions" =~ ^[r-][w-][x-]$ || ( "$acl_exists" != true && "$acl_exists" != false ) ]]; then
+    echo "::error::refusing to restore invalid NVX KVM ACL state"
+    exit 1
+  fi
+  case "$sudo_bin" in /usr/sbin/sudo|/usr/bin/sudo|/sbin/sudo|/bin/sudo) ;; *) echo "::error::refusing an untrusted NVX KVM cleanup tool"; exit 1 ;; esac
+  case "$setfacl_bin" in /usr/sbin/setfacl|/usr/bin/setfacl|/sbin/setfacl|/bin/setfacl) ;; *) echo "::error::refusing an untrusted NVX KVM cleanup tool"; exit 1 ;; esac
+  case "$getfacl_bin" in /usr/sbin/getfacl|/usr/bin/getfacl|/sbin/getfacl|/bin/getfacl) ;; *) echo "::error::refusing an untrusted NVX KVM cleanup tool"; exit 1 ;; esac
+  if [[ -e /dev/kvm ]]; then
+    if [[ ! -c /dev/kvm ]]; then echo "::error::refusing to change ACLs on a non-character /dev/kvm"; exit 1; fi
+    current_acl="$("$getfacl_bin" -ncp /dev/kvm)"
+    current_acl_permissions=""
+    while IFS= read -r acl_entry; do
+      acl_entry="${acl_entry%%#effective:*}"
+      if [[ "$acl_entry" == "user:${acl_uid}:"* ]]; then current_acl_permissions="${acl_entry#user:${acl_uid}:}"; break; fi
+    done <<<"$current_acl"
+    if [[ -n "$current_acl_permissions" && ! "$current_acl_permissions" =~ ^[r-][w-][x-]$ ]]; then echo "::error::refusing to restore malformed NVX KVM ACL state"; exit 1; fi
+    if [[ "$acl_exists" == true && "$current_acl_permissions" != "$acl_permissions" ]]; then
+      sudo -n "$sudo_bin" "$setfacl_bin" -m "u:${acl_uid}:${acl_permissions}" /dev/kvm
+    elif [[ "$acl_exists" == false && "$current_acl_permissions" == rw- ]]; then
+      sudo -n "$sudo_bin" "$setfacl_bin" -x "u:${acl_uid}" /dev/kvm
+    elif [[ "$acl_exists" == false && -n "$current_acl_permissions" ]]; then
+      echo "::error::refusing to remove an unexpected NVX KVM ACL entry"
+      exit 1
+    fi
+  fi
+fi
+`
 
-func generateNVXArtifactTeardownLines() GitHubActionStep {
-	return GitHubActionStep{
-		`          stage_dir="${GH_AW_NVX_STAGE_DIR:-}"`,
-		`          if [[ -n "$stage_dir" ]]; then`,
-		`            if [[ ! "$stage_dir" =~ ^/tmp/gh-aw-nvx\.[[:alnum:]]{10}$ || ! -d "$stage_dir" || -L "$stage_dir" ]]; then`,
-		`              echo "::error::refusing to remove an unexpected NVX staging path"`,
-		"              exit 1",
-		"            fi",
-		`            rm_bin="${GH_AW_NVX_RM:-}"`,
-		`            case "$rm_bin" in /usr/sbin/rm|/usr/bin/rm|/sbin/rm|/bin/rm) ;; *) echo "::error::refusing an untrusted NVX cleanup tool"; exit 1 ;; esac`,
-		`            resolved_rm="$(/usr/bin/realpath -- "$rm_bin")"`,
-		`            case "$resolved_rm" in /usr/sbin/rm|/usr/bin/rm|/sbin/rm|/bin/rm) ;; *) echo "::error::refusing an untrusted NVX cleanup tool"; exit 1 ;; esac`,
-		`            rm_metadata="$(/usr/bin/stat -c '%u:%a' -- "$resolved_rm")"`,
-		`            rm_mode="${rm_metadata##*:}"`,
-		`            if [[ "$rm_metadata" != 0:* || ! "$rm_mode" =~ ^[0-7]{3,4}$ ]] || (( (8#$rm_mode & 0022) != 0 || (8#$rm_mode & 0111) == 0 )); then`,
-		`              echo "::error::NVX cleanup tool is not trusted"`,
-		"              exit 1",
-		"            fi",
-		`            stage_metadata="$(/usr/bin/stat -c '%u:%a' -- "$stage_dir")"`,
-		`            if [[ "$stage_metadata" != "0:555" ]]; then`,
-		`              echo "::error::NVX staging directory is not root-owned and read-only"`,
-		"              exit 1",
-		"            fi",
-		`            sudo -n "$resolved_rm" -rf -- "$stage_dir"`,
-		"          fi",
-	}
-}
+const nvxArtifactTeardown = `stage_dir="${GH_AW_NVX_STAGE_DIR:-}"
+if [[ -n "$stage_dir" ]]; then
+  if [[ ! "$stage_dir" =~ ^/tmp/gh-aw-nvx\.[[:alnum:]]{10}$ || ! -d "$stage_dir" || -L "$stage_dir" ]]; then
+    echo "::error::refusing to remove an unexpected NVX staging path"
+    exit 1
+  fi
+  rm_bin="${GH_AW_NVX_RM:-}"
+  case "$rm_bin" in /usr/sbin/rm|/usr/bin/rm|/sbin/rm|/bin/rm) ;; *) echo "::error::refusing an untrusted NVX cleanup tool"; exit 1 ;; esac
+  resolved_rm="$(/usr/bin/realpath -- "$rm_bin")"
+  case "$resolved_rm" in /usr/sbin/rm|/usr/bin/rm|/sbin/rm|/bin/rm) ;; *) echo "::error::refusing an untrusted NVX cleanup tool"; exit 1 ;; esac
+  rm_metadata="$(/usr/bin/stat -c '%u:%a' -- "$resolved_rm")"
+  rm_mode="${rm_metadata##*:}"
+  if [[ "$rm_metadata" != 0:* || ! "$rm_mode" =~ ^[0-7]{3,4}$ ]] || (( (8#$rm_mode & 0022) != 0 || (8#$rm_mode & 0111) == 0 )); then
+    echo "::error::NVX cleanup tool is not trusted"
+    exit 1
+  fi
+  stage_metadata="$(/usr/bin/stat -c '%u:%a' -- "$stage_dir")"
+  if [[ "$stage_metadata" != "0:555" ]]; then
+    echo "::error::NVX staging directory is not root-owned and read-only"
+    exit 1
+  fi
+  sudo -n "$resolved_rm" -rf -- "$stage_dir"
+fi
+`

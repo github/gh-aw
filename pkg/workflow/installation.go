@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"slices"
 	"strings"
 
@@ -18,6 +19,7 @@ const (
 // Engine contributors should tag Node and AWF where they are added, not by
 // their display names. Keep the effective Node condition for ARC's path step.
 type installStep struct {
+	typed actions.Step
 	lines     GitHubActionStep
 	kind      installKind
 	condition string
@@ -28,9 +30,24 @@ type installation []installStep
 func (steps installation) actions() []GitHubActionStep {
 	var actions []GitHubActionStep
 	for _, step := range steps {
-		actions = append(actions, step.lines)
+		actions = append(actions, step.engineLines())
 	}
 	return actions
+}
+
+func (step installStep) engineLines() GitHubActionStep {
+	if step.typed == nil {
+		return step.lines
+	}
+	fields, err := actions.LowerStep(step.typed, "", &actions.Workflow{})
+	if err != nil {
+		panic("BUG: invalid engine step: " + err.Error())
+	}
+	text, err := actions.RenderStep(step.typed, fields)
+	if err != nil {
+		panic("BUG: cannot render engine step: " + err.Error())
+	}
+	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 }
 
 func (steps installation) hasNode() bool {
@@ -77,7 +94,7 @@ func (e *BehaviorDefinedEngine) detectorPrerequisites(run *EngineRun, pins actio
 	for _, step := range e.getInstallationSteps(run, pins) {
 		// The detector supplies Node through its runtimes and installs AWF separately.
 		if step.kind == installOther {
-			result = append(result, acceptConditionalAction(step.lines, gate))
+			result = append(result, acceptConditionalAction(step.engineLines(), gate))
 		}
 	}
 	return result

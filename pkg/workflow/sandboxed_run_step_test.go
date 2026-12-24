@@ -246,9 +246,10 @@ func TestExpandSandboxedRunStepsRemovesHostWorkingDirectoryAndKeepsOtherSteps(t 
 func TestWriteSandboxedInstallDoesNotChangeMergedSteps(t *testing.T) {
 	data := &WorkflowData{PreSteps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "pre-steps"}
 	var out strings.Builder
-	require.NoError(t, writeAgentSection(&out, data, "pre-steps", data.PreSteps))
+	result := &agentResult{}
+	require.NoError(t, result.writeAgentSection(&out, data, "pre-steps", data.PreSteps))
 	install := sandboxedRunAWFInstallStep(data)
-	require.True(t, strings.HasPrefix(out.String(), strings.Join(install, "\n")+"\n"))
+	require.True(t, strings.HasPrefix(assembledAgentSteps(t, out.String(), result), renderedSharedStep(install)))
 	require.Contains(t, out.String(), "echo hi")
 	require.Equal(t, stepList{{"run": "echo hi"}}, data.PreSteps)
 }

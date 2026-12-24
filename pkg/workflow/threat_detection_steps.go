@@ -2,6 +2,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,7 +16,7 @@ import (
 )
 
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
-func (c *compilation) assembleDetectionSteps(engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil
@@ -42,7 +43,9 @@ func (c *compilation) assembleDetectionSteps(engines engineBinding, data *Workfl
 	//
 	// Bundled detection does not call MCP setup, so emit the download step here.
 	if engineEnabled {
-		steps = append(steps, c.buildPullAWFContainersStep(engines, data)...)
+		if step := c.buildPullAWFContainersStep(engines, data); step != nil {
+			*slots = append(*slots, generatedAt(len(precedingSteps)+len(steps), step))
+		}
 	}
 
 	// Step 2: Detection guard - determines whether detection should run

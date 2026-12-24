@@ -5,7 +5,6 @@ package workflow
 import (
 	"encoding/json"
 	"os/exec"
-	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
@@ -137,25 +136,20 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 
 	slots := buildNVXAgentSteps(nil, getAWFVersionForSetup(data), false)
 	steps := slots.beforeMCPSetup
-	require.Len(t, steps, 1)
-	step := strings.Join(steps[0], "\n")
+	
+	step := renderedSharedStep(steps)
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/guest-layer`)
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.json`)
 
 	require.Len(t, slots.afterAgent, 2)
-	cleanupStep := strings.Join(slots.afterAgent[1], "\n")
+	cleanupStep := renderedSharedStep(slots.afterAgent[1])
 	assert.Contains(t, cleanupStep, "if: always()")
 	assert.Contains(t, cleanupStep, `sudo -n "$sudo_bin" "$setfacl_bin" -m "u:${acl_uid}:${acl_permissions}" /dev/kvm`)
 	assert.Contains(t, cleanupStep, `sudo -n "$sudo_bin" "$setfacl_bin" -x "u:${acl_uid}" /dev/kvm`)
 	assert.Contains(t, cleanupStep, `sudo -n "$resolved_rm" -rf -- "$stage_dir"`)
 	assert.Contains(t, cleanupStep, `^/tmp/gh-aw-nvx\.[[:alnum:]]{10}$`)
 
-	var cleanupScript strings.Builder
-	for _, line := range slots.afterAgent[1][3:] {
-		cleanupScript.WriteString(strings.TrimPrefix(line, "          "))
-		cleanupScript.WriteByte('\n')
-	}
-	require.NoError(t, exec.Command("bash", "-n", "-c", cleanupScript.String()).Run())
+	require.NoError(t, exec.Command("bash", "-n", "-c", slots.afterAgent[1].Run).Run())
 }
 
 func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
@@ -236,9 +230,9 @@ func TestNVXAWFConfigAndCommand(t *testing.T) {
 func TestNVXSetupStepUsesConfiguredExpressionPaths(t *testing.T) {
 	data := validNVXWorkflowData()
 	steps := buildNVXAgentSteps(data.Sandbox.Agent.NVX, getAWFVersionForSetup(data), false).beforeMCPSetup
-	require.Len(t, steps, 1)
+	
 
-	step := strings.Join(steps[0], "\n")
+	step := renderedSharedStep(steps)
 	assert.Contains(t, step, "Verify and stage trusted NVX artifacts")
 	assert.Contains(t, step, `${{ runner.temp }}/nvx/guest-layer`)
 	assert.Contains(t, step, "gh-aw/actions/nvx_host_preflight.sh")

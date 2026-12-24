@@ -13,8 +13,8 @@ import (
 type agentStepSlots struct {
 	afterEngineInstall agentSteps
 	afterPlugins       agentSteps
-	beforeMCPSetup     agentSteps
-	afterAgent         agentSteps
+	beforeMCPSetup     actions.RunStep
+	afterAgent []actions.RunStep
 	afterGatewayStop   agentSteps
 }
 
@@ -43,7 +43,7 @@ type preparedAgent struct {
 	durablePlan      *DurableExecutionPlan
 	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
-	afterAgent       agentSteps
+	afterAgent []actions.RunStep
 	afterGatewayStop agentSteps
 }
 
@@ -106,7 +106,8 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	stepSections := prepareDetectionCheckoutStepSections(data)
 
 	// Phase 1: Initial setup, checkout, and repository imports
-	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(appTokens, yaml, data, stepSections.preSteps, origins)
+	result := &agentResult{}
+	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(result, appTokens, yaml, data, stepSections.preSteps, origins)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +125,6 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
 	checkouts := checkoutMgr.agentCheckouts(c.settings.trialMode, c.settings.trialLogicalRepoSlug)
-	result := &agentResult{}
 	effectiveCustomSteps, customStepsContainCheckout, driveAccess, err := c.generateRuntimeAndWorkspaceSetupSteps(result, appTokens, in, yaml, data, stepSections.customSteps, checkouts, bindings)
 	if err != nil {
 		return nil, err
@@ -136,7 +136,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	if needsGitConfig {
 		result.insert(yaml, "git-before-agent", gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
 	}
-	agent, err := c.generateEngineInstallAndPreAgentSteps(appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, agentJobNeeds)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(result, appTokens, in, yaml, data, effectiveCustomSteps, stepSections.preAgentSteps, agentJobNeeds)
 	if err != nil {
 		return nil, err
 	}

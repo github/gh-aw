@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -187,7 +188,13 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 }
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
-	return c.assembleDetectionSteps(c.engines, data, prompt, false, preceding...)
+	var slots []jobsteps.Slot
+	steps := c.assembleDetectionSteps(&slots, c.engines, data, prompt, false, preceding...)
+	for _, slot := range slots {
+		at := slot.Before - len(preceding)
+		steps = slices.Insert(steps, at, renderedSharedSteps(slot.Steps))
+	}
+	return steps
 }
 
 func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {

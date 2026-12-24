@@ -73,19 +73,19 @@ func renderStepSection(name string, steps stepList) (string, error) {
 	return unquoteUsesWithComments(string(out)), nil
 }
 
-func withSandboxedInstall(out *strings.Builder, data *WorkflowData, name string, steps stepList, rewritten bool) stepList {
+func (result *agentResult) withSandboxedInstall(out *strings.Builder, data *WorkflowData, name string, steps stepList, rewritten bool) stepList {
 	if data.SandboxedInstallSection != name {
 		return steps
 	}
 	if rewritten || sectionStepsChanged(data, name, steps) {
 		return append(stepList{agentStepFields(sandboxedRunInstaller(data))}, steps...)
 	}
-	agentSteps{sandboxedRunAWFInstallStep(data)}.writeTo(out)
+	result.insert(out, "sandboxed-run-install", sandboxedRunAWFInstallStep(data))
 	return steps
 }
 
-func writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
-	steps = withSandboxedInstall(out, data, name, steps, false)
+func (result *agentResult) writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
+	steps = result.withSandboxedInstall(out, data, name, steps, false)
 	text, err := renderStepSection(name, steps)
 	if err != nil {
 		return err

@@ -143,20 +143,17 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 }
 
 func TestDockerImagePullPolicySteps(t *testing.T) {
-	var step strings.Builder
-	generateDownloadDockerImagesStep(&step, []string{"registry.example.com/app:v1"}, "never")
-	if !strings.Contains(step.String(), "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
-		t.Fatalf("agent download step missing local-only policy: %s", step.String())
+	step := renderedSharedStep(generateDownloadDockerImagesStep([]string{"registry.example.com/app:v1"}, "never", ""))
+	if !strings.Contains(step, "GH_AW_DOCKER_IMAGE_PULL_POLICY: \"never\"") {
+		t.Fatalf("agent download step missing local-only policy: %s", step)
 	}
-	step.Reset()
-	generateDownloadDockerImagesStep(&step, []string{"registry.example.com/app:v1"}, "always")
-	if !strings.Contains(step.String(), "GH_AW_DOCKER_IMAGE_PULL_POLICY: always") {
-		t.Fatalf("agent download step missing explicit pull policy: %s", step.String())
+	step = renderedSharedStep(generateDownloadDockerImagesStep([]string{"registry.example.com/app:v1"}, "always", ""))
+	if !strings.Contains(step, "GH_AW_DOCKER_IMAGE_PULL_POLICY: \"always\"") {
+		t.Fatalf("agent download step missing explicit pull policy: %s", step)
 	}
-	step.Reset()
-	generateDownloadDockerImagesStep(&step, []string{"registry.example.com/app:v1"}, "")
-	if strings.Contains(step.String(), "GH_AW_DOCKER_IMAGE_PULL_POLICY") {
-		t.Fatalf("default download step must not override policy: %s", step.String())
+	step = renderedSharedStep(generateDownloadDockerImagesStep([]string{"registry.example.com/app:v1"}, "", ""))
+	if strings.Contains(step, "GH_AW_DOCKER_IMAGE_PULL_POLICY") {
+		t.Fatalf("default download step must not override policy: %s", step)
 	}
 
 	data := &WorkflowData{
@@ -168,12 +165,12 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}, DockerImagePullPolicy: sandbox.DockerImagePullPolicyNever},
 	}
 	steps := strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
-	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
+	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: \"never\"") {
 		t.Fatalf("detection download step missing local-only policy: %s", steps)
 	}
 	data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = false
 	steps = strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
-	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
+	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: \"never\"") {
 		t.Fatalf("deprecated-flag detection download step missing local-only policy: %s", steps)
 	}
 
@@ -181,7 +178,7 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 	for _, featureEnabled := range []bool{true, false} {
 		data.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = featureEnabled
 		steps = strings.Join(newJobBuilderCompiler().buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
-		if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: always") {
+		if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: \"always\"") {
 			t.Fatalf("detection download step missing explicit pull policy with feature enabled=%v: %s", featureEnabled, steps)
 		}
 	}
@@ -448,8 +445,7 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildPullAWFContainersStep(compiler.engines, data)
-		stepsString := strings.Join(steps, "")
+		stepsString := renderedSharedStep(compiler.buildPullAWFContainersStep(compiler.engines, data))
 
 		if !strings.Contains(stepsString, "cli-proxy") {
 			t.Error("Expected cli-proxy image in pull step when GitHub gh-proxy mode is enabled")
@@ -466,8 +462,7 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		}
 
-		steps := compiler.buildPullAWFContainersStep(compiler.engines, data)
-		stepsString := strings.Join(steps, "")
+		stepsString := renderedSharedStep(compiler.buildPullAWFContainersStep(compiler.engines, data))
 
 		if strings.Contains(stepsString, "cli-proxy") {
 			t.Error("Expected no cli-proxy image in pull step when GitHub gh-proxy mode is not enabled")
@@ -819,7 +814,7 @@ func TestBuildPullAWFContainersStepUsesSandboxAgentImages(t *testing.T) {
 		},
 	}
 
-	steps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engines, data), "")
+	steps := renderedSharedStep(compiler.buildPullAWFContainersStep(compiler.engines, data))
 
 	if !strings.Contains(steps, mirrorRegistry) {
 		t.Errorf("expected detection pull step to use sandbox.agent.images overrides; got:\n%s", steps)
@@ -847,7 +842,7 @@ func TestBuildPullAWFContainersStepUsesContainerPinMappings(t *testing.T) {
 	}}
 
 	compiler.settings.repositoryPins.containers = pins.containers
-	steps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engines, data), "")
+	steps := renderedSharedStep(compiler.buildPullAWFContainersStep(compiler.engines, data))
 
 	if !strings.Contains(steps, target) {
 		t.Errorf("expected detection pull step to use container_pins mapping %q; got:\n%s", target, steps)
@@ -935,8 +930,7 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildPullAWFContainersStep(compiler.engines, data)
-		stepsString := strings.Join(steps, "")
+		stepsString := renderedSharedStep(compiler.buildPullAWFContainersStep(compiler.engines, data))
 
 		if !strings.Contains(stepsString, buildToolsImagePrefix) {
 			t.Errorf("expected build-tools image prefix %q in detection pull step for arc-dind;\ngot:\n%s", buildToolsImagePrefix, stepsString)
@@ -951,8 +945,7 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 			},
 		}
 
-		steps := compiler.buildPullAWFContainersStep(compiler.engines, data)
-		stepsString := strings.Join(steps, "")
+		stepsString := renderedSharedStep(compiler.buildPullAWFContainersStep(compiler.engines, data))
 
 		if strings.Contains(stepsString, buildToolsImagePrefix) {
 			t.Errorf("did not expect build-tools image prefix %q in detection pull step without arc-dind;\ngot:\n%s", buildToolsImagePrefix, stepsString)
@@ -972,8 +965,8 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 			Permissions: permissions.NewContentsRead(),
 		}
 
-		baseSteps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engines, baseData), "")
-		permissionSteps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engines, withPermissions), "")
+		baseSteps := renderedSharedStep(compiler.buildPullAWFContainersStep(compiler.engines, baseData))
+		permissionSteps := renderedSharedStep(compiler.buildPullAWFContainersStep(compiler.engines, withPermissions))
 
 		if permissionSteps != baseSteps {
 			t.Errorf("expected detection pull step to ignore permissions when collecting images;\nwithout permissions:\n%s\nwith permissions:\n%s", baseSteps, permissionSteps)

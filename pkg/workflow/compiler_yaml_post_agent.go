@@ -42,7 +42,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	paths = append(paths, agentExecutionEvidencePath, agentExecutionExitCodePath,
 		constants.TmpGhAwDirSlash+"agent-session.jsonl", constants.TmpGhAwDirSlash+"agent-errors.jsonl",
 		constants.TmpGhAwDirSlash+"aw-prompts/user.txt", constants.TmpGhAwDirSlash+"aw-prompts/system.txt")
-	if hasSandboxedAgentRunSteps(data) {
+	if (data != nil && data.SandboxedAgentStepCount > 0) {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
 	if data.Plugins.Enabled() {
@@ -331,7 +331,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	generateSafeOutputsCodeCoverageStagingUpload(yaml, data, c.getActionPin)
 
 	// Add post-steps (if any) after AI execution
-	if err := writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
+	if err := result.writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
 		return false, err
 	}
 	c.generateSandboxedRunStepActivityCollector(yaml, data)
@@ -406,7 +406,7 @@ func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowD
 }
 
 func (c *compilation) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
-	if !hasSandboxedAgentRunSteps(data) {
+	if !(data != nil && data.SandboxedAgentStepCount > 0) {
 		return
 	}
 	yaml.WriteString("      - name: Collect sandboxed run-step activity\n")

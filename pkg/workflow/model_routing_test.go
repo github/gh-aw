@@ -634,8 +634,8 @@ func TestGenerateModelRoutingConversationStep(t *testing.T) {
 			output := renderedSharedStep(generateModelRoutingConversationStep(false))
 
 			require.Contains(t, output, "Prepare model-routing conversation")
-			require.Contains(t, output, "GH_AW_ROUTING_PROMPT: "+tc.prompt+"\n")
-			require.Contains(t, output, "GH_AW_ROUTING_PROMPT_FALLBACK: "+tc.fallback+"\n")
+			require.Contains(t, output, "GH_AW_ROUTING_PROMPT: \""+tc.prompt+"\"\n")
+			require.Contains(t, output, "GH_AW_ROUTING_PROMPT_FALLBACK: \""+tc.fallback+"\"\n")
 			require.Contains(t, output, modelRoutingConversationFile)
 			require.Contains(t, output, "role:'user',parts:[{text:prompt}]")
 			require.NotContains(t, output, "${{ runner.temp }}")

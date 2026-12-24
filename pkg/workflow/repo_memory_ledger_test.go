@@ -38,7 +38,7 @@ func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 	}}}}
 	var yaml strings.Builder
 	builder := NewCompiler()
-	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.standaloneSteps().builderInputs(), &yaml, NewClaudeEngine(), data, nil)
+	_, setupErr := builder.standaloneSteps().generateMCPSetup(new(agentResult), builder.standaloneSteps().builderInputs(), &yaml, NewClaudeEngine(), data, nil)
 	require.NoError(t, setupErr)
 	assert.Contains(t, yaml.String(), `"ledger": {`)
 	assert.Contains(t, yaml.String(), `GH_AW_MEMORY_DIR: /tmp/gh-aw/repo-memory/default`)
@@ -125,7 +125,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 
 	var setup strings.Builder
 	builder := NewCompiler()
-	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.standaloneSteps().builderInputs(), &setup, NewClaudeEngine(), data, nil)
+	_, setupErr := builder.standaloneSteps().generateMCPSetup(new(agentResult), builder.standaloneSteps().builderInputs(), &setup, NewClaudeEngine(), data, nil)
 	require.NoError(t, setupErr)
 	assert.NotContains(t, setup.String(), "npm ci")
 

@@ -2,6 +2,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -234,7 +235,7 @@ func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionP
 // the firewall stack containers needed for the selected topology (squid, agent, api-proxy,
 // plus build-tools on arc-dind). Pre-pulling avoids on-demand pulls at runtime. Only AWF
 // images are pulled here; MCP server images are not needed for detection.
-func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *WorkflowData) []string {
+func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *WorkflowData) actions.Step {
 	// The inventory needs the read-only CLI proxy, not the agent's MCP tools.
 	pins := c.pinServicesFor(engines)
 	opts := detectionBaseOptions(data, "", pins)
@@ -250,21 +251,7 @@ func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *Wo
 
 	threatLog.Printf("Pre-pulling %d AWF container image(s) for detection job", len(images))
 
-	var b strings.Builder
-	generateDownloadDockerImagesStep(&b, images, dockerImagePullPolicy(data), authoritativeMicroVMProbeImage(detectionData, pins))
-	if b.Len() == 0 {
-		return nil
-	}
-
-	// Split the generated YAML into individual lines so each is a separate entry
-	var steps []string
-	for line := range strings.Lines(b.String()) {
-		line = strings.TrimSuffix(line, "\n")
-		if line != "" {
-			steps = append(steps, line+"\n")
-		}
-	}
-	return steps
+	return generateDownloadDockerImagesStep(images, string(data.Sandbox.DockerImagePullPolicy), authoritativeMicroVMProbeImage(detectionData, pins))
 }
 
 // getThreatDetectionEngineID returns the effective engine ID for the detection job.

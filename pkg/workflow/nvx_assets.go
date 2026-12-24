@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"fmt"
 	"strings"
 
@@ -31,10 +32,9 @@ export GH_AW_NVX_HOST_WORKSPACE="${GITHUB_WORKSPACE}"
 export GH_AW_NVX_HOST_HOME="${HOME}"`
 }
 
-func generateNVXAssetCollectionStep() GitHubActionStep {
-	return GitHubActionStep{
-		"      - name: Collect NVX guest outputs and remove runtime assets",
-		"        if: always()",
-		`        run: node "${RUNNER_TEMP}/gh-aw/actions/nvx_assets.cjs" collect`,
-	}
+func generateNVXAssetCollectionStep() actions.RunStep {
+	step := actions.RunStep{Run: `node "${RUNNER_TEMP}/gh-aw/actions/nvx_assets.cjs" collect`}
+	step.Name = "Collect NVX guest outputs and remove runtime assets"
+	step.If = actions.Context("always()")
+	return step
 }

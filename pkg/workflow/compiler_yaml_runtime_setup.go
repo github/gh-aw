@@ -75,6 +75,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
 	c.generateRepoMemoryStepsForAgent(appTokens, yaml, data)
 
+	layout.result = result
 	if err := c.emitCustomSteps(yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
 		return nil, false, driveAccess, err
 	}
@@ -199,7 +200,7 @@ func (c *compilation) generateArcDindNodePathStep(yaml *strings.Builder, ifCondi
 func (c *compilation) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
 	nodePathStepEmitted := false
 	for _, step := range runtimeSetupSteps {
-		for _, line := range step.lines {
+		for _, line := range step.engineLines() {
 			yaml.WriteString(line)
 			yaml.WriteByte('\n')
 		}
@@ -382,6 +383,7 @@ func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
 }
 
 type customStepLayout struct {
+	result *agentResult
 	data            *WorkflowData
 	runtimeSteps    installation
 	postLast        []GitHubActionStep
@@ -398,7 +400,7 @@ func (c *compilation) writeCustomSteps(out *strings.Builder, steps stepList, lay
 	}
 	if layout.data != nil {
 		rewritten := layout.filteredRuntime || layout.proxy || len(warnings) > 0
-		steps = withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
+		steps = layout.result.withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
 	}
 	if layout.proxy {
 		steps = injectProxyEnvIntoCustomSteps(steps)

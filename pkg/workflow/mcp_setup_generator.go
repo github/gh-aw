@@ -93,7 +93,7 @@ func (c *compilation) prepareSafeOutputsConfig(markdownPath string, workflowData
 	return safeOutputConfig, nil
 }
 
-func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
+func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
 	if workflowData == nil {
 		return nil, nil
@@ -122,7 +122,9 @@ func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engi
 
 	// Collect all Docker images that will be used and generate download step
 	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.settings.GetActionMode(), pins)
-	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData), authoritativeMicroVMProbeImage(dockerRun, pins))
+	if len(dockerImages) > 0 {
+		result.insert(yaml, "download-images", generateDownloadDockerImagesStep(dockerImages, string(workflowData.Sandbox.DockerImagePullPolicy), authoritativeMicroVMProbeImage(dockerRun, pins)))
+	}
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
 	// Codex with AWF firewall enabled requires MCP config generation to set its OpenAI proxy

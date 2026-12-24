@@ -176,8 +176,10 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 
 		// Sandboxed run steps need AWF, whose installer ships with the gh-aw setup action.
 		if hasSandboxedRunSteps {
-			installSetup, installLines := c.buildCustomJobAWFInstallSteps(jobName, data, !hasSetupAction)
-			addScaffold(installSetup, installLines)
+			if !hasSetupAction {
+				addScaffold(c.workflowSetup(c.engines, data, jobSetup{jobName: jobName}), nil)
+			}
+			result.stepSlots = append(result.stepSlots, generatedAt(len(result.steps)+len(scaffold), sandboxedRunAWFInstallStep(data)))
 		}
 
 		if defaults {
@@ -316,20 +318,6 @@ func withSandboxedRunDefaults(steps []any, runDefaults map[string]any) []any {
 		result[i] = merged
 	}
 	return result
-}
-
-// buildCustomJobAWFInstallSteps returns the steps that install AWF in a custom
-// job, reusing the install step of the agent job's sandboxed run steps.
-func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowData, includeSetup bool) (setupResult, []string) {
-	var setup setupResult
-	var lines []string
-	if includeSetup {
-		setup = c.workflowSetup(c.engines, data, jobSetup{jobName: jobName})
-	}
-	for _, line := range sandboxedRunAWFInstallStep(data) {
-		lines = append(lines, line+"\n")
-	}
-	return setup, lines
 }
 
 func formatIndentedYAMLField(fieldName string, value any, trimTrailingNewline bool) (string, error) {

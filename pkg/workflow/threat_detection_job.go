@@ -123,7 +123,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
-	detectionStepsContent := c.assembleDetectionSteps(engines, data, prompt, hasSetup, steps...)
+	detectionStepsContent := c.assembleDetectionSteps(&slots, engines, data, prompt, hasSetup, steps...)
 	steps = append(steps, detectionStepsContent...)
 
 	// Build job outputs

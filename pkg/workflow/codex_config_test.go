@@ -566,7 +566,7 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 		Plugins:     testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 	}
 	var generated strings.Builder
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, nil)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, nil)
 	require.NoError(t, err)
 	output := generated.String()
 	checkout := strings.Index(output, "name: Checkout agent plugin")

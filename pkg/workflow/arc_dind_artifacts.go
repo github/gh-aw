@@ -31,7 +31,8 @@ for artifact in "$exchange"/aw-?*.{patch,bundle} "$exchange"/claims/*/aw-?*.{pat
 done
 bash %q file "$exchange/mcp-logs/safeoutputs/server.log" %q || status=1
 rm -rf -- "$exchange" || echo '::warning::Could not remove the safe-output exchange directory'
-exit "$status"`, arcDindSafeOutputsExchangeDir, safeCopyScriptPath, constants.TmpGhAwDir, safeCopyScriptPath, constants.TmpGhAwDir+"/mcp-logs/safeoutputs/server.log")}
+exit "$status"
+`, arcDindSafeOutputsExchangeDir, safeCopyScriptPath, constants.TmpGhAwDir, safeCopyScriptPath, constants.TmpGhAwDir+"/mcp-logs/safeoutputs/server.log")}
 	step.Name = "Collect safe-output patches and bundles for ARC/DinD"
 	step.If = actions.Context("always()")
 	return step

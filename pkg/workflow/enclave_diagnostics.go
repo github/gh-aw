@@ -88,7 +88,8 @@ installer_path="$installer_dir/install_enclave_diagnostics.py"
 installer_sha256=$(/usr/bin/sudo -n /usr/bin/sha256sum "$installer_path")
 [[ "${installer_sha256%%%% *}" == "%s" ]]
 /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- /usr/bin/python3 -I "$installer_path" "$staging_dir/node.tar.xz" "$staging_dir/collector.cjs"
-/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- %s/node %s/collector.cjs prepare docker "$DEBUG_RUN_KEY" "$(id -u)" "$(id -g)"`, enclaveDiagnosticsInstallerSHA, enclaveDiagnosticsRoot, enclaveDiagnosticsRoot)}
+/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- %s/node %s/collector.cjs prepare docker "$DEBUG_RUN_KEY" "$(id -u)" "$(id -g)"
+`, enclaveDiagnosticsInstallerSHA, enclaveDiagnosticsRoot, enclaveDiagnosticsRoot)}
 	step.Name = "Prepare public Docker enclave diagnostics"
 	step.ID = "prepare_enclave_diagnostics"
 	step.SetEnv("DEBUG_RUN_KEY", actions.Literal(enclaveDiagnosticsRunKey))
@@ -98,7 +99,8 @@ installer_sha256=$(/usr/bin/sudo -n /usr/bin/sha256sum "$installer_path")
 func generateEnclaveDiagnosticsCollect() actions.RunStep {
 	step := actions.RunStep{Run: fmt.Sprintf(`set -euo pipefail
 printf 'AWF execution outcome: %%s\n' "$EXECUTION_OUTCOME"
-/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- %s/node %s/collector.cjs collect docker "$DEBUG_RUN_KEY" "$(id -u)" "$(id -g)"`, enclaveDiagnosticsRoot, enclaveDiagnosticsRoot)}
+/usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C /usr/bin/sudo -n -- %s/node %s/collector.cjs collect docker "$DEBUG_RUN_KEY" "$(id -u)" "$(id -g)"
+`, enclaveDiagnosticsRoot, enclaveDiagnosticsRoot)}
 	step.Name = "Collect public Docker enclave diagnostics"
 	step.ID = "collect_enclave_diagnostics"
 	step.If = actions.Context("always() && steps.prepare_enclave_diagnostics.outcome == 'success' && steps.agentic_execution.outcome != 'skipped'")

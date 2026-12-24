@@ -394,7 +394,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult, appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Add step to checkout PR branch if the event is pull_request
 	c.generatePRReadyForReviewCheckout(yaml, data)
 
@@ -413,12 +413,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenO
 	if _, gemini := engine.(*GeminiEngine); gemini {
 		installRun = geminiInstallRun(installRun)
 	}
-	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins).actions()
+	installSteps := getEngineInstallationStepsWithPins(engine, installRun, pins)
 	if cfg := installRun.EngineConfig(); cfg != nil {
 		data = withInstalledEngineVersion(data, cfg.Version)
 	}
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
-		installSteps = append([]GitHubActionStep{guard}, installSteps...)
+		result.insert(yaml, "microvm-guard", guard)
 	}
 	routing := bindInlineRouting(engineSettings(data), engine.GetID(), pins.effectiveCache())
 	var plan *DurableExecutionPlan
@@ -436,10 +436,16 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenO
 		if err != nil {
 			return nil, err
 		}
-		installSteps = append(installSteps, plan.InstallationSteps...)
+		installSteps = installSteps.appendActions(plan.InstallationSteps...)
 	}
 	compilerYamlLog.Printf("Adding %d engine installation steps for %s", len(installSteps), engine.GetID())
-	agentSteps(installSteps).writeTo(yaml)
+	for i, step := range installSteps {
+		if step.typed != nil {
+			result.insert(yaml, fmt.Sprintf("engine-install-%d", i), step.typed)
+		} else {
+			agentSteps{step.lines}.writeTo(yaml)
+		}
+	}
 
 	lsp := buildLSPAgentSteps(data)
 	lsp.afterEngineInstall.writeTo(yaml)
@@ -513,17 +519,17 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenO
 	// overwritten by the restore step above in PR context.
 	// Running before MCP setup ensures pre-agent-steps can install/configure MCP
 	// dependencies that the gateway may reference when it starts.
-	if err := writeAgentSection(yaml, data, "pre-agent-steps", preAgentSteps); err != nil {
+	if err := result.writeAgentSection(yaml, data, "pre-agent-steps", preAgentSteps); err != nil {
 		return nil, err
 	}
 
 	var nvx agentStepSlots
 	if isNVXRuntime(data) {
 		nvx = buildNVXAgentSteps(getAgentConfig(data).NVX, getAWFVersionForSetup(data), c.settings.effectiveUseSamples(data))
-		nvx.beforeMCPSetup.writeTo(yaml)
+		result.insert(yaml, "nvx-setup", nvx.beforeMCPSetup)
 	}
 
-	inputs, err := c.generateMCPSetup(in, yaml, engine, data, agentJobNeeds)
+	inputs, err := c.generateMCPSetup(result, in, yaml, engine, data, agentJobNeeds)
 	if err != nil {
 		return nil, fmt.Errorf("MCP setup could not be generated, expected valid tool configuration in the 'tools' section: %w", err)
 	}
@@ -629,7 +635,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	yaml.WriteString(skills.after)
 	yaml.WriteString(rateLimits.after)
 
-	agent.afterAgent.writeTo(yaml)
+	for _, step := range agent.afterAgent {
+		result.insert(yaml, step.Name, step)
+	}
 
 	if err := c.generateStructuralSnapshotStep(yaml, data, "after"); err != nil {
 		return nil, "", err
