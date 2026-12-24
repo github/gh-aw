@@ -275,6 +275,6 @@ func TestDailyAICEvalsAccountingTransport(t *testing.T) {
 }
 
 func (c *compilation) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
-	lines, slot := buildEvalsJobSteps(c.references().generated, c.evalsEvidence(data, input), input)
-	return append(lines[:slot.Before:slot.Before], append(standaloneCheckoutMints(slot.Steps), lines[slot.Before:]...)...)
+	job := buildEvalsJob(c.references().generated, stateJobSetup{}, stateJobPlacement{}, input, c.evalsEvidence(data, input), false)
+	return testRenderedList(job.steps)
 }

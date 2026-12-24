@@ -22,6 +22,38 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
+func TestAgentEvidenceKeepsFollowingCacheNamesInternal(t *testing.T) {
+	var result agentResult
+	var text strings.Builder
+	result.insert(&text, "agent-evidence", executionEvidenceStep("agent", agentExecutionEvidencePath))
+	cache := actions.RunStep{StepOptions: actions.StepOptions{Name: "Cache"}, Run: "echo cache"}
+	result.addGenerated(&text, []actions.Step{cache, cache})
+	text.WriteString("      - name: Execute\n        run: echo agent\n")
+	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+	require.NoError(t, result.fillSteps(&list))
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+}
+
+func TestAgentStepSectionPreservesRepeatedNamesAndScript(t *testing.T) {
+	const script = "cat <<'EOF'\nenv:\n  message: status: ready\nEOF\n"
+	var result agentResult
+	var text strings.Builder
+	text.WriteString("      - name: Execute\n        run: echo agent\n")
+	require.NoError(t, result.writeAgentSection(&text, &WorkflowData{}, "post-steps", stepList{
+		{"name": "Report", "run": script},
+		{"name": "Report", "run": "echo done"},
+	}))
+	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
+	require.NoError(t, result.fillSteps(&list))
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+	steps := parseGeneratedSteps(t, renderAgentSteps(t, &result, text.String()))
+	require.Len(t, steps, 3)
+	require.Equal(t, script, steps[1]["run"])
+	require.Equal(t, "echo done", steps[2]["run"])
+}
+
 // TestParseRepositoryImportSpec tests parsing of repository import specifications
 func TestParseRepositoryImportSpec(t *testing.T) {
 	tests := []struct {

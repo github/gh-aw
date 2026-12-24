@@ -82,8 +82,12 @@ func (result *agentResult) generatedSlots(start int) []jobsteps.Slot {
 	return slots
 }
 
+func (result *agentResult) insertList(yaml *strings.Builder, name string, steps jobsteps.List) {
+	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: steps})
+}
+
 func (result *agentResult) insert(yaml *strings.Builder, name string, step actions.Step) {
-	result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: jobsteps.Generated(step, nil)})
+	result.insertList(yaml, name, jobsteps.Generated(step, nil))
 }
 
 func (result *agentResult) position(start, offset int) jobsteps.TokenPosition {
@@ -97,7 +101,7 @@ func (result *agentResult) stepSlots(start int) []jobsteps.Slot {
 	var slots []jobsteps.Slot
 	for _, insertion := range result.insertions {
 		at := result.position(start, insertion.offset)
-		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset, Steps: insertion.generated})
+		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset, Steps: insertion.generated, StartsFragment: insertion.name == "agent-evidence"})
 	}
 	return slots
 }
@@ -150,9 +154,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	result.addGenerated(yaml, projection)
 	compilerYamlLog.Printf("Initial and checkout steps generated (needsCheckout=%v)", needsCheckout)
 
-	for _, line := range generateComponentExecutionEvidenceStep("agent", "not_started", agentExecutionEvidencePath, "") {
-		yaml.WriteString(line)
-	}
+	result.insert(yaml, "agent-evidence", executionEvidenceStep("agent", agentExecutionEvidencePath))
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
 	checkouts := checkoutMgr.agentCheckouts(c.settings.trialMode, c.settings.trialLogicalRepoSlug)

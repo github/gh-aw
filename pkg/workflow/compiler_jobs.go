@@ -200,7 +200,7 @@ func (c *compilation) getCustomJobsReferencedInPromptWithNoActivationDep(markdow
 	}
 
 	promptContent := data.Prompt.MarkdownContent
-	if runtimeImportMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(markdownPath, data); runtimeImportMarkdown != "" {
+	if runtimeImportMarkdown := collectRuntimePrompt(&c.settings.workflowReads, markdownPath, data.Prompt); runtimeImportMarkdown != "" {
 		promptContent += "\n" + runtimeImportMarkdown
 	}
 
