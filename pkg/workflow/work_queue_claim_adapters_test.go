@@ -466,6 +466,6 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "GH_AW_CLAIM_OUTPUT")
 	require.NotContains(t, job.Permissions.RenderToYAML(), "write")
 	state := safeOutputsHandlerOutputsAndActionState{outputs: make(map[string]string)}
-	require.NoError(t, compiler.appendCustomActionSteps(data, &state))
+	require.NoError(t, compiler.appendCustomActionSteps(data, "", &state))
 	require.Empty(t, state.steps)
 }

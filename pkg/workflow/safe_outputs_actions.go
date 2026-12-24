@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -621,14 +622,17 @@ func (c *compilation) resolveAllActions(data *WorkflowData, markdownPath string)
 	}
 
 	safeOutputActionsLog.Printf("Resolving %d custom safe output action(s)", len(data.SafeOutputs.Actions))
-	actions := make(map[string]*SafeOutputActionConfig, len(data.SafeOutputs.Actions))
+	var actions map[string]*SafeOutputActionConfig
 	for actionName, original := range data.SafeOutputs.Actions {
-		config := *original
-		actions[actionName] = &config
-		if config.ResolvedRef != "" {
+		if original.ResolvedRef != "" {
 			// Already resolved (e.g., called multiple times)
 			continue
 		}
+		if actions == nil {
+			actions = maps.Clone(data.SafeOutputs.Actions)
+		}
+		config := *original
+		actions[actionName] = &config
 		if err := c.fetchAndParseActionYAML(actionName, &config, markdownPath, data); err != nil {
 			return nil, err
 		}

@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"maps"
 	"net/url"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var otlpLog = logger.New("workflow:observability_otlp")
@@ -308,7 +308,7 @@ func observabilityNetwork(network NetworkPermissions, resolved observability.Res
 
 func resolveOTLPConfig(data *WorkflowData) (model.WorkflowEnv, NetworkPermissions) {
 	resolved := resolvedObservability(data)
-defaults := otlpEnvDefaults(data.WorkflowID, data.DisplayName, ResolveEngineID(data), resolved)
+	defaults := otlpEnvDefaults(data.WorkflowID, data.DisplayName, ResolveEngineID(data), resolved)
 	if len(defaults) == 0 {
 		return data.Env, data.Network
 	}
