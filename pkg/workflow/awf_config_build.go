@@ -327,6 +327,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		targets["gemini"] = &AWFAPITargetConfig{Host: geminiTarget}
 	}
 
+	applyDetectionTargetConfigPlaceholders(targets, config.detectionTargetConfigBindings)
 	if len(targets) > 0 {
 		apiProxy.Targets = targets
 		awfConfigLog.Printf("API proxy: %d custom targets configured", len(targets))
@@ -454,6 +455,36 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	awfConfigLog.Printf("Logging section: proxyLogsDir=%s, auditDir=%s", awfConfig.Logging.ProxyLogsDir, awfConfig.Logging.AuditDir)
 
 	return marshalAWFConfigJSON(&awfConfig, config.Run)
+}
+
+func applyDetectionTargetConfigPlaceholders(targets map[string]*AWFAPITargetConfig, bindings []detectionTargetConfigBinding) {
+	for _, binding := range bindings {
+		target := targets[binding.Provider]
+		if target == nil {
+			target = &AWFAPITargetConfig{}
+			targets[binding.Provider] = target
+		}
+		switch binding.Field {
+		case "authHeader":
+			target.AuthHeader = binding.Placeholder
+		case "authScheme":
+			target.AuthScheme = binding.Placeholder
+		case "sessionId":
+			target.SessionId = binding.Placeholder
+		case "extraHeaders":
+			target.ExtraHeaders = maps.Clone(target.ExtraHeaders)
+			if target.ExtraHeaders == nil {
+				target.ExtraHeaders = make(map[string]string)
+			}
+			target.ExtraHeaders[binding.Key] = binding.Placeholder
+		case "extraBodyFields":
+			target.ExtraBodyFields = maps.Clone(target.ExtraBodyFields)
+			if target.ExtraBodyFields == nil {
+				target.ExtraBodyFields = make(map[string]string)
+			}
+			target.ExtraBodyFields[binding.Key] = binding.Placeholder
+		}
+	}
 }
 
 // buildAWFAllowDomains normalizes an allow list for network.allowDomains. An empty

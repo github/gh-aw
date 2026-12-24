@@ -179,52 +179,58 @@ func cloneAgentAPITargets(data *WorkflowData) map[string]*AgentAPIProxyTargetCon
 }
 
 type detectionTargetConfigBinding struct {
-	Env   string   `json:"env"`
-	Path  []string `json:"path"`
-	Value string   `json:"-"`
+	Env         string   `json:"env"`
+	Path        []string `json:"path"`
+	Value       string   `json:"-"`
+	Placeholder string   `json:"-"`
+	Provider    string   `json:"-"`
+	Field       string   `json:"-"`
+	Key         string   `json:"-"`
 }
 
-func prepareDetectionTargetConfig(data *WorkflowData, engineID string) (*WorkflowData, []detectionTargetConfigBinding) {
+func prepareDetectionTargetConfig(data *WorkflowData, engineID string) []detectionTargetConfigBinding {
 	if data == nil || !sameThreatDetectionEngine(data, engineID) || data.Sandbox.Agent == nil {
-		return data, nil
+		return nil
 	}
 
-	cloned := *data
-	cloned.Sandbox = data.Sandbox.Clone()
 	bindings := make([]detectionTargetConfigBinding, 0)
-	addBinding := func(path []string, value string) string {
+	addBinding := func(provider, field, key string, path []string, value string) {
 		if !strings.Contains(value, "${{") {
-			return value
+			return
 		}
 		envName := fmt.Sprintf("GH_AW_DETECTION_TARGET_VALUE_%d", len(bindings))
+		placeholder := fmt.Sprintf("__GH_AW_DETECTION_TARGET_VALUE_%d__", len(bindings))
 		bindings = append(bindings, detectionTargetConfigBinding{
-			Env:   envName,
-			Path:  path,
-			Value: value,
+			Env:         envName,
+			Path:        path,
+			Value:       value,
+			Placeholder: placeholder,
+			Provider:    provider,
+			Field:       field,
+			Key:         key,
 		})
-		return fmt.Sprintf("__GH_AW_DETECTION_TARGET_VALUE_%d__", len(bindings)-1)
 	}
 
-	targets := cloned.Sandbox.Agent.Targets
+	targets := data.Sandbox.Agent.Targets
 	for _, provider := range sliceutil.SortedKeys(targets) {
 		target := targets[provider]
 		if target == nil {
 			continue
 		}
-		target.AuthHeader = addBinding([]string{"apiProxy", "targets", provider, "authHeader"}, target.AuthHeader)
-		target.AuthScheme = addBinding([]string{"apiProxy", "targets", provider, "authScheme"}, target.AuthScheme)
+		addBinding(provider, "authHeader", "", []string{"apiProxy", "targets", provider, "authHeader"}, target.AuthHeader)
+		addBinding(provider, "authScheme", "", []string{"apiProxy", "targets", provider, "authScheme"}, target.AuthScheme)
 		if provider != "copilot" {
 			continue
 		}
 		for _, key := range sliceutil.SortedKeys(target.ExtraHeaders) {
-			target.ExtraHeaders[key] = addBinding([]string{"apiProxy", "targets", provider, "extraHeaders", key}, target.ExtraHeaders[key])
+			addBinding(provider, "extraHeaders", key, []string{"apiProxy", "targets", provider, "extraHeaders", key}, target.ExtraHeaders[key])
 		}
 		for _, key := range sliceutil.SortedKeys(target.ExtraBodyFields) {
-			target.ExtraBodyFields[key] = addBinding([]string{"apiProxy", "targets", provider, "extraBodyFields", key}, target.ExtraBodyFields[key])
+			addBinding(provider, "extraBodyFields", key, []string{"apiProxy", "targets", provider, "extraBodyFields", key}, target.ExtraBodyFields[key])
 		}
-		target.SessionId = addBinding([]string{"apiProxy", "targets", provider, "sessionId"}, target.SessionId)
+		addBinding(provider, "sessionId", "", []string{"apiProxy", "targets", provider, "sessionId"}, target.SessionId)
 	}
-	return &cloned, bindings
+	return bindings
 }
 
 func buildDetectionTargetConfigPatch(bindings []detectionTargetConfigBinding) string {
@@ -610,8 +616,8 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	}
 
 	pins := c.pinServicesFor(engines)
-	runtimeData, targetBindings := prepareDetectionTargetConfig(data, engineID)
-	threatDetectionData := engines.newDetectionEngineRun(runtimeData, engine, pins)
+	targetBindings := prepareDetectionTargetConfig(data, engineID)
+	threatDetectionData := engines.newDetectionEngineRun(data, engine, pins)
 	// The bundled launcher selects its protocol by ID, even if an import
 	// replaced the workflow's runtime adapter under that same ID.
 	builtin := builtinEngine(engineID)
@@ -717,16 +723,17 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		}
 	}
 	awfConfig := AWFCommandConfig{
-		EngineName:          engineID,
-		EngineCommand:       threatDetectCmd,
-		LogFile:             constants.ThreatDetectionLogPath,
-		StreamOutput:        true,
-		Run:                 threatDetectionData,
-		ExcludeEnvVarNames:  excludeEnvVarNames,
-		AllowedDomains:      allowedDomains,
-		PathSetup:           pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
-		ConfigFilePostSetup: buildDetectionTargetConfigPatch(targetBindings),
-		actionPins:          pins,
+		EngineName:                    engineID,
+		EngineCommand:                 threatDetectCmd,
+		LogFile:                       constants.ThreatDetectionLogPath,
+		StreamOutput:                  true,
+		Run:                           threatDetectionData,
+		ExcludeEnvVarNames:            excludeEnvVarNames,
+		AllowedDomains:                allowedDomains,
+		PathSetup:                     pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
+		ConfigFilePostSetup:           buildDetectionTargetConfigPatch(targetBindings),
+		detectionTargetConfigBindings: targetBindings,
+		actionPins:                    pins,
 	}
 	command := BuildAWFCommand(awfConfig)
 	command = injectComponentExecutionStartedInShellScript(command, "detection", detectionExecutionEvidencePath)
