@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestCustomAWFConfiguration(t *testing.T) {
@@ -17,27 +19,17 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		}
 
 		step := generateAWFInstallationStep("", agentConfig)
-		stepStr := strings.Join(step, "\n")
-
-		// Step should be empty (installation skipped)
-		if len(step) > 0 {
+		if step != nil {
 			t.Error("Expected installation step to be skipped when custom command is specified")
-		}
-
-		// Verify no curl commands
-		if strings.Contains(stepStr, "curl") {
-			t.Error("Should not contain curl command when custom command is specified")
 		}
 	})
 
 	t.Run("nil agent config uses standard installation", func(t *testing.T) {
 		step := generateAWFInstallationStep("", nil)
-		stepStr := strings.Join(step, "\n")
-
-		// Step should not be empty
-		if len(step) == 0 {
-			t.Error("Expected installation step to be generated when no agent config is provided")
+		if step == nil {
+			t.Fatal("Expected installation step to be generated when no agent config is provided")
 		}
+		stepStr := workflowyaml.SharedSteps(step)
 
 		// Should contain reference to installation script
 		if !strings.Contains(stepStr, "install_awf_binary.sh") {
@@ -51,12 +43,10 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		}
 
 		step := generateAWFInstallationStep("", agentConfig)
-		stepStr := strings.Join(step, "\n")
-
-		// Step should not be empty
-		if len(step) == 0 {
-			t.Error("Expected installation step to be generated when command is not specified")
+		if step == nil {
+			t.Fatal("Expected installation step to be generated when command is not specified")
 		}
+		stepStr := workflowyaml.SharedSteps(step)
 
 		// Should contain reference to installation script
 		if !strings.Contains(stepStr, "install_awf_binary.sh") {
@@ -70,11 +60,10 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		}
 
 		step := generateAWFInstallationStep("", agentConfig)
-		stepStr := strings.Join(step, "\n")
-
-		if len(step) == 0 {
-			t.Error("Expected installation step to be generated for the default docker profile")
+		if step == nil {
+			t.Fatal("Expected installation step to be generated for the default docker profile")
 		}
+		stepStr := workflowyaml.SharedSteps(step)
 
 		if !strings.Contains(stepStr, "install_awf_binary.sh") {
 			t.Error("Should contain reference to install_awf_binary.sh script")
@@ -92,7 +81,7 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		}
 
 		step := generateAWFInstallationStep("", agentConfig)
-		stepStr := strings.Join(step, "\n")
+		stepStr := workflowyaml.SharedSteps(step)
 
 		if strings.Contains(stepStr, "--rootless") {
 			t.Error("Should not contain --rootless flag for a privileged runtime profile")
@@ -108,11 +97,10 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		}
 
 		step := generateAWFInstallationStep("", agentConfig)
-		stepStr := strings.Join(step, "\n")
-
-		if len(step) == 0 {
-			t.Error("Expected installation step to be generated for the docker-sudo-iptables profile")
+		if step == nil {
+			t.Fatal("Expected installation step to be generated for the docker-sudo-iptables profile")
 		}
+		stepStr := workflowyaml.SharedSteps(step)
 
 		if !strings.Contains(stepStr, "install_awf_binary.sh") {
 			t.Error("Should contain reference to install_awf_binary.sh script")

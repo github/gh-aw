@@ -55,4 +55,3 @@ func getEngineArtifactPaths(engine CodingAgentEngine) []string {
 	outputFiles = append(outputFiles, RedactedURLsLogPath)
 	return outputFiles
 }
-

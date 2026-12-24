@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestBootstrapReleasePinsMatchCompilerDefaults(t *testing.T) {
@@ -38,7 +39,7 @@ func TestBootstrapReleasePinsMatchCompilerDefaults(t *testing.T) {
 
 func TestDockerComposeBootstrapIntegrity(t *testing.T) {
 	t.Parallel()
-	step := strings.Join(generateDockerComposeInstallStep(), "\n")
+	step := workflowyaml.SharedSteps(generateDockerComposeInstallStep())
 	for _, expected := range []string{
 		"        shell: bash\n        run: |",
 		`--proto '=https' --proto-redir '=https'`,
@@ -62,7 +63,7 @@ func TestDockerComposeBootstrapIntegrity(t *testing.T) {
 func TestAWFInstallationStepDefaultVersion(t *testing.T) {
 	t.Run("uses default version when no version specified", func(t *testing.T) {
 		step := generateAWFInstallationStep("", nil)
-		stepStr := strings.Join(step, "\n")
+		stepStr := workflowyaml.SharedSteps(step)
 
 		expectedVersion := string(constants.DefaultFirewallVersion)
 
@@ -90,7 +91,7 @@ func TestAWFInstallationStepDefaultVersion(t *testing.T) {
 	t.Run("uses specified version when provided", func(t *testing.T) {
 		customVersion := "v0.2.0"
 		step := generateAWFInstallationStep(customVersion, nil)
-		stepStr := strings.Join(step, "\n")
+		stepStr := workflowyaml.SharedSteps(step)
 
 		// Verify custom version is passed to the script
 		if !strings.Contains(stepStr, customVersion) {

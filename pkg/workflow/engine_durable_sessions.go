@@ -98,7 +98,7 @@ func durableSessionStep(engine, operation string) actions.RunStep {
 }
 
 func (e *ClaudeEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(newMainEngineRun(data, actionPinServices{}, nil), logFile, actionPinServices{}, nil)
+	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
 }
 
 func (e *ClaudeEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
@@ -106,7 +106,7 @@ func (e *ClaudeEngine) getDurableExecutionPlan(data *EngineRun, logFile string, 
 }
 
 func (e *CodexEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(newMainEngineRun(data, actionPinServices{}, nil), logFile, actionPinServices{}, nil)
+	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
 }
 
 func (e *CodexEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
@@ -114,7 +114,7 @@ func (e *CodexEngine) getDurableExecutionPlan(data *EngineRun, logFile string, p
 }
 
 func (e *CopilotEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(newMainEngineRun(data, actionPinServices{}, nil), logFile, actionPinServices{}, nil)
+	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
 }
 
 func (e *CopilotEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
@@ -122,7 +122,7 @@ func (e *CopilotEngine) getDurableExecutionPlan(data *EngineRun, logFile string,
 }
 
 func (e *GeminiEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(newMainEngineRun(data, actionPinServices{}, nil), logFile, actionPinServices{}, nil)
+	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
 }
 
 func (e *GeminiEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
@@ -130,7 +130,7 @@ func (e *GeminiEngine) getDurableExecutionPlan(data *EngineRun, logFile string, 
 }
 
 func (e *AgyEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(newMainEngineRun(data, actionPinServices{}, nil), logFile, actionPinServices{}, nil)
+	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
 }
 
 func (e *AgyEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {
@@ -138,7 +138,7 @@ func (e *AgyEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pin
 }
 
 func (e *PiEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(newMainEngineRun(data, actionPinServices{}, nil), logFile, actionPinServices{}, nil)
+	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
 }
 
 func (e *PiEngine) getDurableExecutionPlan(data *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {

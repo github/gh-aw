@@ -144,7 +144,7 @@ func TestPipInstallationRendering(t *testing.T) {
 	assert.Contains(t, rendered, "--only-binary=:all: --require-hashes")
 	assert.NotContains(t, rendered, "--no-deps", "pip must resolve dependencies so an incomplete lock fails")
 	assert.Contains(t, rendered, `GH_AW_PYTHON_PACKAGE_VERSION: "1.3.0"`, "engine.version overrides are verified against the lock at runtime")
-	assert.Contains(t, rendered, "GH_AW_PYTHON_PACKAGES: /tmp/gh-aw/agent/py-agent-python/site-packages")
+	assert.Contains(t, rendered, `GH_AW_PYTHON_PACKAGES: "/tmp/gh-aw/agent/py-agent-python/site-packages"`)
 	assert.Contains(t, rendered, "Verify Py Agent installation")
 	assert.Empty(t, engine.GetSecretValidationStep(data))
 

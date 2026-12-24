@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
@@ -12,19 +13,17 @@ import (
 )
 
 func TestImportedDetectorGuardPreservesNestedFields(t *testing.T) {
-	step := GitHubActionStep{"      - name: setup", "        with:", "          if: unchanged"}
-	for _, condition := range []string{"", "${{ success() || cancelled() }}"} {
-		input := append(GitHubActionStep{}, step...)
-		want := detectionStepCondition
-		if condition != "" {
-			input = append(input, "        if: "+condition)
-			want += " && (success() || cancelled())"
-		}
-		var parsed []map[string]any
-		require.NoError(t, yamlparser.Unmarshal([]byte(strings.Join(installStep{lines: input}.withCondition(detectionStepCondition).lines, "\n")), &parsed))
-		require.Equal(t, want, parsed[0]["if"])
-		require.Equal(t, map[string]any{"if": "unchanged"}, parsed[0]["with"])
-	}
+	installer := actions.ActionStep{Uses: "example/setup@v1"}
+	installer.If = actions.Context("success() || cancelled()")
+	installer.SetWith("if", actions.Literal("unchanged"))
+	gated := installStep{typed: installer}.withCondition(detectionStepCondition)
+	require.Equal(t, detectionStepCondition+" && (success() || cancelled())", gated.condition)
+	require.Contains(t, renderedSharedStep(gated.typed), "if: unchanged")
+	require.Equal(t, actions.Context("success() || cancelled()"), installer.If)
+
+	run := installStep{typed: actions.RunStep{Run: "echo 'if: unchanged'"}}.withCondition(detectionStepCondition)
+	require.Equal(t, detectionStepCondition, run.condition)
+	require.Contains(t, renderedSharedStep(run.typed), "if: unchanged")
 }
 
 func TestDetectorInstallationUsesReportedRoles(t *testing.T) {

@@ -57,9 +57,11 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 				require.NotContains(t, text, "Install Pi durable")
 				require.NotContains(t, text, "pi_durable_")
 				if engine == "copilot" {
-					assertStepOrderInSection(t, agent, marker, "Collect Copilot durable session files")
+					assertStepOrderInSection(t, agent, marker, "Collect Copilot durable session files",
+						"Copy Copilot session state files to logs", "Scope Copilot session logs to current run",
+						"id: stage_durable_files", "id: redact_secrets")
 					require.Contains(t, text, "steps.capture_durable_sessions.outcome == 'success'")
-					require.Contains(t, text, "Scope Copilot session logs to current run")
+					require.Contains(t, text, "steps.redact_secrets.outputs.durable_checkpoint_safe != 'false'")
 				} else {
 					require.NotContains(t, text, "steps.capture_durable_sessions")
 				}

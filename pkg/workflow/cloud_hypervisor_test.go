@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +25,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("KVM access step", func(t *testing.T) {
 		step := generateCloudHypervisorKVMAccessStep()
 		require.NotEmpty(t, step)
-		content := strings.Join(step, "\n")
+		content := workflowyaml.SharedSteps(step)
 		assert.Contains(t, content, "Grant runner access to KVM")
 		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_kvm_access.sh")
@@ -33,7 +34,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("host preflight step", func(t *testing.T) {
 		step := generateCloudHypervisorHostPreflightStep(nil)
 		require.NotEmpty(t, step)
-		content := strings.Join(step, "\n")
+		content := workflowyaml.SharedSteps(step)
 		assert.Contains(t, content, "Check host eligibility for cloud-hypervisor")
 		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_host_preflight.sh")
@@ -42,10 +43,10 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("bundle setup step", func(t *testing.T) {
 		step := generateCloudHypervisorBundleSetupStep("v0.28.1")
 		require.NotEmpty(t, step)
-		content := strings.Join(step, "\n")
+		content := workflowyaml.SharedSteps(step)
 		assert.Contains(t, content, "Download and verify cloud-hypervisor bundle")
 		assert.Contains(t, content, "id: cloud-hypervisor-bundle")
-		assert.Contains(t, content, "GH_AW_AWF_VERSION: v0.28.1")
+		assert.Contains(t, content, `GH_AW_AWF_VERSION: "v0.28.1"`)
 		assert.Contains(t, content, "cloud_hypervisor_setup_bundle.sh")
 		assert.NotContains(t, content, "if:", "both runner profiles must verify the release bundle")
 	})
@@ -94,7 +95,7 @@ func TestCloudHypervisorEnclaveInstallerPreservesChecksums(t *testing.T) {
 			agent := data.Sandbox.Agent
 			agent.Runtime = runtime
 			agent.ChecksumsSHA256 = strings.Repeat("a", 64)
-			step := strings.Join(generateAWFInstallationStepForWorkflow("v0.30.0", NewMainEngineRun(data)), "\n")
+			step := stepsToString(generateAWFInstallationStepForWorkflow("v0.30.0", NewMainEngineRun(data)).actions())
 			assert.Contains(t, step, `install_awf_binary.sh" v0.30.0 --checksums-sha256 `+agent.ChecksumsSHA256)
 			assert.NotContains(t, step, "--rootless")
 			assert.Equal(t, runtime, agent.Runtime)

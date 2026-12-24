@@ -192,8 +192,8 @@ Run the workflow.
 	require.NoError(t, err)
 	lockText := string(lockContent)
 	assert.Contains(t, lockText, "name: Checkout agent plugin org/plugin")
-	assert.Contains(t, lockText, "ref: 2222222222222222222222222222222222222222")
-	assert.NotContains(t, lockText, "ref: 1111111111111111111111111111111111111111")
+	assert.Contains(t, lockText, `ref: "2222222222222222222222222222222222222222"`)
+	assert.NotContains(t, lockText, "1111111111111111111111111111111111111111")
 	assert.Equal(t, 1, strings.Count(lockText, "name: Checkout agent plugin org/plugin"))
 	assert.Equal(t, 1, strings.Count(lockText, "name: Install agent plugin org/plugin"))
 }
@@ -314,10 +314,11 @@ func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
 	}
 	var generated strings.Builder
 
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
+	built := new(agentResult)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(built, new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
 
-	output := generated.String()
+	output := renderAgentSteps(t, built, generated.String())
 	engineInstallIndex := strings.Index(output, "name: Install GitHub Copilot CLI")
 	pluginCheckoutIndex := strings.Index(output, "name: Checkout agent plugin")
 	pluginInstallIndex := strings.Index(output, "name: Install agent plugin")
@@ -392,7 +393,7 @@ func TestCodexPluginInstallation(t *testing.T) {
 		assert.Contains(t, install, `codex plugin add "$PLUGIN_NAME@gh-aw-plugin-0"`)
 		assert.Contains(t, install, pluginInstallationsPath)
 		assert.Less(t, strings.Index(install, `codex plugin add`), strings.Index(install, "jq -cn"))
-		assert.Contains(t, install, "CODEX_HOME: /tmp/gh-aw/mcp-config")
+		assert.Contains(t, install, `CODEX_HOME: "/tmp/gh-aw/mcp-config"`)
 		assert.NotContains(t, checkout, pluginInstallationsPath)
 	})
 

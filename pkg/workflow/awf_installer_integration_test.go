@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestDefaultFirewallReleaseHasReviewedPin(t *testing.T) {
@@ -40,7 +42,7 @@ func TestAWFInstallerDoesNotReceiveGitHubToken(t *testing.T) {
 	t.Parallel()
 	data := &WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}}
 	steps := map[string]string{
-		"agent":    strings.Join(generateAWFInstallationStepForWorkflow("", NewMainEngineRun(data)), "\n"),
+		"agent":    stepsToString(generateAWFInstallationStepForWorkflow("", NewMainEngineRun(data)).actions()),
 		"detector": renderedSharedStep(NewCompiler().standaloneSteps().buildInstallAWFForExternalDetectorStep(data)),
 	}
 	for name, step := range steps {
@@ -155,9 +157,9 @@ func TestDockerEnclaveHelperInstallerContract(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			pin := strings.Repeat("a", 64)
 			step := generateDockerEnclaveStorageHelperInstallStep(version, &AgentSandboxConfig{ChecksumsSHA256: pin})
-			text := strings.Join(step, "\n")
+			text := workflowyaml.SharedSteps(step)
 			for _, required := range []string{
-				"AWF_HELPER_CHECKSUMS_SHA256: " + pin,
+				`AWF_HELPER_CHECKSUMS_SHA256: "` + pin + `"`,
 				`verify_release_digest "$install_dir/checksums.txt" "$checksums_sha256"`,
 				`$2 == "enclave-storage-helper.py"`,
 				`verify_release_digest "$install_dir/enclave-storage-helper.py" "$helper_sha256"`,
@@ -179,7 +181,7 @@ func TestDockerEnclaveHelperInstallerContract(t *testing.T) {
 			if version == "" {
 				expectedVersion = string(constants.DefaultFirewallVersion)
 			}
-			if !strings.Contains(text, "AWF_HELPER_VERSION: "+expectedVersion) {
+			if !strings.Contains(text, `AWF_HELPER_VERSION: "`+expectedVersion+`"`) {
 				t.Error("helper must use the orchestrator's pinned release")
 			}
 			for _, forbidden := range []string{
@@ -202,17 +204,8 @@ func TestDockerEnclaveHelperInstallerContract(t *testing.T) {
 			if protectedDigest < 0 || protectedDigest > privilegedInstall {
 				t.Fatal("the root-owned installer copy must be verified before execution")
 			}
-			var run []string
-			for _, line := range step {
-				if strings.HasPrefix(line, "          ") && len(run) > 0 {
-					run = append(run, strings.TrimPrefix(line, "          "))
-				}
-				if line == "        run: |" {
-					run = append(run, "")
-				}
-			}
 			cmd := exec.Command("bash", "-n")
-			cmd.Stdin = strings.NewReader(strings.Join(run, "\n"))
+			cmd.Stdin = strings.NewReader(step.(actions.RunStep).Run)
 			if output, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("helper installer shell syntax: %v: %s", err, output)
 			}
@@ -231,11 +224,11 @@ func TestDockerEnclaveHelperInstallerContract(t *testing.T) {
 			}
 		})
 	}
-	if step := generateDockerEnclaveStorageHelperInstallStep("", &AgentSandboxConfig{Command: "custom-awf"}); len(step) != 0 {
+	if step := generateDockerEnclaveStorageHelperInstallStep("", &AgentSandboxConfig{Command: "custom-awf"}); step != nil {
 		t.Fatal("custom AWF commands must not install an upstream helper")
 	}
 	for _, version := range []string{"v0.28.62", "v0.29.0", "v0.29.4", "0.29.4"} {
-		if step := generateDockerEnclaveStorageHelperInstallStep(version, nil); len(step) != 0 {
+		if step := generateDockerEnclaveStorageHelperInstallStep(version, nil); step != nil {
 			t.Errorf("legacy %s must not install a helper", version)
 		}
 	}
@@ -247,7 +240,7 @@ func TestDockerEnclaveInstallerWrapperKeepsOrchestratorRootless(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			data := enclaveWorkflowData(true, false, 30, 0)
 			data.Network.Firewall.Version = version
-			step := strings.Join(generateAWFInstallationStepForWorkflow(version, NewMainEngineRun(data)), "\n")
+			step := stepsToString(generateAWFInstallationStepForWorkflow(version, NewMainEngineRun(data)).actions())
 			expectedVersion := version
 			if expectedVersion == "" {
 				expectedVersion = string(constants.DefaultFirewallVersion)

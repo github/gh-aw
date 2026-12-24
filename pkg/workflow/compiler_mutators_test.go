@@ -177,7 +177,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	}, data, ActionModeRelease, first)
 	collectDockerImagesWithPins(map[string]any{
 		"custom": map[string]any{"type": "stdio", "container": "example/retry:v1"},
-	}, data, ActionModeRelease, setup.actionPins)
+	}, data, ActionModeRelease, run.pinServices())
 	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, run.compilerGeneratedActionRefs(data, nil))
 	var header strings.Builder
 	inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})

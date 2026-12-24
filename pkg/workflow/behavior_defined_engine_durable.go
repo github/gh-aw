@@ -9,7 +9,7 @@ import (
 var durableDependencyVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$`)
 
 func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	return e.getDurableExecutionPlan(newMainEngineRun(data, actionPinServices{}, nil), logFile, actionPinServices{}, nil)
+	return e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil)
 }
 
 func (e *BehaviorDefinedEngine) getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error) {

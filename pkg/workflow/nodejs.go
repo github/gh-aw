@@ -289,11 +289,8 @@ func appendAWFInstallationSteps(steps installation, workflowData *EngineRun, inc
 		awfVersion = firewallConfig.Version
 	}
 
-	steps = steps.appendActions(appendCloudHypervisorSetupSteps(nil, workflowData)...)
-
-	if awfInstall := generateAWFInstallationStepForWorkflow(awfVersion, workflowData); len(awfInstall) > 0 {
-		steps = append(steps, installStep{kind: installAWF, lines: awfInstall})
-	}
+	steps = appendCloudHypervisorSetupSteps(steps, workflowData)
+	steps = append(steps, generateAWFInstallationStepForWorkflow(awfVersion, workflowData)...)
 
 	// Install Docker Compose plugin for ARC/DinD runners where it may not be pre-installed.
 	if includeCompose && isArcDindTopology(workflowData) {
