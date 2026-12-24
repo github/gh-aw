@@ -396,6 +396,9 @@ jobs:
     steps:
       - name: My main step
         run: echo "main"
+      - name: Sandboxed step
+        run: echo "sandbox"
+        network: {}
 ---
 
 # Orchestrator Workflow
@@ -415,18 +418,14 @@ jobs:
 	section := extractJobSection(yamlStr, "orchestrator")
 	require.NotEmpty(t, section)
 
-	// Expected order:
-	// 1. Configure GH_HOST for enterprise compatibility
-	// 2. Create cache-memory directory (restore-memory)
-	// 3. Restore cache-memory (restore-memory)
-	// 4. My pre-step (pre-steps)
-	// 5. My main step (steps)
 	assertStepOrderInSection(t, section,
 		"- name: Configure GH_HOST for enterprise compatibility",
 		"- name: Create cache-memory directory",
 		"- name: Restore cache-memory",
+		"- name: Setup Scripts",
 		"- name: My pre-step",
 		"- name: My main step",
+		"- name: Sandboxed step",
 	)
 }
 

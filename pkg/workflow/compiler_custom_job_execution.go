@@ -152,16 +152,18 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	if hasRestoreMemory && restoreMemCfg.DriveMemory {
 		result.storage.drive = PermissionRead
 	}
-	if hasSandboxedRunSteps && len(setup.stepSlots) == 0 {
-		setup = c.workflowSetup(c.engines, data, jobSetup{jobName: jobName})
-	}
-	result.setup = setup.requirements
 	scaffold := []actions.Step{generateGHESHostConfigurationStep(container)}
 	scaffold = append(scaffold, setup.generatedSteps()...)
 	scaffold = append(scaffold, memory...)
 	if hasSandboxedRunSteps {
+		// Cache-only restores precede setup when only the sandbox needs it.
+		if len(setup.stepSlots) == 0 {
+			setup = c.workflowSetup(c.engines, data, jobSetup{jobName: jobName})
+			scaffold = append(scaffold, setup.generatedSteps()...)
+		}
 		scaffold = append(scaffold, sandboxedRunAWFInstallStep(data))
 	}
+	result.setup = setup.requirements
 	if defaults {
 		isolateCustomJobRunSteps(scaffold, container)
 	}
