@@ -1,6 +1,11 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/constants"
+import (
+	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+)
 
 // Roslyn runs on a pinned .NET SDK. The SDK provides the MSBuild that Roslyn's build host uses for
 // a design-time build of the MCP backend's generated source-only project; structural diffs open
@@ -33,8 +38,8 @@ var csharpLSPMCPBackend = lspMCPBackend{
 	Mounts: func(*WorkflowData) []string {
 		return []string{csharpMCPDir + "/dotnet:/dotnet:ro", csharpMCPDir + "/roslyn:/roslyn:ro", csharpMCPDir + "/native:/csharp-native:ro"}
 	},
-	InstallSteps: func(*WorkflowData) []GitHubActionStep {
-		return []GitHubActionStep{csharpInstallStep("Install pinned Roslyn C# language server for LSP MCP", csharpMCPDir)}
+	InstallSteps: func(lspInstallOptions) []actions.RunStep {
+		return []actions.RunStep{csharpInstallStep("Install pinned Roslyn C# language server for LSP MCP", csharpMCPDir)}
 	},
 	MemoryMB: 2048,
 	TmpfsMB:  256,
@@ -45,43 +50,38 @@ var csharpLSPMCPBackend = lspMCPBackend{
 const csharpAnalysisDir = lspAnalysisDir + "/csharp"
 
 // csharpInstallStep verifies and extracts the SDK, Roslyn, and native libraries outside the checkout.
-func csharpInstallStep(name, root string) GitHubActionStep {
-	step := GitHubActionStep{
-		"      - name: " + name,
-		"        shell: bash --noprofile --norc -eo pipefail {0}",
-		"        timeout-minutes: 10",
-		"        env:",
-		"          BASH_ENV: ''",
-		"        run: |",
-		`          root="` + root + `"`,
-		`          rm -rf "$root"`,
-		`          mkdir -p "$root/dotnet" "$root/roslyn" "$root/native" "$root/download"`,
-		`          case "$RUNNER_ARCH" in`,
+func csharpInstallStep(name, root string) actions.RunStep {
+	lines := []string{
+		`root="` + root + `"`,
+		`rm -rf "$root"`,
+		`mkdir -p "$root/dotnet" "$root/roslyn" "$root/native" "$root/download"`,
+		`case "$RUNNER_ARCH" in`,
 	}
 	for _, pin := range csharpMCPPins {
-		step = append(step,
-			`            `+pin.arch+`) rid=`+pin.rid+`; multiarch=`+pin.multiarch+`; sdk_sha512=`+pin.sdkSHA512+`; roslyn_sha256=`+pin.roslynSHA256+`; ssl_snapshot_id=`+pin.sslSnapshotID+`; ssl_sha256=`+pin.sslSHA256+` ;;`)
+		lines = append(lines,
+			`  `+pin.arch+`) rid=`+pin.rid+`; multiarch=`+pin.multiarch+`; sdk_sha512=`+pin.sdkSHA512+`; roslyn_sha256=`+pin.roslynSHA256+`; ssl_snapshot_id=`+pin.sslSnapshotID+`; ssl_sha256=`+pin.sslSHA256+` ;;`)
 	}
 	packageID := "roslyn-language-server.$rid"
-	return append(step,
-		`            *) echo "::error::C# LSP support requires an X64 or ARM64 Linux runner"; exit 1 ;;`,
-		`          esac`,
-		`          sdk="$root/download/dotnet-sdk.tar.gz"`,
-		`          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$sdk" "https://builds.dotnet.microsoft.com/dotnet/Sdk/`+dotnetMCPSDKVersion+`/dotnet-sdk-`+dotnetMCPSDKVersion+`-$rid.tar.gz"`,
-		`          echo "$sdk_sha512  $sdk" | sha512sum -c -`,
-		`          tar -xzf "$sdk" -C "$root/dotnet" --no-same-owner`,
-		`          nupkg="$root/download/roslyn.nupkg"`,
-		`          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$nupkg" "`+roslynMCPFeed+`/`+packageID+`/`+roslynMCPVersion+`/`+packageID+`.`+roslynMCPVersion+`.nupkg"`,
-		`          echo "$roslyn_sha256  $nupkg" | sha256sum -c -`,
-		`          unzip -q "$nupkg" "tools/net10.0/$rid/*" -d "$root/download/roslyn"`,
-		`          cp -R "$root/download/roslyn/tools/net10.0/$rid/." "$root/roslyn/"`,
-		`          ssl="$root/download/libssl3.deb"`,
-		`          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "$ssl" "`+debianSnapshotFiles+`$ssl_snapshot_id"`,
-		`          echo "$ssl_sha256  $ssl" | sha256sum -c -`,
-		`          dpkg-deb --extract "$ssl" "$root/download/ssl"`,
-		`          install -m 0644 "$root/download/ssl/usr/lib/$multiarch/libssl.so.3" "$root/download/ssl/usr/lib/$multiarch/libcrypto.so.3" "$root/native/"`,
-		`          rm -rf "$root/download"`,
-		`          test -f "$root/roslyn/Microsoft.CodeAnalysis.LanguageServer.dll" && test -x "$root/dotnet/dotnet"`,
-		`          chmod -R a+rX "$root"`,
+	lines = append(lines,
+		`  *) echo "::error::C# LSP support requires an X64 or ARM64 Linux runner"; exit 1 ;;`,
+		`esac`,
+		`sdk="$root/download/dotnet-sdk.tar.gz"`,
+		`curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$sdk" "https://builds.dotnet.microsoft.com/dotnet/Sdk/`+dotnetMCPSDKVersion+`/dotnet-sdk-`+dotnetMCPSDKVersion+`-$rid.tar.gz"`,
+		`echo "$sdk_sha512  $sdk" | sha512sum -c -`,
+		`tar -xzf "$sdk" -C "$root/dotnet" --no-same-owner`,
+		`nupkg="$root/download/roslyn.nupkg"`,
+		`curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$nupkg" "`+roslynMCPFeed+`/`+packageID+`/`+roslynMCPVersion+`/`+packageID+`.`+roslynMCPVersion+`.nupkg"`,
+		`echo "$roslyn_sha256  $nupkg" | sha256sum -c -`,
+		`unzip -q "$nupkg" "tools/net10.0/$rid/*" -d "$root/download/roslyn"`,
+		`cp -R "$root/download/roslyn/tools/net10.0/$rid/." "$root/roslyn/"`,
+		`ssl="$root/download/libssl3.deb"`,
+		`curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 -o "$ssl" "`+debianSnapshotFiles+`$ssl_snapshot_id"`,
+		`echo "$ssl_sha256  $ssl" | sha256sum -c -`,
+		`dpkg-deb --extract "$ssl" "$root/download/ssl"`,
+		`install -m 0644 "$root/download/ssl/usr/lib/$multiarch/libssl.so.3" "$root/download/ssl/usr/lib/$multiarch/libcrypto.so.3" "$root/native/"`,
+		`rm -rf "$root/download"`,
+		`test -f "$root/roslyn/Microsoft.CodeAnalysis.LanguageServer.dll" && test -x "$root/dotnet/dotnet"`,
+		`chmod -R a+rX "$root"`,
 	)
+	return pinnedLSPInstall(name, strings.Join(lines, "\n")+"\n", 10)
 }

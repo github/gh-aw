@@ -372,7 +372,6 @@ func GetMicroVMNpmCLIPathSetup(workflowData *EngineRun) string {
 // By default, npm install scripts are disabled to prevent pre/post install
 // scripts from executing (supply chain security). Pass options.RunInstallScripts=true to allow scripts.
 func GenerateNpmInstallStepsWithScope(packageName, version, stepName, cacheKeyPrefix string, options NPMInstallOptions) []GitHubActionStep {
-	days, cooldownEnabled := npmInstallCooldownDays(options)
 	nodejsLog.Printf("Generating npm install steps: package=%s, version=%s, includeNodeSetup=%v, isGlobal=%v, runInstallScripts=%v", packageName, version, options.IncludeNodeSetup, options.IsGlobal, options.RunInstallScripts)
 
 	var steps []GitHubActionStep
@@ -383,7 +382,11 @@ func GenerateNpmInstallStepsWithScope(packageName, version, stepName, cacheKeyPr
 		steps = append(steps, GenerateNodeJsSetupStep())
 	}
 
-	// Add npm install step
+	return append(steps, workflowyaml.EngineStep(npmInstallStep(packageName, version, stepName, options)))
+}
+
+func npmInstallStep(packageName, version, stepName string, options NPMInstallOptions) actions.RunStep {
+	days, cooldownEnabled := npmInstallCooldownDays(options)
 	globalFlag := ""
 	if options.IsGlobal {
 		globalFlag = "-g "
@@ -407,7 +410,7 @@ func GenerateNpmInstallStepsWithScope(packageName, version, stepName, cacheKeyPr
 	if cooldownEnabled {
 		step.SetEnv("NPM_CONFIG_MIN_RELEASE_AGE", actions.Literal(strconv.Itoa(days)))
 	}
-	return append(steps, workflowyaml.EngineStep(step))
+	return step
 }
 
 func npmInstallCooldownDays(options NPMInstallOptions) (int, bool) {

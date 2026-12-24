@@ -1,6 +1,9 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/constants"
+import (
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+)
 
 const (
 	rustLSPDir     = constants.GhAwRootDirShell + "/lsp-mcp/rust"
@@ -11,13 +14,6 @@ const (
 )
 
 // generateRustLSPInstallStep provisions only the trusted standalone server, not a Rust toolchain.
-func generateRustLSPInstallStep() GitHubActionStep {
-	return GitHubActionStep{
-		"      - name: Install pinned read-only Rust LSP",
-		"        shell: bash --noprofile --norc -eo pipefail {0}",
-		"        env:",
-		"          BASH_ENV: ''",
-		`        run: bash "` + SetupActionDestinationShell + `/install_rust_lsp.sh" ` + rustLSPVersion + " " + rustLSPSHA256,
-		"        timeout-minutes: 5",
-	}
+func generateRustLSPInstallStep() actions.RunStep {
+	return pinnedLSPInstall("Install pinned read-only Rust LSP", `bash "`+SetupActionDestinationShell+`/install_rust_lsp.sh" `+rustLSPVersion+" "+rustLSPSHA256, 5)
 }

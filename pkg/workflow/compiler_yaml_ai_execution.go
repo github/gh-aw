@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 const (
@@ -450,17 +451,22 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	compilerYamlLog.Printf("Adding %d engine installation steps for %s", len(installSteps), engine.GetID())
 	c.emitRuntimeSetupSteps(result, yaml, installSteps, false)
 
-	lsp := buildLSPAgentSteps(data)
-	lsp.afterEngineInstall.writeTo(yaml)
+	for i, step := range buildLSPAgentSteps(data.EffectiveTools().LSP, lspInstallOptions{
+		windows:           isWindowsWSLRunner(data.RunsOn),
+		runInstallScripts: data.Runtimes.RunInstallScripts,
+		disableCooldown:   !resolveRuntimeCooldown(data, "node"),
+	}) {
+		result.insert(yaml, fmt.Sprintf("lsp-install-%d", i), step)
+	}
 	if _, ok := engine.(PluginInstallationProvider); ok {
 		result.addGenerated(yaml, c.generatePluginAuthTokenSteps(appTokens, data))
 		agentSteps(getEnginePluginInstallationStepsWithPins(engine, data, pins)).writeTo(yaml)
 	}
 	// A custom engine command skips the engine's own Node.js setup.
-	buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
+	result.addGenerated(yaml, buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
 		cooldownEnabled: resolveRuntimeCooldown(data, "node"),
-	}).afterPlugins.writeTo(yaml)
+	}))
 
 	// GH_AW_SAFE_OUTPUTS is now set at job level, no setup step needed
 
@@ -510,12 +516,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) {
-		generateRestoreInlineSubAgentsStep(in.engineBinding, yaml, data, routing)
+		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, ResolveEngineID(data), routing))
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || data.Skills.Enabled() {
-		in.generateRestoreInlineSkillsStep(yaml, data)
+		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(ResolveEngineID(data)))
 	}
 
 	// Add pre-agent-steps (if any) after base-branch restore but before MCP setup.
@@ -548,7 +554,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	return &preparedAgent{
 		data: data, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
 		inlineRouting: &routing,
-		afterAgent:    nvx.afterAgent, afterGatewayStop: lsp.afterGatewayStop,
+		afterAgent:    nvx.afterAgent,
 	}, nil
 }
 
@@ -630,13 +636,15 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
 	useSamples := c.settings.effectiveUseSamples(data)
-	var skills executionStepPair
+	var install, cleanupSkills actions.RunStep
 	if systemPromptMode(data) != "" && lazySystemPromptSupported(data, useSamples) {
-		skills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
+		install, cleanupSkills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
+		result.insert(yaml, "install-system-prompt-skills", install)
 	}
-	yaml.WriteString(skills.before)
 	c.generateEngineExecutionSteps(engines, yaml, agent, logFileFull)
-	yaml.WriteString(skills.after)
+	if cleanupSkills.Run != "" {
+		result.insert(yaml, "cleanup-system-prompt-skills", cleanupSkills)
+	}
 	yaml.WriteString(rateLimits.after)
 
 	for _, step := range agent.afterAgent {
@@ -683,7 +691,9 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// This ensures the gateway process is properly cleaned up
 	// The MCP gateway is always enabled, even when agent sandbox is disabled
 	c.generateStopMCPGateway(yaml, data)
-	agent.afterGatewayStop.writeTo(yaml)
+	if data.EffectiveTools().LSP.MCPEnabled() {
+		result.insert(yaml, "lsp-cleanup", removeLSPSnapshotStep())
+	}
 	if usesArcDindSafeOutputsExchange(data) {
 		result.insert(yaml, "arc-handoff", arcDindSafeOutputsHandoff())
 	}

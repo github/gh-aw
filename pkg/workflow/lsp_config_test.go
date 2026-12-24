@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/require"
@@ -269,9 +270,9 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 		},
 	}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
-	require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data))
+	require.Empty(t, NewLSPManager(data.Tools.LSP.AgentServers).generateInstallSteps(lspInstallOptions{pins: data.Tools.LSP.Pins}))
 	require.Empty(t, DetectRuntimeRequirements(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{AnalysisServers: data.Tools.LSP.AnalysisServers, StructuralDiffs: true}}}))
-	analysis := stepsToString(buildLSPAnalysisSetupSteps(data))
+	analysis := renderAnalysisSetup(data)
 	for _, expected := range []string{
 		"- name: Setup Go\n", "- name: Setup Node.js\n", "Install TypeScript LSP dependencies",
 		"Install Go LSP dependencies", "Install YAML LSP dependencies",
@@ -283,7 +284,7 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 		require.Equal(t, 1, strings.Count(analysis, expected), expected)
 	}
 	require.NotContains(t, analysis, "1.22.4")
-	require.Equal(t, 2, strings.Count(analysis, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
+	require.Equal(t, 2, strings.Count(analysis, "NPM_CONFIG_IGNORE_SCRIPTS: \"true\""))
 	require.Less(t, strings.Index(analysis, "- name: Setup Node.js"), strings.Index(analysis, "Install TypeScript LSP dependencies"))
 }
 
@@ -376,7 +377,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.Contains(t, settings, `"command":"custom-yaml"`)
 	require.Contains(t, settings, `"command":"pyright-langserver"`)
 	require.NotContains(t, settings, `".yaml"`)
-	agentSteps := stepsToString(NewLSPManager(data.Tools.LSP.AgentServers).GenerateInstallSteps(data))
+	agentSteps := renderLSPInstalls(NewLSPManager(data.Tools.LSP.AgentServers).generateInstallSteps(lspInstallOptions{pins: data.Tools.LSP.Pins}))
 	require.Contains(t, agentSteps, "yaml-language-server@1.16.0")
 	require.Contains(t, agentSteps, "pyright@1.1.398")
 	require.NotContains(t, resolved.AnalysisServers, "python")
@@ -384,7 +385,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.Contains(t, resolved.AnalysisServers["yaml"].FileExtensions, ".yaml")
 	data.Tools.LSP.AnalysisServers = resolved.AnalysisServers
 	data.Tools.LSP.StructuralDiffs = true
-	analysisSteps := stepsToString(buildLSPAnalysisSetupSteps(data))
+	analysisSteps := renderAnalysisSetup(data)
 	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
 	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
 	require.NotContains(t, analysisSteps, "pyright")
@@ -439,4 +440,17 @@ Inspect code.
 	require.Equal(t, "tools.lsp.servers", data.Tools.LSP.AgentConfigPath)
 	require.True(t, data.Tools.LSP.Enabled())
 	require.True(t, data.Tools.LSP.MCPEnabled())
+}
+
+func renderAnalysisSetup(data *WorkflowData) string {
+	runtimes, steps := buildLSPAnalysisSetupSteps(data.EffectiveTools().LSP)
+	return stepsToString(runtimes) + renderLSPInstalls(steps)
+}
+
+func renderLSPInstalls(steps []actions.RunStep) string {
+	var out strings.Builder
+	for _, step := range steps {
+		out.WriteString(renderedSharedStep(step))
+	}
+	return out.String()
 }

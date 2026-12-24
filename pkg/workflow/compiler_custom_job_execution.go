@@ -133,7 +133,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	// Parse restore-memory configuration.
 	// restore-memory injects read-only memory restore steps into the custom job.
 	// No write-back or commit steps are ever emitted for memory in custom jobs.
-	restoreMemCfg, err := extractRestoreMemoryConfig(configMap, jobName, data)
+	restoreMemCfg, err := extractRestoreMemoryConfig(configMap, jobName, data.EffectiveTools().Memory)
 	if err != nil {
 		return customJobSteps{}, err
 	}

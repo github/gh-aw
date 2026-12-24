@@ -12,11 +12,8 @@ import (
 // Before redaction, write legacy fragments in order and register typed steps
 // with agentResult so its secret scan sees both representations.
 type agentStepSlots struct {
-	afterEngineInstall agentSteps
-	afterPlugins       agentSteps
-	beforeMCPSetup     actions.RunStep
-	afterAgent         []actions.RunStep
-	afterGatewayStop   agentSteps
+	beforeMCPSetup actions.RunStep
+	afterAgent     []actions.RunStep
 }
 
 type executionStepPair struct {
@@ -45,7 +42,6 @@ type preparedAgent struct {
 	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
 	afterAgent       []actions.RunStep
-	afterGatewayStop agentSteps
 }
 
 type agentResult struct {

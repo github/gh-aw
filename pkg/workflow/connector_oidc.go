@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -44,34 +43,24 @@ func validateConnectorOIDC(alias string, registration ConnectorRegistration) err
 	return nil
 }
 
-func (c *compilation) connectorOIDCSteps(data *WorkflowData, routes []connectorRoute) []string {
-	var steps []string
+func connectorOIDCSteps(configs map[string]*WorkflowConnector, routes []connectorRoute, pin string) []actions.Step {
+	var steps []actions.Step
 	for _, route := range routes {
-		oidc := data.Connectors.Resolved[route.alias].OIDCTokens[route.name]
-		steps = append(steps,
-			fmt.Sprintf("      - name: Mint connector GitHub OIDC token %s/%s\n", route.alias, route.name),
-			"        id: "+connectorAppStepID(route.secret)+"\n")
-		if route.condition != "" {
-			steps = append(steps, route.condition)
-		}
-		steps = append(steps,
-			"        uses: "+c.getActionPin("actions/github-script")+"\n",
-			"        env:\n",
-			formatYAMLEnv("          ", "GH_AW_CONNECTOR_OIDC_AUDIENCE", oidc.Audience))
-		if route.condition != "" {
-			steps = append(steps, formatYAMLEnv("          ", "GH_AW_CONNECTOR_STAGED", route.staged))
-		}
-		steps = append(steps,
-			"        with:\n",
-			"          script: |\n",
-			"            const token = await core.getIDToken(process.env.GH_AW_CONNECTOR_OIDC_AUDIENCE);\n",
-			"            core.setSecret(token);\n",
-			"            core.setOutput('token', token);\n")
+		oidc := configs[route.alias].OIDCTokens[route.name]
+		step := actions.GitHubScript(pin, `const token = await core.getIDToken(process.env.GH_AW_CONNECTOR_OIDC_AUDIENCE);
+core.setSecret(token);
+core.setOutput('token', token);
+`)
+		step.Name = fmt.Sprintf("Mint connector GitHub OIDC token %s/%s", route.alias, route.name)
+		step.ID = actions.StepID(connectorAppStepID(route.secret))
+		step.SetEnv("GH_AW_CONNECTOR_OIDC_AUDIENCE", actions.Literal(oidc.Audience))
+		route.applyStaging(&step.StepOptions)
+		steps = append(steps, step)
 	}
 	return steps
 }
 
-func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *WorkflowData, selected connectorRoutes) {
+func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, selected connectorRoutes, inference bool, prefix string) {
 	for jobName, job := range jobs.ordered {
 		phase := "agent"
 		switch jobName {
@@ -82,8 +71,10 @@ func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *
 			continue
 		}
 		routes := selected[phase]
-		job.steps.Append(jobsteps.LegacyText(c.connectorAzureBrokerCleanupSteps(data, phase, routes.brokers), nil))
-		if (phase != "agent" || !usesConnectorInferenceOIDC(data)) &&
+		if len(routes.brokers) > 0 {
+			job.steps.Append(generatedSteps(connectorAzureBrokerCleanupSteps(c.getActionPin("actions/upload-artifact"), prefix, phase, routes.brokers)))
+		}
+		if (phase != "agent" || !inference) &&
 			len(routes.oidc)+len(routes.brokers) == 0 {
 			continue
 		}

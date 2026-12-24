@@ -160,7 +160,7 @@ func (setup setupResult) fragments() []string {
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
 	in := c.outputInputs(path)
-	in.routes = c.bindConnectorRoutes(data)
+	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 	return c.assembleConsolidatedSafeOutputsJob(in, data, name)
 }
 
@@ -181,7 +181,7 @@ func (c *jobBuilder) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name s
 
 func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
 	in := c.outputInputs(c.settings.markdownPath)
-	in.routes = c.bindConnectorRoutes(data)
+	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 	return c.assembleConclusionJob(in, data, name, outputs)
 }
 
@@ -226,7 +226,7 @@ func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool,
 
 func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
 	in := c.builderInputs()
-	in.routes = c.bindConnectorRoutes(data)
+	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 	job, result, err := in.buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
 	if err != nil {
 		return nil, nil, err
@@ -374,7 +374,7 @@ func TestExtractJobSection(t *testing.T) {
 
 func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, idMap bool) string {
 	entry, _ := dailyAICRepoMemoryEntry(data)
-	return buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID)
+	return renderedSharedStep(buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID))
 }
 
 func testRenderedList(list jobsteps.List) []string {
@@ -396,14 +396,30 @@ func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
 	return standaloneCheckoutMints(steps)
 }
 func (c *compilation) testRepoMemorySteps(tokens *appTokenOrigins, b *strings.Builder, data *WorkflowData, job string) {
-	var mixed agentResult
-	c.generateRepoMemorySteps(&mixed, tokens, b, data, job)
-	if len(mixed.insertions) == 0 {
-		return
-	}
-	fragments := testRenderedList(jobsteps.LegacyText([]string{b.String()}, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
-	b.Reset()
-	b.WriteString(strings.Join(fragments, ""))
+	b.WriteString(renderedSharedSteps(repoMemorySteps(data.EffectiveTools().Memory.Repo, tokens, job, c.federatedAppTokenPin)))
+}
+
+func testMemoryUploads(b *strings.Builder, data *WorkflowData, pin func(string) string) memoryUploads {
+	return memoryUploads{prefix: artifactPrefixExprForDownstreamJob(data), redaction: secretRedactionSuccessCondition(data), pin: pin,
+		add:      func(step actions.Step) { b.WriteString(renderedSharedStep(step)) },
+		recovery: func(id, target, dir string) { generateRecoveryEnvelopeValidationStep(b, id, target, data, pin, dir) }}
+}
+
+func generateRepoMemoryArtifactUpload(b *strings.Builder, data *WorkflowData, pin func(string) string) {
+	testMemoryUploads(b, data, pin).repo(data.EffectiveTools().Memory.Repo)
+}
+
+func generateCacheMemoryArtifactUpload(b *strings.Builder, data *WorkflowData, pin func(string) string) {
+	testMemoryUploads(b, data, pin).cache(data.EffectiveTools().Memory.Cache, IsDetectionJobEnabled(data.SafeOutputs))
+}
+
+func (c *compilation) generateCacheMemorySteps(b *strings.Builder, data *WorkflowData) {
+	tools := data.EffectiveTools()
+	b.WriteString(renderedSharedSteps(cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, IsDetectionJobEnabled(data.SafeOutputs), false)))
+}
+
+func generateCacheMemoryGitCommitSteps(b *strings.Builder, data *WorkflowData) {
+	b.WriteString(renderedSharedSteps(cacheCommitSteps(data.EffectiveTools().Memory.Cache)))
 }
 
 func testSetupSteps(setup setupResult) []string {
