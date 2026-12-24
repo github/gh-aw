@@ -58,6 +58,16 @@ type GeneratedOptions struct {
 	Tokens   map[string]TokenField // Only producer-owned env keys may be rebound.
 }
 
+// Authored keeps user fields intact for the authored renderer. Only the ID
+// participates in the graph, just as it does for an authored YAML block.
+func Authored(input actions.RawStep, render Renderer) List {
+	id, ok := input.Fields["id"]
+	return List{steps: []step{{
+		typed:  actions.IndexedStep{ID: id, HasID: ok},
+		fields: input.Fields, render: render,
+	}}}
+}
+
 func Generated(input actions.Step, opts *GeneratedOptions) List {
 	if _, raw := input.(actions.RawStep); raw {
 		return List{err: errors.New("cannot use an authored mapping as a generated step")}

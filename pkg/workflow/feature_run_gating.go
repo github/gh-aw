@@ -2,10 +2,13 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
@@ -92,42 +95,34 @@ func ExtractStopTimeFromLockFile(lockFilePath string) string {
 	return ""
 }
 
-func (c *compilation) generateCooldownCheck(data *WorkflowData, steps []string) []string {
-	compilerActivationJobsLog.Printf("Adding cooldown check step: cooldown=%s", data.Triggers.RunGating.Cooldown)
-	steps = append(steps, "      - name: Check workflow cooldown\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCooldownStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_COOLDOWN_SECONDS: \"%d\"\n", data.Triggers.RunGating.CooldownSeconds()))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_cooldown.cjs"))
+func cooldownCheck(pin string, seconds int64) actions.ActionStep {
+	step := activationScript(pin, "Check workflow cooldown", actions.StepID(constants.CheckCooldownStepID), "check_cooldown.cjs", "${{ secrets.GITHUB_TOKEN }}")
+	step.SetEnv("GH_AW_COOLDOWN_SECONDS", actions.Literal(strconv.FormatInt(seconds, 10)))
+	return step
 }
 
-func (c *compilation) buildConclusionAdmissionStep(data *WorkflowData) []string {
-	return []string{
-		"      - name: Report admission conclusion\n",
-		"        if: always() && vars.GH_AW_DEFAULT_ADMISSION_URL != ''\n",
-		"        continue-on-error: true\n",
-		"        timeout-minutes: 2\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-		"        env:\n",
-		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionURL),
-		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
-		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
-		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
-		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.executingWorkflowContext(data)),
-		"          GITHUB_ACTOR: ${{ github.actor }}\n",
-		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
-		"          GH_AW_USAGE_ARTIFACT_ID: ${{ steps.upload-usage-artifact.outputs.artifact-id }}\n",
-		"          GH_AW_USAGE_ARTIFACT_RETRY_ID: ${{ steps.upload-usage-artifact-retry.outputs.artifact-id }}\n",
-		"        with:\n",
-		"          script: |\n",
-		"            const { setupGlobals } = require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'setup_globals.cjs'));\n",
-		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
-		"            await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'conclusion_admission.cjs')).main(core);\n",
+func admissionStep(pin, workflowContext, hash, script string) actions.ActionStep {
+	step := actions.GitHubScript(pin, script)
+	for _, key := range []string{compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionOnOutage} {
+		step.SetEnv(key, actions.Context("vars."+key))
 	}
+	step.SetEnv("GH_AW_ADMISSION_WORKFLOW_HASH", actions.Literal(hash))
+	step.SetEnv("GH_AW_INFO_WORKFLOW_ID", actions.Context(workflowContext+".workflow_ref"))
+	step.SetEnv("GITHUB_ACTOR", actions.Context("github.actor"))
+	step.SetEnv("GITHUB_TRIGGERING_ACTOR", actions.Context("github.triggering_actor"))
+	return step
+}
+
+func conclusionAdmissionStep(pin, workflowContext, hash string) actions.ActionStep {
+	script := workflowyaml.RunnerTempScript(workflowyaml.GitHubScriptSetupBody(false) + "await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'conclusion_admission.cjs')).main(core);\n")
+	step := admissionStep(pin, workflowContext, hash, script)
+	step.Name = "Report admission conclusion"
+	step.If = actions.Context("always() && vars.GH_AW_DEFAULT_ADMISSION_URL != ''")
+	step.ContinueOnError = actions.Boolean(true)
+	step.TimeoutMinutes = 2
+	step.SetEnv("GH_AW_USAGE_ARTIFACT_ID", actions.Context("steps.upload-usage-artifact.outputs.artifact-id"))
+	step.SetEnv("GH_AW_USAGE_ARTIFACT_RETRY_ID", actions.Context("steps.upload-usage-artifact-retry.outputs.artifact-id"))
+	return step
 }
 
 func validateAdmissionWorkflowHashes(data *WorkflowData) error {
@@ -160,22 +155,9 @@ func (c *compilation) addActivationAdmissionStep(ctx *activationJobBuildContext)
 	for _, name := range []string{"result", "max-ai-credits", "max-ai-credits-threat-detection", "max-ai-credits-evals"} {
 		ctx.outputs["admission-"+name] = "${{ steps.admission.outputs." + name + " }}"
 	}
-	ctx.steps = append(ctx.steps,
-		"      - name: Check workflow admission\n",
-		"        id: admission\n",
-		fmt.Sprintf("        if: vars.%s != ''\n", compilerenv.DefaultAdmissionURL),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
-		"        env:\n",
-		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionURL),
-		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
-		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionOnOutage, compilerenv.DefaultAdmissionOnOutage),
-		fmt.Sprintf("          GH_AW_ADMISSION_WORKFLOW_HASH: %q\n", data.Document.FrontmatterHash+":"+data.Document.BodyHash),
-		fmt.Sprintf("          GH_AW_INFO_WORKFLOW_ID: ${{ %s.workflow_ref }}\n", c.executingWorkflowContext(data)),
-		"          GITHUB_ACTOR: ${{ github.actor }}\n",
-		"          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}\n",
-		"        with:\n",
-		"          script: |\n",
-		"            await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'activation_admission.cjs')).main(core, github, context, exec, io, getOctokit);\n",
-	)
+	step := admissionStep(c.getCachedActionPin("actions/github-script"), c.executingWorkflowContext(data), data.Document.FrontmatterHash+":"+data.Document.BodyHash, "await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'activation_admission.cjs')).main(core, github, context, exec, io, getOctokit);\n")
+	step.Name, step.ID = "Check workflow admission", "admission"
+	step.If = actions.Context("vars." + compilerenv.DefaultAdmissionURL + " != ''")
+	ctx.addGenerated(step)
 	return nil
 }

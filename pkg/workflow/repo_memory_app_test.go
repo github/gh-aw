@@ -11,7 +11,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -232,8 +231,8 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 				c := newJobBuilderCompiler()
 				activation := func() string {
 					ctx := new(activationJobBuildContext)
-					body := c.buildActivationDailyAICGuardrailStep(ctx, data)
-					return strings.Join(testRenderedList(jobsteps.LegacyText(body, &jobsteps.Legacy{Slots: ctx.stepSlots})), "")
+					body := c.jobRefs().dailyAICGuardrailSteps(data, &ctx.appTokens)
+					return strings.Join(testRenderedList(generatedSteps(body)), "")
 				}()
 				job, err := c.buildPushRepoMemoryJob(data, false)
 				require.NoError(t, err)

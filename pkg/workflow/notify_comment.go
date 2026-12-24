@@ -238,6 +238,10 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		return nil, err
 	}
 	var slots []jobsteps.Slot
+	if c.compileState.features.admission {
+		step := conclusionAdmissionStep(c.getCachedActionPin("actions/github-script"), c.executingWorkflowContext(data), data.Document.FrontmatterHash+":"+data.Document.BodyHash)
+		slots = append(slots, generatedAt(len(steps), step))
+	}
 	if c.settings.GetActionMode().IsScript() {
 		slots = append(slots, generatedAt(len(steps), c.generateScriptModeCleanupStep(data)))
 	}
@@ -317,7 +321,6 @@ func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowD
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
 			return nil, err
 		}
-		steps = append(steps, c.buildConclusionAdmissionStep(data)...)
 	}
 	return steps, nil
 }
