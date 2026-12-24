@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -22,21 +23,21 @@ import (
 // The credentials check then fails fast when the enterprise default OTLP endpoint is
 // configured without the matching credentials secret; it is a no-op when the endpoint
 // variable is unset.
-func (c *compilation) generateOTLPTelemetrySteps(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateOTLPTelemetrySteps(result *agentResult, yaml *strings.Builder, data *WorkflowData) {
 	if isOTLPHeadersPresent(data) {
-		yaml.WriteString(generateOTLPHeadersMaskStep())
+		result.addGenerated(yaml, []actions.Step{generateOTLPHeadersMaskStep()})
 	}
 	if isOTLPDefaultCredentialsCheckNeeded(data) {
-		yaml.WriteString(generateOTLPDefaultCredentialsCheckStep())
+		result.addGenerated(yaml, []actions.Step{generateOTLPDefaultCredentialsCheckStep()})
 	}
 	// Mask custom OTLP attribute values so user-supplied values cannot leak into runner logs.
 	if isOTLPAttributesPresent(data) {
-		yaml.WriteString(generateOTLPAttributesMaskStep())
+		result.addGenerated(yaml, []actions.Step{generateOTLPAttributesMaskStep()})
 	}
 }
 
-func (c *compilation) generateInitialAndCheckoutSteps(appTokens *appTokenOrigins, yaml *strings.Builder, data *WorkflowData, preSteps stepList, origins *[]jobsteps.CheckoutStart) (*CheckoutManager, bool, error) {
-	c.generateOTLPTelemetrySteps(yaml, data)
+func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTokens *appTokenOrigins, yaml *strings.Builder, data *WorkflowData, preSteps stepList, origins *[]jobsteps.CheckoutStart) (*CheckoutManager, bool, error) {
+	c.generateOTLPTelemetrySteps(result, yaml, data)
 
 	// Add pre-steps before checkout and the subsequent built-in steps in this agent job.
 	// This allows users to mint short-lived tokens (via custom actions) in the same
@@ -64,7 +65,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(appTokens *appTokenOrigins
 		checkoutMgr.SetCrossRepoTargetRepo("${{ needs.activation.outputs.target_repo }}")
 	}
 
-	c.generateAppTokenAndDefaultCheckoutSteps(appTokens, yaml, data, checkoutMgr, needsCheckout, origins)
+	c.generateAppTokenAndDefaultCheckoutSteps(result, appTokens, yaml, data, checkoutMgr, needsCheckout, origins)
 
 	// Emit additional (non-default) user-configured checkouts
 	jobsteps.WriteCheckout(yaml, checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin), origins)
@@ -92,7 +93,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(appTokens *appTokenOrigins
 // as job outputs (runner v2.308+). Minting here makes the token available as
 // steps.checkout-app-token-{index}.outputs.token within the same job, just like the
 // github-mcp-app-token pattern.
-func (c *compilation) generateAppTokenAndDefaultCheckoutSteps(appTokens *appTokenOrigins, yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool, origins *[]jobsteps.CheckoutStart) {
+func (c *compilation) generateAppTokenAndDefaultCheckoutSteps(result *agentResult, appTokens *appTokenOrigins, yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool, origins *[]jobsteps.CheckoutStart) {
 	// When the default workspace checkout is not emitted, its app-token minting step
 	// must be skipped too: nothing references the token, so minting it would grant an
 	// unused token despite the user's explicit opt-out.
@@ -100,9 +101,7 @@ func (c *compilation) generateAppTokenAndDefaultCheckoutSteps(appTokens *appToke
 
 	if checkoutMgr.HasAppAuth() {
 		compilerYamlLog.Print("Generating checkout app token minting steps in agent job")
-		for _, step := range checkoutMgr.generateCheckoutAppTokenStepsForJob(appTokens, c, c.resolveCheckoutAppTokenPermissions(data), "agent") {
-			yaml.WriteString(step)
-		}
+		result.addGenerated(yaml, checkoutMgr.generateCheckoutAppTokenStepsForJob(appTokens, c, c.resolveCheckoutAppTokenPermissions(data), "agent"))
 	}
 
 	if !needsCheckout {

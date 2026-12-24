@@ -122,7 +122,7 @@ func TestEngineCooldownInstalls(t *testing.T) {
 						content := strings.Join(step, "\n")
 						if strings.Contains(content, "npm install ") {
 							installs++
-							assert.Contains(t, content, fmt.Sprintf("NPM_CONFIG_MIN_RELEASE_AGE: '%d'", days))
+							assert.Contains(t, content, fmt.Sprintf("NPM_CONFIG_MIN_RELEASE_AGE: \"%d\"", days))
 							if strings.Contains(version, "${{") {
 								assert.Contains(t, content, `@"${ENGINE_VERSION}"`)
 								assert.Contains(t, content, "ENGINE_VERSION: "+version)

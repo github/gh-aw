@@ -691,6 +691,20 @@ func TestIsolateCustomJobRunSteps(t *testing.T) {
 	assert.Contains(t, output, "        shell: sh\n        working-directory: ${{ github.workspace }}\n        run: echo two\n")
 }
 
+func TestCustomScaffoldKeepsGeneratedStepsBeforeTheirConsumer(t *testing.T) {
+	first := "      - name: Prepare\n        run: echo prepare\n"
+	chunks := []string{first + "      - name: Consume\n        run: echo consume\n"}
+	slots := []jobsteps.Slot{{Before: 1, Offset: len(first), Steps: []actions.Step{
+		actions.RunStep{Run: "echo resolve"},
+	}}}
+	isolated := isolateCustomScaffold(chunks, slots, 1, true)
+	steps := testPrepared(preparedJobSteps{steps: append([]string{"      - run: echo authored\n"}, isolated...), stepSlots: slots})
+	result := strings.Join(steps, "")
+	assertStepOrderInSection(t, result, "echo authored", "echo prepare", "echo resolve", "echo consume")
+	assert.Equal(t, 3, strings.Count(result, "shell: sh"))
+	assert.Equal(t, 3, strings.Count(result, "working-directory: ${{ github.workspace }}"))
+}
+
 func TestCustomJobRunDefaultsWithDriveMemoryAndSandboxedStep(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "custom-job-run-defaults-scaffold")
 	source := `---

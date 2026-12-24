@@ -12,10 +12,11 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
-func (c *compilation) assembleDetectionSteps(engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil
@@ -71,13 +72,20 @@ func (c *compilation) assembleDetectionSteps(engines engineBinding, data *Workfl
 		steps = append(steps, c.buildInstallAWFForExternalDetectorStep(data)...)
 
 		// Step 8: Install the selected agentic engine binary for threat-detect execution
-		steps = append(steps, c.installDetectorEngine(engines, data, engineID)...)
+		var install agentResult
+		lines := c.installDetectorEngine(&install, engines, data, engineID)
+		*slots = append(*slots, install.generatedSlots(len(precedingSteps)+len(steps))...)
+		steps = append(steps, lines...)
 
 		// Step 9: Prepare any engine-specific config files needed by threat-detect.
 		steps = append(steps, c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, engineID)...)
 
 		// Step 11: Run threat-detect under AWF with a read-write mount for the result file
-		steps = append(steps, c.executeDetectorEngine(engines, data, engineID)...)
+		request := jobsteps.Slot{Before: len(precedingSteps) + len(steps)}
+		steps = append(steps, c.executeDetectorEngine(&request, engines, data, engineID)...)
+		if len(request.Steps) > 0 {
+			*slots = append(*slots, request)
+		}
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
@@ -121,9 +129,14 @@ func (c *compilation) assembleDetectionSteps(engines engineBinding, data *Workfl
 	secretContext := data.Env.YAML + "\n" + strings.Join(precedingSteps, "") + strings.Join(steps, "") + strings.Join(accountingSteps, "") + strings.Join(publicationSteps, "")
 	// Accounting renders log-derived fields, so sanitize its inputs first. Its new
 	// result files then need their own redaction pass before publication.
-	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secretContext, "redact_detection_logs")...)
+	var typed jobsteps.List
+	for _, slot := range *slots {
+		typed.Append(generatedSteps(slot.Steps))
+	}
+	secrets := typed.Secrets(secretContext).Static
+	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secrets, "redact_detection_logs")...)
 	steps = append(steps, accountingSteps...)
-	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secretContext, "redact_detection_artifacts")...)
+	steps = append(steps, c.buildDetectionSecretRedactionStep(data, secrets, "redact_detection_artifacts")...)
 	steps = append(steps, publicationSteps...)
 
 	threatLog.Printf("Generated %d detection job step lines", len(steps))
@@ -162,13 +175,13 @@ const detectionLogsRedactedCondition = detectionPreparedCondition + " && steps.r
 const detectionArtifactsRedactedCondition = detectionLogsRedactedCondition + " && steps.redact_detection_artifacts.outcome == 'success'"
 const detectionConclusionCondition = detectionSkippedCondition + " || (" + detectionArtifactsRedactedCondition + ")"
 
-func (c *compilation) buildDetectionSecretRedactionStep(data *WorkflowData, secretContext, id string) []string {
+func (c *compilation) buildDetectionSecretRedactionStep(data *WorkflowData, secretReferences []string, id string) []string {
 	var step strings.Builder
 	step.WriteString("      - name: Redact secrets in detection " + strings.TrimPrefix(id, "redact_detection_") + "\n")
 	step.WriteString("        id: " + id + "\n")
 	step.WriteString("        if: " + detectionStepCondition + "\n")
 	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
-	secretReferences := CollectSecretReferences(secretContext)
+
 	if len(secretReferences) > 0 {
 		step.WriteString("        env:\n")
 		step.WriteString("          GH_AW_SECRET_NAMES: '" + strings.Join(secretReferences, ",") + "'\n")

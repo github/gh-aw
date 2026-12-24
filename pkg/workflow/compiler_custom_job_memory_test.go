@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -680,21 +681,19 @@ func TestBuildCacheRestoreKeysEmptyForSinglePartKey(t *testing.T) {
 	assert.Empty(t, keys, "single-part key with no dashes must produce no restore keys")
 }
 
-// TestGenerateRepoMemoryRestoreLinesNilData verifies nil/empty RepoMemoryConfig returns nil.
 func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
-	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{}, "custom"))
-	assert.Nil(t, newJobBuilderCompiler().generateRepoMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{
-		Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
-	}, "custom"))
+	for _, data := range []*WorkflowData{{}, {Tools: &ToolsConfig{Memory: memory.Config{Repo: &RepoMemoryConfig{}}}}} {
+		var b strings.Builder
+		newJobBuilderCompiler().generateRepoMemorySteps(new(agentResult), new(appTokenOrigins), &b, data, "custom")
+		assert.Empty(t, b.String())
+	}
 }
 
 // TestGenerateCommentMemoryRestoreLinesNilData verifies nil/empty SafeOutputs returns nil.
 func TestGenerateCommentMemoryRestoreLinesNilData(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{}, "custom"))
-	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), &WorkflowData{
-		SafeOutputs: &SafeOutputsConfig{},
-	}, "custom"))
+	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(&WorkflowData{}))
+	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}}))
 }
 
 func TestCommentMemoryRestoreUsesJobLocalAppToken(t *testing.T) {
@@ -709,7 +708,9 @@ func TestCommentMemoryRestoreUsesJobLocalAppToken(t *testing.T) {
 		},
 	}}}
 
-	lines := strings.Join(compiler.generateCommentMemoryRestoreLines(new(appTokenOrigins), data, "custom_job"), "")
+	var slots []jobsteps.Slot
+	setup, body := compiler.buildRestoreMemorySteps(&slots, 0, new(appTokenOrigins), &restoreMemoryConfig{CommentMemory: true}, "custom_job", data)
+	lines := strings.Join(testRenderedList(jobsteps.LegacyText(append(setup.steps, body...), &jobsteps.Legacy{Slots: slots})), "")
 	require.Contains(t, lines, "id: comment-memory-restore-app-token")
 	require.Contains(t, lines, "client-id: ${{ vars.MEMORY_CLIENT_ID }}")
 	require.Contains(t, lines, "owner: octo")

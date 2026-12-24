@@ -285,9 +285,10 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	_, setupErr := c.standaloneSteps().generateMCPSetup(c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
+	built := new(agentResult)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
 	require.NoError(t, setupErr)
-	result := yaml.String()
+	result := renderAgentSteps(t, built, yaml.String())
 
 	// Verify the install step is present
 	assert.Contains(t, result, "Install gh-aw extension",
@@ -296,7 +297,7 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	// Verify setup-cli action is used with default token expression
 	assert.Contains(t, result, "uses: github/gh-aw-actions/setup-cli@",
 		"install step should use setup-cli action")
-	assert.Contains(t, result, "version: 'v0.72.1'",
+	assert.Contains(t, result, "version: v0.72.1",
 		"install step should install the compiler release version")
 	assert.Contains(t, result, "github-token: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
 		"install step should use default github-token fallback chain when no custom token is specified")
@@ -324,9 +325,10 @@ func TestAgenticWorkflowsInstallStepPresentWithoutImport(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	_, setupErr := c.standaloneSteps().generateMCPSetup(c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
+	built := new(agentResult)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
 	require.NoError(t, setupErr)
-	result := yaml.String()
+	result := renderAgentSteps(t, built, yaml.String())
 
 	// Verify dev install step is present for agentic-workflows tool
 	assert.Contains(t, result, "Build and install gh-aw CLI from source",

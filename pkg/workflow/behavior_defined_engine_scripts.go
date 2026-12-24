@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func (e *BehaviorDefinedEngine) RenderMCPConfig(sb *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
@@ -70,9 +72,7 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 		script,
 		delimiter,
 	)
-	stepLines := installHeader(stepName, condition)
-	stepLines = FormatStepWithCommandAndEnv(stepLines, command, nil)
-	return stepLines
+	return workflowyaml.EngineStep(actions.RunStep{StepOptions: installHeader(stepName, condition), Run: command + "\n"})
 }
 
 // buildHarnessWriteStep generates a GitHub Actions step that writes the behavior-defined

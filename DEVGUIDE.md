@@ -1178,6 +1178,13 @@ Queue projection uses a fixed owner and tolerates issuance failure only.
 The conclusion job's `always()` and missing-key checks gate issuance, not
 owner resolution. Keep the warning conditional on a failed mint, not a skip.
 
+Reuse [App token builders](pkg/workflow/apptoken/mint.go) through `jobRefs().mint`
+so the job records the credential origin. Use the [broker steps](pkg/workflow/token_broker.go)
+for brokered credentials, the [telemetry steps](pkg/workflow/feature_observability.go)
+for identity exchange and masking, and [runtime installers](pkg/workflow/runtime_step_generator.go)
+for language setup and environment capture. [Node setup](pkg/workflow/nodejs.go)
+keeps the version and package-manager cache policy together.
+
 Append a generated step between text contributions with
 `job.steps.Append(jobsteps.Generated(step, nil))`. Use `GeneratedOptions` to
 mark a compiler-owned checkout or the specific default-token environment

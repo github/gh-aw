@@ -243,7 +243,7 @@ func addRepoMemoryOutputs(outputs map[string]string, data *WorkflowData) {
 }
 
 // generateRepoMemorySteps generates git steps for the repo-memory configuration
-func (c *compilation) generateRepoMemorySteps(appTokens *appTokenOrigins, builder *strings.Builder, data *WorkflowData, jobName string) {
+func (c *compilation) generateRepoMemorySteps(result *agentResult, appTokens *appTokenOrigins, builder *strings.Builder, data *WorkflowData, jobName string) {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}
@@ -259,7 +259,7 @@ func (c *compilation) generateRepoMemorySteps(appTokens *appTokenOrigins, builde
 		memoryDir := constants.TmpRepoMemoryDir + memory.ID
 		token := "${{ github.token }}"
 		if memory.GitHubAppForRead() != nil && (memory.TargetRepo != "" || memory.GitHubAppRead != nil) {
-			builder.WriteString(strings.Join(c.buildRepoMemoryAppTokenMintStep(appTokens, memory, PermissionRead, jobName), ""))
+			result.addGenerated(builder, c.buildRepoMemoryAppTokenMintStep(appTokens, memory, PermissionRead, jobName))
 			token = repoMemoryAppToken(memory, PermissionRead)
 		}
 
@@ -310,7 +310,7 @@ func (c *compilation) generateRepoMemoryBaselineValidationSteps(builder *strings
 	}
 }
 
-func (c *compilation) generateRepoMemoryStepsForAgent(appTokens *appTokenOrigins, builder *strings.Builder, data *WorkflowData) {
-	c.generateRepoMemorySteps(appTokens, builder, data, string(constants.AgentJobName))
+func (c *compilation) generateRepoMemoryStepsForAgent(result *agentResult, appTokens *appTokenOrigins, builder *strings.Builder, data *WorkflowData) {
+	c.generateRepoMemorySteps(result, appTokens, builder, data, string(constants.AgentJobName))
 	c.generateRepoMemoryBaselineValidationSteps(builder, data)
 }

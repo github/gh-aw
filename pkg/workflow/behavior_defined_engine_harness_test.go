@@ -225,6 +225,19 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 	})
 }
 
+func TestBehaviorDefinedEngineRejectsExpressionsInScripts(t *testing.T) {
+	const script = `console.log("${{ inputs.value }}")`
+	def := newHarnessEngineDefinition()
+	def.Behaviors.HarnessScript = script
+	_, err := NewBehaviorDefinedEngine(def)
+	require.ErrorContains(t, err, "behaviors.harness-script")
+
+	def = newHarnessEngineDefinition()
+	def.Behaviors.MCP = &EngineMCPDefinition{ConfigAdapter: script}
+	_, err = NewBehaviorDefinedEngine(def)
+	require.ErrorContains(t, err, "behaviors.mcp.config-adapter")
+}
+
 func TestBehaviorDefinedEngineCustomCommandWithHarnessInstallsNode(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(newHarnessEngineDefinition())
 	require.NoError(t, err)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/apptoken"
 )
 
@@ -84,22 +85,16 @@ func (c *compilation) jobRefs() jobActionRefs {
 	return jobActionRefs{References: c.references().generated, federatedPin: c.federatedAppTokenPin}
 }
 
-func (refs jobActionRefs) mint(origins *appTokenOrigins, job string, app *GitHubAppConfig, perms *Permissions, opts appTokenMintOptions) []string {
-	steps := apptoken.Render(app, perms, opts.mintOptions(), refs.federatedPin)
+func (refs jobActionRefs) mint(origins *appTokenOrigins, job string, app *GitHubAppConfig, perms *Permissions, opts appTokenMintOptions) []actions.Step {
+	steps := apptoken.Build(app, perms, opts.mintOptions(), refs.federatedPin)
 	origins.record(job, app, opts.id)
 	return steps
 }
 
-func (c *compilation) buildGitHubAppTokenMintStepForJob(appTokens *appTokenOrigins, jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
-	return c.buildAppTokenMintForJob(appTokens, jobName, app, permissions, appTokenMintOptions{
+func (refs jobActionRefs) buildGitHubAppTokenMintStepForJob(appTokens *appTokenOrigins, jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []actions.Step {
+	return refs.mint(appTokens, jobName, app, permissions, appTokenMintOptions{
 		name: stepName, id: stepID, fallbackRepoExpr: fallbackRepoExpr, ownerSourceRepository: ownerSourceRepository, conditions: conditions,
 	})
-}
-
-func (c *compilation) buildAppTokenMintForJob(appTokens *appTokenOrigins, jobName string, app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
-	steps := c.renderAppTokenMint(app, permissions, opts)
-	appTokens.record(jobName, app, opts.id)
-	return steps
 }
 
 func hasExplicitAppTokenPermission(with map[string]any) bool {

@@ -343,7 +343,7 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 			if count := strings.Count(steps, "- name: Setup Node.js"); count != 1 {
 				t.Fatalf("expected one Setup Node.js step, got %d:\n%s", count, steps)
 			}
-			if !strings.Contains(steps, "node-version: '24.21.0'") {
+			if !strings.Contains(steps, "node-version: 24.21.0") {
 				t.Errorf("expected pinned Node version in detection steps:\n%s", steps)
 			}
 		})
@@ -364,7 +364,7 @@ func TestBundledDetectorKeepsMainNodePinWhenImportOmitsVersion(t *testing.T) {
 
 		"external": compiler.buildInstallDetectionEngineForExternalDetectorStep,
 	} {
-		if !strings.Contains(strings.Join(build(data), ""), "node-version: '22.13.0'") {
+		if !strings.Contains(strings.Join(build(data), ""), "node-version: 22.13.0") {
 			t.Errorf("%s detector lost the main Node pin", name)
 		}
 	}
@@ -425,8 +425,12 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			expectedVersion := "node-version: \"" + tt.version + "\""
+			if strings.Count(tt.version, ".") > 1 {
+				expectedVersion = "node-version: " + tt.version
+			}
 			agentStep := strings.Join(generateNodeJsSetupStep(tt.data), "\n")
-			if !strings.Contains(agentStep, "node-version: '"+tt.version+"'") {
+			if !strings.Contains(agentStep, expectedVersion) {
 				t.Errorf("expected Node version %q in agent setup step:\n%s", tt.version, agentStep)
 			}
 			data := tt.data
@@ -435,14 +439,14 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 			}
 			installSteps := NewClaudeEngine().GetInstallationSteps(NewMainEngineRun(data))
 			installStep := strings.Join(installSteps[0], "\n")
-			if !strings.Contains(installStep, "node-version: '"+tt.version+"'") {
+			if !strings.Contains(installStep, expectedVersion) {
 				t.Errorf("expected Node version %q in Claude installation step:\n%s", tt.version, installStep)
 			}
 			step := strings.Join(generateNodeJsSetupStepForWorkflowWithPins(tt.data, actionPinServices{}), "\n")
 			if !strings.Contains(step, tt.expectedUses) {
 				t.Errorf("expected %q in step:\n%s", tt.expectedUses, step)
 			}
-			if !strings.Contains(step, "node-version: '"+tt.version+"'") {
+			if !strings.Contains(step, expectedVersion) {
 				t.Errorf("expected Node version %q in step:\n%s", tt.version, step)
 			}
 			if tt.data == nil && step != defaultStep {
@@ -501,7 +505,7 @@ func TestEngineInstallationStepsHonorNodeRuntimeOverrides(t *testing.T) {
 			if !strings.Contains(nodeSetup, "uses: myorg/setup-node@v1") {
 				t.Errorf("expected Node action override in engine installation:\n%s", nodeSetup)
 			}
-			if !strings.Contains(nodeSetup, "node-version: '24.22.1'") {
+			if !strings.Contains(nodeSetup, "node-version: 24.22.1") {
 				t.Errorf("expected Node version override in engine installation:\n%s", nodeSetup)
 			}
 		})

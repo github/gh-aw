@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -19,10 +20,9 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	if IsDetectionJobEnabled(data.SafeOutputs) && threatDetectionEnabled {
 		needs = append(needs, string(constants.DetectionJobName))
 	}
-	steps, tokens := c.prepareCommentMemoryToken(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
+	mint, tokens := c.prepareCommentMemoryToken(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: "push_ledger_changes"})
-	setup.stepSlots = setup.slotsAt(len(steps))
-	steps = append(steps, setup.steps...)
+	steps := setup.steps
 	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
 		steps = append(steps, lines...)
@@ -30,12 +30,13 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	env := ledgerCommentMemoryCredentialEnv(data, commentMemoryLedgerAppTokenStepID)
 	env = append(env, c.ledgerPersistenceStagedEnv(data)...)
 	permissions, concurrency := ledgerPersistencePolicy(data)
-	prepared := ledgerSetup{setupResult: setupResult{steps: steps, requirements: setup.requirements, stepSlots: setup.stepSlots}, tokens: tokens, env: env}
+	prepared := ledgerSetup{mint: mint, setupResult: setupResult{steps: steps, requirements: setup.requirements, stepSlots: setup.stepSlots}, tokens: tokens, env: env}
 	policy := ledgerPolicy{permissions: permissions, concurrency: concurrency}
 	return buildPushLedgerChangesJob(c.references().generated, prepared, ledgerConfig, policy, needs, c.formatFrameworkJobRunsOn(data)), nil
 }
 
 type ledgerSetup struct {
+	mint []actions.Step
 	setupResult
 	tokens appTokenOrigins
 	env    []string
@@ -86,7 +87,7 @@ func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, le
 		Permissions: policy.permissions,
 		Concurrency: policy.concurrency,
 		Needs:       needs,
-		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.stepSlots}),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append([]jobsteps.Slot{{Steps: setup.mint}}, setup.stepSlots...)}),
 		setup:       setup.requirements,
 	}
 }

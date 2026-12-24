@@ -3,8 +3,10 @@ package workflow
 import (
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -130,20 +132,21 @@ func withReactionCleanupCondition(data *WorkflowData, condition conditions.Condi
 	return BuildOr(condition, BuildAnd(BuildFunctionCall("always"), hasReaction))
 }
 
-func (c *compilation) buildReactionCleanupSteps(appTokens *appTokenOrigins, data *WorkflowData) []string {
+func (c *compilation) buildReactionCleanupSteps(appTokens *appTokenOrigins, data *WorkflowData) preparedJobSteps {
 	if !reactionCleanupEnabled(data) {
-		return nil
+		return preparedJobSteps{}
 	}
+	var mint []actions.Step
 	var steps []string
 	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
 		permissions := tokenperms.New()
 		addReactionCleanupPermissions(data, permissions)
-		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(appTokens,
+		mint = c.jobRefs().buildGitHubAppTokenMintStepForJob(appTokens,
 			"conclusion", app, permissions, "",
 			"",
 			"Generate GitHub App token for reaction cleanup", "activation-app-token",
 			"always() && needs.activation.outputs.reaction_id != ''",
-		)...)
+		)
 	}
 	steps = append(steps,
 		"      - name: Remove trigger reaction on completion\n",
@@ -157,7 +160,7 @@ func (c *compilation) buildReactionCleanupSteps(appTokens *appTokenOrigins, data
 		fmt.Sprintf("          github-token: %s\n", c.resolveActivationToken(data)),
 		"          script: |\n",
 	)
-	return append(steps, generateGitHubScriptWithRequire("add_reaction.cjs"))
+	return preparedJobSteps{steps: append(steps, generateGitHubScriptWithRequire("add_reaction.cjs")), stepSlots: []jobsteps.Slot{{Steps: mint}}}
 }
 
 func resolveCentralizedEventFeedback(wd *WorkflowData, eventName string) (reaction string, statusComment bool) {

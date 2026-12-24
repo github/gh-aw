@@ -4,7 +4,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 type installKind uint8
@@ -18,6 +20,7 @@ const (
 // Engine contributors should tag Node and AWF where they are added, not by
 // their display names. Keep the effective Node condition for ARC's path step.
 type installStep struct {
+	typed     actions.Step
 	lines     GitHubActionStep
 	kind      installKind
 	condition string
@@ -28,7 +31,11 @@ type installation []installStep
 func (steps installation) actions() []GitHubActionStep {
 	var actions []GitHubActionStep
 	for _, step := range steps {
-		actions = append(actions, step.lines)
+		if step.typed != nil {
+			actions = append(actions, workflowyaml.EngineStep(step.typed))
+		} else {
+			actions = append(actions, step.lines)
+		}
 	}
 	return actions
 }

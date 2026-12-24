@@ -35,7 +35,7 @@ func prepareDailyAICLedger(refs jobActionRefs, entry RepoMemoryEntry, workflowID
 	if entry.GitHubAppForRead() != nil {
 		mint, origins := repoMemoryMint(entry, PermissionRead, pushRepoMemoryJobName, refs.federatedPin, "always()")
 		tokens = origins
-		steps = append(steps, mint...)
+		downloads.Steps = append(downloads.Steps, mint...)
 	}
 	steps = append(steps, buildDailyAICRepoMemoryHydrationSteps(entry, ledgerDir, hydrationDir)...)
 	steps = append(steps, buildDailyAICRepoMemoryAppendStep(refs.References, workflowID, limit, ledgerDir))

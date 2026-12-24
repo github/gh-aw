@@ -64,9 +64,10 @@ func buildDetectionQuotaBlockedSummaryStep() []string {
 func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engines engineBinding, data *WorkflowData, routes connectorRoutes) preparedJobSteps {
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "conclusion", traceFrom: constants.ActivationJobName})
 	steps := setup.steps
+	var mint []actions.Step
 
 	if usesTokenBrokerSafeOutputs(data) {
-		steps = append(steps, c.buildGitHubBrokerTokenStep(data, "safe-outputs-app-token")...)
+		mint = append(mint, c.jobRefs().buildGitHubBrokerTokenStep("safe-outputs-app-token")...)
 	}
 	if data.SafeOutputs.GitHubApp != nil {
 		// Reaction cleanup uses the activation credential, not the safe-output App.
@@ -75,7 +76,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			appTokenFallbackRepo = activationTargetRepoNameExpr
 		}
-		steps = append(steps, c.buildGitHubAppTokenMintStepForRepository(appTokens,
+		mint = append(mint, c.jobRefs().buildGitHubAppTokenMintStepForRepository(appTokens,
 			"conclusion",
 			data.SafeOutputs.GitHubApp,
 			permissions,
@@ -84,6 +85,7 @@ func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engi
 		)...)
 	}
 
+	setup.stepSlots = append(setup.stepSlots, generatedAt(len(steps), mint...))
 	// Add artifact download steps once (shared by noop and conclusion steps).
 	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
 	prefix := artifactPrefixExprForDownstreamJob(data)

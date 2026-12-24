@@ -65,7 +65,7 @@ func TestFactorySampleExecution(t *testing.T) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, installation.String(), "@factory/cli@"+def.Version)
-	assert.Contains(t, installation.String(), "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+	assert.Contains(t, installation.String(), "NPM_CONFIG_IGNORE_SCRIPTS: \"true\"")
 	assert.Contains(t, installation.String(), "droid --version")
 	assert.Contains(t, strings.Join(engine.GetSecretValidationStep(data), "\n"), "COPILOT_GITHUB_TOKEN")
 

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -79,7 +80,7 @@ func (c *compilation) captureCheckoutStateStep(checkouts []detectionCheckout) st
 
 // Detection uses the same checkout generators as the agent, with immutable HEADs
 // and without the safe_outputs job's credential-persistence mode.
-func (c *compilation) renderDetectionCheckouts(appTokens *appTokenOrigins, data *WorkflowData, checkouts []detectionCheckout) ([]string, []string) {
+func (c *compilation) renderDetectionCheckouts(slots *[]jobsteps.Slot, start int, appTokens *appTokenOrigins, data *WorkflowData, checkouts []detectionCheckout) ([]string, []string) {
 	if c.getActionPin("actions/checkout") == "" {
 		return nil, nil
 	}
@@ -109,7 +110,7 @@ func (c *compilation) renderDetectionCheckouts(appTokens *appTokenOrigins, data 
 				app := entry.GitHubApp.Clone()
 				if len(app.Repositories) == 0 {
 					owner, scope := buildGitHubAppScopeResolutionSteps(opts, true, entry.Wiki)
-					steps = append(steps, collapseYAMLLinesIntoSteps(scope)...)
+					*slots = append(*slots, jobsteps.Slot{Before: start + len(steps), Steps: scope})
 					if app.Owner == "" {
 						app.Owner = owner
 					}
@@ -117,8 +118,8 @@ func (c *compilation) renderDetectionCheckouts(appTokens *appTokenOrigins, data 
 				}
 				entry.GitHubApp = app
 			}
-			mint := c.buildAppTokenMintForJob(appTokens, "detection", entry.GitHubApp, permissions, opts)
-			steps = append(steps, collapseYAMLLinesIntoSteps(mint)...)
+			mint := c.jobRefs().mint(appTokens, "detection", entry.GitHubApp, permissions, opts)
+			*slots = append(*slots, jobsteps.Slot{Before: start + len(steps), Steps: mint})
 		}
 		// The App's missing-key guard reads the same credentials as the mint.
 		if app := entry.GitHubApp; app != nil {

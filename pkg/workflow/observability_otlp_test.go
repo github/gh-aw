@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -658,7 +659,7 @@ func TestIsOTLPHeadersPresent(t *testing.T) {
 // TestGenerateOTLPHeadersMaskStep verifies that generateOTLPHeadersMaskStep
 // emits a step that delegates to mask_otlp_headers.sh.
 func TestGenerateOTLPHeadersMaskStep(t *testing.T) {
-	step := generateOTLPHeadersMaskStep()
+	step := workflowyaml.SharedSteps(generateOTLPHeadersMaskStep())
 
 	assert.Contains(t, step, "- name: Mask OTLP telemetry headers", "should have the masking step name")
 	assert.Contains(t, step, "mask_otlp_headers.sh", "should delegate to the mask_otlp_headers.sh script")
@@ -746,7 +747,7 @@ func TestIsOTLPAttributesPresent(t *testing.T) {
 // TestGenerateOTLPAttributesMaskStep verifies that generateOTLPAttributesMaskStep
 // emits a step that delegates to mask_otlp_attributes.sh.
 func TestGenerateOTLPAttributesMaskStep(t *testing.T) {
-	step := generateOTLPAttributesMaskStep()
+	step := workflowyaml.SharedSteps(generateOTLPAttributesMaskStep())
 
 	assert.Contains(t, step, "- name: Mask OTLP custom attribute values", "should have the masking step name")
 	assert.Contains(t, step, "mask_otlp_attributes.sh", "should delegate to the mask_otlp_attributes.sh script")

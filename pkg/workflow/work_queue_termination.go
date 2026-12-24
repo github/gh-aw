@@ -4,18 +4,18 @@ import "github.com/github/gh-aw/pkg/workflow/actions"
 
 // buildWorkQueueTerminationStep releases the run's Claims that are still open
 // when the worker run ends without a finish commit, then projects Issues.
-func (c *compilation) buildWorkQueueTerminationStep(appTokens *appTokenOrigins, data *WorkflowData) ([]string, actions.Step) {
+func (c *compilation) buildWorkQueueTerminationStep(appTokens *appTokenOrigins, data *WorkflowData) ([]actions.Step, actions.Step) {
 	if !workQueueRequiresAssignment(data) {
 		return nil, nil
 	}
 	issues := workQueueIssuesConfig(data) != nil
-	var steps []string
+	var steps []actions.Step
 	token := workQueueDefaultToken
 	projectorStep := false
 	if issues {
 		projectorSteps := c.workQueueProjectorTokenSteps(appTokens, data, "conclusion")
 		projectorStep = len(projectorSteps) > 0
-		steps = append(steps, projectorSteps...)
+		steps = projectorSteps
 		token = c.workQueueProjectorToken(data, "conclusion")
 		if projectorStep {
 			token = combineTokenExpressions(token, workQueueDefaultToken)
