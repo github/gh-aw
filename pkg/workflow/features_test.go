@@ -106,8 +106,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 		name        string
 		envValue    string
 		frontmatter map[string]any
-		engineID    string
-		workflowAI  string
+
 		flag        constants.FeatureFlag
 		expected    bool
 		description string
@@ -116,7 +115,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			name:        "frontmatter takes precedence - enabled in frontmatter, disabled in env",
 			envValue:    "",
 			frontmatter: map[string]any{"firewall": true},
-			engineID:    string(constants.CopilotEngine),
+
 			flag:        "firewall",
 			expected:    true,
 			description: "When feature is in frontmatter, it should be enabled regardless of env",
@@ -125,7 +124,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			name:        "frontmatter takes precedence - disabled in frontmatter, enabled in env",
 			envValue:    "firewall",
 			frontmatter: map[string]any{"firewall": false},
-			engineID:    string(constants.CopilotEngine),
+
 			flag:        "firewall",
 			expected:    false,
 			description: "When feature is explicitly disabled in frontmatter, env should be ignored",
@@ -134,7 +133,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			name:        "fallback to env when not in frontmatter",
 			envValue:    "firewall",
 			frontmatter: map[string]any{"other-feature": true},
-			engineID:    string(constants.CopilotEngine),
+
 			flag:        "firewall",
 			expected:    true,
 			description: "When feature is not in frontmatter, should check env",
@@ -143,7 +142,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			name:        "disabled when not in frontmatter or env",
 			envValue:    "",
 			frontmatter: map[string]any{"other-feature": true},
-			engineID:    string(constants.CopilotEngine),
+
 			flag:        "firewall",
 			expected:    false,
 			description: "When feature is in neither frontmatter nor env, should be disabled",
@@ -152,7 +151,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			name:        "case insensitive frontmatter check",
 			envValue:    "",
 			frontmatter: map[string]any{"FIREWALL": true},
-			engineID:    string(constants.CopilotEngine),
+
 			flag:        "firewall",
 			expected:    true,
 			description: "Frontmatter feature check should be case insensitive",
@@ -161,7 +160,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			name:        "nil frontmatter falls back to env",
 			envValue:    "firewall",
 			frontmatter: nil,
-			engineID:    string(constants.CopilotEngine),
+
 			flag:        "firewall",
 			expected:    true,
 			description: "When frontmatter is nil, should check env",
@@ -170,7 +169,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			name:        "empty frontmatter falls back to env",
 			envValue:    "firewall",
 			frontmatter: map[string]any{},
-			engineID:    string(constants.CopilotEngine),
+
 			flag:        "firewall",
 			expected:    true,
 			description: "When frontmatter is empty, should check env",
@@ -184,20 +183,7 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			t.Setenv("GH_AW_FEATURES", tt.envValue)
 
 			// Create WorkflowData with features
-			var workflowData *WorkflowData
-			if tt.frontmatter != nil {
-				workflowData = &WorkflowData{
-					WorkflowPolicy: workflowpolicy.Resolved{Features: tt.frontmatter},
-					Engine:         &EngineConfig{ID: tt.workflowAI},
-				}
-				if tt.engineID != "" {
-					workflowData.Engine = &EngineConfig{
-						ID: tt.engineID,
-					}
-				}
-			}
-
-			result := isFeatureEnabled(tt.flag, workflowData.Features())
+			result := isFeatureEnabled(tt.flag, tt.frontmatter)
 			if result != tt.expected {
 				t.Errorf("%s: isFeatureEnabled(%q, %+v) with env=%q = %v, want %v",
 					tt.description, tt.flag, tt.frontmatter, tt.envValue, result, tt.expected)
@@ -265,7 +251,7 @@ func TestMergedFeaturesAreUsedByIsFeatureEnabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := isFeatureEnabled(tt.flag, workflowData.Features())
+			result := isFeatureEnabled(tt.flag, workflowData.WorkflowPolicy.Features)
 			if result != tt.expected {
 				t.Errorf("isFeatureEnabled(%q) = %v, want %v", tt.flag, result, tt.expected)
 			}
@@ -288,13 +274,13 @@ func TestMergedFeaturesTopLevelPrecedence(t *testing.T) {
 	}
 
 	// Verify that the overridden value is what isFeatureEnabled sees
-	overrideResult := isFeatureEnabled(constants.FeatureFlag("override-feature"), workflowData.Features())
+	overrideResult := isFeatureEnabled(constants.FeatureFlag("override-feature"), workflowData.WorkflowPolicy.Features)
 	if overrideResult != false {
 		t.Errorf("isFeatureEnabled(\"override-feature\") = %v, want false (top-level override)", overrideResult)
 	}
 
 	// Verify that import-only feature is still accessible
-	importOnlyResult := isFeatureEnabled(constants.FeatureFlag("import-only"), workflowData.Features())
+	importOnlyResult := isFeatureEnabled(constants.FeatureFlag("import-only"), workflowData.WorkflowPolicy.Features)
 	if importOnlyResult != true {
 		t.Errorf("isFeatureEnabled(\"import-only\") = %v, want true (from import)", importOnlyResult)
 	}
@@ -328,7 +314,7 @@ func TestInlineAgentsFeatureAlwaysEnabled(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}}
-			result := isFeatureEnabled("inline-agents", workflowData.Features())
+			result := isFeatureEnabled("inline-agents", workflowData.WorkflowPolicy.Features)
 			if !result {
 				t.Errorf("isFeatureEnabled(%q, %+v) = %v, want true", "inline-agents", tt.features, result)
 			}

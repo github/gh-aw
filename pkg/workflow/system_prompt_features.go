@@ -31,7 +31,7 @@ func validateSystemPromptMode(data *WorkflowData) error {
 	if _, configured := data.WorkflowPolicy.Features[systemPromptFeature]; !configured {
 		return nil
 	}
-	mode := systemPromptMode(data.Features())
+	mode := systemPromptMode(data.WorkflowPolicy.Features)
 	if mode != "eager" && mode != "lazy" && !conditions.IsExpression(mode) {
 		return errors.New("features.system-prompt must be eager, lazy, or a whole GitHub Actions expression")
 	}
@@ -39,7 +39,7 @@ func validateSystemPromptMode(data *WorkflowData) error {
 }
 
 func validatePiLazySystemPrompt(data *WorkflowData, useSamples ...bool) error {
-	if systemPromptMode(data.Features()) != "lazy" || data.Engine == nil || data.Engine.ID != "pi" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "lazy" || data.Engine == nil || data.Engine.ID != "pi" {
 		return nil
 	}
 	if reason := piLazySystemPromptIncompatibility(data, useSamples...); reason != "" {
@@ -64,7 +64,7 @@ func lazySystemPromptSupported(data *WorkflowData, useSamples ...bool) bool {
 		effectiveSamplesFlag(data, useSamples...) || enclavesEnabled(data) ||
 		!workflowFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
-		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.Features()) || data.EffectiveTools().BashDisabled {
+		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.WorkflowPolicy.Features) || data.EffectiveTools().BashDisabled {
 		return false
 	}
 	// These engines read explicitly routed files, not ambient skill directories.
@@ -89,7 +89,7 @@ func systemPromptIsolation(data *WorkflowData, useSamples ...bool) string {
 func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) string {
 	engine := data.Engine
 	switch {
-	case !engine.Bare && systemPromptMode(data.Features()) != "lazy" && !conditions.IsExpression(systemPromptMode(data.Features())):
+	case !engine.Bare && systemPromptMode(data.WorkflowPolicy.Features) != "lazy" && !conditions.IsExpression(systemPromptMode(data.WorkflowPolicy.Features)):
 		return "requires a lazy system prompt selection"
 	case engine.IsInlineDefinition || engine.Command != "" || engine.Config != "" || engine.Driver != "" || engine.Durable != nil ||
 		(engine.Version != "" && engine.Version != string(constants.DefaultPiVersion)) ||
@@ -101,7 +101,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 		return "plugins, ambient folders, and external skills are unsupported"
 	case effectiveSamplesFlag(data, useSamples...):
 		return "sample and detection jobs are unsupported"
-	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.Features()):
+	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.WorkflowPolicy.Features):
 		return "requires XPIA prompt protection"
 	case enclavesEnabled(data) || !workflowFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker || !systemPromptSandboxSupported(data):
@@ -142,7 +142,7 @@ func (c *compilation) systemPromptFeatures(catalog *EngineCatalog, data *Workflo
 	cliOnly := getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data))
 	contentsRead := data.Permissions.HasContentsReadAccess()
 	features := map[string]any{
-		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.Features()),
+		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.WorkflowPolicy.Features),
 		"webhook":              len(data.Connectors.WebhookSubscriptions) > 0,
 		"playwright":           hasPlaywrightTool(data.Tools),
 		"playwright-cli":       hasPlaywrightTool(data.Tools),

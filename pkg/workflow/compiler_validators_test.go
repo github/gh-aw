@@ -298,7 +298,7 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 			workflowData := &WorkflowData{
 				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 			}
-			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData.Features()))
+			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData.WorkflowPolicy.Features))
 
 			for _, batchMode := range []bool{false, true} {
 				compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})

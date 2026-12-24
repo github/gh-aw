@@ -58,7 +58,7 @@ func (c *compilation) testInterpolationStep(engines engineBinding, out *strings.
 
 func generatePlaceholderSubstitutionStep(out *strings.Builder, mappings []*ExpressionMapping, _ string, data *WorkflowData) {
 	if len(mappings) != 0 {
-		writePromptTestStep(out, placeholderStep(getCachedActionPinWithPins("actions/github-script", data, actionPinServices{}), mappings))
+		writePromptTestStep(out, placeholderStep(getCachedActionPinWithPins("actions/github-script", &data.Document, actionPinServices{}), mappings))
 	}
 }
 

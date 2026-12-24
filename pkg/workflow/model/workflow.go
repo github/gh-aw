@@ -90,14 +90,6 @@ type ThreatDetectionSuppression struct {
 	Expires string `json:"expires,omitempty"`
 }
 
-// Features returns the workflow feature flags, or nil for standalone callers.
-func (data *Workflow) Features() map[string]any {
-	if data == nil {
-		return nil
-	}
-	return data.WorkflowPolicy.Features
-}
-
 func (data *Workflow) EffectiveTools() *Tools {
 	if data != nil && data.Tools != nil {
 		return data.Tools

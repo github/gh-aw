@@ -483,7 +483,7 @@ func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, 
 
 func detectorInstallation(steps installation, needsNode bool, data *WorkflowData, pins actionPinServices) installation {
 	node := data.Runtimes.Merged["node"]
-	actionRef := nodeSetupActionRef(node, pins.pinContext(data), pins)
+	actionRef := nodeSetupActionRef(node, pins.pinContext(&data.Document), pins)
 	version := node.Version
 	var result installation
 	for _, step := range steps {
@@ -550,7 +550,7 @@ func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data
 	entries := map[string]runtimes.Entry{"node": {}} // the harness always needs Node
 	maps.Copy(entries, prereqs.Runtimes)
 	requirements := finishRuntimeRequirements(entries, make(map[string]*RuntimeRequirement))
-	steps := runtimeInstallation(requirements, pins.pinContext(data), pins, detectionStepCondition)
+	steps := runtimeInstallation(requirements, pins.pinContext(&data.Document), pins, detectionStepCondition)
 	steps = append(steps, engine.detectorPrerequisites(detectionData, pins, detectionStepCondition)...)
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(detectionData)

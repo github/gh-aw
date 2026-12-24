@@ -327,7 +327,7 @@ await main(core, context);
 		}
 	}
 	runtimeFeatures := runtimeVisibleFeatures(data.WorkflowPolicy.Features)
-	if systemPromptMode(data.Features()) != "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		runtimeFeatures = maps.Clone(runtimeFeatures)
 		delete(runtimeFeatures, systemPromptFeature)
 	}

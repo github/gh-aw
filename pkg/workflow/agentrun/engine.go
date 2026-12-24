@@ -301,12 +301,17 @@ func (r *EngineRun) StageSafeOutputArtifacts() bool            { return r.main.S
 func (r *EngineRun) SafeOutputEnv() map[string]string          { return maps.Clone(r.main.SafeOutputEnv) }
 func (r *EngineRun) CopilotRequestsWrite() bool                { return r.copilotRequestsWrite }
 func (r *EngineRun) WorkflowCallNetworkAllowed() bool          { return r.main.WorkflowCallNetworkAllowed }
-func (r *EngineRun) TimeoutMinutes() string                    { return r.timeoutMinutes }
-func (r *EngineRun) AgentJobCapMinutes() int                   { return r.main.AgentJobCapMinutes }
-func (r *EngineRun) RunsOn() any                               { return snapshot(r.runsOn) }
-func (r *EngineRun) Container() any                            { return snapshot(r.container) }
-func (r *EngineRun) ServicePortExpressions() string            { return r.servicePortExpressions }
-func (r *EngineRun) ValidateAWFConfig() bool                   { return r.main.ValidateAWFConfig }
+func (r *EngineRun) TimeoutMinutes() string {
+	if r == nil {
+		return ""
+	}
+	return r.timeoutMinutes
+}
+func (r *EngineRun) AgentJobCapMinutes() int        { return r.main.AgentJobCapMinutes }
+func (r *EngineRun) RunsOn() any                    { return snapshot(r.runsOn) }
+func (r *EngineRun) Container() any                 { return snapshot(r.container) }
+func (r *EngineRun) ServicePortExpressions() string { return r.servicePortExpressions }
+func (r *EngineRun) ValidateAWFConfig() bool        { return r.main.ValidateAWFConfig }
 func (r *EngineRun) ActionPinMappings() map[string]string {
 	return maps.Clone(r.main.ActionPinMappings)
 }
@@ -322,10 +327,15 @@ func (r *EngineRun) GHES() bool            { return r.main.GHES }
 func (r *EngineRun) ContainerPinMappings() map[string]string {
 	return maps.Clone(r.host.ContainerPinMappings)
 }
-func (r *EngineRun) AdmissionOutputs() bool               { return r.admissionOutputs }
-func (r *EngineRun) CreditExpression() string             { return r.creditExpression }
-func (r *EngineRun) SkipTimeoutHeadroom() bool            { return r.main.SkipTimeoutHeadroom }
-func (r *EngineRun) Features() map[string]any             { return snapshot(r.features) }
+func (r *EngineRun) AdmissionOutputs() bool    { return r.admissionOutputs }
+func (r *EngineRun) CreditExpression() string  { return r.creditExpression }
+func (r *EngineRun) SkipTimeoutHeadroom() bool { return r.main.SkipTimeoutHeadroom }
+func (r *EngineRun) Features() map[string]any {
+	if r == nil {
+		return nil
+	}
+	return snapshot(r.features)
+}
 func (r *EngineRun) OTLPEnabled() bool                    { return r.main.OTLPEnabled }
 func (r *EngineRun) PromptIsolation() string              { return r.main.PromptIsolation }
 func (r *EngineRun) SkipQuestions() []string              { return slices.Clone(r.skipQuestions) }

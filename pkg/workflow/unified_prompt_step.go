@@ -58,7 +58,7 @@ func removeConsecutiveEmptyLines(content string) string {
 // collectPromptSections keeps cross-feature policy and prompt order in one place.
 func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *WorkflowData) []PromptSection {
 	var sections []PromptSection
-	if !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.Features()) {
+	if !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data.WorkflowPolicy.Features) {
 		sections = append(sections, PromptSection{Content: xpiaPromptFile, IsFile: true})
 	} else {
 		unifiedPromptLog.Print("XPIA section disabled by feature flag")
@@ -320,13 +320,13 @@ func (c *compilation) promptCreation(catalog *EngineCatalog, builtinSections []P
 	}, With: map[string]any{"script": `const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');
 await main(core);
 `}}
-	if systemPromptMode(data.Features()) != "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		step.ID = "create-system-prompt"
 	}
 	if data.SafeOutputs != nil {
 		step.Env["GH_AW_SAFE_OUTPUTS"] = "${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl"
 	}
-	if mode := systemPromptMode(data.Features()); mode != "" {
+	if mode := systemPromptMode(data.WorkflowPolicy.Features); mode != "" {
 		checkouts, bindings := systemPromptCheckouts(data.Checkout.Entries, activationNeeds, c.workflowEnvForJobs(data.Env).values)
 		features, err := json.Marshal(c.systemPromptFeatures(catalog, data, checkouts))
 		if err != nil {

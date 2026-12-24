@@ -487,12 +487,12 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// Restore inline sub-agents written during the activation job.
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
-	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.Features()) {
+	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) {
 		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, ResolveEngineID(data), routing))
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
-	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.Features()) || data.Skills.Enabled() {
+	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) || data.Skills.Enabled() {
 		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(ResolveEngineID(data)))
 	}
 
@@ -557,7 +557,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if err != nil {
 		return nil, "", err
 	}
-	cleanup, err := DetectKnownCredentialLeakingActions(steps, c.pinServices().pinContext(data))
+	cleanup, err := DetectKnownCredentialLeakingActions(steps, c.pinServices().pinContext(&data.Document))
 	if err != nil {
 		return nil, "", err
 	}
@@ -617,7 +617,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
 	useSamples := c.settings.effectiveUseSamples(data)
 	var install, cleanupSkills actions.RunStep
-	if systemPromptMode(data.Features()) != "" && lazySystemPromptSupported(data, useSamples) {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" && lazySystemPromptSupported(data, useSamples) {
 		install, cleanupSkills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
 		result.insert(yaml, "install-system-prompt-skills", install)
 	}

@@ -2,10 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/actionpins"
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -29,7 +29,11 @@ func (c *Compiler) GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, 
 }
 
 func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
-	return runtimeInstallation(requirements, pins.pinContext(data), pins, "").actions()
+	var ctx *actionpins.PinContext
+	if data != nil {
+		ctx = pins.pinContext(&data.Document)
+	}
+	return runtimeInstallation(requirements, ctx, pins, "").actions()
 }
 
 func runtimeInstallation(requirements []RuntimeRequirement, ctx *actionpins.PinContext, pins actionPinServices, gate string) installation {

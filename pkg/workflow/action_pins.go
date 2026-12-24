@@ -211,11 +211,11 @@ func (pins actionReferences) context() *actionpins.PinContext {
 
 // Public engine calls can carry their own policy, including the narrower
 // detector policy. Authored SHA labels belong only to the source step.
-func (p actionPinServices) pinContext(data *WorkflowData) *actionpins.PinContext {
+func (p actionPinServices) pinContext(data *WorkflowDocument) *actionpins.PinContext {
 	if data == nil {
 		return nil
 	}
-	return p.contextWithSources(data.Document.ActionPinSourceVersions)
+	return p.contextWithSources(data.ActionPinSourceVersions)
 }
 
 func (p actionPinServices) runPinContext(run *EngineRun) *actionpins.PinContext {
@@ -332,11 +332,11 @@ func applyContainerPinMappingWithPins(image string, input engineInput, pins acti
 // getActionPinWithData returns the pinned action reference for a given action@version,
 // delegating to pkg/actionpins with a host-bound PinContext.
 func getActionPinWithData(actionRepo, version string, data *WorkflowData) (string, error) {
-	return resolveActionPinWithPins(actionRepo, version, data, false, actionPinServices{})
+	return resolveActionPinWithPins(actionRepo, version, &data.Document, false, actionPinServices{})
 }
 
 func (c *compilation) getActionPinWithData(actionRepo, version string, data *WorkflowData) (string, error) {
-	return resolveActionPinWithPins(actionRepo, version, data, false, c.pinServices())
+	return resolveActionPinWithPins(actionRepo, version, &data.Document, false, c.pinServices())
 }
 
 func (c *compilation) getGeneratedActionPin(actionRepo, version string, sourceVersions map[string]string) (string, error) {
@@ -347,13 +347,16 @@ func (c *compilation) getGeneratedActionPin(actionRepo, version string, sourceVe
 	return resolveVersion(actionRepo, version, ctx, true, refs)
 }
 
-func resolveActionPinWithPins(actionRepo, version string, input *WorkflowData, generated bool, pins actionPinServices) (string, error) {
+func resolveActionPinWithPins(actionRepo, version string, input *WorkflowDocument, generated bool, pins actionPinServices) (string, error) {
 	return resolveVersion(actionRepo, version, pins.pinContext(input), generated, pins.actionReferences)
 }
 
 func resolveVersion(actionRepo, version string, pinCtx *actionpins.PinContext, generated bool, pins actionReferences) (string, error) {
 	mapped := false
 	if pinCtx != nil {
+		// A runtime batch shares the source context, but mapping decisions are per action.
+		local := *pinCtx
+		pinCtx = &local
 		if generated && pins.recordResolutionFailure != nil {
 			pinCtx.RecordResolutionFailure = func(f actionpins.ResolutionFailure) {
 				pins.recordResolutionFailure(pinFailure{ResolutionFailure: f, generated: true})
@@ -378,7 +381,7 @@ func resolveVersion(actionRepo, version string, pinCtx *actionpins.PinContext, g
 
 // getCachedActionPin returns the pinned action reference for a given repository
 // using workflow-level settings without compiler pin services.
-func getCachedActionPin(repo string, input *WorkflowData) string {
+func getCachedActionPin(repo string, input *WorkflowDocument) string {
 	return getCachedActionPinWithPins(repo, input, actionPinServices{})
 }
 
@@ -388,7 +391,7 @@ func (c *compilation) getCachedActionPin(repo string) string {
 
 // getCachedActionPinWithPins returns the pinned action reference for a given repository,
 // preferring the compiler's shared cache and resolver over embedded pins.
-func getCachedActionPinWithPins(repo string, input *WorkflowData, pins actionPinServices) string {
+func getCachedActionPinWithPins(repo string, input *WorkflowDocument, pins actionPinServices) string {
 	return pins.cachedActionPin(repo, pins.pinContext(input))
 }
 
@@ -461,15 +464,15 @@ func warnIfOutdatedActionVersion(actionRepo, rawVersion, latestVersion string, p
 // Returns an error if the step uses an unversioned action reference with no available pin,
 // because emitting such a reference would produce invalid GitHub Actions workflow syntax.
 // Local (./...), self-repository ($/...), and Docker image (docker://...) refs are passed through as-is.
-func applyActionPinToTypedStep(step *WorkflowStep, data *WorkflowData) (*WorkflowStep, error) {
+func applyActionPinToTypedStep(step *WorkflowStep, data *WorkflowDocument) (*WorkflowStep, error) {
 	return applyActionPinToTypedStepWithPins(step, data, actionPinServices{})
 }
 
 func (c *compilation) applyActionPinToTypedStep(step *WorkflowStep, data *WorkflowData) (*WorkflowStep, error) {
-	return applyActionPinToTypedStepWithPins(step, data, c.pinServices())
+	return applyActionPinToTypedStepWithPins(step, &data.Document, c.pinServices())
 }
 
-func applyActionPinToTypedStepWithPins(step *WorkflowStep, data *WorkflowData, pins actionPinServices) (*WorkflowStep, error) {
+func applyActionPinToTypedStepWithPins(step *WorkflowStep, data *WorkflowDocument, pins actionPinServices) (*WorkflowStep, error) {
 	if step != nil && len(step.Parallel) > 0 {
 		children, err := applyActionPinsToParallelTypedStepsWithPins(step.Parallel, data, pins)
 		if err != nil {
@@ -543,7 +546,7 @@ func (pins actionReferences) hasExactActionPinMapping(actionRepo, version string
 // applyActionPinsToTypedSteps applies SHA pinning to a slice of typed WorkflowStep pointers.
 // Returns a new slice with pinned references, or an error if any step has an unversioned
 // action reference with no available pin.
-func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
+func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowDocument) ([]*WorkflowStep, error) {
 	return applyActionPinsToTypedStepsWithPins(steps, data, actionPinServices{})
 }
 
@@ -553,18 +556,18 @@ func (c *resolver) applySourceActionPins(steps []*WorkflowStep, data *WorkflowDa
 	pins.recordResolutionFailure = func(f pinFailure) {
 		c.sourceFailures = append(c.sourceFailures, f.ResolutionFailure)
 	}
-	return applyActionPinsToTypedStepsWithPins(steps, data, pins)
+	return applyActionPinsToTypedStepsWithPins(steps, &data.Document, pins)
 }
 
-func applyActionPinsToTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices) ([]*WorkflowStep, error) {
+func applyActionPinsToTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowDocument, pins actionPinServices) ([]*WorkflowStep, error) {
 	return pinTypedSteps(steps, data, pins, false)
 }
 
-func applyActionPinsToParallelTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices) ([]*WorkflowStep, error) {
+func applyActionPinsToParallelTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowDocument, pins actionPinServices) ([]*WorkflowStep, error) {
 	return pinTypedSteps(steps, data, pins, true)
 }
 
-func pinTypedSteps(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices, parallel bool) ([]*WorkflowStep, error) {
+func pinTypedSteps(steps []*WorkflowStep, data *WorkflowDocument, pins actionPinServices, parallel bool) ([]*WorkflowStep, error) {
 	if steps == nil {
 		return nil, nil
 	}

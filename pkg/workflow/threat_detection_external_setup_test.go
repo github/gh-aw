@@ -78,7 +78,7 @@ func TestDetectorInstallationUsesReportedRoles(t *testing.T) {
 func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	node := *findRuntimeByID("node")
 	node.Name = "JavaScript"
-	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, actionPinServices{}.pinContext(&WorkflowData{}), actionPinServices{}, detectionStepCondition)
+	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, actionPinServices{}.pinContext(&WorkflowDocument{}), actionPinServices{}, detectionStepCondition)
 	var yaml strings.Builder
 	result := new(agentResult)
 	emitRuntimeSetupSteps(result, &yaml, steps, true)

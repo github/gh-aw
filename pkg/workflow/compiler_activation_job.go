@@ -313,7 +313,7 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 	if err != nil {
 		return nil, fmt.Errorf("generate credential-free prompt steps: %w", err)
 	}
-	if systemPromptMode(data.Features()) != "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
 		if lazySystemPromptSupported(data, c.settings.effectiveUseSamples(data)) {
 			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
@@ -365,7 +365,7 @@ func generateResolveHostRepoStep(pin string) actions.ActionStep {
 // prompt generation.
 func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []actions.Step {
 	// Check if action-tag is specified - if so, skip checkout
-	if activationCheckoutDisabledByActionTag(data) {
+	if data != nil && getActionTagFromFeatures(data.WorkflowPolicy.Features) != "" {
 		compilerActivationJobLog.Print("Skipping .github checkout in activation: action-tag specified")
 		return nil
 	}
@@ -418,12 +418,6 @@ func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *Engine
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
 	return data != nil && hasWorkflowCallTrigger(data.Triggers.YAML) && (!data.Prompt.InlinedImports || (data.Engine != nil && data.Engine.CopilotSDK))
-}
-
-// activationCheckoutDisabledByActionTag reports whether action-tag supplies setup
-// assets outside the workspace, making the activation checkout unnecessary.
-func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
-	return getActionTagFromFeatures(data.Features()) != ""
 }
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout

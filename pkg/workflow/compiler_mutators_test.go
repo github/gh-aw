@@ -155,13 +155,13 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	data := &WorkflowData{}
 	run := c.testBuild(t, data, c.inputsFor(c.split, "first.md"))
 	first := run.pinServices()
-	setup := ghAwSetupStepConfig{actionRepo: repo, cliVersion: "v1", pinContext: first.pinContext(data), actionPins: first.actionReferences}
+	setup := ghAwSetupStepConfig{actionRepo: repo, cliVersion: "v1", pinContext: first.pinContext(&data.Document), actionPins: first.actionReferences}
 	uncached, err := resolveGhAwSetupActionRef(setup)
 	require.NoError(t, err)
 	require.Equal(t, repo+"@"+sha+" # v1", uncached)
 	run = c.testBuild(t, data, c.inputsFor(c.split, "retry.md"))
 	setup.actionPins = run.pinServices().actionReferences
-	setup.pinContext = run.pinServices().pinContext(data)
+	setup.pinContext = run.pinServices().pinContext(&data.Document)
 	cached, err := resolveGhAwSetupActionRef(setup)
 	require.NoError(t, err)
 	require.Equal(t, uncached, cached)
@@ -169,7 +169,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 
 	// Finish work through the first build's services after the retry has started.
 	_, err = resolveGhAwSetupActionRef(ghAwSetupStepConfig{
-		actionRepo: "example/missing", cliVersion: "v2", pinContext: first.pinContext(data), actionPins: first.actionReferences,
+		actionRepo: "example/missing", cliVersion: "v2", pinContext: first.pinContext(&data.Document), actionPins: first.actionReferences,
 	})
 	require.Error(t, err)
 	collectDockerImagesWithPins(map[string]any{
