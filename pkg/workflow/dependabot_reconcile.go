@@ -71,7 +71,7 @@ func addMissingDependabotUpdate(config *DependabotConfig, ecosystem, directory s
 }
 
 // generateDependabotConfig creates or updates .github/dependabot.yml
-func (c *Compiler) generateDependabotConfig(path string, ecosystems map[string]struct {
+func (c manifestWriter) generateDependabotConfig(path string, ecosystems map[string]struct {
 }, forceOverwrite bool, sdkDirectories ...string) error {
 	dependabotLog.Printf("Generating dependabot.yml at %s", path)
 

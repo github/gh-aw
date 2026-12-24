@@ -45,7 +45,7 @@ type engineResolution struct {
 }
 
 func (c *resolver) newEngineResolution() engineResolution {
-	return engineResolution{resolver: c, engines: c.newEngineBinding()}
+	return engineResolution{resolver: c, engines: c.engineCatalog.newEngineBinding(c.buildSettings)}
 }
 
 func (c engineResolution) enginePins() actionPinServices {
@@ -214,7 +214,7 @@ func (c *resolver) emitGeminiDeprecationNotice(engine CodingAgentEngine) {
 	if c.batchMode {
 		c.report.FeatureUsage["gemini deprecation"]++
 	} else if !c.quiet {
-		c.emitDiagnostic(console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
+		c.report.Notice(console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
 	}
 }
 
@@ -279,7 +279,7 @@ func (c *resolver) applyEngineOverride(engineSetting string, engineConfig *Engin
 		return engineSetting, engineConfig
 	}
 	if engineSetting != "" && engineSetting != c.engineOverride {
-		c.emitCountedWarning(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
+		c.report.Warning(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
 	}
 	if engineConfig != nil {
 		engineConfig.ID = c.engineOverride
@@ -324,7 +324,7 @@ func (c *resolver) processEngineImportsAndMerge(
 		}
 		return nil, network.Config{}, err
 	}
-	if err := scanImportedMarkdownFiles(c.sink(), importsResult.ImportedFiles, markdownDir, importCache); err != nil {
+	if err := scanImportedMarkdownFiles(diagnosticSink(c.report.Sink), importsResult.ImportedFiles, markdownDir, importCache); err != nil {
 		return nil, network.Config{}, err
 	}
 	resolvedNetwork, err := c.resolveNetwork(strict, mainNetwork, importsResult)
@@ -632,10 +632,10 @@ func (c engineResolution) resolveEngineRuntimeConfig(engineSetting string, engin
 	}
 	workflowLog.Printf("AI engine: %s (%s)", agenticEngine.GetDisplayName(), engineSetting)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
-		c.emitDiagnostic(console.FormatInfoMessageStderr("Using experimental engine: " + agenticEngine.GetDisplayName() + " (Gemini API key only; retain engine: gemini for WIF)"))
+		c.report.Notice(console.FormatInfoMessageStderr("Using experimental engine: " + agenticEngine.GetDisplayName() + " (Gemini API key only; retain engine: gemini for WIF)"))
 	} else if agenticEngine.IsExperimental() && c.verbose {
-		c.emitDiagnostic(console.FormatWarningMessage("Using experimental engine: " + agenticEngine.GetDisplayName()))
-		c.IncrementExperimentalWarningCount()
+		c.report.Notice(console.FormatWarningMessage("Using experimental engine: " + agenticEngine.GetDisplayName()))
+		c.report.IncrementExperimentalWarningCount()
 	}
 	return agenticEngine, nil
 }

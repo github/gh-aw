@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 var dependabotLog = logger.New("workflow:dependabot")
@@ -65,34 +66,42 @@ type GoDependency struct {
 	Version string // version or pseudo-version
 }
 
+type manifestWriter struct {
+	verbose     bool
+	fileTracker FileCreationTracker
+	strict      bool
+	report      *diagnostics.Reporter
+}
+
 // GenerateDependabotManifests generates manifest files and dependabot.yml for detected dependencies
 func (c *Compiler) GenerateDependabotManifests(ctx context.Context, workflowDataList []*WorkflowData, workflowDir string, forceOverwrite bool) error {
+	writer := manifestWriter{verbose: c.verbose, fileTracker: c.fileTracker, strict: c.effectiveStrictMode(), report: &c.report}
 	dependabotLog.Print("Starting Dependabot manifest generation")
 
 	// Track which ecosystems have dependencies
 	ecosystems := make(map[string]struct {
 	})
 
-	if added, err := c.generateNpmManifests(ctx, workflowDataList, workflowDir, forceOverwrite); err != nil {
+	if added, err := writer.generateNpmManifests(ctx, c.collectNpmDependencies(workflowDataList), workflowDir, forceOverwrite); err != nil {
 		return err
 	} else if added {
 		ecosystems["npm"] = struct{}{}
 	}
 
-	if added, err := c.generatePipManifests(workflowDataList, workflowDir, forceOverwrite); err != nil {
+	if added, err := writer.generatePipManifests(c.collectPipDependencies(workflowDataList), workflowDir, forceOverwrite); err != nil {
 		return err
 	} else if added {
 		ecosystems["pip"] = struct{}{}
 	}
 
-	if added, err := c.generateGoManifests(workflowDataList, workflowDir, forceOverwrite); err != nil {
+	if added, err := writer.generateGoManifests(c.collectGoDependencies(workflowDataList), workflowDir, forceOverwrite); err != nil {
 		return err
 	} else if added {
 		ecosystems["gomod"] = struct{}{}
 	}
 
 	configDir := filepath.Dir(workflowDir)
-	sdkDirectories, err := c.generateCopilotSDKNpmInventories(workflowDataList, configDir)
+	sdkDirectories, err := writer.generateCopilotSDKNpmInventories(c.engineBinding, workflowDataList, configDir)
 	if err != nil {
 		return err
 	}
@@ -108,8 +117,8 @@ func (c *Compiler) GenerateDependabotManifests(ctx context.Context, workflowData
 
 	// Generate dependabot.yml with all detected ecosystems
 	dependabotPath := filepath.Join(configDir, "dependabot.yml")
-	if err := c.generateDependabotConfig(dependabotPath, ecosystems, forceOverwrite, sdkDirectories...); err != nil {
-		if err := c.handleManifestGenerationError("dependabot.yml", err); err != nil {
+	if err := writer.generateDependabotConfig(dependabotPath, ecosystems, forceOverwrite, sdkDirectories...); err != nil {
+		if err := writer.handleManifestGenerationError("dependabot.yml", err); err != nil {
 			return err
 		}
 	}
@@ -123,11 +132,11 @@ func (c *Compiler) GenerateDependabotManifests(ctx context.Context, workflowData
 
 // handleManifestGenerationError reports a manifest generation failure, returning an error in
 // strict mode or recording a warning and returning nil otherwise.
-func (c *Compiler) handleManifestGenerationError(manifestName string, err error) error {
-	if c.effectiveStrictMode() {
+func (c manifestWriter) handleManifestGenerationError(manifestName string, err error) error {
+	if c.strict {
 		return fmt.Errorf("failed to generate %s: %w", manifestName, err)
 	}
-	c.IncrementWarningCount()
+	c.report.IncrementWarningCount()
 	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to generate %s: %v", manifestName, err)))
 	return nil
 }

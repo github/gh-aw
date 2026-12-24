@@ -31,11 +31,11 @@ const copilotSDKInventoryDir = "gh-aw-dependencies/copilot-sdk"
 
 // generateCopilotSDKNpmInventories copies only the selected frozen projects, outside
 // the workflow package directory. The aggregate npm resolver never sees these graphs.
-func (c *Compiler) generateCopilotSDKNpmInventories(workflows []*WorkflowData, configDir string) ([]string, error) {
+func (c manifestWriter) generateCopilotSDKNpmInventories(engines engineBinding, workflows []*WorkflowData, configDir string) ([]string, error) {
 	selected := make(map[*copilotSDKNPMProject]bool)
 	for _, data := range workflows {
-		c.forEachManifestEngine(data, func(engine *EngineConfig, def *EngineDefinition) {
-			if runtimeID, _ := c.resolveManifestEngine(engine.ID, def); runtimeID == "copilot" {
+		engines.forEachManifestEngine(data, func(engine *EngineConfig, def *EngineDefinition) {
+			if runtimeID, _ := engines.resolveManifestEngine(engine.ID, def); runtimeID == "copilot" {
 				if project := selectCopilotSDKInstallSpec(engine).npm; project != nil {
 					selected[project] = true
 				}
@@ -56,7 +56,7 @@ func (c *Compiler) generateCopilotSDKNpmInventories(workflows []*WorkflowData, c
 		}
 		relativeDir := filepath.Join(copilotSDKInventoryDir, graph.project.variant)
 		dir := filepath.Join(configDir, relativeDir)
-		if err := c.writeFrozenNpmInventory(dir, graph.manifest, graph.lock); err != nil {
+		if err := writeFrozenNpmInventory(c.fileTracker, dir, graph.manifest, graph.lock); err != nil {
 			if err := c.handleManifestGenerationError(relativeDir, err); err != nil {
 				return nil, err
 			}
@@ -67,7 +67,7 @@ func (c *Compiler) generateCopilotSDKNpmInventories(workflows []*WorkflowData, c
 	return directories, nil
 }
 
-func (c *Compiler) writeFrozenNpmInventory(dir, manifest, lock string) error {
+func writeFrozenNpmInventory(tracker FileCreationTracker, dir, manifest, lock string) error {
 	if err := os.MkdirAll(dir, constants.DirPermPublic); err != nil {
 		return err
 	}
@@ -79,8 +79,8 @@ func (c *Compiler) writeFrozenNpmInventory(dir, manifest, lock string) error {
 		if err := os.WriteFile(path, []byte(file.content), constants.FilePermPublic); err != nil {
 			return err
 		}
-		if c.fileTracker != nil {
-			c.fileTracker.TrackCreated(path)
+		if tracker != nil {
+			tracker.TrackCreated(path)
 		}
 	}
 	return nil
@@ -88,8 +88,7 @@ func (c *Compiler) writeFrozenNpmInventory(dir, manifest, lock string) error {
 
 // generateNpmManifests generates package.json and package-lock.json for npm dependencies
 // detected in the workflows. It returns true if npm dependencies were found.
-func (c *Compiler) generateNpmManifests(ctx context.Context, workflowDataList []*WorkflowData, workflowDir string, forceOverwrite bool) (bool, error) {
-	npmDeps := c.collectNpmDependencies(workflowDataList)
+func (c manifestWriter) generateNpmManifests(ctx context.Context, npmDeps []NpmDependency, workflowDir string, forceOverwrite bool) (bool, error) {
 	if len(npmDeps) == 0 {
 		return false, nil
 	}
@@ -113,8 +112,7 @@ func (c *Compiler) generateNpmManifests(ctx context.Context, workflowDataList []
 
 // generatePipManifests generates requirements.txt for pip dependencies detected in the
 // workflows. It returns true if pip dependencies were found.
-func (c *Compiler) generatePipManifests(workflowDataList []*WorkflowData, workflowDir string, forceOverwrite bool) (bool, error) {
-	pipDeps := c.collectPipDependencies(workflowDataList)
+func (c manifestWriter) generatePipManifests(pipDeps []PipDependency, workflowDir string, forceOverwrite bool) (bool, error) {
 	if len(pipDeps) == 0 {
 		return false, nil
 	}
@@ -134,8 +132,7 @@ func (c *Compiler) generatePipManifests(workflowDataList []*WorkflowData, workfl
 
 // generateGoManifests generates go.mod for Go dependencies detected in the workflows.
 // It returns true if Go dependencies were found.
-func (c *Compiler) generateGoManifests(workflowDataList []*WorkflowData, workflowDir string, forceOverwrite bool) (bool, error) {
-	goDeps := c.collectGoDependencies(workflowDataList)
+func (c manifestWriter) generateGoManifests(goDeps []GoDependency, workflowDir string, forceOverwrite bool) (bool, error) {
 	if len(goDeps) == 0 {
 		return false, nil
 	}
@@ -171,7 +168,7 @@ func collectDependencies[T any](workflowDataList []*WorkflowData, extract func(*
 }
 
 // collectNpmDependencies collects all npm dependencies from workflow data
-func (c *Compiler) collectNpmDependencies(workflowDataList []*WorkflowData) []NpmDependency {
+func (c engineBinding) collectNpmDependencies(workflowDataList []*WorkflowData) []NpmDependency {
 	dependabotLog.Print("Collecting npm dependencies from workflows")
 
 	deps := collectDependencies(workflowDataList, func(data *WorkflowData) []string {
@@ -223,7 +220,7 @@ func parseNpmPackage(pkg string) NpmDependency {
 
 // loadOrInitPackageJSON reads and parses an existing package.json at path, or returns a
 // freshly initialized PackageJSON if the file does not exist.
-func (c *Compiler) loadOrInitPackageJSON(path string) (PackageJSON, error) {
+func loadOrInitPackageJSON(verbose bool, path string) (PackageJSON, error) {
 	var pkgJSON PackageJSON
 
 	// Check if package.json already exists
@@ -240,7 +237,7 @@ func (c *Compiler) loadOrInitPackageJSON(path string) (PackageJSON, error) {
 			return pkgJSON, fmt.Errorf("failed to parse existing package.json: %w", err)
 		}
 
-		if c.verbose {
+		if verbose {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Merging with existing package.json"))
 		}
 	} else {
@@ -257,10 +254,10 @@ func (c *Compiler) loadOrInitPackageJSON(path string) (PackageJSON, error) {
 }
 
 // generatePackageJSON creates or updates package.json with dependencies
-func (c *Compiler) generatePackageJSON(path string, deps []NpmDependency, forceOverwrite bool) error {
+func (c manifestWriter) generatePackageJSON(path string, deps []NpmDependency, forceOverwrite bool) error {
 	dependabotLog.Printf("Generating package.json at %s", path)
 
-	pkgJSON, err := c.loadOrInitPackageJSON(path)
+	pkgJSON, err := loadOrInitPackageJSON(c.verbose, path)
 	if err != nil {
 		return err
 	}
@@ -303,7 +300,7 @@ func (c *Compiler) generatePackageJSON(path string, deps []NpmDependency, forceO
 }
 
 // generatePackageLock runs npm install --package-lock-only to create package-lock.json
-func (c *Compiler) generatePackageLock(ctx context.Context, workflowDir string) error {
+func (c manifestWriter) generatePackageLock(ctx context.Context, workflowDir string) error {
 	dependabotLog.Printf("Generating package-lock.json in %s", workflowDir)
 
 	if strings.TrimSpace(workflowDir) == "" {
@@ -390,7 +387,7 @@ func runNpmInstallPackageLockOnly(ctx context.Context, npmPath, workflowDir stri
 }
 
 // collectPipDependencies collects all pip dependencies from workflow data
-func (c *Compiler) collectPipDependencies(workflowDataList []*WorkflowData) []PipDependency {
+func (c engineBinding) collectPipDependencies(workflowDataList []*WorkflowData) []PipDependency {
 	dependabotLog.Print("Collecting pip dependencies from workflows")
 
 	deps := collectDependencies(workflowDataList, func(data *WorkflowData) []string {
@@ -424,7 +421,7 @@ func parsePipPackage(pkg string) PipDependency {
 
 // mergeExistingRequirements reads an existing requirements.txt at path (if any) and adds any
 // packages not already present in reqMap. It returns whether an existing file was found.
-func (c *Compiler) mergeExistingRequirements(path string, reqMap map[string]string) (bool, error) {
+func mergeExistingRequirements(verbose bool, path string, reqMap map[string]string) (bool, error) {
 	if _, err := os.Stat(path); err != nil {
 		return false, nil
 	}
@@ -451,7 +448,7 @@ func (c *Compiler) mergeExistingRequirements(path string, reqMap map[string]stri
 		}
 	}
 
-	if c.verbose {
+	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Merging with existing requirements.txt"))
 	}
 
@@ -459,7 +456,7 @@ func (c *Compiler) mergeExistingRequirements(path string, reqMap map[string]stri
 }
 
 // generateRequirementsTxt creates or updates requirements.txt with dependencies
-func (c *Compiler) generateRequirementsTxt(path string, deps []PipDependency, forceOverwrite bool) error {
+func (c manifestWriter) generateRequirementsTxt(path string, deps []PipDependency, forceOverwrite bool) error {
 	dependabotLog.Printf("Generating requirements.txt at %s", path)
 
 	// Build requirements map for merging
@@ -468,7 +465,7 @@ func (c *Compiler) generateRequirementsTxt(path string, deps []PipDependency, fo
 		reqMap[dep.Name] = dep.Version
 	}
 
-	if existed, err := c.mergeExistingRequirements(path, reqMap); err != nil {
+	if existed, err := mergeExistingRequirements(c.verbose, path, reqMap); err != nil {
 		return err
 	} else if !existed {
 		dependabotLog.Print("Creating new requirements.txt")
@@ -508,7 +505,7 @@ func (c *Compiler) generateRequirementsTxt(path string, deps []PipDependency, fo
 }
 
 // collectGoDependencies collects all Go dependencies from workflow data
-func (c *Compiler) collectGoDependencies(workflowDataList []*WorkflowData) []GoDependency {
+func (c engineBinding) collectGoDependencies(workflowDataList []*WorkflowData) []GoDependency {
 	dependabotLog.Print("Collecting Go dependencies from workflows")
 
 	deps := collectDependencies(workflowDataList, func(data *WorkflowData) []string {
@@ -555,7 +552,7 @@ func extractGoFromCommands(commands string) []string {
 
 // loadOrInitGoModLines returns the initial lines for go.mod: either the preserved module/go
 // version declarations from an existing file, or a freshly initialized module declaration.
-func (c *Compiler) loadOrInitGoModLines(path string) ([]string, error) {
+func loadOrInitGoModLines(verbose bool, path string) ([]string, error) {
 	var lines []string
 
 	// Check if go.mod already exists
@@ -577,7 +574,7 @@ func (c *Compiler) loadOrInitGoModLines(path string) ([]string, error) {
 			}
 		}
 
-		if c.verbose {
+		if verbose {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Merging with existing go.mod"))
 		}
 	} else {
@@ -618,10 +615,10 @@ func appendGoModRequireSection(lines []string, deps []GoDependency) []string {
 }
 
 // generateGoMod creates or updates go.mod with dependencies
-func (c *Compiler) generateGoMod(path string, deps []GoDependency, forceOverwrite bool) error {
+func (c manifestWriter) generateGoMod(path string, deps []GoDependency, forceOverwrite bool) error {
 	dependabotLog.Printf("Generating go.mod at %s", path)
 
-	lines, err := c.loadOrInitGoModLines(path)
+	lines, err := loadOrInitGoModLines(c.verbose, path)
 	if err != nil {
 		return err
 	}

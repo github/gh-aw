@@ -114,8 +114,8 @@ func TestResolverIsolatesReadsAndReports(t *testing.T) {
 	require.Same(t, ctx, parse.importCache.Context())
 	require.Same(t, host.ctx, host.importCache.Context())
 	target := host.inspectionResolver("target.md", parse.importCache)
-	require.Equal(t, file, parse.currentInputs())
-	require.Equal(t, fileInputs{path: "target.md", ctx: ctx}, target.currentInputs())
+	require.Equal(t, file, parse.inputsFor(parse.split, parse.markdownPath))
+	require.Equal(t, fileInputs{path: "target.md", ctx: ctx}, target.inputsFor(target.split, target.markdownPath))
 	require.Equal(t, workflowReadRecorder{paths: map[string]struct{}{file.path: {}}}, parse.workflowReads)
 	require.Zero(t, target.workflowReads)
 	require.Zero(t, parse.report.WarningCount)
@@ -165,7 +165,7 @@ func TestCompilerRemoteImportCancellation(t *testing.T) {
 	c.SetContext(ctx)
 	cancel()
 	const spec = "owner/repo/shared.md@main"
-	err := scanImportedMarkdownFiles(c.sink(), []string{spec}, c.gitRoot, c.getSharedImportCache())
+	err := scanImportedMarkdownFiles(diagnosticSink(c.report.Sink), []string{spec}, c.gitRoot, c.getSharedImportCache())
 	require.ErrorIs(t, err, context.Canceled)
 
 	source := filepath.Join(c.gitRoot, "remote.md")
@@ -247,14 +247,14 @@ Save the report to /tmp/report.txt.
 		c.standaloneSteps().recordLowSeverityWarning(path, "before")
 		warnEngineReleaseCooldown(&c.report, engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
 		c.standaloneSteps().recordLowSeverityWarning(path, "after")
-		c.emitTipOnce(path, "shared tip")
+		emitTipOnce(&c.report, c.quiet, path, "shared tip")
 		c.addScheduleWarning(path)
 		c.report.FeatureUsage["example"]++
 		c.IncrementExperimentalWarningCount()
 		data := &WorkflowData{}
 		pins := c.pinServices()
 		pins.prefixes = map[string]string{"example/": "mirror/"}
-		warnIfOutdatedActionVersionWithPins("example/action", "v1", "v2", data, pins)
+		warnIfOutdatedActionVersion("example/action", "v1", "v2", pins)
 		actionpins.ApplyResolvedActionPinPrefix("example/action", "example/action@sha", pins.pinContext(data))
 		return c.CompileWorkflow(path)
 	}
@@ -767,7 +767,7 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 		parent.noEmit = noEmit
 		w := parent.CloneForWorker()
 		before := testutil.CaptureStderr(t, func() {
-			w.emitCountedWarning("before validation")
+			w.report.Warning("before validation")
 			require.ErrorContains(t, w.CompileWorkflow("bad.md"), "expression size validation failed")
 		})
 		require.NotContains(t, before, "written to:")

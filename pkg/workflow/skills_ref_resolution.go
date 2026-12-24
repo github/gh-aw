@@ -35,7 +35,7 @@ func (c *compilation) resolveSkillRefSpec(markdownPath, spec string, idx int) st
 	}
 
 	if parsed.Ref == "" {
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning",
 			fmt.Sprintf(
 				"skills[%d] %q has no ref pinned; the skill will be installed from the repository's default branch on every run. "+
 					"Pin a branch, tag, or commit SHA for reproducible builds, e.g. skills[%d]: \"%s@main\".",
@@ -56,7 +56,7 @@ func (c *compilation) resolveSkillRefSpec(markdownPath, spec string, idx int) st
 	sha, err := c.settings.actionResolver.ResolveSHA(c.settings.requestContext(), parsed.RepoPath, parsed.Ref)
 	if err != nil {
 		skillsFrontmatterLog.Printf("skills[%d]: failed to resolve ref %q for %q to a SHA: %v", idx, parsed.Ref, parsed.RepoPath, err)
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning",
 			fmt.Sprintf(
 				"skills[%d]: failed to resolve ref %q for %q to a commit SHA (%v); the workflow will use the unpinned ref as-is.",
 				idx, parsed.Ref, parsed.RepoPath, err)))

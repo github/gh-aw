@@ -17,7 +17,7 @@ import (
 func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	c := NewAuthorizationVerificationCompiler(t.TempDir())
 	build := &WorkflowData{}
-	run := c.testBuild(t, build, c.inputsFor("build.md"))
+	run := c.testBuild(t, build, c.inputsFor(c.split, "build.md"))
 	registry := c.engineRegistry
 	_, err := c.ResolveEffectiveEngineConfig("---\nengine: copilot\n---\n", "inspect.md")
 	require.NoError(t, err)
@@ -32,7 +32,7 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	require.Empty(t, source.Document.UnresolvedActions)
 	require.Len(t, c.sourceFailures, 1)
 	assert.Equal(t, "unknown-org/source-action", c.sourceFailures[0].Repo)
-	assert.Empty(t, run.buildCompileResult(build).ActionResolutionFailures)
+	assert.Empty(t, run.buildCompileResult(build.Document.UnresolvedActions).ActionResolutionFailures)
 }
 
 func TestProcessAndMergeMainTerminalLiteral(t *testing.T) {

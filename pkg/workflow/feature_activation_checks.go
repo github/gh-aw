@@ -28,7 +28,7 @@ func (c *resolver) resolveActivationChecks(
 	}
 	if warning != "" {
 		activationChecksLog.Print("check-for-updates: false detected in non-strict mode")
-		c.emitCountedWarning(console.FormatWarningMessage(warning))
+		c.report.Warning(console.FormatWarningMessage(warning))
 	}
 	return resolved, nil
 }

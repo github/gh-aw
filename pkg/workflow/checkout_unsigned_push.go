@@ -186,12 +186,12 @@ done <<< "$GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS"
 
 func (c *operation) warnUnsignedCheckoutPushScope(limitedDynamicScope, nestedCheckoutAuth bool) {
 	if limitedDynamicScope {
-		c.emitCountedWarning(console.FormatWarningMessageStderr(
+		c.report.Warning(console.FormatWarningMessageStderr(
 			"Retaining an App write credential for unsigned PR pushes requires a known, unambiguous checkout path and an App scope that includes the destination. No contents: write grant was added for unresolved or overwritten checkouts.",
 		))
 	}
 	if nestedCheckoutAuth {
-		c.emitCountedWarning(console.FormatWarningMessageStderr(
+		c.report.Warning(console.FormatWarningMessageStderr(
 			"Unsigned PR pushes cannot use checkout.safe-outputs-github-app on a checkout that shares its credential with submodules or LFS. No contents: write grant was added; use a separate checkout with submodules and LFS disabled.",
 		))
 	}

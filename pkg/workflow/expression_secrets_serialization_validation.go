@@ -216,6 +216,6 @@ func (c *compilation) validateSecretsSerializationExpressions(workflowData *Work
 		return fmt.Errorf("strict mode: %s", msg)
 	}
 
-	c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
+	c.settings.report.Warning(console.FormatWarningMessage(msg))
 	return nil
 }

@@ -268,7 +268,7 @@ func TestSandboxedInstallerLayoutWithCustomizedRuntime(t *testing.T) {
 	require.Equal(t, data.Steps, steps)
 	var out, expected strings.Builder
 	result := new(agentResult)
-	require.NoError(t, emitCustomSteps(result, &out, steps, checkout, layout, c.emitCountedWarning))
+	require.NoError(t, emitCustomSteps(result, &out, steps, checkout, layout, c.report.Warning))
 	expected.WriteString(renderedSharedStep(sandboxedRunAWFInstallStep(data)))
 	writeStepsSection(&expected, testSection(t, "steps", data.Steps))
 	require.Equal(t, expected.String(), renderAgentSteps(t, result, out.String()))
@@ -279,7 +279,7 @@ func TestSandboxedInstallerKeepsStartupEnvironmentWithProxy(t *testing.T) {
 	var out strings.Builder
 	result := new(agentResult)
 	install := sandboxedRunAWFInstallStep(data)
-	require.NoError(t, writeCustomSteps(result, &out, data.Steps, customStepLayout{sandboxedInstall: &install, proxy: true}, NewCompiler().emitCountedWarning))
+	require.NoError(t, writeCustomSteps(result, &out, data.Steps, customStepLayout{sandboxedInstall: &install, proxy: true}, NewCompiler().report.Warning))
 	var written stepList
 	require.NoError(t, yaml.Unmarshal([]byte(renderAgentSteps(t, result, out.String())), &written))
 	require.Len(t, written, 2)

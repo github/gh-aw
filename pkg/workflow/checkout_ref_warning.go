@@ -38,7 +38,7 @@ func (c *operation) warnCheckoutRefWithSteps(data *WorkflowData, markdownPath st
 			checkoutStepName(entry.Target),
 			entry.Ref,
 		)
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
+		c.report.Warning(formatCompilerMessage(markdownPath, "warning", msg))
 		return
 	}
 }

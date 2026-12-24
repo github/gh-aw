@@ -796,7 +796,7 @@ func TestAddCustomStepsAsIsBasic(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var builder strings.Builder
-			if err := writeCustomSteps(new(agentResult), &builder, testSteps(t, tt.customSteps), customStepLayout{}, compiler.emitCountedWarning); err != nil {
+			if err := writeCustomSteps(new(agentResult), &builder, testSteps(t, tt.customSteps), customStepLayout{}, compiler.report.Warning); err != nil {
 				t.Fatal(err)
 			}
 			result := builder.String()
@@ -2235,7 +2235,7 @@ func TestAddCustomStepsAsIsTrimsStructuralTrailingSpaces(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var b strings.Builder
-			if err := writeCustomSteps(new(agentResult), &b, testSteps(t, tt.customSteps), customStepLayout{}, compiler.emitCountedWarning); err != nil {
+			if err := writeCustomSteps(new(agentResult), &b, testSteps(t, tt.customSteps), customStepLayout{}, compiler.report.Warning); err != nil {
 				t.Fatal(err)
 			}
 			got := b.String()

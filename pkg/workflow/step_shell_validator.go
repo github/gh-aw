@@ -88,7 +88,7 @@ func (c *resolver) validateStepShellScriptsSection(strict bool, steps []any, sec
 		return fmt.Errorf("strict mode: %s", message)
 	}
 
-	c.emitCountedWarning(console.FormatWarningMessage(message))
+	c.report.Warning(console.FormatWarningMessage(message))
 	return nil
 }
 

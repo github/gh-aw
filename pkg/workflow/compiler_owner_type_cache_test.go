@@ -28,7 +28,7 @@ esac`)
 	var workers sync.WaitGroup
 	for _, owner := range []string{"person", "unknown"} {
 		for range 8 {
-			c := &Compiler{resolver: resolver{operation: operation{compilerServices: compilerServices{ownerTypeCache: cache}, repositorySlug: owner + "/repo"}}}
+			c := &Compiler{resolver: resolver{operation: operation{compilerServices: compilerServices{ownerTypeCache: cache}, fileContext: fileContext{repositorySlug: owner + "/repo"}}}}
 			workers.Go(func() {
 				<-start
 				if got := c.standaloneSteps().repositoryOwnerIsIndividualUser(); got != (owner == "person") {

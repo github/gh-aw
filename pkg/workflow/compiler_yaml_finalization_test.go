@@ -31,7 +31,7 @@ Inspect the issue.
 	compiler.dryRun = true
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	run := compiler.testBuild(t, data, compiler.inputsFor(path))
+	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 	doc, err := run.prepareWorkflowYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path})
 	require.NoError(t, err)
 	require.Equal(t, 1, run.compileState.jobBodyRenderCount)
@@ -103,7 +103,7 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{
 		{Repo: "example/source", Ref: "v1", ErrorType: actionpins.ResolutionErrorTypePinNotFound},
 	}
-	run := compiler.testBuild(t, data, compiler.inputsFor("workflow.md"))
+	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, "workflow.md"))
 	const selector = "${{ secrets[inputs.name] }}"
 	run.compileState.dynamicSecretReferences = []string{selector, "${{ secrets[inputs.other] }}"}
 	run.compileState.features.admission = true

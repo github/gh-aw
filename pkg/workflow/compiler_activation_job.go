@@ -482,7 +482,7 @@ func (c *compilation) warnActivationContextCurrentPullRequest(data *WorkflowData
 	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
 		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
 		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
-	c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
+	c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", msg))
 }
 
 // onSectionHasAnyTrigger reports whether a rendered on: YAML section contains a trigger.

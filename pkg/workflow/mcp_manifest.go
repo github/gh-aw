@@ -13,7 +13,7 @@ import (
 )
 
 func workQueueMCPToolNames(data *WorkflowData) []string {
-	return data.EffectiveTools().WorkQueue.MCPToolNames(hasWorkQueueDispatchTargets(data))
+	return data.EffectiveTools().WorkQueue.MCPToolNames(hasWorkQueueDispatchTargets(data.SafeOutputs))
 }
 
 // ManifestMCPDeclarations supplies mcp inspect with connection details that

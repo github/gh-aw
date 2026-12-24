@@ -18,8 +18,8 @@ func (c *Compiler) StartBatch() {
 type BatchReport = diagnostics.BatchReport
 
 func (c *Compiler) BatchReport() BatchReport { return c.report.BatchReport() }
-func (c *operation) IncrementWarningCount()  { c.report.IncrementWarningCount() }
-func (c *operation) IncrementExperimentalWarningCount() {
+func (c *Compiler) IncrementWarningCount()   { c.report.IncrementWarningCount() }
+func (c *Compiler) IncrementExperimentalWarningCount() {
 	c.report.IncrementExperimentalWarningCount()
 }
 func (c *Compiler) ResetWarningCount()                  { c.report.ResetWarningCount() }

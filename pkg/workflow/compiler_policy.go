@@ -221,7 +221,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			data.SafeOutputs = &outputs
 		}
 
-		if queue.Enabled() && queue.IsParticipant(hasWorkQueueDispatchTargets(data)) {
+		if queue.Enabled() && queue.IsParticipant(hasWorkQueueDispatchTargets(data.SafeOutputs)) {
 			if err := validateWorkQueueSafeOutputs(data); err != nil {
 				return nil, err
 			}

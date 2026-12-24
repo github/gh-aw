@@ -21,10 +21,10 @@ func (c *operation) loadRepoConfig() (*RepoConfig, error) {
 	if c.repoConfigErr != nil {
 		repoConfigLog.Printf("loadRepoConfig: failed to load repo config: %v", c.repoConfigErr)
 		if errors.Is(c.repoConfigErr, repoconfig.ErrWorkQueueConfig) {
-			c.emitDiagnostic(formatCompilerMessage(RepoConfigFileName, "error", fmt.Sprintf("invalid global work_queue configuration: %v", c.repoConfigErr)))
+			c.report.Notice(formatCompilerMessage(RepoConfigFileName, "error", fmt.Sprintf("invalid global work_queue configuration: %v", c.repoConfigErr)))
 			return c.repoConfig, c.repoConfigErr
 		}
-		c.emitCountedWarning(
+		c.report.Warning(
 			formatCompilerMessage(
 				RepoConfigFileName,
 				"warning",
@@ -53,16 +53,14 @@ func (c *operation) loadRepoConfig() (*RepoConfig, error) {
 
 // getCompiledProjectUTCOffset returns the validated repo-configured UTC offset
 // that should be baked into compiled workflow job env for runtime scripts.
-func (c *compilation) getCompiledProjectUTCOffset() string {
-	repoConfig, err := c.settings.loadRepoConfig()
+func getCompiledProjectUTCOffset(repoConfig *RepoConfig, err error) string {
 	if err != nil || repoConfig == nil {
 		return ""
 	}
 	return strings.TrimSpace(repoConfig.UTC)
 }
 
-func (c *compilation) addIssueLabelEnv(env map[string]string) map[string]string {
-	config, err := c.settings.loadRepoConfig()
+func addIssueLabelEnv(env map[string]string, config *RepoConfig, err error) map[string]string {
 	if err != nil || config == nil || config.IssueLabel == "" {
 		return env
 	}
@@ -78,9 +76,9 @@ type repositoryPins struct {
 	actions, prefixes, containers map[string]string
 }
 
-func (c *compilation) protectedFileExclusions() []string {
-	if c.settings.repoConfig == nil || c.settings.repoConfigErr != nil {
+func (c *compilerServices) protectedFileExclusions() []string {
+	if c.repoConfig == nil || c.repoConfigErr != nil {
 		return nil
 	}
-	return c.settings.repoConfig.ProtectedFiles.Exclude
+	return c.repoConfig.ProtectedFiles.Exclude
 }

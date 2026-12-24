@@ -18,7 +18,7 @@ func (c *resolver) resolveCommands(
 		return commands.Config{}, err
 	}
 	if cfg.Slash.Deprecated {
-		c.emitCountedWarning(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
+		c.report.Warning(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
 	}
 	// Split callers have no command router. Resolve native events before
 	// conflict validation so the callee enforces command matching and access.

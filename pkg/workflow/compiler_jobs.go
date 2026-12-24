@@ -62,7 +62,7 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 			job.ensurePermissions().Set(PermissionActions, PermissionRead)
 		}
 		if needed != "" {
-			warnAuthoredDrivePermissions(job, needed, c.settings.emitCountedWarning)
+			warnAuthoredDrivePermissions(job, needed, c.settings.report.Warning)
 		}
 	}
 	return nil

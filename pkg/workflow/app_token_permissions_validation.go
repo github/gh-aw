@@ -188,7 +188,7 @@ func (c *compilation) validateAppTokenPermissions(workflow map[string]any, stric
 				if strict {
 					return fmt.Errorf("strict mode: %s", msg)
 				}
-				c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
+				c.settings.report.Warning(console.FormatWarningMessage(msg))
 			}
 			if hasExplicitAppTokenPermission(with) {
 				continue
@@ -201,7 +201,7 @@ func (c *compilation) validateAppTokenPermissions(workflow map[string]any, stric
 			if strict {
 				return fmt.Errorf("strict mode: %s", msg)
 			}
-			c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
+			c.settings.report.Warning(console.FormatWarningMessage(msg))
 		}
 	}
 	return nil

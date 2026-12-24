@@ -113,7 +113,7 @@ func (c *resolver) validateCheckoutPersistCredentials(strict bool, frontmatter m
 	}
 
 	// Non-strict mode: emit a warning
-	c.emitCountedWarning(console.FormatWarningMessage(msg))
+	c.report.Warning(console.FormatWarningMessage(msg))
 	return nil
 }
 

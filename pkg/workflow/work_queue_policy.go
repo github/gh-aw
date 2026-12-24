@@ -35,15 +35,15 @@ func captureWorkQueueParseFacts(frontmatter map[string]any, triggers TriggerSumm
 	}
 }
 
-func hasWorkQueueDispatchTargets(data *WorkflowData) bool {
-	return data != nil && data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil && len(data.SafeOutputs.DispatchWorkflow.Workflows) > 0
+func hasWorkQueueDispatchTargets(outputs *SafeOutputsConfig) bool {
+	return outputs != nil && outputs.DispatchWorkflow != nil && len(outputs.DispatchWorkflow.Workflows) > 0
 }
 
-func hasWorkQueueScheduleTrigger(data *WorkflowData) bool {
+func hasWorkQueueScheduleTrigger(names []string) bool {
 	if data == nil {
 		return false
 	}
-	return slices.Contains(data.Triggers.Names, "schedule")
+	return slices.Contains(names, "schedule")
 }
 
 func validateWorkQueueSafeOutputs(data *WorkflowData) error {
@@ -138,8 +138,8 @@ func workQueuePolicyEnvironment(queue workqueueslice.Resolved, outputs *SafeOutp
 func resolveWorkQueueConfiguration(data *WorkflowData) (workqueueslice.Resolved, error) {
 	opts := workqueueslice.ResolveOptions{
 		ParseFacts:           data.EffectiveTools().WorkQueue.ParseFacts,
-		HasScheduleTrigger:   hasWorkQueueScheduleTrigger(data),
-		HasDispatchTargets:   hasWorkQueueDispatchTargets(data),
+		HasScheduleTrigger:   hasWorkQueueScheduleTrigger(data.Triggers.Names),
+		HasDispatchTargets:   hasWorkQueueDispatchTargets(data.SafeOutputs),
 		StatusCommentEnabled: data.Triggers.ActivationFeedback.StatusComment.Enabled(),
 		ScheduleSourceCount:  len(data.Triggers.ScheduleSources),
 	}

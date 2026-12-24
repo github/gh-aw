@@ -446,7 +446,7 @@ func (s *compileState) headerInventory(data *WorkflowData, markdown lockmanifest
 		markdown:                markdown,
 		dockerImages:            pins.dockerImages,
 		dockerImagePins:         pins.dockerImagePins,
-		resolutionFailures:      pins.allActionResolutionFailures(data),
+		resolutionFailures:      pins.allActionResolutionFailures(data.Document.UnresolvedActions),
 		admission:               s.features.admission,
 		dynamicSecretReferences: s.dynamicSecretReferences,
 	}

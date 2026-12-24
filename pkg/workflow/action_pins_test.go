@@ -2007,9 +2007,8 @@ func TestWarnIfOutdatedActionVersion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{}
 			output := captureStderrOutput(t, func() {
-				warnIfOutdatedActionVersion(tt.repo, tt.rawVersion, tt.latestVer, data)
+				warnIfOutdatedActionVersion(tt.repo, tt.rawVersion, tt.latestVer, actionPinServices{})
 			})
 
 			if tt.expectWarn {
@@ -2036,7 +2035,8 @@ func TestWarnIfOutdatedActionVersion(t *testing.T) {
 
 func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 	output := captureStderrOutput(t, func() {
-		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", nil)
+		_, err := applyActionPinToTypedStep(&WorkflowStep{Uses: "actions/checkout@v5.0.0"}, nil)
+		require.NoError(t, err)
 	})
 
 	if strings.Contains(output, "⚠") || strings.Contains(output, "is outdated") {
@@ -2046,11 +2046,10 @@ func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 
 // TestWarnIfOutdatedActionVersion_Deduplication verifies the warning fires only once per repo@version.
 func TestWarnIfOutdatedActionVersion_Deduplication(t *testing.T) {
-	data := &WorkflowData{}
 	pins := actionPinServices{actionReferences: actionReferences{warnings: make(map[string]bool)}}
 	output := captureStderrOutput(t, func() {
-		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
-		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
+		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", pins)
+		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", pins)
 	})
 
 	count := strings.Count(output, "⚠ Action actions/checkout@")

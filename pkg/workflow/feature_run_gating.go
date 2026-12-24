@@ -39,7 +39,7 @@ func (c *resolver) resolveRunGating(
 		if info != "" {
 			runGatingLog.Print(info)
 			if c.verbose {
-				c.emitDiagnostic(console.FormatInfoMessage(info))
+				c.report.Notice(console.FormatInfoMessage(info))
 			}
 		}
 	}

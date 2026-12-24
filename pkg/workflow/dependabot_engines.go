@@ -12,7 +12,7 @@ var dependabotEnginesLog = logger.New("workflow:dependabot_engines")
 
 // extractEnginePackages is manifest-only: engine installations must not change the
 // general npx validation surface. Existing command dependencies retain precedence.
-func (c *Compiler) extractEnginePackages(data *WorkflowData, ecosystem string) []string {
+func (c engineBinding) extractEnginePackages(data *WorkflowData, ecosystem string) []string {
 	var packages []string
 	c.forEachManifestEngine(data, func(config *EngineConfig, def *EngineDefinition) {
 		packages = append(packages, c.extractMainEnginePackages(config, def, ecosystem)...)
@@ -20,7 +20,7 @@ func (c *Compiler) extractEnginePackages(data *WorkflowData, ecosystem string) [
 	return packages
 }
 
-func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineConfig, *EngineDefinition)) {
+func (c engineBinding) forEachManifestEngine(data *WorkflowData, visit func(*EngineConfig, *EngineDefinition)) {
 	if data == nil {
 		return
 	}
@@ -37,7 +37,7 @@ func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineC
 	}
 }
 
-func (c *Compiler) resolveManifestEngine(engineID string, def *EngineDefinition) (string, *EngineDefinition) {
+func (c engineBinding) resolveManifestEngine(engineID string, def *EngineDefinition) (string, *EngineDefinition) {
 	if engineID == "" {
 		return "", nil
 	}
@@ -54,7 +54,7 @@ func (c *Compiler) resolveManifestEngine(engineID string, def *EngineDefinition)
 	return runtimeID, def
 }
 
-func (c *Compiler) extractMainEnginePackages(config *EngineConfig, def *EngineDefinition, ecosystem string) []string {
+func (c engineBinding) extractMainEnginePackages(config *EngineConfig, def *EngineDefinition, ecosystem string) []string {
 	runtimeID, def := c.resolveManifestEngine(config.ID, def)
 	var packages []string
 	if config.Command == "" {
@@ -70,7 +70,7 @@ func (c *Compiler) extractMainEnginePackages(config *EngineConfig, def *EngineDe
 	return packages
 }
 
-func (c *Compiler) engineInstallationForManifest(def *EngineDefinition, runtimeID string) *EngineInstallationDefinition {
+func (c engineBinding) engineInstallationForManifest(def *EngineDefinition, runtimeID string) *EngineInstallationDefinition {
 	if def != nil && def.Behaviors != nil {
 		return def.Behaviors.Installation
 	}

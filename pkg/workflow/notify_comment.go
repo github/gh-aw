@@ -71,7 +71,8 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	job.Permissions = conclusionPerms
 	job.Concurrency = c.buildConclusionJobConcurrency(data)
 	job.Needs = needs
-	job.Env = c.addIssueLabelEnv(job.Env)
+	config, configErr := c.settings.loadRepoConfig()
+	job.Env = addIssueLabelEnv(job.Env, config, configErr)
 	return job, nil
 }
 

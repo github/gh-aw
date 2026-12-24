@@ -120,13 +120,13 @@ func (c *operation) reportAutoModelRouting(outcome *AutoModelRoutingOutcome, mar
 		return
 	}
 	message := FormatAutoModelRoutingWarning(outcome)
-	c.recordDiagnostic(CompilerDiagnostic{
+	c.report.RecordDiagnostic(CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
 		Message: message,
 	})
-	c.IncrementWarningCount()
-	c.emitDiagnostic(console.FormatWarningMessage(
+	c.report.IncrementWarningCount()
+	c.report.Notice(console.FormatWarningMessage(
 		formatCompilerMessage(markdownPath, "warning", message)))
 }
 

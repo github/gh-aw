@@ -125,7 +125,7 @@ func (c *resolver) validateStepsSectionSecrets(strict bool, steps []any, section
 			"Consider moving operations requiring secrets to a separate job outside the agent job.",
 		sectionName, strings.Join(allSecretRefs, ", "),
 	)
-	c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+	c.report.Warning(console.FormatWarningMessage(warningMsg))
 
 	return nil
 }

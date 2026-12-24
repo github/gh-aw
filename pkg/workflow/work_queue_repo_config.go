@@ -57,8 +57,8 @@ func (c *compilation) workQueueDefaults(data *WorkflowData, repository bool) (wo
 		if err != nil {
 			return settings, bound, err
 		}
-		if fields.Issues == nil {
-			c.warnLegacyWorkQueueIssues(data)
+		if fields.Issues == nil && data.EffectiveTools().WorkQueue.Config.WorkflowIssuesDeclared {
+			c.settings.report.Warning(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
 		}
 	}
 	return settings, bound, nil
@@ -81,13 +81,6 @@ func (c *compilation) finishWorkQueuePolicy(data *WorkflowData, markdownPath str
 	}
 	bound.PolicyJSON, err = renderWorkQueuePolicy(data, settings, workers, bound.Issues)
 	return bound, err
-}
-
-func (c *compilation) warnLegacyWorkQueueIssues(data *WorkflowData) {
-	if data == nil || !data.EffectiveTools().WorkQueue.Config.WorkflowIssuesDeclared {
-		return
-	}
-	c.settings.emitCountedWarning(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
 }
 
 func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, workers []string, issues *workqueue.IssuesSettings) (string, error) {

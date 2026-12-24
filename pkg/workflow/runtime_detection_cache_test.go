@@ -16,12 +16,12 @@ func TestDetectRuntimeRequirementsCached_NilWorkflowData(t *testing.T) {
 func TestDetectRuntimeRequirementsCached_EmptyRequirements(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
-	run := compiler.testBuild(t, workflowData, compiler.inputsFor("workflow.md"))
+	run := compiler.testBuild(t, workflowData, compiler.inputsFor(compiler.split, "workflow.md"))
 
 	require.Nil(t, run.detectRuntimeRequirementsCached(workflowData))
 	workflowData.Steps = stepList{{"run": "node --version"}}
 	require.Nil(t, run.detectRuntimeRequirementsCached(workflowData), "an empty result is still a hit within this build")
-	run = compiler.testBuild(t, workflowData, compiler.inputsFor("workflow.md"))
+	run = compiler.testBuild(t, workflowData, compiler.inputsFor(compiler.split, "workflow.md"))
 	require.NotEmpty(t, run.detectRuntimeRequirementsCached(workflowData), "a new build must observe edited steps")
 }
 
@@ -30,7 +30,7 @@ func TestDetectRuntimeRequirementsCached_CacheMissReturnsIndependentCopy(t *test
 	workflowData := &WorkflowData{
 		Steps: testSteps(t, "run: node --version"),
 	}
-	run := compiler.testBuild(t, workflowData, compiler.inputsFor("workflow.md"))
+	run := compiler.testBuild(t, workflowData, compiler.inputsFor(compiler.split, "workflow.md"))
 
 	first := run.detectRuntimeRequirementsCached(workflowData)
 	require.NotEmpty(t, first, "cache miss should still return detected runtime requirements")
@@ -46,7 +46,7 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.dryRun = true
 	workflowData := &WorkflowData{}
-	run := compiler.testBuild(t, workflowData, compiler.inputsFor("workflow.md"))
+	run := compiler.testBuild(t, workflowData, compiler.inputsFor(compiler.split, "workflow.md"))
 	cache := run.compileState.cache
 	cache.runtimeRequirements = []RuntimeRequirement{
 		{
