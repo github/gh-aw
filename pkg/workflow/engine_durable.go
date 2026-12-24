@@ -55,7 +55,7 @@ func durableCheckpointName(data *EngineRun) string {
 	return "pi-durable-" + durableWorkflowID(data.WorkflowID(), data.Name()) + ".json"
 }
 
-func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins actionPinServices) error {
+func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins actionPinServices, authoredConcurrency string) error {
 	if data.Engine == nil {
 		return nil
 	}
@@ -68,7 +68,7 @@ func (engines engineBinding) validateEngineDurable(data *WorkflowData, pins acti
 	if data.Engine.Durable.RetentionDays < 1 || data.Engine.Durable.RetentionDays > 90 {
 		return errors.New("engine.durable.retention-days must be an integer from 1 to 90")
 	}
-	if data.Concurrency != "" || data.Engine.Concurrency.Group != "" {
+	if authoredConcurrency != "" || data.Engine.Concurrency.Group != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
 	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.EffectiveTools().WorkQueue.HasPolicy() {

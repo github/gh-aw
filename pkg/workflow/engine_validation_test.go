@@ -331,7 +331,7 @@ func TestValidateEngineVersion(t *testing.T) {
 				Engine: tt.engineCfg,
 			}
 
-			err := compiler.validateEngineVersion(workflowData)
+			err := compiler.validateEngineVersion(workflowEngineSettings(workflowData))
 
 			if tt.expectError {
 				if err == nil {

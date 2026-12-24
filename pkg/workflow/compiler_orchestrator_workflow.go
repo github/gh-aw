@@ -29,8 +29,7 @@ var orchestratorWorkflowLog = logger.New("workflow:compiler_orchestrator_workflo
 // workflowBuildContext captures the shared state across parse setup, validation,
 // and workflow population phases.
 //
-// setupWorkflowBuildContext must run before validateWorkflowBuildContext or
-// populateWorkflowBuildContext. engineSetup and toolsResult stay
+// setupWorkflowBuildContext must run before populateWorkflowBuildContext. engineSetup and toolsResult stay
 // nil until setup completes successfully.
 type workflowBuildContext struct {
 	cleanPath      string
@@ -117,7 +116,28 @@ func (c *Compiler) resolveWorkflow(resolver *resolver, content *string) (*Workfl
 		return nil, err
 	}
 	resolver.actionCache, resolver.actionResolver = c.ensureSharedActionCacheAndResolver()
-	if err := resolver.validateWorkflowBuildContext(ctx, source); err != nil {
+	// Report authored settings before any later resolution error can suppress warnings.
+	run := workflowEngineSettings(source)
+	if err := resolver.validateWorkflowModelAliasMap(ctx.cleanPath, ctx.engineSetup); err != nil {
+		return nil, err
+	}
+	resolver.warnCodexCopilotModelCompatibility(run, ctx.cleanPath)
+	resolver.warnEngineCannotResolveModelAlias(run, ctx.cleanPath)
+	resolver.warnCopilotIntegrationModelAvailability(run, ctx.cleanPath)
+	resolver.warnClaudeCopilotSettingsOverride(run, ctx.cleanPath)
+	resolver.warnUnknownConfiguredModels(source, ctx.cleanPath)
+	warnRoutedSubAgentModels(resolver.report.Warning, resolver.actionCache, routingModels{run, source.SubAgentModels})
+	if err := resolver.validateAuthoredEngine(ctx, run, source.Runtimes.RunInstallScripts); err != nil {
+		return nil, err
+	}
+	if source.Prompt.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
+		return nil, formatCompilerError(ctx.cleanPath, "error",
+			fmt.Sprintf("inlined-imports cannot be used with agent file imports: '%s'. "+
+				"Agent files require runtime access and will not be resolved without sources. "+
+				"Remove 'inlined-imports: true' or do not import agent files.",
+				ctx.engineSetup.importsResult.AgentFile), nil)
+	}
+	if err := resolver.validateWorkflowToolConfigurations(ctx.cleanPath, source.Tools, source.DisplayName, source.WorkflowPolicy.Features, source.Sandbox.MCP); err != nil {
 		return nil, err
 	}
 	return resolver.populateWorkflowBuildContext(ctx, source)
@@ -440,18 +460,7 @@ func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int
 	return 1, 1
 }
 
-// validateWorkflowBuildContext runs model, engine, and tool validations for the workflow.
-func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext, data *WorkflowData) error {
-	run := workflowEngineSettings(data)
-	if err := c.validateWorkflowModelAliasMap(ctx.cleanPath, ctx.engineSetup); err != nil {
-		return err
-	}
-	c.warnCodexCopilotModelCompatibility(data, ctx.cleanPath)
-	c.warnEngineCannotResolveModelAlias(data, ctx.cleanPath)
-	c.warnCopilotIntegrationModelAvailability(data, ctx.cleanPath)
-	c.warnClaudeCopilotSettingsOverride(data, ctx.cleanPath)
-	c.warnUnknownConfiguredModels(data, ctx.cleanPath)
-	warnRoutedSubAgentModels(c.report.Warning, c.actionCache, data)
+func (c *resolver) validateAuthoredEngine(ctx *workflowBuildContext, run *EngineRun, installScripts bool) error {
 	if err := validateModelRoutingWithCache(run, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return formatEngineSetupError(ctx, err)
 	}
@@ -462,10 +471,19 @@ func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext, data 
 	if err := validateSubagentRoutingEnv(run, ctx.envValues); err != nil {
 		return formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, data, ctx.engineSetup.engines); err != nil {
-		return err
+	if err := validateRunInstallScripts(&c.report, c.effectiveStrictMode(), installScripts); err != nil {
+		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
-	return c.validateWorkflowToolConfigurations(ctx, data)
+	if err := c.validateEngineVersion(run); err != nil {
+		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	}
+	if err := validateEngineFallbackModelsWithPins(run, c.pinServicesFor(ctx.engineSetup.engines)); err != nil {
+		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	}
+	if err := validatePiSubagents(run); err != nil {
+		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	}
+	return nil
 }
 
 func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, cfg evals.Config) error {
@@ -489,28 +507,18 @@ func (c *resolver) validateWorkflowModelAliasMap(path string, setup *engineSetup
 	return c.validateModelAliasMap(setup.modelPolicy.Aliases, setup.modelPolicy.MainAliases, engineModel, path)
 }
 
-func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData, engines engineBinding) error {
+func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData, engines engineBinding, authoredConcurrency string) error {
 	pins := c.pinServicesFor(engines)
-	// Preserve legacy ParseWorkflowFile error precedence: return the first
-	// engine-setting validation failure in the same order the monolithic
-	// implementation executed these checks.
 	checks := []func() error{
-		func() error {
-			return validateRunInstallScripts(&c.report, c.effectiveStrictMode(), workflowData.Runtimes.RunInstallScripts)
-		},
-		func() error { return c.validateEngineVersion(workflowData) },
-		func() error { return engines.validateEngineDurable(workflowData, pins) },
-		func() error { return validatePlaywrightMode(workflowData.Tools) },
+		func() error { return engines.validateEngineDurable(workflowData, pins, authoredConcurrency) },
 		func() error { return validateLSPSupport(workflowData) },
 		func() error { return validateEngineHarnessScript(workflowData.Engine) },
-		func() error { return validateEngineFallbackModelsWithPins(pins.settings(workflowData), pins) },
 		func() error { return validateEngineDriver(workflowData.Engine) },
 		func() error { return validateEngineMCPSessionTimeout(workflowData.Engine) },
 		func() error { return validateEngineMCPToolTimeout(workflowData.Engine) },
 		func() error { return validateCopilotSDKEngineArgs(workflowEngineSettings(workflowData)) },
 		func() error { return validateCopilotSDKPin(workflowData) },
 		func() error { return validateCopilotSDKModelCatalog(workflowData.Engine) },
-		func() error { return validatePiSubagents(workflowData) },
 	}
 	for _, check := range checks {
 		if err := check(); err != nil {
@@ -520,33 +528,29 @@ func (c *resolver) validateWorkflowEngineSettings(cleanPath string, workflowData
 	return nil
 }
 
-func (c *resolver) validateWorkflowToolConfigurations(ctx *workflowBuildContext, data *WorkflowData) error {
-	if data.Prompt.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
-		return formatCompilerError(ctx.cleanPath, "error",
-			fmt.Sprintf("inlined-imports cannot be used with agent file imports: '%s'. "+
-				"Agent files require runtime access and will not be resolved without sources. "+
-				"Remove 'inlined-imports: true' or do not import agent files.",
-				ctx.engineSetup.importsResult.AgentFile), nil)
+func (c *resolver) validateWorkflowToolConfigurations(path string, tools *Tools, name string, features map[string]any, gateway *sandbox.MCPConfig) error {
+	if err := validatePlaywrightMode(tools); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := validateBashToolConfig(data.Tools, data.DisplayName); err != nil {
-		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	if err := validateBashToolConfig(tools, name); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := validateCLIProxyBashCompatibility(data.Tools, data.DisplayName); err != nil {
-		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	if err := validateCLIProxyBashCompatibility(tools, name); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := validateGitHubToolConfig(data.Tools, data.DisplayName); err != nil {
-		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	if err := validateGitHubToolConfig(tools, name); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := validateGitHubReadOnly(data.Tools, data.DisplayName); err != nil {
-		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	if err := validateGitHubReadOnly(tools, name); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := validateGitHubGuardPolicy(data.Tools, data.DisplayName); err != nil {
-		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	if err := validateGitHubGuardPolicy(tools, name); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	emitGitHubLockdownGuardPolicyWarning(c, data.Tools, ctx.cleanPath)
-	emitMinIntegrityNoneBashWarning(c, data.Tools, ctx.cleanPath)
-	if err := validateIntegrityReactions(data.Tools, data.DisplayName, data.WorkflowPolicy.Features, data.Sandbox.MCP); err != nil {
-		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
+	emitGitHubLockdownGuardPolicyWarning(c, tools, path)
+	emitMinIntegrityNoneBashWarning(c, tools, path)
+	if err := validateIntegrityReactions(tools, name, features, gateway); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
 }
@@ -590,6 +594,9 @@ func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext, sourc
 	choice := authoredChoice(source)
 	choice.model = RewriteExperimentsReferenceForDownstreamJobs(choice.model, source.Experiments.Variants())
 	candidate := assembleWorkflow(*source, choice, sections)
+	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, candidate, ctx.engineSetup.engines, source.Concurrency); err != nil {
+		return nil, err
+	}
 	if err := validateRouterModelValuePlacement(candidate); err != nil {
 		return nil, formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}

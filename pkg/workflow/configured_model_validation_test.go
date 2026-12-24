@@ -73,10 +73,10 @@ func TestWarnCopilotIntegrationModelAvailability(t *testing.T) {
 			require.NoError(t, err)
 			os.Stderr = writer
 			defer func() { os.Stderr = oldStderr }()
-			compiler.warnCopilotIntegrationModelAvailability(&WorkflowData{
+			compiler.warnCopilotIntegrationModelAvailability(workflowEngineSettings(&WorkflowData{
 				Model:  tt.model,
 				Engine: &EngineConfig{ID: tt.engine, Env: tt.env},
-			}, "test.md")
+			}), "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)
 			require.NoError(t, err)
@@ -211,7 +211,7 @@ func TestWarnCodexCopilotModelCompatibility(t *testing.T) {
 				os.Stderr = oldStderr
 			}()
 
-			compiler.warnCodexCopilotModelCompatibility(tt.data, "test.md")
+			compiler.warnCodexCopilotModelCompatibility(workflowEngineSettings(tt.data), "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)
 			require.NoError(t, err)
@@ -296,12 +296,12 @@ func TestWarnsWhenEngineCannotResolveAlias(t *testing.T) {
 			if tt.firewallVersion != "" {
 				network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.firewallVersion}}
 			}
-			compiler.warnEngineCannotResolveModelAlias(&WorkflowData{
+			compiler.warnEngineCannotResolveModelAlias(workflowEngineSettings(&WorkflowData{
 				Model:       tt.model,
 				Engine:      &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
 				Network:     network,
 				ModelPolicy: modelpolicy.Resolved{Aliases: aliases},
-			}, "test.md")
+			}), "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)
 			require.NoError(t, err)

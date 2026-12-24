@@ -55,16 +55,17 @@ var engineValidationLog = logger.New("workflow:engine_validation")
 // validateEngineVersion warns when the workflow explicitly pins the engine CLI
 // to "latest". Unpinned "latest" versions change unpredictably and undermine
 // supply chain security guarantees.
-func (c *resolver) validateEngineVersion(workflowData *WorkflowData) error {
-	if err := validatePiEngineConfig(workflowEngineSettings(workflowData)); err != nil {
+func (c *resolver) validateEngineVersion(run *EngineRun) error {
+	if err := validatePiEngineConfig(run); err != nil {
 		return err
 	}
-	if workflowData.Engine == nil || workflowData.Engine.Version == "" {
+	config := run.EngineConfig()
+	if config == nil || config.Version == "" {
 		// No explicit version set; the compiler uses its own pinned default.
 		return nil
 	}
 
-	if !strings.EqualFold(workflowData.Engine.Version, "latest") {
+	if !strings.EqualFold(config.Version, "latest") {
 		return nil
 	}
 
