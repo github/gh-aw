@@ -132,10 +132,10 @@ type connectorJobRoutes struct {
 
 type connectorRoutes map[string]connectorJobRoutes
 
-func (c *compilation) bindConnectorRoutes(configs map[string]*WorkflowConnector, outputs *SafeOutputsConfig) connectorRoutes {
+func (c *buildSettings) bindConnectorRoutes(configs map[string]*WorkflowConnector, outputs *SafeOutputsConfig) connectorRoutes {
 	return connectorRoutes{
-		"agent":       c.settings.selectConnectorRoutes(configs, nil, "agent"),
-		"safe-output": c.settings.selectConnectorRoutes(configs, outputs, "safe-output"),
+		"agent":       c.selectConnectorRoutes(configs, nil, "agent"),
+		"safe-output": c.selectConnectorRoutes(configs, outputs, "safe-output"),
 	}
 }
 

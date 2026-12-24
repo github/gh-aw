@@ -74,7 +74,7 @@ func TestConnectorAzureBrokerPhaseIsolation(t *testing.T) {
 			data, err := c.ParseWorkflowString(awConnectorHeader+connectorAzureSource(t)+tc.selection+"---\nReview.\n", root+"/proof.md")
 			require.NoError(t, err)
 			build := c.standaloneSteps()
-			routes := build.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
+			routes := build.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
 			readers := routes["agent"].brokers
 			writers := routes["safe-output"].brokers
 			require.Equal(t, tc.reader, len(readers) > 0)
