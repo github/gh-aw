@@ -12,7 +12,6 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -371,20 +370,7 @@ func (e *CodexEngine) renderConfigurationStep(workflowData *EngineRun, mcpTools 
 		// Model metadata can force code mode even when its feature flags are off.
 		command = "set -o pipefail\n" + e.codexCommandName(workflowData) + ` debug models --bundled | "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools` + "\n" + command
 	}
-	if strings.Contains(command, "${{") {
-		// A custom command expression can supply more than one shell word.
-		return installStep{lines: FormatStepWithCommandAndEnv([]string{"      - name: Configure Codex"}, command, env)}, nil
-	}
-	step := actions.RunStep{Run: command + "\n"}
-	step.Name = "Configure Codex"
-	for _, key := range sliceutil.SortedKeys(env) {
-		value := strings.TrimSuffix(env[key], "\n")
-		if strings.Contains(value, "\n") {
-			value += "\n"
-		}
-		step.SetEnv(key, actions.Literal(value))
-	}
-	return installStep{typed: step}, nil
+	return installCommandStep("Configure Codex", command, env), nil
 }
 
 func (c *compilation) validateCodexCompatibility(engines engineBinding, workflowData *WorkflowData) error {

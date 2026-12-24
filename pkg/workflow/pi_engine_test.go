@@ -580,6 +580,19 @@ func TestPiEngine_GetInstallationSteps_CustomCommandWithExtensions(t *testing.T)
 	assert.NotContains(t, stepContent, "@earendil-works/pi-coding-agent")
 }
 
+func TestPiExtensionInstallPreservesCommandExpression(t *testing.T) {
+	data := &WorkflowData{Engine: &EngineConfig{
+		ID:         "pi",
+		Command:    "${{ inputs.pi_command }}",
+		Extensions: []string{"@pi/web-search"},
+	}}
+	steps := NewPiEngine().GetInstallationSteps(NewMainEngineRun(data))
+	text := stepsToString(steps)
+	assert.Contains(t, text, "${{ inputs.pi_command }} install @pi/web-search")
+	assert.Contains(t, text, "PI_CODING_AGENT_DIR:")
+	assert.Contains(t, text, "PI_OFFLINE:")
+}
+
 func TestPiEngine_GetInstallationSteps_WithExtensions(t *testing.T) {
 	engine := NewPiEngine()
 	workflowData := &WorkflowData{

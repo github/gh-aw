@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestCustomAWFConfiguration(t *testing.T) {
@@ -29,7 +27,7 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		if step == nil {
 			t.Fatal("Expected installation step to be generated when no agent config is provided")
 		}
-		stepStr := workflowyaml.SharedSteps(step)
+		stepStr := renderedSharedStep(step)
 
 		// Should contain reference to installation script
 		if !strings.Contains(stepStr, "install_awf_binary.sh") {
@@ -46,7 +44,7 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		if step == nil {
 			t.Fatal("Expected installation step to be generated when command is not specified")
 		}
-		stepStr := workflowyaml.SharedSteps(step)
+		stepStr := renderedSharedStep(step)
 
 		// Should contain reference to installation script
 		if !strings.Contains(stepStr, "install_awf_binary.sh") {
@@ -63,7 +61,7 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		if step == nil {
 			t.Fatal("Expected installation step to be generated for the default docker profile")
 		}
-		stepStr := workflowyaml.SharedSteps(step)
+		stepStr := renderedSharedStep(step)
 
 		if !strings.Contains(stepStr, "install_awf_binary.sh") {
 			t.Error("Should contain reference to install_awf_binary.sh script")
@@ -81,7 +79,7 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		}
 
 		step := generateAWFInstallationStep("", agentConfig)
-		stepStr := workflowyaml.SharedSteps(step)
+		stepStr := renderedSharedStep(step)
 
 		if strings.Contains(stepStr, "--rootless") {
 			t.Error("Should not contain --rootless flag for a privileged runtime profile")
@@ -100,7 +98,7 @@ func TestCustomAWFConfiguration(t *testing.T) {
 		if step == nil {
 			t.Fatal("Expected installation step to be generated for the docker-sudo-iptables profile")
 		}
-		stepStr := workflowyaml.SharedSteps(step)
+		stepStr := renderedSharedStep(step)
 
 		if !strings.Contains(stepStr, "install_awf_binary.sh") {
 			t.Error("Should contain reference to install_awf_binary.sh script")

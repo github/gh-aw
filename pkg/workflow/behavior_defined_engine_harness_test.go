@@ -35,27 +35,20 @@ spawnSync(cmd, process.argv.slice(3), { stdio: "inherit" });
 	}
 }
 
-func TestMainLaunchKeepsOnlyInterpolatedCommandsAsText(t *testing.T) {
+func TestMainLaunchKeepsSetupSeparateFromInterpolatedCommand(t *testing.T) {
 	launch := engineExecution{
-		setup: []actions.Step{actions.RunStep{Run: "prepare"}},
-		header: launchHeader{name: "Launch", timeout: "${{ inputs.timeout }}"},
-		command: `tool "$ENDPOINT"`,
-		env: map[string]string{"ENDPOINT": "${{ vars.API_URL }}"},
+		setup:   []actions.Step{actions.RunStep{Run: "prepare"}},
+		header:  executionHeader(NewMainEngineRun(&WorkflowData{}), "Launch", ""),
+		command: `${{ vars.ENGINE_COMMAND }} "$@"`,
+		env:     map[string]string{"ENDPOINT": "${{ vars.API_URL }}"},
 	}
 	typed, text := launch.prepared(&mainLaunch{})
-	require.Empty(t, text)
-	require.Len(t, typed, 2)
-	rendered := renderedSharedSteps(typed)
-	require.Contains(t, rendered, "timeout-minutes: ${{ inputs.timeout }}")
-	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
-	require.Contains(t, rendered, `tool "$ENDPOINT"`)
-	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
-
-	launch.command = `${{ vars.ENGINE_COMMAND }} "$@"`
-	typed, text = launch.prepared(&mainLaunch{})
 	require.Equal(t, launch.setup, typed)
 	require.Len(t, text, 1)
-	require.Contains(t, strings.Join(text[0], "\n"), launch.command)
+	rendered := strings.Join(text[0], "\n")
+	require.Contains(t, rendered, launch.command)
+	require.Contains(t, rendered, "ENDPOINT: ${{ vars.API_URL }}")
+	require.Equal(t, 1, strings.Count(rendered, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
 }
 
 func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {

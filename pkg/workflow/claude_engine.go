@@ -240,7 +240,7 @@ func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string,
 
 	comment := e.generateAllowedToolsComment(allowedTools, "        ")
 	return engineExecution{
-		header:  newLaunchHeader(workflowData, "Execute Claude Code CLI", comment),
+		header:  executionHeader(workflowData, "Execute Claude Code CLI", comment),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
 	}

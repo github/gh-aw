@@ -17,11 +17,11 @@ import (
 )
 
 func awfInstallationText(steps installation) string {
-	var lines []string
-	for _, step := range steps.actions() {
-		lines = append(lines, step...)
+	var text strings.Builder
+	for _, step := range steps {
+		text.WriteString(renderedSharedStep(step.typed))
 	}
-	return strings.Join(lines, "\n")
+	return text.String()
 }
 
 func TestDefaultDockerEnclaveReleasePins(t *testing.T) {

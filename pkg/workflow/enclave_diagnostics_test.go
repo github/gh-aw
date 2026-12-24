@@ -97,7 +97,8 @@ func TestEnclaveDiagnosticsWrapperHelperReleaseBoundary(t *testing.T) {
 			data.Sandbox.Agent.Version = tc.version
 			data.Network.Firewall.Version = tc.version
 			steps := generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data))
-			assert.Equal(t, tc.helper, strings.Contains(awfInstallationText(steps), "Install authenticated Docker enclave storage helper"))
+			step := awfInstallationText(steps)
+			assert.Equal(t, tc.helper, strings.Contains(step, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, step, "--rootless")
 			assert.NotContains(t, step, "GH_TOKEN")
 			assert.NotContains(t, step, "GH_HOST")

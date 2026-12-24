@@ -376,12 +376,14 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		maps.Copy(env, agentConfig.Env)
 	}
 
+	stepLines := []string{
+		"      - name: " + cfg.StepName,
+		"        id: agentic_execution",
+	}
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
 	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	launch := engineExecution{
-		header: launchHeader{name: cfg.StepName},
-		command: wrapAgentExecutionCommand(command),
-		env: filteredEnv,
-	}
-	return append(steps, launch.steps(nil)...)
+	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv)
+
+	steps = append(steps, GitHubActionStep(stepLines))
+	return steps
 }

@@ -16,7 +16,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +24,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("KVM access step", func(t *testing.T) {
 		step := generateCloudHypervisorKVMAccessStep()
 		require.NotEmpty(t, step)
-		content := workflowyaml.SharedSteps(step)
+		content := renderedSharedStep(step)
 		assert.Contains(t, content, "Grant runner access to KVM")
 		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_kvm_access.sh")
@@ -34,7 +33,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("host preflight step", func(t *testing.T) {
 		step := generateCloudHypervisorHostPreflightStep(nil)
 		require.NotEmpty(t, step)
-		content := workflowyaml.SharedSteps(step)
+		content := renderedSharedStep(step)
 		assert.Contains(t, content, "Check host eligibility for cloud-hypervisor")
 		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_host_preflight.sh")
@@ -43,7 +42,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	t.Run("bundle setup step", func(t *testing.T) {
 		step := generateCloudHypervisorBundleSetupStep("v0.28.1")
 		require.NotEmpty(t, step)
-		content := workflowyaml.SharedSteps(step)
+		content := renderedSharedStep(step)
 		assert.Contains(t, content, "Download and verify cloud-hypervisor bundle")
 		assert.Contains(t, content, "id: cloud-hypervisor-bundle")
 		assert.Contains(t, content, `GH_AW_AWF_VERSION: "v0.28.1"`)

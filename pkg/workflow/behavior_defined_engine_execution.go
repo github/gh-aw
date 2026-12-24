@@ -183,7 +183,7 @@ func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecuti
 
 func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineExecutionDefinition, workflowData *EngineRun, command string, env map[string]string, backend UniversalLLMBackend) engineExecution {
 	return engineExecution{
-		header:  newLaunchHeader(workflowData, exec.StepName, ""),
+		header:  executionHeader(workflowData, exec.StepName, ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     filteredExecutionEnv(workflowData, env, e.getRequiredSecretNamesForBackend(workflowData, backend)),
 	}

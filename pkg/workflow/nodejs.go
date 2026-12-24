@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
@@ -276,6 +277,24 @@ chmod +x "$COPILOT_DST"
 	}
 
 	return steps
+}
+
+func installCommandStep(name, command string, env map[string]string) installStep {
+	// Preserve custom command expressions until they can move out of scripts.
+	if strings.Contains(command, "${{") {
+		header := executionHeader(nil, strconv.Quote(name), "")
+		return installStep{lines: FormatStepWithCommandAndEnv(header, command, env)}
+	}
+	step := actions.RunStep{Run: strings.TrimRight(command, "\n") + "\n"}
+	step.Name = name
+	for _, key := range sliceutil.SortedKeys(env) {
+		value := strings.TrimSuffix(env[key], "\n")
+		if strings.Contains(value, "\n") {
+			value += "\n"
+		}
+		step.SetEnv(key, actions.Literal(value))
+	}
+	return installStep{typed: step}
 }
 
 func appendAWFInstallationSteps(steps installation, workflowData *EngineRun, includeCompose bool) installation {

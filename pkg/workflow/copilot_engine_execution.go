@@ -206,7 +206,7 @@ func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string
 	command, env, toolArgs := e.prepareCopilotExecution(workflowData, logFile, pins)
 	comment := generateCopilotToolArgumentsComment(toolArgs, "        ")
 	return engineExecution{
-		header:  newLaunchHeader(workflowData, copilotExecutionStepName, comment),
+		header:  executionHeader(workflowData, copilotExecutionStepName, comment),
 		command: command,
 		env:     env,
 	}

@@ -222,7 +222,8 @@ func TestInlineGoDriverWriteStep_UsesEffectiveGoVersion(t *testing.T) {
 		},
 	}))
 
-	content := step.(actions.RunStep).Run
+	require.Len(t, step, 1)
+	content := step[0].typed.(actions.RunStep).Run
 	assert.Contains(t, content, "go 1.22", "go.mod should use the explicitly pinned Go version")
 	assert.NotContains(t, content, "go 1.25", "go.mod must not inherit an imported Go pin")
 }
@@ -329,7 +330,8 @@ func TestHeredocWrite_TrailingNewlineDoesNotProduceBlankLine(t *testing.T) {
 		},
 	}
 	step := buildInlineCopilotSDKDriverWriteStep(NewMainEngineRun(wd))
-	content := step.(actions.RunStep).Run
+	require.Len(t, step, 1)
+	content := step[0].typed.(actions.RunStep).Run
 
 	// Find the heredoc block for the Python source and verify the delimiter
 	// immediately follows the last content line with no intervening blank line.

@@ -14,7 +14,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestDefaultFirewallReleaseHasReviewedPin(t *testing.T) {
@@ -157,7 +156,7 @@ func TestDockerEnclaveHelperInstallerContract(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			pin := strings.Repeat("a", 64)
 			step := generateDockerEnclaveStorageHelperInstallStep(version, &AgentSandboxConfig{ChecksumsSHA256: pin})
-			text := workflowyaml.SharedSteps(step)
+			text := renderedSharedStep(step)
 			for _, required := range []string{
 				`AWF_HELPER_CHECKSUMS_SHA256: "` + pin + `"`,
 				`verify_release_digest "$install_dir/checksums.txt" "$checksums_sha256"`,

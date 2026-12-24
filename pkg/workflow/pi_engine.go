@@ -291,11 +291,10 @@ func (e *PiEngine) extensionInstallationSteps(data *EngineRun) installation {
 	}
 	steps := make(installation, 0, len(data.EngineConfig().Extensions))
 	for _, source := range data.EngineConfig().Extensions {
-		step := actions.RunStep{Run: fmt.Sprintf("%s install %s\n", command, shellEscapeArg(source))}
-		step.Name = "Install Pi extension " + source
-		step.SetEnv("PI_CODING_AGENT_DIR", actions.Literal(constants.TmpPiAgentDir))
-		step.SetEnv("PI_OFFLINE", actions.Literal("1"))
-		steps = append(steps, installStep{typed: step})
+		cmd := fmt.Sprintf("%s install %s", command, shellEscapeArg(source))
+		steps = append(steps, installCommandStep("Install Pi extension "+source, cmd, map[string]string{
+			"PI_CODING_AGENT_DIR": constants.TmpPiAgentDir, "PI_OFFLINE": "1",
+		}))
 	}
 	return steps
 }
@@ -345,7 +344,7 @@ func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []
 func (e *PiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	run, command, env := e.preparePiExecution(workflowData, logFile, pins)
 	return engineExecution{
-		header:  newLaunchHeader(run, "Execute Pi CLI", ""),
+		header:  executionHeader(run, "Execute Pi CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     env,
 	}

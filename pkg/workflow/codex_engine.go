@@ -272,7 +272,7 @@ func (e *CodexEngine) postConfigPluginInstallation(workflowData *EngineRun) inst
 			fmt.Sprintf(`%s plugin add "$PLUGIN_NAME@%s"`, commandName, marketplaceName),
 			pluginInstallationRecordCommand(parsed, repository, pluginCheckoutSubpath(parsed, index)),
 		}, "\n")
-		steps = append(steps, newPluginInstallCommandSteps(parsed, installCommand, codexHome(workflowData)))
+		steps = append(steps, installCommandStep("Install agent plugin "+parsed.repoPath, installCommand, map[string]string{"CODEX_HOME": codexHome(workflowData)}))
 	}
 	return steps
 }
@@ -323,7 +323,7 @@ func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, 
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
 	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
 	return engineExecution{
-		header:  newLaunchHeader(workflowData, "Execute Codex CLI", ""),
+		header:  executionHeader(workflowData, "Execute Codex CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
 	}

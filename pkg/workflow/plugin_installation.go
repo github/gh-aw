@@ -225,13 +225,14 @@ func generatePluginInstallationSteps(workflowData *EngineRun, spec pluginInstall
 				if (spec.Command == "" || len(spec.InstallArgs) == 0) && !spec.DeferRecording {
 					stageCommand += "\n" + pluginInstallationRecordCommand(parsed, repository, installPath)
 				}
-				steps = append(steps, pluginScript("Stage agent plugin "+parsed.repoPath, stageCommand))
+				steps = append(steps, installCommandStep("Stage agent plugin "+parsed.repoPath, stageCommand, nil))
 			}
 		}
 
 		steps = append(steps, pluginCommandSteps(spec, parsed, repository, installPath)...)
 		if spec.Directory == "" && (spec.Command == "" || len(spec.InstallArgs) == 0) && !spec.DeferRecording {
-			steps = append(steps, pluginScript("Record agent plugin installation "+parsed.repoPath, pluginInstallationRecordCommand(parsed, repository, installPath)))
+			command := pluginInstallationRecordCommand(parsed, repository, installPath)
+			steps = append(steps, installCommandStep("Record agent plugin installation "+parsed.repoPath, command, nil))
 		}
 	}
 
@@ -252,7 +253,7 @@ func pluginCommandSteps(spec pluginInstallSpec, parsed parsedSkillRefSpec, repos
 		if !spec.DeferRecording {
 			installCommand += "\n" + pluginInstallationRecordCommand(parsed, repository, installPath)
 		}
-		steps = append(steps, newPluginInstallCommandSteps(parsed, installCommand, ""))
+		steps = append(steps, installCommandStep("Install agent plugin "+parsed.repoPath, installCommand, nil))
 	}
 
 	if spec.Diagnostics {
@@ -260,28 +261,6 @@ func pluginCommandSteps(spec pluginInstallSpec, parsed parsedSkillRefSpec, repos
 	}
 
 	return steps
-}
-
-func newPluginInstallCommandSteps(parsed parsedSkillRefSpec, command, home string) installStep {
-	// Custom command expressions may supply shell source, not just one argument.
-	if strings.Contains(command, "${{") {
-		var env map[string]string
-		if home != "" {
-			env = map[string]string{"CODEX_HOME": home}
-		}
-		header := []string{"      - name: Install agent plugin " + parsed.repoPath}
-		return installStep{lines: FormatStepWithCommandAndEnv(header, command, env)}
-	}
-	step := actions.RunStep{Run: command + "\n"}
-	step.Name = "Install agent plugin " + parsed.repoPath
-	if home != "" {
-		step.SetEnv("CODEX_HOME", actions.Literal(home))
-	}
-	return installStep{typed: step}
-}
-
-func pluginScript(name, command string) installStep {
-	return installStep{typed: actions.RunStep{StepOptions: actions.StepOptions{Name: name}, Run: command + "\n"}}
 }
 
 func pluginInstallationRecordCommand(parsed parsedSkillRefSpec, repository, installPath string) string {
@@ -327,7 +306,7 @@ func newPluginDiagnosticsStep(parsed parsedSkillRefSpec, installPath string) ins
 		"  " + warningEcho,
 		"fi",
 	}, "\n")
-	return pluginScript("Diagnose agent plugin "+parsed.repoPath, diagnosticsCommand)
+	return installCommandStep("Diagnose agent plugin "+parsed.repoPath, diagnosticsCommand, nil)
 }
 
 func pluginInstallationStepCapacity(pluginCount int) int {

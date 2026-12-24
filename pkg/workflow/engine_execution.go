@@ -3,10 +3,8 @@ package workflow
 import (
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
@@ -15,30 +13,25 @@ import (
 // are independent steps, even when their scripts mention agentic_execution.
 type engineExecution struct {
 	setup   []actions.Step
-	header  launchHeader
+	header  []string
 	command string
 	env     map[string]string
 }
 
-type launchHeader struct {
-	name, timeout, comment string
-}
-
-func newLaunchHeader(data *EngineRun, name, toolComment string) launchHeader {
-	return launchHeader{name, resolveExecutionStepTimeoutValue(data), toolComment}
-}
-
-func executionHeader(timeout, name, toolComment string) []string {
-	header := []string{"      - name: " + name, "        id: agentic_execution"}
+// Expression-bearing scripts still use the public text format. Only the
+// engine launch has an execution ID and timeout, not its setup commands.
+func executionHeader(data *EngineRun, name, toolComment string) []string {
+	header := []string{"      - name: " + name}
+	if data == nil {
+		return header
+	}
+	header = append(header, "        id: agentic_execution")
 	if toolComment != "" {
 		for line := range strings.SplitSeq(strings.TrimSuffix(toolComment, "\n"), "\n") {
 			header = append(header, strings.TrimSuffix(line, "\r"))
 		}
 	}
-	if timeout != "" {
-		header = append(header, "        timeout-minutes: "+timeout)
-	}
-	return header
+	return append(header, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(data))
 }
 
 type launchBinding struct {
@@ -78,7 +71,7 @@ func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
 }
 
 func (e engineExecution) prepared(main *mainLaunch) ([]actions.Step, []GitHubActionStep) {
-	if e.header.name == "" && e.command == "" {
+	if len(e.header) == 0 {
 		return e.setup, nil
 	}
 	var first []launchBinding
@@ -94,35 +87,7 @@ func (e engineExecution) prepared(main *mainLaunch) ([]actions.Step, []GitHubAct
 			}
 		}
 	}
-	h := e.header
-	// Shell-form engine.command expressions cannot be treated as a single argv value.
-	if strings.Contains(e.command, "${{") {
-		header := executionHeader(h.timeout, h.name, h.comment)
-		return e.setup, []GitHubActionStep{formatExecutionStep(header, e.command, e.env, first)}
-	}
-	step := actions.RunStep{Run: strings.TrimRight(e.command, "\n") + "\n"}
-	step.ID, step.Name = "agentic_execution", h.name
-	if h.comment != "" {
-		step.Before = map[string]string{"timeout-minutes": strings.ReplaceAll(strings.TrimSpace(h.comment), "\n        ", "\n")}
-	}
-	if h.timeout != "" {
-		if minutes, err := strconv.Atoi(h.timeout); err == nil && minutes > 0 {
-			step.TimeoutMinutes = minutes
-		} else {
-			step.TimeoutMinutesExpression = actions.Literal(h.timeout)
-		}
-	}
-	for _, binding := range first {
-		step.SetEnv(binding.key, actions.Literal(binding.value))
-	}
-	for _, key := range sliceutil.SortedKeys(e.env) {
-		value := strings.TrimSuffix(e.env[key], "\n")
-		if strings.Contains(value, "\n") {
-			value += "\n"
-		}
-		step.SetEnv(key, actions.Literal(value))
-	}
-	return append(e.setup, step), nil
+	return e.setup, []GitHubActionStep{formatExecutionStep(e.header, e.command, e.env, first)}
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the

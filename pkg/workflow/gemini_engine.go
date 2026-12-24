@@ -323,7 +323,7 @@ touch %s
 
 	return engineExecution{
 		setup:   []actions.Step{settingsStep},
-		header:  newLaunchHeader(workflowData, "Execute Gemini CLI", ""),
+		header:  executionHeader(workflowData, "Execute Gemini CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
 	}

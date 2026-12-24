@@ -122,9 +122,7 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actio
 	if !custom {
 		steps = copilotCLIInstallation(workflowData, pins)
 	}
-	if driver := buildInlineCopilotSDKDriverWriteStep(workflowData); driver != nil {
-		steps = append(steps, installStep{typed: driver})
-	}
+	steps = append(steps, buildInlineCopilotSDKDriverWriteStep(workflowData)...)
 	if sdk := buildCopilotSDKInstallStep(workflowData); sdk != nil {
 		steps = append(steps, installStep{typed: sdk})
 	}
