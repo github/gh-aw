@@ -153,11 +153,33 @@ func preparePromptStep(step *WorkflowStep, envNames []string) error {
 	return nil
 }
 
-func credentialFreePromptStep(source WorkflowStep, envNames []string, rewrite func(string) string) (actions.Step, error) {
+func credentialFreePromptSteps(sources []WorkflowStep, envNames []string, rewrite func(string) string) ([]actions.Step, error) {
+	// The original prompt was encoded as one sequence. Protecting whitespace
+	// in any value introduced separators after leading-newline blocks throughout.
+	separate := sliceutil.Any(sources, func(source WorkflowStep) bool {
+		for _, value := range source.Env {
+			if model.NeedsScalarWhitespaceProtection(value) {
+				return true
+			}
+		}
+		return false
+	})
+	var steps []actions.Step
+	for _, source := range sources {
+		step, err := credentialFreePromptStep(source, envNames, rewrite, separate)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, step)
+	}
+	return steps, nil
+}
+
+func credentialFreePromptStep(source WorkflowStep, envNames []string, rewrite func(string) string, separate bool) (actions.Step, error) {
 	if err := preparePromptStep(&source, envNames); err != nil {
 		return nil, err
 	}
-	options := actions.StepOptions{Name: source.Name, ID: actions.StepID(source.ID)}
+	options := actions.StepOptions{Name: source.Name, ID: actions.StepID(source.ID), SeparateLeadingBlocks: separate}
 	for _, key := range sliceutil.SortedKeys(source.Env) {
 		value := rewrite(source.Env[key])
 		if strings.Contains(value, "\n") && !model.NeedsScalarWhitespaceProtection(value) {

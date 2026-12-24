@@ -36,6 +36,7 @@ func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
 func TestRenderStepBlockEnvironment(t *testing.T) {
 	step := RunStep{Run: "echo ok"}
 	step.Name = "Prompt"
+	step.SeparateLeadingBlocks = true
 	step.SetBlockEnv("NOTES", "\nnotice\n")
 	step.SetBlockEnv("STATUS", "📦\nready")
 	step.SetBlockEnv("INDENTED", "\n  indented\n\n")

@@ -324,11 +324,11 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 		return nil, err
 	}
 
-	for _, source := range prompt.actions {
-		step, err := credentialFreePromptStep(source, prompt.envNames, rewrite)
-		if err != nil {
-			return nil, err
-		}
+	prepared, err := credentialFreePromptSteps(prompt.actions, prompt.envNames, rewrite)
+	if err != nil {
+		return nil, err
+	}
+	for _, step := range prepared {
 		*slots = append(*slots, generatedAt(len(*steps), step))
 	}
 

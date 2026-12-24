@@ -124,7 +124,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 		lines := strings.Split(text, "\n")
 		quoteStepValues(lines, &doc)
 		if len(opts.blockEnv) > 0 {
-			formatBlockEnv(lines, doc.Content[0].Content[0], opts.blockEnv)
+			formatBlockEnv(lines, doc.Content[0].Content[0], opts)
 		}
 		text = strings.Join(lines, "\n")
 	}
@@ -136,7 +136,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 
 // Match the existing literal layout where yaml.v3 emits an explicit indent
 // indicator or escapes supplementary Unicode instead of writing a block.
-func formatBlockEnv(lines []string, step *yaml.Node, blocks map[string]bool) {
+func formatBlockEnv(lines []string, step *yaml.Node, opts StepOptions) {
 	for i := 0; i < len(step.Content); i += 2 {
 		if step.Content[i].Value != "env" {
 			continue
@@ -144,7 +144,7 @@ func formatBlockEnv(lines []string, step *yaml.Node, blocks map[string]bool) {
 		env := step.Content[i+1]
 		for j := 0; j < len(env.Content); j += 2 {
 			key, value := env.Content[j], env.Content[j+1]
-			if !blocks[key.Value] || !strings.Contains(value.Value, "\n") || strings.HasSuffix(value.Value, "\n\n") {
+			if !opts.blockEnv[key.Value] || !strings.Contains(value.Value, "\n") || strings.HasSuffix(value.Value, "\n\n") {
 				continue
 			}
 			first := strings.TrimLeft(value.Value, "\n")
@@ -154,7 +154,9 @@ func formatBlockEnv(lines []string, step *yaml.Node, blocks map[string]bool) {
 			line := value.Line - 1
 			if value.Style == yaml.LiteralStyle && strings.HasPrefix(value.Value, "\n") {
 				lines[line] = strings.Replace(lines[line], "|2", "|", 1)
-				lines[line+strings.Count(strings.TrimSuffix(value.Value, "\n"), "\n")+1] += "\n"
+				if opts.SeparateLeadingBlocks {
+					lines[line+strings.Count(strings.TrimSuffix(value.Value, "\n"), "\n")+1] += "\n"
+				}
 			} else if value.Style == yaml.DoubleQuotedStyle && strings.IndexFunc(value.Value, func(r rune) bool { return r > 0xffff }) >= 0 &&
 				strings.IndexFunc(value.Value, func(r rune) bool { return r != '\n' && !unicode.IsPrint(r) }) < 0 {
 				header := "|-"

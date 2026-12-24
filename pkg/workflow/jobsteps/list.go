@@ -27,12 +27,13 @@ type step struct {
 }
 
 type Slot struct {
-	Name     string
-	Before   int
-	Offset   int // Within a legacy fragment, at a complete step boundary.
-	Steps    []actions.Step
-	internal bool
-	err      error
+	Name           string
+	Before         int
+	Offset         int // Within a legacy fragment, at a complete step boundary.
+	Steps          []actions.Step
+	StartsFragment bool // This slot replaces the original first step of a legacy fragment.
+	internal       bool
+	err            error
 }
 
 func (job *List) Len() int   { return len(job.steps) }

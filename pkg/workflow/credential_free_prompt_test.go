@@ -343,12 +343,10 @@ func writeCredentialFreePromptSteps(output *strings.Builder, content string, env
 	if pins := comments["$[0].uses"]; len(pins) > 0 {
 		steps[0].Uses += " # " + strings.TrimSpace(pins[0].Texts[0])
 	}
-	for _, source := range steps {
-		step, err := credentialFreePromptStep(source, envNames, func(s string) string { return s })
-		if err != nil {
-			return err
-		}
-		output.WriteString(renderedSharedStep(step))
+	prepared, err := credentialFreePromptSteps(steps, envNames, func(s string) string { return s })
+	if err != nil {
+		return err
 	}
+	output.WriteString(renderedSharedSteps(prepared))
 	return validatePromptContentRoundTrip([]byte(output.String()), len(steps), intendedPromptContent)
 }

@@ -579,11 +579,11 @@ func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData
 
 func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
 	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
-	action, err := credentialFreePromptStep(step, nil, func(value string) string { return value })
+	prepared, err := credentialFreePromptSteps([]WorkflowStep{step}, nil, func(value string) string { return value })
 	if err != nil {
 		panic(err)
 	}
-	yaml.WriteString(renderedSharedStep(action))
+	yaml.WriteString(renderedSharedSteps(prepared))
 	content := map[string]string{}
 	for key, value := range step.Env {
 		if strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {

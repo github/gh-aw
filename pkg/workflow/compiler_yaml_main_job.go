@@ -101,7 +101,7 @@ func (result *agentResult) stepSlots(start int) []jobsteps.Slot {
 	var slots []jobsteps.Slot
 	for _, insertion := range result.insertions {
 		at := result.position(start, insertion.offset)
-		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset, Steps: insertion.generated})
+		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: at.Fragment, Offset: at.Offset, Steps: insertion.generated, StartsFragment: insertion.name == "agent-evidence"})
 	}
 	return slots
 }
