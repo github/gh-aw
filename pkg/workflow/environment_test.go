@@ -270,6 +270,22 @@ This is a test.`,
 			expectedEnvValue: "environment: staging",
 		},
 		{
+			name: "empty override does not inherit production",
+			frontmatter: `---
+on: workflow_dispatch
+environment: production
+safe-outputs:
+  environment: ""
+  add-comment: {}
+---
+
+# Test Workflow
+
+This is a test.`,
+			expectEnvInSafe:  true,
+			expectedEnvValue: `environment: ""`,
+		},
+		{
 			name: "no environment means safe_outputs has no environment",
 			frontmatter: `---
 on:

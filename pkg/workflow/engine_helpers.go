@@ -332,7 +332,7 @@ func (config EngineSecretValidationConfig) required(engine *EngineConfig, enviro
 		engineHelpersLog.Printf("Skipping secret validation step: custom command specified (%s)", engine.Command)
 		return false
 	}
-	if environment != nil && environment != "" {
+	if environment != nil {
 		engineHelpersLog.Print("Skipping secret validation step: top-level environment is configured")
 		return false
 	}

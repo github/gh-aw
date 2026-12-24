@@ -176,7 +176,7 @@ func buildSafeOutputsJobNeeds(jobs *JobManager, data *WorkflowData, mainJobName 
 // Otherwise the top-level environment: field is propagated so that environment-scoped
 // secrets are accessible in all safe-output jobs.
 func resolveSafeOutputsEnvironment(data *WorkflowData) any {
-	if data.SafeOutputs != nil && data.SafeOutputs.Environment != nil && data.SafeOutputs.Environment != "" {
+	if data.SafeOutputs != nil && data.SafeOutputs.Environment != nil {
 		return data.SafeOutputs.Environment
 	}
 	return data.Environment

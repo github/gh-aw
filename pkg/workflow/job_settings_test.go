@@ -42,9 +42,10 @@ func TestJobSettingsRemainValuesUntilRendering(t *testing.T) {
 
 func TestJobFieldLayout(t *testing.T) {
 	var b strings.Builder
-	main := &Job{RunsOn: []any{"self-hosted", "linux"}, workflowRunner: true}
+	main := &Job{RunsOn: []any{"self-hosted", "linux"}, workflowRunner: true,
+		Container: map[string]any{"image": "node:20", "ports": []any{8080}}}
 	require.NoError(t, main.writePlacement(&b))
-	require.Equal(t, "    runs-on:\n    - self-hosted\n    - linux\n", b.String())
+	require.Equal(t, "    runs-on:\n    - self-hosted\n    - linux\n    container:\n      image: node:20\n      ports:\n      - 8080\n", b.String())
 
 	b.Reset()
 	custom := &Job{Name: "build"}

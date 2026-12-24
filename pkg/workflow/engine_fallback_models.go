@@ -166,7 +166,7 @@ func fallbackProviderValidationStepID(provider LLMProvider) string {
 
 func buildFallbackProviderValidationSteps(data *EngineRun, environment any) []actions.RunStep {
 	providers := fallbackModelProviders(data)
-	if len(providers) < 2 || data.EngineConfig().Command != "" || environment != nil && environment != "" {
+	if len(providers) < 2 || data.EngineConfig().Command != "" || environment != nil {
 		return nil
 	}
 	var steps []actions.RunStep

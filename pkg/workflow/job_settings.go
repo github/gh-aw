@@ -87,9 +87,9 @@ func (job *Job) formatField(field jobField) (string, error) {
 		}
 		return text, nil
 	}
-	// Workflow runners use indentless sequences; custom mappings keep
+	// Workflow runners and containers use indentless sequences; custom mappings keep
 	// their separating blank line in the published lock format.
-	if field.key == "runs-on" && job.workflowRunner {
+	if (field.key == "runs-on" && job.workflowRunner) || (field.key == "container" && !job.customFields) {
 		return encodeJobField(field.key, field.value, DefaultMarshalOptions)
 	}
 	blank := job.customFields && (field.key == "services" || field.key == "container" || field.key == "concurrency")

@@ -38,7 +38,7 @@ func (c *compilation) reserveConnectorWriterEnvironment(jobs *JobManager, data *
 			// Keep their independent admission identity, not the writer subject.
 			job.Environment = data.Environment
 		}
-		if env := jobEnvironmentName(job.Environment); job.Environment != nil && job.Environment != "" &&
+		if env := jobEnvironmentName(job.Environment); job.Environment != nil &&
 			(env == "" || ValidateEnvironmentOverride(env) != nil || strings.EqualFold(env, name)) {
 			return fmt.Errorf("job %s must not share or dynamically select the Azure connector writer's safe-outputs.environment; if this job inherits that environment, the combination is unsupported: move the job or its safe-output feature to a separate workflow", id)
 		}

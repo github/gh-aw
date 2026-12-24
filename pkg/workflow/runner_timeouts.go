@@ -115,6 +115,8 @@ func usesUbuntuSlim(runner any) bool {
 	switch value := runner.(type) {
 	case string:
 		return value == "ubuntu-slim"
+	case []string:
+		return slices.Contains(value, "ubuntu-slim")
 	case []any:
 		return slices.ContainsFunc(value, usesUbuntuSlim)
 	case map[string]any:
