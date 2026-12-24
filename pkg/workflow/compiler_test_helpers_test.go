@@ -72,11 +72,10 @@ func (c *compilation) generateDeferredPromptSubstitutionStep(engines engineBindi
 	}
 }
 
-func stepBuildContext(frontmatter map[string]any, data *WorkflowData, imports *parser.ImportsResult) *workflowBuildContext {
+func stepBuildContext(frontmatter map[string]any, imports *parser.ImportsResult) *workflowBuildContext {
 	return &workflowBuildContext{
-		frontmatter:  &parser.FrontmatterResult{Frontmatter: frontmatter},
-		engineSetup:  &engineSetupResult{importsResult: imports},
-		workflowData: data,
+		frontmatter: &parser.FrontmatterResult{Frontmatter: frontmatter},
+		engineSetup: &engineSetupResult{importsResult: imports},
 	}
 }
 
@@ -269,7 +268,7 @@ func (c *compilation) lintCompiledWorkflow(data *WorkflowData, content, sourcePa
 
 // Standalone header fixtures bypass document preparation.
 func (c *compilation) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
-	return c.settings.headerInputs(c.engines, c.settings.workflowStrict(data), c.settings.effectiveUseSamples(data)).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
+	return c.settings.headerInputs(c.engines, c.settings.workflowStrict(data.WorkflowPolicy), c.settings.effectiveUseSamples(data)).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
 }
 
 func (c *compilation) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {

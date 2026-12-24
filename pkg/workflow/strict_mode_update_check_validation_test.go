@@ -72,7 +72,7 @@ func TestValidateUpdateCheck(t *testing.T) {
 			policy, err := resolveWorkflowPolicy(tt.frontmatter, nil)
 			require.NoError(t, err)
 			data := &WorkflowData{WorkflowPolicy: policy}
-			data.Triggers.ActivationChecks, err = resolveActivationChecks(compiler.report.Warning, tt.frontmatter, compiler.workflowStrict(data))
+			data.Triggers.ActivationChecks, err = resolveActivationChecks(compiler.report.Warning, tt.frontmatter, compiler.workflowStrict(data.WorkflowPolicy))
 
 			if tt.wantErr {
 				require.Error(t, err, "Expected an error but got none")

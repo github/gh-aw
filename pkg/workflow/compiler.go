@@ -137,8 +137,8 @@ func (c *Compiler) newBuild(file fileInputs, settings buildSettings, engines eng
 	return &compilation{
 		settings: operation{
 			buildSettings: settings, compilerServices: c.compilerServices,
-			fileContext: fileContext{ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug},
-			report:      c.report, pinWarning: c.pinWarning, stringInput: c.stringInput, importCache: c.importCache,
+			fileContext: fileContext{importCache: c.importCache, ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug},
+			report:      c.report, pinWarning: c.pinWarning, stringInput: c.stringInput,
 		},
 		engines: engines, worker: c.worker,
 		allowedDomainsCache: make(map[string]allowedDomain),
@@ -272,7 +272,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	if err := validateExpressions(&c.settings.workflowReads, &c.settings.report, c.settings.effectiveStrictMode(), c.settings.workflowStrict(workflowData), workflowData, markdownPath); err != nil {
+	if err := validateExpressions(&c.settings.workflowReads, &c.settings.report, c.settings.effectiveStrictMode(), c.settings.workflowStrict(workflowData.WorkflowPolicy), workflowData, markdownPath); err != nil {
 		return err
 	}
 	promptCheck := promptToolCheck{
@@ -282,7 +282,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 		useSamples:  c.settings.effectiveUseSamples(workflowData),
 	}
 	promptCheck.validatePromptTools(engines, workflowData, markdownPath)
-	if err := validateActivationChecksForCompile(c.settings.workflowStrict(workflowData), workflowData.Triggers.ActivationChecks, markdownPath); err != nil {
+	if err := validateActivationChecksForCompile(c.settings.workflowStrict(workflowData.WorkflowPolicy), workflowData.Triggers.ActivationChecks, markdownPath); err != nil {
 		return err
 	}
 	if _, err := c.validateFeatureConfig(workflowData, markdownPath); err != nil {
@@ -493,7 +493,7 @@ func (c *compilation) validateFinalYAML(workflowData *WorkflowData, markdownPath
 
 		// Validate repository features (discussions, issues)
 		workflowLog.Print("Validating repository features")
-		if err := validateRepositoryFeatures(c.settings.requestContext(), diagnosticSink(c.settings.report.Sink), c.settings.buildSettings, workflowData.SafeOutputs); err != nil {
+		if err := validateRepositoryFeatures(c.settings.requestContext(c.settings.ctx), diagnosticSink(c.settings.report.Sink), c.settings.buildSettings, workflowData.SafeOutputs); err != nil {
 			return formatCompilerError(markdownPath, "error", fmt.Sprintf("repository feature validation failed: %v", err), err)
 		}
 	} else if c.settings.verbose {
@@ -574,7 +574,7 @@ func (c *Compiler) workflowOutput() workflowOutput {
 }
 
 func (c *operation) writeWorkflowOutput(output workflowOutput, lockFile, yamlContent, markdownPath string) error {
-	if err := c.requestContext().Err(); err != nil {
+	if err := c.requestContext(c.ctx).Err(); err != nil {
 		return err
 	}
 	size, err := output.writeLock(lockFile, yamlContent, markdownPath)

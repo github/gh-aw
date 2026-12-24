@@ -452,7 +452,7 @@ type activationResult struct {
 // buildPreActivationAndActivationJobs returns the same prompt bindings to the agent and detection.
 func (c *compilation) buildPreActivationAndActivationJobs(in jobInputs, data *WorkflowData, jobs *JobManager) (activationResult, error) {
 	// Determine if permission checks or stop-time checks are needed
-	needsPermissionCheck := c.needsRoleCheck(data)
+	needsPermissionCheck := needsRoleCheck(c.settings.dryRun, data)
 	hasStopTime := data.Triggers.RunGating.HasStopTime()
 	hasSkipConditions := skipConditionsRequirePreActivationJob(data.Triggers.SkipConditions)
 	hasCommandTrigger := data.Triggers.Commands.Slash.Enabled()
@@ -479,7 +479,7 @@ func (c *compilation) buildPreActivationAndActivationJobs(in jobInputs, data *Wo
 	// Determine if we need to add workflow_run repository safety check
 	var workflowRunRepoSafety string
 	if data.Triggers.WorkflowRun {
-		workflowRunRepoSafety = c.buildWorkflowRunRepoSafetyCondition()
+		workflowRunRepoSafety = buildWorkflowRunRepoSafetyCondition()
 		compilerJobsLog.Print("Adding workflow_run repository safety check")
 	}
 

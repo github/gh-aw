@@ -64,8 +64,8 @@ func (c *Compiler) validateEnvSecrets(frontmatter map[string]any) error {
 }
 
 func (c *resolver) validateEarlyEnvSecrets(frontmatter map[string]any) error {
-	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(c.effectiveStrictMode(), frontmatter, mainEngine)
+	mainEngine := decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	return c.engineResolutionFor(c.engineBinding).validateEarlyEnvSecretsForEngine(c.effectiveStrictMode(), frontmatter, mainEngine)
 }
 
 func (c engineResolution) validateEarlyEnvSecretsForEngine(strict bool, frontmatter map[string]any, mainEngine engineconfig.Declaration) error {
@@ -77,9 +77,9 @@ func (c engineResolution) validateEarlyEnvSecretsForEngine(strict bool, frontmat
 	if mainEngine.Config != nil && len(mainEngine.Config.FallbackModels) > 0 {
 		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(mainEngine.Config.FallbackModels))
 		// Provider aliases are not available until imports have been merged.
-		return validateEnvSecretsSection(&c.report, strict, env, hasEnv, "env")
+		return validateEnvSecretsSection(c.report, strict, env, hasEnv, "env")
 	}
-	if err := validateEnvSecretsSection(&c.report, strict, env, hasEnv, "env"); err != nil {
+	if err := validateEnvSecretsSection(c.report, strict, env, hasEnv, "env"); err != nil {
 		return err
 	}
 	return c.validateEngineEnvSecrets(strict, mainEngine, BuiltinModelAliases())
@@ -90,8 +90,8 @@ func (c *resolver) validateEnvSecretsWithModels(frontmatter map[string]any, mode
 	if err := validateEnvSecretsSection(&c.report, c.effectiveStrictMode(), env, hasEnv, "env"); err != nil {
 		return err
 	}
-	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(c.effectiveStrictMode(), mainEngine, models)
+	mainEngine := decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	return c.engineResolutionFor(c.engineBinding).validateEngineEnvSecrets(c.effectiveStrictMode(), mainEngine, models)
 }
 
 func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engineconfig.Declaration, models map[string][]string) error {
@@ -106,7 +106,7 @@ func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engin
 		// defaulting of engineConfig.ID does not alter the authored allowlist lookup.
 		authoredConfig := *mainEngine.Config
 		authoredConfig.ID = mainEngine.Setting
-		run := agentrun.ProviderSettings(c.enginePins().runHost(), &authoredConfig, c.engines.engineCatalog.definitions[authoredConfig.ID], mainEngine.Model, models)
+		run := agentrun.ProviderSettings(c.pins.runHost(), &authoredConfig, c.engines.engineCatalog.definitions[authoredConfig.ID], mainEngine.Model, models)
 		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.Setting)
 		for _, name := range fallbackProviderSecretNames(run) {
 			if allowedEnvVarKeys == nil {
@@ -115,7 +115,7 @@ func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engin
 			allowedEnvVarKeys[name] = struct{}{}
 		}
 	}
-	return validateEnvSecretsMap(&c.report, strict, mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
+	return validateEnvSecretsMap(c.report, strict, mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
 }
 
 func (c engineResolution) validateResolvedEngineEnvSecrets(strict, hasImports bool, setup *engineSetupResult) error {

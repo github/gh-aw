@@ -10,7 +10,7 @@ import (
 // commentOutProcessedFieldsInOnSection comments out draft, max-stack, fork, forks, names, labels, manual-approval, cooldown, stop-after, skip-if-match, skip-if-no-match, skip-roles, reaction, lock-for-agent, steps, permissions, needs, restore-memory, stale-check, activation-context, report-blocked-version, and pull_request_target policy fields in the on section
 // These fields are processed separately and should be commented for documentation
 // Exception: names fields in sections with __gh_aw_native_label_filter__ marker in frontmatter are NOT commented out
-func (c *resolver) commentOutProcessedFieldsInOnSection(yamlStr string, frontmatter map[string]any) string {
+func commentOutProcessedFieldsInOnSection(yamlStr string, frontmatter map[string]any) string {
 	frontmatterLog.Print("Processing 'on' section to comment out processed fields")
 
 	nativeLabelFilterSections := collectNativeLabelFilterSections(frontmatter)
@@ -785,7 +785,7 @@ func nestedCommentBlockNeedsDedent(lines []string, start, firstLineIndent int) b
 // addZizmorIgnoreForWorkflowRun adds a zizmor ignore comment for workflow_run triggers
 // The comment is added after the workflow_run: line to suppress dangerous-triggers warnings
 // since the compiler adds proper role and fork validation to secure these triggers
-func (c *resolver) addZizmorIgnoreForWorkflowRun(yamlStr string) string {
+func addZizmorIgnoreForWorkflowRun(yamlStr string) string {
 	// Check if the YAML contains workflow_run trigger
 	if !strings.Contains(yamlStr, "workflow_run:") {
 		return yamlStr

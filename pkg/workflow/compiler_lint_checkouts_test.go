@@ -66,7 +66,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			job.steps.Append(jobsteps.LegacyText([]string{tc.after}, nil))
 			source, positions := renderCheckoutLintTestJob(t, job)
 			if tc.windows {
-				doc := yamlFinalization{data: data, content: source, header: compiler.settings.headerInputs(compiler.engines, compiler.settings.workflowStrict(data), compiler.settings.effectiveUseSamples(data)), pins: compiler.finalPinContext()}
+				doc := yamlFinalization{data: data, content: source, header: compiler.settings.headerInputs(compiler.engines, compiler.settings.workflowStrict(data.WorkflowPolicy), compiler.settings.effectiveUseSamples(data)), pins: compiler.finalPinContext()}
 				var err error
 				source, _, _, err = doc.finalize("checkout.md")
 				require.NoError(t, err)

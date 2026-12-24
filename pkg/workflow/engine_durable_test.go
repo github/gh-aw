@@ -26,7 +26,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		`{"id":"pi","durable":{},"model":"openai/gpt-5"}`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			config, model, err := NewCompiler().extractEngineConfigFromJSON(source)
+			config, model, err := extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
 			require.Equal(t, "pi", config.ID)
 			require.Equal(t, "openai/gpt-5", model)
@@ -45,7 +45,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		`{"pi":{"durable":null}}`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			config, _, err := NewCompiler().extractEngineConfigFromJSON(source)
+			config, _, err := extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
 			require.Error(t, config.DurableError)
 		})
@@ -227,14 +227,13 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		c.SetContext(ctx)
-		resolution := engineResolution{&c.resolver, c.engineBinding}
-		require.NoError(t, resolution.validateEngineDurable(&data))
+		require.NoError(t, c.validateEngineDurable(&data, c.pinServices()))
 		_, err := os.Stat(logFile)
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
 
 		c.SetContext(t.Context())
 		c.actionResolver = actioncache.NewActionResolver(c.GetSharedActionCache())
-		require.NoError(t, resolution.validateEngineDurable(&data))
+		require.NoError(t, c.validateEngineDurable(&data, c.pinServices()))
 		calls, err := os.ReadFile(logFile)
 		require.NoError(t, err)
 		require.Contains(t, string(calls), "octo-org/custom-setup-node")

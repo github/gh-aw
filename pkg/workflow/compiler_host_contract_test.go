@@ -59,7 +59,7 @@ func TestCompilerPublicHostSurvivesCLIDefaultChange(t *testing.T) {
 	SetDefaultGHHost("later.example.com")
 
 	require.Contains(t, ExecGH("auth", "status").Environ(), "GH_HOST=later.example.com")
-	require.NotContains(t, ExecGHContext(c.requestContext(), "auth", "status").Environ(), "GH_HOST=later.example.com")
+	require.NotContains(t, ExecGHContext(c.requestContext(c.ctx), "auth", "status").Environ(), "GH_HOST=later.example.com")
 	// A lookup that inherits the enterprise default would discard the public token.
 	fakeGHBin(t, `test "$GH_HOST" = github.com && test "$GH_TOKEN" = public-token && printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tcommit\n'`)
 	sha, err := resolver.ResolveSHA(t.Context(), "octo/action", "v1")
@@ -121,9 +121,9 @@ func TestCompilerHostServices(t *testing.T) {
 		require.NoError(t, tc.result.err)
 		require.Contains(t, tc.result.yaml, "GH_AW_VERSION: \""+tc.version+"\"")
 		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
-		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
+		cmd := ExecGHContext(tc.c.requestContext(tc.c.ctx), "auth", "status")
 		require.Contains(t, cmd.Environ(), "GH_HOST="+tc.host)
-		ghcli.ForceGitHubComGHEnvContext(tc.c.requestContext(), cmd)
+		ghcli.ForceGitHubComGHEnvContext(tc.c.requestContext(tc.c.ctx), cmd)
 		require.Equal(t, tc.host == "github.com", slices.Contains(cmd.Environ(), "GH_TOKEN=test-token"))
 		alias, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: host-engine\n---\nRun.\n", "alias.md")
 		require.NoError(t, err)
