@@ -176,3 +176,5 @@
 {"id":"fixes_proposed_or_noop","question":"Were fixes proposed in a PR or issue, or was noop used when no linting violations were found?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-22T07:22:42.686Z","runid":"50998168049"}
 {"id":"elixir_snippets_linted","question":"Did the agent use Credo to lint Elixir snippets found in repository markdown files?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-23T07:24:26.894Z","runid":"51273843469"}
 {"id":"fixes_proposed_or_noop","question":"Were fixes proposed in a PR or issue, or was noop used when no linting violations were found?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-23T07:24:26.894Z","runid":"51273843469"}
+{"id":"elixir_snippets_linted","question":"Did the agent use Credo to lint Elixir snippets found in repository markdown files?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-25T07:20:47.447Z","runid":"51745671820"}
+{"id":"fixes_proposed_or_noop","question":"Were fixes proposed in a PR or issue, or was noop used when no linting violations were found?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-25T07:20:47.447Z","runid":"51745671820"}
