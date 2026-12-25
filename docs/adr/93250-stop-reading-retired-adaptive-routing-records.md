@@ -1,53 +1,33 @@
 # ADR-93250: Stop reading retired adaptive routing records
 
-- **Status:** Draft
-- **Date:** 2026-12-25
-- **PR:** #93250
-- **Related issue:** #93246
+**Date**: 2026-12-25\
+**Status**: Accepted\
+**Deciders**: SivaKesava1 (PR author)\
+**Related**: PR #93250, issue #93246
 
 ## Context
 
-Adaptive routing history (`state.json` and `runs.jsonl` on the routing history branch) still holds data that nothing writes any more:
+An older run can have a valid quality grade and cost alongside nine diagnostic answers that the judge no longer records. Dropping the run would lose useful evidence. Keeping the answers in the session and status makes them look like current grading inputs.
 
-- nine diagnostic answers (`observations`) recorded on eval results and run lines;
-- observe-mode runs (`mode: "observe"`, `role: "observe"`);
-- selection reasons and roles from earlier versions of adaptive routing (`all_suspended`, `share_taken`, `probe_due`, and the `probe` role);
-- the retired `unexplained_window.unverified` key, which readers used to fail closed on.
-
-Readers keep special checks for these values, so each change to routing history must also handle formats that no longer matter (issue #93246).
-
-Constraints stated in the issue and PR body:
-
-- every history in today's format must load without a reset, including histories with old rows;
-- grades, counts, costs and chosen models must not change;
-- an unsupported history must still produce a clear message.
-
-Not inferable from PR evidence: the exact AWF release that sends the four new selection reasons (`lower_effort`, `go_down`, `go_up`, `next_model`). The issue says only that "the next AWF release" will send them.
+The same version 3 history can also contain runs that only observed the ordinary selection. They do not show how a live routing choice performed. A reset would discard the learned incumbent but leave those rows in the log.
 
 ## Decision
 
-Readers stop supporting retired records and values, and old rows stay in place:
+Keep version 3 and read only the evidence used today. Ignore extra fields, including `unexplained_window.unverified`, while still checking the recorded runs and charges. Refuse unsupported history versions rather than guessing how to interpret them.
 
-1. Readers no longer fail on the retired `unexplained_window.unverified` key. `hasRetiredUnexplainedUnverified` and its fail-closed checks are removed (`routing_history_contract.cjs`, `routing_history.cjs`, `prepare_routing_history.cjs`, `routing_judge.cjs`).
-2. Diagnostic observations are no longer read, rendered or stored in run lines, session evidence, state or the evals summary (`routing_evidence.cjs`, `push_routing_history.cjs`, `render_evals_summary.cjs`). Limit evidence is kept.
-3. Observe-mode rows remain in history and are not counted. Status reports no live runs instead of an observe-mode note.
-4. Retired selection reasons and the `probe` role are dropped. The reason and role sets in `routing_firewall_paths.cjs` are the single shared source for `model_attribution.cjs`. Every reason in use today, plus the four new reasons, stays accepted.
-5. No conversion, deletion or reset of existing history. Unsupported histories keep their existing refusal message.
+Status and the judge skip retired runs but retain reconciliation records that have no mode. The session and summaries keep the grade and separate limit evidence, not the old diagnostic answers. This does not change scoring, pricing or model selection.
+
+Accept `serve`, `test` and `ordinary` receipts. Keep the live selection reasons from the pinned firewall (AWF v0.30.3), including `challenger_hopeful_clears_need` for trials. Also accept `lower_effort`, `go_down`, `go_up` and `next_model` so a later firewall release can report these decisions without a coordinated upgrade.
 
 ## Alternatives Considered
 
-1. **Keep reading and validating retired records (status quo).** Keeps the fail-closed guards and full diagnostic output. Cost: every change to routing history keeps handling obsolete formats, which is the problem the issue describes.
-2. **Convert or rewrite old history rows into the current format.** Gives a single schema and no skip logic. Cost: a migration writes to the routing history branch and could change grades or counts. The issue rules this out ("No conversion").
-3. **Reset or delete history for affected workflows.** Simplest reader code. Cost: loses learned routing state and grades for every workflow. The issue lists this as out of scope.
+- **Keep all old fields readable.** An unused key could still block an otherwise valid history, and the session would still publish answers that no longer inform a decision.
+- **Rewrite histories or start over.** Both require writes to every affected history branch. Readers can exclude retired data without migrating records or discarding learned state.
 
 ## Consequences
 
-**Positive**
+Existing workflows need no reset. Old rows remain subject to normal retention. A history with only retired runs reports no live runs, and a live run with old diagnostics keeps its grade and cost.
 
-- Routing readers and writers lose dead branches and retired-key guards, so future history changes touch less code.
-- Existing histories keep their learned state, so grades, counts and chosen models do not reset on upgrade.
+Consumers that relied on the retired fields must use the original records for historical investigations. Future selection reasons must be added to the session contract and its readers before they can appear in status.
 
-**Negative**
-
-- Retired rows stay in history permanently. Every reader must keep skipping unknown rows and fields rather than failing on them.
-- Diagnostic answers and observe-mode evidence no longer appear in status, the session file or the evals summary, which reduces visibility when debugging older runs.
+Drafted by the Design Decision Gate and reviewed by the PR author.
