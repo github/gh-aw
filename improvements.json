@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-24",
+  "last_updated": "2026-12-25",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/gallery/multi-repo/feature-sync.md",
+      "created": "2026-12-25",
+      "status": "pending",
+      "issue": "Filed in 2026-12-25 issue (so_dhzsCHanR8qs), Task 1. Multi-Target Sync (lines 93-102) lacks target-repo/allowed-repos; line 191 mixes classic and fine-grained token terms. Supersedes the 2026-11-10 entry (its weekly-on-monday claim was wrong). Docs-only"
+    },
+    {
+      "file": "pkg/workflow/npm_validation.go",
+      "created": "2026-12-25",
+      "status": "pending",
+      "issue": "Filed in 2026-12-25 issue (so_dhzsCHanR8qs), Task 2. Line 96 and 107-111 say not found for all npm view failures; reword to could not be verified plus network/registry hint. No test pins strings. Run make fmt"
+    },
+    {
+      "file": ".github/workflows/scooby-doo-producer.md",
+      "created": "2026-12-25",
+      "status": "pending",
+      "issue": "Not tasked. Line 317 run-failure has no next step; persona intentional. Recompile after editing"
+    },
     {
       "file": ".github/workflows/smoke-cursor.md",
       "created": "2026-12-24",
