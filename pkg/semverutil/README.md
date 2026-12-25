@@ -121,6 +121,17 @@ semverutil.IsCompatible("v5.1.0", "v5.0.0") // true
 semverutil.IsCompatible("v6.0.0", "v5")     // false
 ```
 
+### `MatchesVersionComparison(version, operator, bound string) bool`
+
+Reports whether `version` satisfies a single constraint `operator bound`, comparing with `Compare`. Supported operators are `>=`, `<=`, `>`, `<`, and `=` (or the empty string, which means equality). Any other operator returns `false`.
+
+```go
+semverutil.MatchesVersionComparison("v4.3.0", ">=", "v4.2.0") // true
+semverutil.MatchesVersionComparison("v4.3.0", "<", "v4.2.0")  // false
+semverutil.MatchesVersionComparison("v4.3.0", "", "v4.3.0")   // true
+semverutil.MatchesVersionComparison("v4.3.0", "~", "v4.3.0")  // false
+```
+
 ## Usage Examples
 
 ```go
@@ -164,7 +175,7 @@ All functions in this package are pure and stateless; they MAY be called concurr
 
 ## Source Synchronization
 
-Reviewed against recent source updates on 2026-07-24; `NormalizeGitDescribeSemver` added to Public API section. Re-verified on 2026-08-14; no further public-contract deltas identified. Re-verified on 2026-08-29; no public-contract deltas identified. Re-verified on 2026-09-03; no public-contract deltas identified. Re-verified on 2026-09-08; no public-contract deltas identified. Re-verified on 2026-09-13; no public-contract deltas identified. Re-verified on 2026-09-23; no public-contract deltas identified. Re-verified on 2026-09-28; no public-contract deltas identified. Re-verified on 2026-12-10; documented bare `-dirty` normalization in `NormalizeGitDescribeSemver` and added a Thread Safety section.
+Reviewed against recent source updates on 2026-07-24; `NormalizeGitDescribeSemver` added to Public API section. Re-verified on 2026-08-14; no further public-contract deltas identified. Re-verified on 2026-08-29; no public-contract deltas identified. Re-verified on 2026-09-03; no public-contract deltas identified. Re-verified on 2026-09-08; no public-contract deltas identified. Re-verified on 2026-09-13; no public-contract deltas identified. Re-verified on 2026-09-23; no public-contract deltas identified. Re-verified on 2026-09-28; no public-contract deltas identified. Re-verified on 2026-12-10; documented bare `-dirty` normalization in `NormalizeGitDescribeSemver` and added a Thread Safety section. Re-verified on 2026-12-24; documented `MatchesVersionComparison`, which was missing from the Public API section.
 
 ---
 
