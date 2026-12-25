@@ -1,4 +1,17 @@
-# Workflow Health Manager — 2026-12-24 (metrics snapshot 2026-12-24T02:51:01Z)
+# Workflow Health Manager — 2026-12-25 (metrics snapshot 2026-12-25T02:47Z)
+
+- Run 51724711496 (actor pelikhan). Window 2026-12-24T02:45:59Z–2026-12-25T02:45:59Z (24h). `collection_status: partial`, github_api_fallback. Run logs HTTP 403 (DIFC).
+- Inventory 384 executable; 384 lock files present. `compile-validate.txt` is install-only, so compile validation is unavailable.
+- Totals: 1,993 runs, 1,231 executed (913 successful, 318 failed), 635 skipped, 127 action-required. Success on executed 74.2%.
+- Tiers (sum 384 = measured): Healthy 53, Warning 6, Critical 16, Low-sample 127, Inactive 128, Command gating (expected) 54. Command/mention set 67 (top-level `on:` parse).
+- Critical: pr-sous-chef 5/129 (command-activated), ponytail-reviewer 20/37, scooby-doo-producer 0/24, daily-go-test-parallelizer 3/11, eslint-monster 0/9, eslint-refiner 0/9, pr-triage-agent 0/4, and 1/3 or 1/2 for daily-graft-intelligence, daily-security-observability, daily-squid-image-scan, eslint-miner, issue-triage-agent, squad-game-planner, workflow-normalizer, daily-credit-limit-test, front-page-copy-guard.
+- Warning: test-quality-sentinel 27/40, avenger 19/24, code-health-contracts 3/4, daily-tlc-test-expert 2/3, enterprise-docs-audit 2/3, typist 2/3.
+- Trends: 7/30-day unavailable (daily snapshots 12-20 to 12-25 partial). Not comparable to 2026-12-24 (window, cohort, tier method). No regression or recovery claim.
+- Main CI red: `Validate latest release alignment` on the six latest runs at head `2cf67782e` (run 51722395488). #91035 and #92074 are closed without a fix. New P1 filed this run.
+- Open trackers: #90228 and #92312 (pr-sous-chef), #90302 (ponytail-reviewer), #92604 (scooby-doo-producer P1), #92607 (pr-triage-agent P1), #92605 (security-review P1, 0 runs in window), #88854 (eslint P1), #92608 (dashboard 12-24). #92604, #92605, #92607, #92608 carry `expires: 1d` and expire 2026-12-25T04:47Z.
+- Unverified: all root causes (logs 403). add_comment and update_issue are limited to the triggering target on schedule events, so trackers were not commented.
+
+## Run 2026-12-24 (superseded)
 
 - Run 51509367656 (actor pelikhan). Window 2026-12-23T02:41:00Z–2026-12-24T02:41:00Z (24h). `collection_status: partial`, github_api_fallback. Run logs HTTP 403 (DIFC).
 - Inventory 384 executable; 384 lock files present (file existence). `compile-validate.txt` is install-only, so compile validation is unavailable.

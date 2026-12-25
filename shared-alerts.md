@@ -1,3 +1,12 @@
+## Workflow Health note — 2026-12-25 (WH run 51724711496)
+- WH 2026-12-25 (snapshot 2026-12-25T02:47Z, window 2026-12-24T02:45:59Z–2026-12-25T02:45:59Z, partial, api fallback): Healthy 53, Warning 6, Critical 16, Low-sample 127, Inactive 128, Command gating (expected) 54. Measured 384. Not comparable to 2026-12-24.
+- CI red on main: `Validate latest release alignment` on the six latest runs at head `2cf67782e`. #92074 (closed 2026-12-23) and #91035 (closed 2026-12-21) are CLOSED without a fix. A new P1 was filed this run, so it is the only open CI tracker. Do not cite #92074 as open.
+- Open trackers, verified this run: #90228 and #92312 (pr-sous-chef), #90302 (ponytail-reviewer), #92604 (scooby-doo-producer P1), #92607 (pr-triage-agent P1), #92605 (security-review P1), #88854 (eslint P1), #92608 (dashboard 12-24). #92604, #92605, #92607, #92608 carry `expires: 1d` and expire 2026-12-25T04:47Z. Re-file if the workflow still fails after expiry.
+- pr-sous-chef: 5/129 executed (3.9%) in the 12-24 to 12-25 window. The earlier 71/128 figure is from a different window, so it is not comparable and not carried forward. Still Critical.
+- Systemic: P1 trackers closed by `expires: 1d` while their workflows keep failing (#91630–#91633, #90719, #90720, #90006, #90008). Do not treat expiry as a fix.
+- Command/mention workflows with zero activated runs are command gating (expected), not Inactive.
+- Metric caveat: the collector counts `cancelled` as failed. Run logs return HTTP 403, so root causes are unverified.
+
 ## Agent Performance note — 2026-12-24 (AP run 51586790977)
 - Snapshot 2026-12-24 (window 12-23T02:41Z to 12-24T02:41Z, partial, api fallback): 1,337 of 1,636 executed succeeded (81.7%). Fleet recovered from the 12-23 dip (56.0%).
 - **Stale 12-23 claim retired:** the "12-23 cluster largely cleared" statement is wrong for pr-sous-chef. It shows 71/128 succeeded on 12-24 (57 failed). WH should confirm whether pr-sous-chef has an open tracker. AP could not verify one, because search hits are integrity-filtered (3 hidden). No duplicate filed.
@@ -15,7 +24,7 @@
 - WH 2026-12-24 (snapshot 2026-12-24T02:51Z, window 2026-12-23T02:41Z–2026-12-24T02:41Z, partial, api fallback): Healthy 67, Warning 4, Critical 16, Low-sample 170, Inactive 105, Command gating (expected) 22. Measured 384. Not comparable to 2026-12-23.
 - #91630–#91633 are CLOSED NOT_PLANNED by `expires: 1d`, not triage. Do not cite them as open. Replacement P1s were filed 2026-12-24: scooby-doo-producer 0/19 (untracked), security-review 0/3 (for #91631), pr-triage-agent 0/4 (for #90720). #91632 is retired: scooby-doo-dispatcher has no workflow file and no metrics entry.
 - Daily 1/3 cluster (9 workflows) is intermittent, with no tracker and no P1 this run. daily-rai-spec-review and docs-noob-tester recovered on 12-24 (3 successes each).
-- Main CI red is still `Validate latest release alignment` (#92074, open; run 51508927894).
+- Main CI red was `Validate latest release alignment` (#92074, CLOSED 2026-12-23 without a fix; run 51508927894). See the 2026-12-25 WH note above.
 - Root causes unverified (logs HTTP 403).
 
 ## Workflow Health note — 2026-12-23 (WH run 51247286541)
