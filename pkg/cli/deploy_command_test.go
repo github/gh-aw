@@ -25,6 +25,17 @@ func TestNewDeployCommand_BasicShape(t *testing.T) {
 	assert.Equal(t, "deploy", cmd.Name())
 }
 
+func TestNewDeployCommand_HelpPRCompatibility(t *testing.T) {
+	cmd := NewDeployCommand(func(string) error { return nil })
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	cmd.SetArgs([]string{"--help"})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, output.String(), "--create-pull-request compatibility flag does not control PR creation")
+	assert.Contains(t, output.String(), "deploy always uses a pull request for changes; required with --auto-merge")
+	assert.NotContains(t, output.String(), "hidden --pr alias")
+}
+
 func TestNewDeployCommand_RequiresWorkflowArg(t *testing.T) {
 	cmd := NewDeployCommand(func(string) error { return nil })
 	require.NotNil(t, cmd)

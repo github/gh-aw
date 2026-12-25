@@ -37,7 +37,7 @@ Repeat --repo or quote an organization pattern such as 'team/service-*'. Each re
 
 Specify owner/repo/.github/workflows/name.md to deploy callers for published split workflows. The published lock and caller uses: reference default to the current Git branch. Set --split-ref for all unqualified sources or append @ref to pin an individual source. Compatible callers need no pull request. Use --split-events to select a subset of events common to all sources.
 
-The --create-pull-request flag and its hidden --pr alias do not control PR creation; one is required with --auto-merge.`,
+The --create-pull-request compatibility flag does not control PR creation; it is required with --auto-merge.`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` deploy githubnext/agentics/ci-doctor --repo owner/repo
   ` + string(constants.CLIExtensionPrefix) + ` deploy owner/central/.github/workflows/triage.md@v1 --repo owner/app --split-events issues
   ` + string(constants.CLIExtensionPrefix) + ` deploy githubnext/agentics/repo-assist githubnext/agentics/ci-doctor --repo owner/repo --force
@@ -136,7 +136,7 @@ func registerDeployFlags(cmd *cobra.Command) {
 	cmd.Flags().StringP("name", "n", "", "Specify name for the added workflow (without .md extension)")
 	addEngineFlag(cmd)
 	cmd.Flags().BoolP("force", "f", false, "Overwrite existing workflow files without confirmation")
-	cmd.Flags().Bool("create-pull-request", false, "Required with --auto-merge; deploy creates a pull request for changes")
+	cmd.Flags().Bool("create-pull-request", false, "Compatibility flag: deploy always uses a pull request for changes; required with --auto-merge")
 	addPRMessageFlag(cmd)
 	cmd.Flags().Bool("pr", false, "Alias for --create-pull-request")
 	_ = cmd.Flags().MarkHidden("pr")
