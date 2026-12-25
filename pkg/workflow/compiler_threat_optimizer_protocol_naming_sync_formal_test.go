@@ -28,6 +28,7 @@ import (
 // review: the compliance README's norm tables must stay in sync if
 // pkg/workflow/compiler_threat_optimizer_protocol_test.go test names change.
 func TestFormal_ComplianceReadmeNormTestNamesStaySynced(t *testing.T) {
+	t.Parallel()
 	testIDsFromTestNames := normTestIDsFromOptimizerProtocolTestNames(t)
 	testIDsFromReadme := normTestIDsFromComplianceReadme(t)
 
@@ -133,6 +134,7 @@ func normTestIDsFromComplianceReadme(t *testing.T) map[string]bool {
 // check that the extracted ID sets are well-formed (non-empty, zero-padded)
 // so the primary sync test above cannot silently pass on an empty set.
 func TestFormal_ComplianceReadmeNormTestNamesStaySynced_IDsSorted(t *testing.T) {
+	t.Parallel()
 	ids := normTestIDsFromComplianceReadme(t)
 	var sorted []string
 	for id := range ids {

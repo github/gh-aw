@@ -81,6 +81,7 @@ func formalHasUniqueTestIDs(mapping map[string]string) bool {
 }
 
 func TestFormal_RuleTestIDBijection(t *testing.T) {
+	t.Parallel()
 	rules := formalActiveRules(t)
 	tests := formalCatalogTests(t)
 	mapping := formalComplianceMap(t)
@@ -97,6 +98,7 @@ func TestFormal_RuleTestIDBijection(t *testing.T) {
 }
 
 func TestFormal_TestIDFormatWellFormed(t *testing.T) {
+	t.Parallel()
 	mapping := formalComplianceMap(t)
 	for ruleID, testID := range mapping {
 		require.Regexp(t, formalRuleIDPattern, ruleID)
@@ -109,6 +111,7 @@ func TestFormal_TestIDFormatWellFormed(t *testing.T) {
 }
 
 func TestFormal_NoOrphanTestID(t *testing.T) {
+	t.Parallel()
 	rules := formalActiveRules(t)
 	for testID, ruleID := range formalCatalogTests(t) {
 		_, active := rules[ruleID]
@@ -117,6 +120,7 @@ func TestFormal_NoOrphanTestID(t *testing.T) {
 }
 
 func TestFormal_ActiveRuleCoverageComplete(t *testing.T) {
+	t.Parallel()
 	rules := formalActiveRules(t)
 	mapping := formalComplianceMap(t)
 	require.Len(t, mapping, len(rules))
@@ -128,6 +132,7 @@ func TestFormal_ActiveRuleCoverageComplete(t *testing.T) {
 }
 
 func TestFormal_RepositoryDispatchAppAuthorizationRule(t *testing.T) {
+	t.Parallel()
 	rules := formalActiveRules(t)
 	mapping := formalComplianceMap(t)
 	tests := formalCatalogTests(t)
@@ -138,6 +143,7 @@ func TestFormal_RepositoryDispatchAppAuthorizationRule(t *testing.T) {
 }
 
 func TestFormal_CTR032_ExecutionProvenanceSpoofingCoverage(t *testing.T) {
+	t.Parallel()
 	rules := formalActiveRules(t)
 	mapping := formalComplianceMap(t)
 	tests := formalCatalogTests(t)
@@ -165,6 +171,7 @@ func TestFormal_CTR032_ExecutionProvenanceSpoofingCoverage(t *testing.T) {
 }
 
 func TestFormal_EdgeCase_DuplicateTestIDViolatesBijection(t *testing.T) {
+	t.Parallel()
 	mapping := map[string]string{"CTR-001": "T-CTR-001", "CTR-002": "T-CTR-001"}
 	require.False(t, formalHasUniqueTestIDs(mapping))
 }
