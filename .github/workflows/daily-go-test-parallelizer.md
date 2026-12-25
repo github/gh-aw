@@ -115,9 +115,9 @@ Stop after the first policy denial or unrecoverable tool failure; do not retry o
 
 Print the candidate-only diff; require only safe `t.Parallel()` additions in selected files. Group all changed tests by package, using the enclosing top-level test for subtest edits.
 
-Before starting each package's race validation, check the remaining job time. Allow for the build, the full five-minute test timeout and the five-minute reserve. If time is insufficient or unknown, restore candidate edits and report incomplete due to the job budget.
+Before starting each package's race validation, check the remaining job time. Allow for the build, one five-minute timeout for all three runs together, and the five-minute reserve. If time is insufficient or unknown, restore candidate edits and report incomplete due to the job budget.
 
-Run `go test -race -count=3 -timeout=5m -json -run '^(TestA|TestB)$' ./path/to/pkg` once per modified package. Substitute its path and exactly its changed top-level names. This builds the package and runs those tests with their subtests. Do not run the full package or `go test ./...`.
+Run `go test -race -count=3 -timeout=5m -json -run '^(TestA|TestB)$' ./path/to/pkg` once per modified package. Substitute its path and exactly its changed top-level names. This builds the package and runs those tests with their subtests. Do not run `go test ./...` or the full package.
 
 Use `set -o pipefail` and `tee` to save each complete output under `/tmp/gh-aw/agent/parallelizer-validation/`; preserve Go's exit status. Require exit zero and three `pass` events per changed test, including edited subtests. Build errors, races, timeouts, test failures and skipped or missing changed tests block the PR. Read saved JSON failure events and nearby output, not a truncated tool excerpt. Report failing test names and errors when available.
 

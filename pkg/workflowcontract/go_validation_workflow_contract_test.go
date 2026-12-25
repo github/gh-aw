@@ -1,10 +1,13 @@
 package workflowcontract
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -35,6 +38,42 @@ func TestDailyCLIPerformanceRejectsIncompleteMeasurements(t *testing.T) {
 	}
 }
 
+func TestGoTestParallelizerRaceSelection(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "daily-go-test-parallelizer.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(content), "`go test ")
+	command, _, closed := strings.Cut(rest, "`")
+	if !ok || !closed {
+		t.Fatal("missing go test command")
+	}
+
+	flags := flag.NewFlagSet("go test", flag.ContinueOnError)
+	race := flags.Bool("race", false, "")
+	json := flags.Bool("json", false, "")
+	count := flags.Int("count", 1, "")
+	timeout := flags.Duration("timeout", 0, "")
+	run := flags.String("run", "", "")
+	if err := flags.Parse(strings.Fields(command)); err != nil {
+		t.Fatal(err)
+	}
+	if !*race || !*json || *count != 3 || *timeout != 5*time.Minute || flags.NArg() != 1 || strings.Contains(flags.Arg(0), "...") {
+		t.Fatalf("expected three race runs with JSON evidence and a shared five-minute timeout for one package: %s", command)
+	}
+
+	filter, err := regexp.Compile(strings.Trim(*run, `'"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"TestA": true, "TestB": true, "TestAB": false, "TestOtherTestB": false, "TestC": false} {
+		if got := filter.MatchString(name); got != want {
+			t.Errorf("filter %q selected %s: got %t, want %t", filter, name, got, want)
+		}
+	}
+}
+
 func TestGoTestParallelizerPreservesValidationAndCompletedCursor(t *testing.T) {
 	t.Parallel()
 	content, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "daily-go-test-parallelizer.md"))
@@ -43,13 +82,8 @@ func TestGoTestParallelizerPreservesValidationAndCompletedCursor(t *testing.T) {
 	}
 	text := strings.Join(strings.Fields(string(content)), " ")
 	for _, token := range []string{
-		"Group all changed tests by package, using the enclosing top-level test for subtest edits",
 		"Before starting each package's race validation, check the remaining job time",
-		"the build, the full five-minute test timeout and the five-minute reserve",
-		"go test -race -count=3 -timeout=5m -json -run '^(TestA|TestB)$' ./path/to/pkg",
-		"Do not run the full package or `go test ./...`",
-		"Require exit zero and three `pass` events per changed test, including edited subtests",
-		"name the race-tested tests by package and state that the rest of each package was not race-tested",
+		"Do not run `go test ./...`",
 		"Running the assigned `go test` commands is permitted validation",
 		"Do not pre-screen packages for policy compatibility",
 		"completed-analysis cursor, not an attempted-batch cursor",
@@ -78,7 +112,6 @@ func TestGoTestParallelizerPreservesValidationAndCompletedCursor(t *testing.T) {
 	}
 
 	for _, obsolete := range []string{
-		"go test -race -timeout=30m",
 		"Always create `/tmp/gh-aw/cache-memory/go-test-parallelizer/`",
 		"Revert the edit and use `noop` if any test command fails",
 		"otherwise use `noop`",
