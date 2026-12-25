@@ -211,7 +211,7 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("docker command not found: %w", err)
 	}
-	// #nosec G204 -- gitRoot comes from git rev-parse, the mount and image
+	// #nosec G204 -- gitRoot comes from the current repository's .git marker, the mount and image
 	// are validated above, docker is resolved by its fixed name, and the grammar is fixed.
 	cmd := exec.Command(dockerPath, "run", "--rm", "-v", volumeMount, "-w", "/workdir",
 		poutineImageRef, "analyze_local", ".", "--format", "json", "--quiet")
