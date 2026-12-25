@@ -3,7 +3,7 @@
 const { iterateJsonl, readJsonlFile, readJsonlFileEvents } = require("./jsonl_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM } = require("./error_codes.cjs");
-const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, TOKEN_USAGE_ARTIFACT_PATHS } = require("./routing_firewall_paths.cjs");
+const { ADAPTIVE_ROUTING_ROLES, ADAPTIVE_ROUTING_REASONS, PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, TOKEN_USAGE_ARTIFACT_PATHS } = require("./routing_firewall_paths.cjs");
 
 const ROUTING_STATUSES = new Set(["selected", "pending", "failed", "rejected", "unavailable"]);
 const ROUTING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", "off"]);
@@ -14,27 +14,6 @@ const ROUTING_TASK_TYPES = new Set(["explain", "plan", "fix", "refactor", "chore
 const ROUTING_SCOPES = new Set(["local", "multi_file", "subsystem", "cross_system", "unknown"]);
 const ROUTING_COMPLEXITIES = new Set(["trivial", "easy", "medium", "hard", "expert", "unknown"]);
 const ROUTING_OBSERVATION_SKIP_REASONS = new Set(["cancelled", "infrastructure", "rate_limited", "pair_mismatch", "unknown_evidence"]);
-const ADAPTIVE_ROUTING_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
-const ADAPTIVE_ROUTING_REASONS = new Set([
-  "summary_missing",
-  "invalid_evidence",
-  "selection_rejected",
-  "router_fallback",
-  "incumbent_chosen",
-  "incumbent_switched",
-  "no_challenger",
-  "all_suspended",
-  "explore_denied",
-  "attempt_not_first",
-  "share_taken",
-  "no_turn",
-  "probe_due",
-  "challenger_hopeful_clears_need",
-  "lower_effort",
-  "go_down",
-  "go_up",
-  "next_model",
-]);
 const ADAPTIVE_ROUTING_EXPLORE_REASONS = new Set([
   "clear",
   "rerun",

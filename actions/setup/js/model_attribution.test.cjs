@@ -795,7 +795,11 @@ describe("resolveAdaptiveRoutingTelemetry and selection_source summary", () => {
         writeReceipt({ reason });
         expect(resolve().reason).toBe(reason);
       }
-      for (const fields of [{ selected: "github-copilot/other-model@high" }, { mode: "observe" }, { role: "observe" }]) {
+      for (const reason of ["share_taken", "all_suspended", "probe_due"]) {
+        writeReceipt({ reason });
+        expect(resolve()).not.toHaveProperty("reason");
+      }
+      for (const fields of [{ selected: "github-copilot/other-model@high" }, { mode: "observe" }, { role: "observe" }, { role: "probe" }]) {
         writeReceipt(fields);
         expect(resolve()).toEqual({ explore_reason: "clear" });
       }

@@ -2630,7 +2630,6 @@ describe("AWF router fallback selection provenance", () => {
         exploreAllowed: true,
         selected: "github-copilot/model-a@high",
         ordinary: "github-copilot/model-b@high",
-        would: null,
         incumbent: { before: "github-copilot/model-b@high", after: "github-copilot/model-b@high" },
         costs: {
           "github-copilot/model-b@high": { credits: 28.0, basis: "measured" },
@@ -2661,6 +2660,30 @@ describe("AWF router fallback selection provenance", () => {
     const sanitized = normalizeUnifiedSessionEvent(event);
     expect(sanitized.data).toEqual({ role: "serve", concurrency: { turn: false, in_flight: 0, capacity: 0 }, costs: { "model-a": { credits: 0, basis: "measured" } } });
     expect(validate({ ...sanitized, provenance: event.provenance })).toBe(true);
+    const retired = { ...event, data: { mode: "observe", role: "probe", reason: "probe_due", would: "github-copilot/model-a@high", ordinary: "github-copilot/model-b@high" } };
+    expect(validate(retired)).toBe(false);
+    expect(normalizeUnifiedSessionEvent(retired).data).toEqual({ ordinary: retired.data.ordinary });
+    for (const reason of [
+      "summary_missing",
+      "invalid_evidence",
+      "selection_rejected",
+      "router_fallback",
+      "incumbent_chosen",
+      "incumbent_switched",
+      "no_challenger",
+      "explore_denied",
+      "attempt_not_first",
+      "no_turn",
+      "challenger_hopeful_clears_need",
+      "lower_effort",
+      "go_down",
+      "go_up",
+      "next_model",
+    ]) {
+      const data = { mode: reason === "summary_missing" ? null : "live", role: "ordinary", reason };
+      expect(normalizeUnifiedSessionEvent({ ...event, data }).data).toEqual(data);
+      expect(validate({ ...event, data })).toBe(true);
+    }
   });
 
   it("preserves capacity 0 on firewall.adaptive_routing and refuses receipts from agent-writable sources", () => {

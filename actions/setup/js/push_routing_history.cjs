@@ -545,12 +545,11 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
  * @param {{
  *   lines: import("./routing_history.cjs").RunLine[],
  *   runEvidence: import("./routing_history.cjs").RunEvidence,
- *   observations?: Record<string, string>,
  *   errors?: string[],
  * }} options
  * @returns {import("./routing_history.cjs").RunLine[]}
  */
-function annotateRecordedLines({ lines, runEvidence, observations, errors }) {
+function annotateRecordedLines({ lines, runEvidence, errors }) {
   const runId = runEvidence.run.id;
   const receipt = runEvidence.receipt ?? null;
   let annotatedOwn = false;
@@ -570,7 +569,6 @@ function annotateRecordedLines({ lines, runEvidence, observations, errors }) {
       if (runEvidence.environment) extra.environment = runEvidence.environment;
       if (errors) extra.errors = errors;
     }
-    if ((extra.quality || extra.environment) && observations) extra.observations = observations;
     return Object.keys(extra).length > 0 ? { ...entry, ...extra } : entry;
   });
 }
@@ -835,7 +833,7 @@ async function main(options = {}) {
       reconciliation,
     };
     const result = applyRun(history.state, history.runs, runEvidence);
-    const annotatedLines = annotateRecordedLines({ lines: result.lines, runEvidence, observations: evidence.observations, errors: evidence.errors });
+    const annotatedLines = annotateRecordedLines({ lines: result.lines, runEvidence, errors: evidence.errors });
     const anomalies = collectTransitionAnomalies({ prevState: history.state, nextState: result.state, lines: annotatedLines, reconciliation, scope: config.scope });
     recorded = annotatedLines;
     failure = result.state.scopes[config.scope]?.last_failure;
@@ -906,10 +904,6 @@ function formatRunSummary({ runId, branch, own, evidence, config, failure, anoma
   }
   if (own?.environment) lines.push("", `Routing grade: environment ${own.environment}${own.errors?.length ? ` (${own.errors.join(", ")})` : ""}.`);
   if (failure) lines.push("", `Last failure: \`${failure.pair}\`, limit: ${failure.limit ?? "none"}, repeated: ${failure.repeated ? "yes" : "no"}.`);
-  if (own?.observations) {
-    const answers = Object.entries(own.observations).map(([name, answer]) => `${name}: ${answer}`);
-    lines.push("", `Observations (not graded): ${answers.join(", ")}.`);
-  }
   const receipt = evidence.receipt;
   const actualCredits = typeof evidence.cost?.credits === "number" ? `${evidence.cost.credits} actually spent` : null;
   if (isRecord(receipt)) {
@@ -918,7 +912,6 @@ function formatRunSummary({ runId, branch, own, evidence, config, failure, anoma
     if (typeof receipt.selected === "string") details.push(`selected: \`${receipt.selected}\``);
     const observedPair = evidence.actualPair || (evidence.servedSelected ? evidence.pair : null);
     details.push(`actual: ${observedPair ? `\`${observedPair}\`` : "unknown"}`);
-    if (typeof receipt.would === "string" && receipt.would) details.push(`would: \`${receipt.would}\``);
     if (typeof receipt.role === "string") details.push(`role: \`${receipt.role}\``);
     if (typeof receipt.reason === "string") details.push(`reason: \`${receipt.reason}\``);
     if (config.exploreReason) details.push(`explore: \`${config.exploreReason}\``);

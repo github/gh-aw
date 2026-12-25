@@ -112,13 +112,14 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
 
 	assert.Equal(t, "memory/adaptive-routing/pr-sous-chef", status.Branch)
-	assert.Equal(t, "observe", status.Mode)
+	assert.Empty(t, status.Mode)
 	assert.False(t, status.UnexplainedPaused)
 	assert.True(t, status.SaveCoveragePending)
 	assert.Empty(t, status.LatestSelectionReason)
-	assert.Nil(t, status.Recommendation, "observe mode makes no recommendation")
-	assert.Equal(t, routingObserveOnlyNote, status.Note)
+	assert.Nil(t, status.Recommendation)
+	assert.NotContains(t, out.String(), "observe")
 	require.Len(t, status.Scopes, 1)
+	assert.Empty(t, status.Scopes[0].NextAction)
 	pairs := status.Scopes[0].Pairs
 	require.Len(t, pairs, 2)
 	assert.Equal(t, "github-copilot/model-b@high", pairs[0].Pair, "the pair with the most runs comes first")
@@ -129,35 +130,31 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	assert.True(t, *pairs[0].LastOK)
 	require.NotNil(t, pairs[1].LastOK)
 	assert.False(t, *pairs[1].LastOK)
-	assert.Equal(t, RoutingRecentRuns{Runs: 3, Counted: 1, NotCounted: map[string]int{"infrastructure": 1, "no_agent": 1}, Lines: status.Recent.Lines}, status.Recent)
+	assert.Equal(t, RoutingRecentRuns{Runs: 1, NotCounted: map[string]int{"no_agent": 1}, Lines: status.Recent.Lines}, status.Recent)
 	require.NotNil(t, status.Window)
 	assert.Nil(t, status.Window.Since)
-	assert.Equal(t, 3, status.Window.Runs)
-	assert.Equal(t, 1, status.Window.Counted)
-	assert.Equal(t, 1, status.Window.Wins)
-	assert.Equal(t, 0, status.Window.Losses)
-	require.NotNil(t, status.Window.EffectiveSuccessRate)
-	assert.InDelta(t, 1.0, *status.Window.EffectiveSuccessRate, 1e-12)
-	assert.Equal(t, 0, status.Window.ExcusedEnvironment)
-	assert.Equal(t, 2, status.Window.OtherUncounted)
-	require.Len(t, status.Window.Records, 3)
-	require.NotNil(t, status.Window.Records[0].Attempt)
-	assert.Equal(t, int64(1), *status.Window.Records[0].Attempt)
+	assert.Equal(t, 1, status.Window.Runs)
+	assert.Zero(t, status.Window.Counted)
+	assert.Nil(t, status.Window.EffectiveSuccessRate)
+	assert.Equal(t, 1, status.Window.OtherUncounted)
+	require.Len(t, status.Window.Records, 1)
+	assert.Equal(t, "44156334376", status.Window.Records[0].Run)
 
 	var text bytes.Buffer
 	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "copilot/cost/shared (historical observe: ordinary pick)")
+	assert.NotContains(t, text.String(), "observe")
 	assert.Contains(t, text.String(), "Last OK")
 	assert.NotContains(t, text.String(), "Suspended")
 	assert.NotContains(t, text.String(), "Streak")
 	assert.NotContains(t, text.String(), "Window (since")
-	assert.Contains(t, text.String(), routingObserveOnlyNote)
-	assert.Contains(t, text.String(), "Recent runs (last 3): 1 counted; did not count: infrastructure 1, no_agent 1")
+	assert.Contains(t, text.String(), "No adaptive routing run recorded")
+	assert.NotContains(t, text.String(), "Next action:")
+	assert.Contains(t, text.String(), "Recent runs (last 1): 0 counted; did not count: no_agent 1")
 	assert.NotContains(t, text.String(), "Observations")
 	assert.NotContains(t, out.String(), `"observations"`)
 }
 
-func TestRoutingStatusCountsOnlyRecordedObservations(t *testing.T) {
+func TestRoutingStatusIgnoresRetiredFieldsWithoutChangingGrades(t *testing.T) {
 	t.Parallel()
 
 	const answers = `{"access":"YES","prereq":"NO","policy":"UNKNOWN","delivery":"UNAVAILABLE","recovered":"NO","gap":"YES","progress":"YES","limit":"NO","noop":"NO"}`
@@ -168,9 +165,9 @@ func TestRoutingStatusCountsOnlyRecordedObservations(t *testing.T) {
 		case 792, 810: // The first run falls outside recent.lines; both precede --since.
 			fields = `"outcome":"success","counted":true,"quality":"YES","observations":` + answers
 		case 811:
-			fields = `"outcome":"success","counted":true,"quality":"NO","observations":` + strings.Replace(answers, `"progress":"YES"`, `"progress":"NO"`, 1)
+			fields = `"mode":"live","role":"test","reason":"lower_effort","outcome":"success","counted":true,"quality":"NO","credits":12.5,"observations":` + answers
 		case 812:
-			fields = `"outcome":"failure","counted":false,"note":"environment_failure","environment":"YES","observations":` + answers
+			fields = `"mode":"live","role":"probe","reason":"probe_due","outcome":"failure","counted":false,"note":"environment_failure","environment":"YES","observations":["obsolete"]`
 		}
 		fmt.Fprintf(&runs, `{"run":"%d","number":%d,"at":"2026-12-01T00:00:%02dZ",%s}`+"\n", 9000+number, number, number-792, fields)
 	}
@@ -188,11 +185,15 @@ func TestRoutingStatusCountsOnlyRecordedObservations(t *testing.T) {
 	assert.Equal(t, 0, status.Window.Wins)
 	assert.Equal(t, 1, status.Window.Losses)
 	assert.Equal(t, 1, status.Window.ExcusedEnvironment)
-	assert.Equal(t, "NO", status.Window.Records[0].Observations["progress"])
-	assert.Equal(t, status.Recent.Lines[19].Observations, status.Window.Records[1].Observations)
-	assert.Equal(t, "UNAVAILABLE", status.Window.Records[1].Observations["delivery"])
+	assert.Equal(t, "lower_effort", status.LatestSelectionReason)
+	require.NotNil(t, status.Window.Records[0].Credits)
+	assert.InDelta(t, 12.5, *status.Window.Records[0].Credits, 1e-12)
+	assert.NotContains(t, data.String(), `"observations"`)
+	assert.NotContains(t, data.String(), "probe")
 	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "Observations (not graded): access YES 3; prereq NO 3; policy UNKNOWN 3; delivery UNAVAILABLE 3; recovered NO 3; gap YES 3; progress YES 2, NO 1; limit NO 3; noop NO 3")
+	assert.Contains(t, text.String(), "quality YES 1, NO 1")
+	assert.Contains(t, text.String(), "environment YES 1")
+	assert.NotContains(t, text.String(), "Observations")
 }
 
 func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
@@ -278,8 +279,7 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 	assert.Contains(t, text.String(), "No-turn skips: 2 (capacity 1: 2)")
 	assert.NotContains(t, text.String(), "SUSPENDED")
 
-	// Rolling back to observe in the current generation reports observe mode even if a late
-	// older-definition live writer appends a lower run number afterward.
+	// An older-generation live writer cannot supply a mode for a generation with no live runs.
 	rollbackState := `{"v": 3, "workflow": "pr-finisher", "seq": 13,
 	  "generation": {"hash": "obsgen", "since_run": 28}, "reset_after_run": 0, "last_run": 28, "unexplained": 0,
 	  "scopes": {
@@ -298,16 +298,13 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 	require.NoError(t, runRoutingStatus(context.Background(), rollbackAPI, "pr-finisher", &out, routingStatusOptions{JSON: true}))
 	var rollbackStatus RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &rollbackStatus))
-	assert.Equal(t, "observe", rollbackStatus.Mode)
+	assert.Empty(t, rollbackStatus.Mode)
 	assert.Empty(t, rollbackStatus.LatestSelectionReason)
 	assert.Nil(t, rollbackStatus.Recommendation)
-	assert.Equal(t, routingObserveOnlyNote, rollbackStatus.Note)
-	for _, sc := range rollbackStatus.Scopes {
-		assert.Equal(t, "historical observe mode (ordinary pick ran)", sc.NextAction)
-	}
+	require.NotNil(t, rollbackStatus.Window)
+	assert.Empty(t, rollbackStatus.Window.Records)
 
-	// Same-generation repo-default rollback: observe run 21 writes first, then late live run 20
-	// appends afterward with the same generation hash. Status must choose run 21 (observe).
+	// In the same generation, a higher-numbered retired row cannot hide a late live save.
 	sameGenRollbackState := `{"v": 3, "workflow": "pr-finisher", "seq": 14,
 	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 21, "unexplained": 0,
 	  "scopes": {
@@ -325,10 +322,11 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 	require.NoError(t, runRoutingStatus(context.Background(), sameGenAPI, "pr-finisher", &out, routingStatusOptions{JSON: true}))
 	var sameGenStatus RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &sameGenStatus))
-	assert.Equal(t, "observe", sameGenStatus.Mode)
-	assert.Nil(t, sameGenStatus.Recommendation)
-	assert.Equal(t, routingObserveOnlyNote, sameGenStatus.Note)
-	assert.Equal(t, "historical observe mode (ordinary pick ran)", sameGenStatus.Scopes[0].NextAction)
+	assert.Equal(t, "live", sameGenStatus.Mode)
+	require.NotNil(t, sameGenStatus.Recommendation)
+	require.Len(t, sameGenStatus.Window.Records, 1)
+	assert.Equal(t, "9020", sameGenStatus.Window.Records[0].Run)
+	assert.Equal(t, 1, sameGenStatus.Recent.Counted)
 
 	// Opposite transition (observe -> live): an untouched scope without an incumbent reports its
 	// live next action once the workflow's latest recorded mode is live.
@@ -573,8 +571,7 @@ func TestRoutingScopeTableShowsIncumbentWhenLiveModeActive(t *testing.T) {
 
 	inc := "github-copilot/model-b@high"
 	scope := RoutingScopeStatus{Scope: "copilot/cost/economy", Incumbent: &inc}
-	assert.Contains(t, routingScopeTable(scope, true), "(historical observe: ordinary pick)")
-	assert.Contains(t, routingScopeTable(scope, false), "(incumbent github-copilot/model-b@high)")
+	assert.Contains(t, routingScopeTable(scope), "(incumbent github-copilot/model-b@high)")
 }
 
 func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
@@ -609,27 +606,10 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	assert.Contains(t, text.String(), "pause clears automatically once fewer than 2 remain")
 	assert.Contains(t, text.String(), "Exploration also requires verified save coverage")
 
-	// Persisted states carrying the retired unexplained_window.unverified key fail closed.
-	for _, unverifiedValue := range []string{`[13]`, `[]`, `null`} {
-		retiredJSON := fmt.Sprintf(
-			`{"v":3,"workflow":"triage","generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"unverified":%s},"scopes":{},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`,
-			unverifiedValue,
-		)
-		retiredAPI := &fakeRoutingAPI{
-			heads: map[string]string{"memory/adaptive-routing/triage": "head5"},
-			files: map[string]string{"head5:state.json": retiredJSON},
-		}
-		require.ErrorContains(t, runRoutingStatus(context.Background(), retiredAPI, "triage", &bytes.Buffer{}, routingStatusOptions{JSON: true}), "retired unexplained_window.unverified")
-		require.ErrorContains(t, runRoutingList(context.Background(), retiredAPI, &bytes.Buffer{}, true), "retired unexplained_window.unverified")
-		require.ErrorContains(t, runRoutingReset(context.Background(), retiredAPI, "triage", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)), "retired unexplained_window.unverified")
-		assert.Empty(t, retiredAPI.commits)
-	}
-
-	// Exact-case check: a non-matching capitalized key does not trip the retired check,
-	// and unexplained is derived from unexplained_window.charged when present.
+	// Only charged entries count, even with extra fields and a stale top-level tally.
 	recoveredAPI := &fakeRoutingAPI{
 		heads: map[string]string{"memory/adaptive-routing/triage": "head6"},
-		files: map[string]string{"head6:state.json": `{"v":3,"workflow":"triage","generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"Unverified":[]},"scopes":{},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`},
+		files: map[string]string{"head6:state.json": `{"v":3,"workflow":"triage","generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"unverified":[12]},"scopes":{},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`},
 	}
 	var recoveredOut bytes.Buffer
 	require.NoError(t, runRoutingStatus(context.Background(), recoveredAPI, "triage", &recoveredOut, routingStatusOptions{JSON: true}))
@@ -759,7 +739,7 @@ func TestRoutingStatusWindowVerdictsSinceAndFullRecords(t *testing.T) {
 		num := 115 + i
 		reason := "no_turn"
 		if num == 131 {
-			reason = "explore_paused"
+			reason = "explore_denied"
 		}
 		// Leave run 132 without a selection reason to confirm latest_selection_reason keeps run 131's reason.
 		if num == 132 {
@@ -793,7 +773,7 @@ func TestRoutingStatusWindowVerdictsSinceAndFullRecords(t *testing.T) {
 	assert.Equal(t, "live", status.Mode)
 	assert.True(t, status.UnexplainedPaused)
 	assert.False(t, status.SaveCoveragePending)
-	assert.Equal(t, "explore_paused", status.LatestSelectionReason)
+	assert.Equal(t, "explore_denied", status.LatestSelectionReason)
 	assert.Len(t, status.Recent.Lines, routingRecentRuns, "recent.lines remains capped at 20")
 
 	require.NotNil(t, status.Window)

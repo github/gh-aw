@@ -602,7 +602,6 @@ it.each([
 it.each([
   [{ v: 2, workflow: "triage", scopes: {} }, "inspect the routing history branch or update gh aw"],
   [{ v: 3, scopes: {} }, "inspect the routing history branch or restore a known-good state"],
-  [{ v: 3, workflow: "triage", unexplained_window: { runs: [10], charged: [], unverified: [11] }, scopes: {} }, "inspect the routing history branch or restore a known-good state"],
 ])("warns and treats comparison history as empty when state.json is invalid (%j)", async (state, guidance) => {
   getContent.mockImplementation(async ({ path: filePath }) => {
     if (filePath === "state.json") {
@@ -618,9 +617,10 @@ it.each([
   expect(input().recent_runs).toEqual([]);
 });
 
-it("excludes before_reset rows so fenced runs after a reset cannot hide newer successes", async () => {
+it("keeps live comparisons when history includes fenced and retired rows", async () => {
   const runsWithFenced = [
-    { number: 122, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null },
+    { number: 122, generation: "current", mode: "live", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null },
+    { number: 123, generation: "current", mode: "observe", role: "observe", pair: "copilot/alpha.model@low", outcome: "failure", counted: true, note: null },
     ...Array.from({ length: 20 }, (_, i) => ({
       number: 102 + i,
       generation: "current",
@@ -631,7 +631,10 @@ it("excludes before_reset rows so fenced runs after a reset cannot hide newer su
     })),
   ];
   getContent.mockImplementation(async ({ path: filePath }) => {
-    const content = filePath === "state.json" ? JSON.stringify({ v: 3, workflow: "triage", reset_after_run: 121, scopes: {} }) : runsWithFenced.map(row => JSON.stringify(row)).join("\n");
+    const content =
+      filePath === "state.json"
+        ? JSON.stringify({ v: 3, workflow: "triage", reset_after_run: 121, unexplained_window: { runs: [122], charged: [], unverified: [123] }, scopes: {} })
+        : runsWithFenced.map(row => JSON.stringify(row)).join("\n");
     return { data: { content: Buffer.from(content).toString("base64"), encoding: "base64" } };
   });
 
@@ -1111,11 +1114,12 @@ it("calls /v1/decisions directly without System One when provider is openai", as
   expect(usageRows()).toMatchObject([{ provider: "openai", model, purpose: "routing_judge", input_tokens: 100, output_tokens: 3 }]);
 });
 
-it("still renders diagnostic answers from older runs", () => {
+it("renders the grade without diagnostic answers from older runs", () => {
   stage("evals.jsonl", JSON.stringify({ id: "routing_environment", answer: "NO", observations, model, runid: "123" }) + "\n");
   const { readEvalsResults, buildEvalsBody } = require("./render_evals_summary.cjs");
   const summary = buildEvalsBody(readEvalsResults());
-  for (const [name, answer] of Object.entries(observations)) expect(summary).toContain(`${name}: ${answer}`);
+  expect(summary).toContain("routing_environment");
+  for (const [name, answer] of Object.entries(observations)) expect(summary).not.toContain(`${name}: ${answer}`);
 });
 
 it("keeps workflow questions and usage separate without recording diagnostics", async () => {
