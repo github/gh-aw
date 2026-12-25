@@ -199,7 +199,7 @@ async function publishPullRequestArtifact(message, staged, config, inline) {
   try {
     images = prepareImages(attachments, body, secrets, limits);
   } catch {
-    return fail("invalid_attachment", `Expected at most ${limits.count} distinct PNG screenshots totaling at most ${limits.bytes} bytes`);
+    return fail("invalid_attachment", `Expected distinct PNG screenshots totaling at most ${limits.bytes} bytes`);
   }
   if (!images) return fail("invalid_attachment", "Use valid PNG screenshots referenced in Markdown images");
   const targetInfo = { repo: repository, number: pullNumber };

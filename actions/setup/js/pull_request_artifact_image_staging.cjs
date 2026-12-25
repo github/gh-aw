@@ -96,9 +96,9 @@ function stagePullRequestArtifactImages(items, dir = stagingDirFromEnv(), rawOut
 
   if (staged) {
     writeGuardedFile(path.join(dir, MANIFEST_NAME), Buffer.from(JSON.stringify({ version: 1, records }), "utf8"), { mode: 0o600, directoryMode: 0o700 });
-    if (rawOutputFile) {
-      replaceGuardedFile(rawOutputFile, items.map(item => JSON.stringify(item)).join("\n") + "\n", { mode: 0o600, directoryMode: 0o700 });
-    }
+  }
+  if (rawOutputFile) {
+    replaceGuardedFile(rawOutputFile, items.map(item => JSON.stringify(item)).join("\n") + (items.length ? "\n" : ""), { mode: 0o600, directoryMode: 0o700 });
   }
   return staged;
 }

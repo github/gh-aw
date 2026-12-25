@@ -435,10 +435,13 @@ func outputCopySteps(workQueue, afterCollection bool) []actions.Step {
 	const safeOutputs = actions.Context("steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS")
 	// /tmp/gh-aw is agent-writable: copy without following planted symlinks.
 	condition := "always()"
-	copyCommand := fmt.Sprintf("bash %q file \"$GH_AW_SAFE_OUTPUTS\" /tmp/gh-aw/%s || true\n", safeCopyScriptPath, constants.SafeOutputsFilename)
+	copyCommand := fmt.Sprintf("bash %q file \"$GH_AW_SAFE_OUTPUTS\" /tmp/gh-aw/%s", safeCopyScriptPath, constants.SafeOutputsFilename)
 	if afterCollection {
 		condition += " && steps.collect_output.outcome == 'success'"
+	} else {
+		copyCommand += " || true"
 	}
+	copyCommand += "\n"
 	copyOutputs := actions.RunStep{
 		StepOptions: actions.StepOptions{Name: "Copy Safe Outputs", If: actions.Context(condition)},
 		Run:         copyCommand,

@@ -8,7 +8,6 @@ const { normalizeSafeOutputName } = require("./safe_output_names.cjs");
 const fs = require("fs");
 const path = require("path");
 const { normalizeRuntimeMessages, readClaimScopeContext, currentClaimHandle } = require("./work_queue_client.cjs");
-const { rehydratePullRequestArtifactImages } = require("./pull_request_artifact_image_staging.cjs");
 
 const DIAGNOSTIC_AGENT_OUTPUT_TYPES = new Set(["noop", "report_missing_tool", "report_missing_data", "report_incomplete", "request_continuation"]);
 const TASK_COMPLETE_REGISTRATION_SIGNALS = ["not registering", "not registered", "not recognizing", "not recognized", "recognition issue", "not yet marked", "haven't marked", "tool calls are not registering"];
@@ -166,7 +165,6 @@ function loadAgentOutput(options = {}) {
     return { success: false };
   }
 
-  rehydratePullRequestArtifactImages(validatedOutput.items);
   validatedOutput.items = validatedOutput.items.map(item => (item && typeof item.type === "string" ? { ...item, type: normalizeSafeOutputName(item.type) } : item));
 
   return {

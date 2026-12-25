@@ -468,10 +468,10 @@ async function main(stagingTypes = []) {
       }
     }
     if (separateIssuePrArtifacts) {
-      const rawOutputFile = outputFile || undefined;
+      const rawOutputFile = outputFile && fs.existsSync(outputFile) ? outputFile : undefined;
       prArtifactImagesRequested = stagePullRequestArtifactImages(parsedItems, undefined, rawOutputFile);
       core.setOutput("pr_artifact_images_requested", prArtifactImagesRequested ? "true" : "false");
-      if (prArtifactImagesRequested && rawOutputFile) outputContent = readGuardedFile(rawOutputFile, Number.MAX_SAFE_INTEGER).toString("utf8");
+      if (rawOutputFile) outputContent = readGuardedFile(rawOutputFile, Number.MAX_SAFE_INTEGER).toString("utf8");
       if (prArtifactImagesRequested) {
         safeInfo("Moved PR image bytes to the dedicated Actions artifact");
       }

@@ -690,6 +690,7 @@ Body.
 	assert.Less(t, strings.Index(agentJob, "id: collect_output"), strings.Index(agentJob, "- name: Copy Safe Outputs"))
 	assert.Less(t, strings.Index(agentJob, "id: copy_safe_outputs"), strings.Index(agentJob, "- name: Upload PR artifact images"))
 	assert.Contains(t, extractWorkflowStepByName(t, lockYAML, "Copy Safe Outputs"), "steps.collect_output.outcome == 'success'")
+	assert.NotContains(t, extractWorkflowStepByName(t, lockYAML, "Copy Safe Outputs"), "|| true")
 
 	uploadSection := extractWorkflowStepByName(t, lockYAML, "Upload agent output fallback artifact")
 	assert.Contains(t, uploadSection, "if: always() && steps.redact_secrets.outcome == 'success'")

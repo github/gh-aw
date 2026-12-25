@@ -84,6 +84,16 @@ describe("PR artifact image staging", () => {
     expect(item.attachments.every(attachment => typeof attachment._issue_pr_image_ref === "string")).toBe(true);
   });
 
+  it("removes rejected raw image records even when no valid images were staged", () => {
+    const root = testDir();
+    const raw = path.join(root, "safeoutputs.jsonl");
+    const accepted = [{ type: "noop", message: "No valid report" }];
+    fs.writeFileSync(raw, '{"type":"create_pull_request_artifact","attachments":[{"data":"REJECTED-IMAGE"}]}\n');
+
+    expect(stagePullRequestArtifactImages(accepted, path.join(root, "stage"), raw)).toBe(false);
+    expect(fs.readFileSync(raw, "utf8")).toBe(JSON.stringify(accepted[0]) + "\n");
+  });
+
   it("fails closed when a staged image is missing or changed", () => {
     const root = testDir();
     const staging = path.join(root, "images-artifact");

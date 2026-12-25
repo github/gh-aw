@@ -119,7 +119,7 @@ it("keeps report text in safe outputs, stages only image bytes, and resolves the
   expect(loaded.success).toBe(true);
   expect(loaded.items[0].artifact.body).toBe("ISSUE-ARTIFACT-TEXT");
   expect(loaded.items[1].content).toBe(report);
-  expect(loaded.items[1].attachments[0].data).toBe(png);
+  expect(loaded.items[1].attachments[0]._issue_pr_image_sha256).toBe(crypto.createHash("sha256").update(Buffer.from(png, "base64")).digest("hex"));
 
   const sha = "a".repeat(40);
   const pr = { number: 9, head: { sha, repo: { full_name: "owner/repo" } }, base: { repo: { id: 17, full_name: "owner/repo" } } };
