@@ -466,7 +466,7 @@ Self-hosted runners need outbound HTTPS access to:
 
 - `api.githubcopilot.com` (or your enterprise Copilot endpoint)
 - `github.com` (or your GHES instance)
-- `ghcr.io` (to pull the MCP gateway container image)
+- `ghcr.io` and `pkg-containers.githubusercontent.com` (to pull the MCP gateway and AWF container images)
 - Any domains listed in your workflow's `network.allowed` configuration
 
 For GitHub Enterprise Cloud with data residency, a tenant such as `yourorg.ghe.com` also needs runner-side access to:
