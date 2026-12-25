@@ -36,6 +36,10 @@ type Options struct {
 	LeftEvidence, RightEvidence map[string]Status
 }
 
+func (o Options) dtwOptions() dtw.Options {
+	return (dtw.Options{Window: o.Window, MaxCells: o.MaxCells, MaxBytes: o.MaxBytes}).WithDefaults()
+}
+
 type Result struct {
 	SchemaVersion     int                `json:"schemaVersion"`
 	Algorithm         string             `json:"algorithm"`
@@ -128,13 +132,11 @@ func Compare(ctx context.Context, left, right []uas.Event, profile string, opts 
 	if opts.Shared && profile != "full" {
 		return Result{}, errors.New("shared alignment requires the full profile")
 	}
-	if opts.MaxCells == 0 {
-		opts.MaxCells = dtw.DefaultCells
-	}
-	limits := dtw.Options{Window: opts.Window, MaxCells: opts.MaxCells, MaxBytes: opts.MaxBytes}
+	limits := opts.dtwOptions()
 	if err := limits.Validate(); err != nil {
 		return Result{}, err
 	}
+	maxCells := limits.MaxCells
 	a, err := project(ctx, left, opts.LeftEvidence, names, opts.Shared, "left")
 	if err != nil {
 		return Result{}, err
@@ -177,7 +179,7 @@ func Compare(ctx context.Context, left, right []uas.Event, profile string, opts 
 				if err := ctx.Err(); err != nil {
 					return Result{}, err
 				}
-				limits.MaxCells = opts.MaxCells - r.Cells
+				limits.MaxCells = maxCells - r.Cells
 				c, path, err := compareChannel(ctx, name, x, y, limits, opts.Shared, primary)
 				if err != nil {
 					return Result{}, err
@@ -248,6 +250,7 @@ func compareChannel(ctx context.Context, name string, x, y *projection, limits d
 		c.Status = Incompatible
 		return c, nil, nil
 	}
+	// DTW treats zero as a default, but here it means the shared budget is exhausted.
 	if limits.MaxCells == 0 {
 		c.Status = BudgetExceeded
 		return c, nil, nil
