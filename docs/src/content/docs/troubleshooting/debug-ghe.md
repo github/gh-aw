@@ -15,7 +15,7 @@ gates; this page adds enterprise-specific configuration, not a separate debug lo
 The v0.61.1 references describe historical support, not a recommended current version.
 
 > [!TIP]
-> The one thing you must do differently from github.com is set `api-target` in your workflow frontmatter to `copilot-api.<yourorg>.ghe.com`. Everything else flows from that.
+> For data residency, set `engine.api-target` to `copilot-api.yourorg.ghe.com` (recommended), or set `GITHUB_COPILOT_BASE_URL` in `engine.env`. For the AWF api-proxy target, the compiler prefers `api-target`, then `GITHUB_COPILOT_BASE_URL`, then a literal BYOK `COPILOT_PROVIDER_BASE_URL`.
 
 Based on the debugging discussion in [github/gh-aw#18480](https://github.com/github/gh-aw/issues/18480).
 
@@ -52,7 +52,7 @@ Follow the prompts to configure the workflow for your repository.
 
 ### Step 3: Configure the Engine for GHE (Critical)
 
-Open the generated workflow `.md` file (e.g., `.github/workflows/repo-assist.md`) and ensure the `engine` section in the YAML frontmatter includes `api-target` pointing to your enterprise's Copilot API subdomain:
+Open the generated workflow `.md` file (e.g., `.github/workflows/repo-assist.md`) and set the recommended `engine.api-target` in the YAML frontmatter to your enterprise's Copilot API subdomain:
 
 ```aw
 engine:
@@ -60,9 +60,18 @@ engine:
   api-target: "copilot-api.yourorg.ghe.com"
 ```
 
-Replace `yourorg` with your enterprise's slug — the subdomain portion of `yourorg.ghe.com`.
+Alternatively, set `GITHUB_COPILOT_BASE_URL` in `engine.env`:
 
-**Why this is required**: On GHE Cloud with data residency, Copilot inference runs on a dedicated subdomain (`copilot-api.yourorg.ghe.com`) rather than the default `api.githubcopilot.com`. Without `api-target`, the AWF api-proxy routes requests to the wrong host, resulting in authentication failures.
+```aw
+engine:
+  id: "copilot"
+  env:
+    GITHUB_COPILOT_BASE_URL: "https://copilot-api.yourorg.ghe.com"
+```
+
+Replace `yourorg` with your enterprise's slug — the subdomain portion of `yourorg.ghe.com`. For the AWF api-proxy target, the compiler prefers `api-target`, then `GITHUB_COPILOT_BASE_URL`, then a literal BYOK `COPILOT_PROVIDER_BASE_URL`. If both data-residency settings are present, `api-target` determines the proxy target; keep their hosts consistent.
+
+On GHE Cloud with data residency, Copilot inference runs on a dedicated subdomain (`copilot-api.yourorg.ghe.com`) rather than the default `api.githubcopilot.com`. In a non-BYOK configuration, without either data-residency setting, the AWF api-proxy routes requests to the wrong host, resulting in authentication failures.
 
 See [Enterprise API Endpoint](/gh-aw/reference/engines/#enterprise-api-endpoint-api-target) for full `api-target` documentation.
 
@@ -123,12 +132,12 @@ Error: Authentication failed
 Your GitHub token may be invalid, expired, or lacking the required permissions.
 ```
 
-**Possible cause**: A missing or incorrect `api-target` routes inference to the
-wrong endpoint. Compare the failed revision and existing api-proxy/authentication
+**Possible cause**: Missing or incorrect endpoint settings route inference to the
+wrong endpoint. Check `api-target` and `GITHUB_COPILOT_BASE_URL` using the precedence in Step 3. Compare the failed revision and existing api-proxy/authentication
 logs before attributing the error; token-source and permission failures can
 produce similar symptoms.
 
-**Fix when confirmed**: Verify your `.md` frontmatter has:
+**Fix when confirmed**: Configure the correct endpoint using one of the settings in Step 3. For example:
 
 ```aw
 engine:
@@ -203,7 +212,7 @@ Download the workflow run artifacts and inspect `sandbox/firewall/logs/squid-log
 
 ## Required Domains Reference
 
-For GHE Cloud with data residency, this table covers agent-firewall hosts reachable from inside the AWF sandbox only. The compiler adds most of these automatically when `api-target` is set. Runner egress is separate; see the [self-hosted runner network requirements](/gh-aw/reference/self-hosted-runners/#network) or [ARC DinD network requirements](/gh-aw/reference/arc-dind-copilot-agent/#network-requirements).
+For GHE Cloud with data residency, this table covers agent-firewall hosts reachable from inside the AWF sandbox only. The compiler adds most of these automatically when the endpoint is configured as in Step 3. Runner egress is separate; see the [self-hosted runner network requirements](/gh-aw/reference/self-hosted-runners/#network) or [ARC DinD network requirements](/gh-aw/reference/arc-dind-copilot-agent/#network-requirements).
 
 | Domain | Auto-added by compiler? | Required for |
 |--------|:-----------------------:|-------------|

@@ -168,7 +168,7 @@ Set `copilot-requests: none` to opt out of organization billing and suppress the
 
 **Custom endpoints**:
 
-To route Copilot CLI through a custom endpoint (e.g., a corporate proxy or GHE Cloud data residency instance), set `GITHUB_COPILOT_BASE_URL` in `engine.env`. See [Custom API Endpoints via Environment Variables](/gh-aw/reference/engines/#custom-api-endpoints-via-environment-variables) for details. `COPILOT_GITHUB_TOKEN` must still be a fine-grained PAT — GitHub Apps and OAuth tokens are not supported for this secret.
+For GHE Cloud data residency, set `engine.api-target` to `copilot-api.yourorg.ghe.com` (recommended), or set `GITHUB_COPILOT_BASE_URL` in `engine.env`. For the AWF api-proxy target, the compiler prefers `api-target`, then `GITHUB_COPILOT_BASE_URL`, then a literal BYOK `COPILOT_PROVIDER_BASE_URL`. If both data-residency settings are present, keep their hosts consistent. See [GHE Cloud setup](/gh-aw/troubleshooting/debug-ghe/#step-3-configure-the-engine-for-ghe-critical) and [Custom API Endpoints via Environment Variables](/gh-aw/reference/engines/#custom-api-endpoints-via-environment-variables) for details. For other custom Copilot CLI endpoints, such as a corporate proxy, set `GITHUB_COPILOT_BASE_URL` in `engine.env`. `COPILOT_GITHUB_TOKEN` must still be a fine-grained PAT — GitHub Apps and OAuth tokens are not supported for this secret.
 
 gh-aw also validates token type at runtime in activation: if `COPILOT_GITHUB_TOKEN` or `GH_AW_GITHUB_TOKEN` starts with the OAuth token prefix (`gho_`), the workflow fails early with guidance to replace it with a fine-grained PAT. OAuth user tokens are intentionally rejected because they are broad user-session credentials and cannot be scoped appropriately for automation.
 
