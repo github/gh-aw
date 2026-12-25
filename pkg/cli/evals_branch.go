@@ -21,14 +21,18 @@ import (
 var errRunStateCommitNotFound = errors.New("run-specific state commit not found")
 
 func ensureEvalsResultsFromBranch(ctx context.Context, run WorkflowRun, runDir, owner, repo, hostname string, verbose bool) bool {
-	if runHasEvals(runDir, verbose) {
+	files, marker := findEvalsArtifacts(runDir)
+	if len(files) > 0 {
 		return true
 	}
 	// A not-evaluated run publishes no answers to the evals branch; do not look up
 	// branch history that could only belong to other runs.
-	if marker := findEvalsNotEvaluatedStatusFile(runDir); marker != "" {
+	if marker != "" {
 		logsOrchestratorLog.Printf("Skipping evals branch fallback for run %d: evals were not evaluated (%s)", run.DatabaseID, marker)
 		return false
+	}
+	if verbose {
+		logsOrchestratorLog.Printf("No evals results found in: %s", runDir)
 	}
 
 	repoOverride, host := resolveRepoOverrideForRun(run, owner, repo, hostname)

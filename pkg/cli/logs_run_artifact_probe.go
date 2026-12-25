@@ -118,16 +118,10 @@ func runHasDifcFilteredItems(runDir string, verbose bool) (bool, error) {
 	return gatewayMetrics.TotalFiltered > 0, nil
 }
 
-// runHasEvals checks whether a run's output directory contains an evals results file
-// (evals.jsonl). It looks in five locations:
-//  1. runDir/evals.jsonl — produced when flattenSingleFileArtifacts collapsed the
-//     one-file evals artifact from its directory directly to the run root.
-//  2. runDir/evals/evals.jsonl — un-flattened artifact directory.
-//  3. runDir/{hash}-evals/evals.jsonl — workflow_call hash-prefixed variant.
-//  4. runDir/usage/evals.jsonl — compact usage artifact captured by the conclusion job.
-//  5. runDir/{hash}-usage/evals.jsonl — workflow_call hash-prefixed compact usage artifact.
+// runHasEvals reports whether any invocation has evals results.
 func runHasEvals(runDir string, verbose bool) bool {
-	if findEvalsResultFile(runDir) != "" {
+	files, _ := findEvalsArtifacts(runDir)
+	if len(files) > 0 {
 		return true
 	}
 	if verbose {
@@ -136,30 +130,59 @@ func runHasEvals(runDir string, verbose bool) bool {
 	return false
 }
 
-// findEvalsNotEvaluatedStatusFile returns the path of the run-level evals_status.json
-// marker when the run's evals judge did not start, failed, or produced no assistant
-// response (status "not_evaluated"), or an empty string otherwise. A not-evaluated run
-// has no evals.jsonl, so it never satisfies runHasEvals; the marker is diagnostic
-// evidence only and is never treated as answers. It is looked up in the run root
-// (flattened artifact), evals/ and {hash}-evals/ artifacts, and usage/evals/ and
-// {hash}-usage/evals/ compact usage artifacts.
-func findEvalsNotEvaluatedStatusFile(runDir string) string {
-	statusName := constants.EvalsStatusFilename.String()
-	candidates := []string{filepath.Join(runDir, statusName)}
-	entries, err := os.ReadDir(runDir)
-	if err == nil {
+// findEvalsArtifacts returns one results file per invocation and a not-evaluated
+// marker, if present, to prevent branch fallback. A marker rules out both copies
+// of that invocation's results (which can hold a routing verdict alone).
+func findEvalsArtifacts(runDir string) (map[string]string, string) {
+	evalsName := constants.EvalsArtifactName.String()
+	usageName := constants.UsageArtifactName.String()
+	resultName := constants.EvalsResultFilename.String()
+	candidates := map[string][]string{
+		"": {
+			filepath.Join(runDir, resultName),
+			filepath.Join(runDir, usageName, resultName),
+			filepath.Join(runDir, evalsName, resultName),
+		},
+	}
+	if entries, err := os.ReadDir(runDir); err == nil {
 		for _, entry := range entries {
 			if !entry.IsDir() {
 				continue
 			}
-			name := entry.Name()
-			if name == constants.EvalsArtifactName.String() || strings.HasSuffix(name, "-"+constants.EvalsArtifactName.String()) {
-				candidates = append(candidates, filepath.Join(runDir, name, statusName))
-			}
-			if name == constants.UsageArtifactName.String() || strings.HasSuffix(name, "-"+constants.UsageArtifactName.String()) {
-				candidates = append(candidates, filepath.Join(runDir, name, constants.EvalsArtifactName.String(), statusName))
+			for _, name := range []string{evalsName, usageName} {
+				if hash, ok := strings.CutSuffix(entry.Name(), "-"+name); ok && hash != "" {
+					prefix := hash + "-"
+					candidates[prefix] = append(candidates[prefix], filepath.Join(runDir, entry.Name(), resultName))
+				}
 			}
 		}
+	}
+	files := map[string]string{}
+	var marker string
+	for prefix, paths := range candidates {
+		if status := evalsNotEvaluatedMarker(runDir, prefix); status != "" {
+			marker = status
+			continue
+		}
+		for _, path := range paths {
+			if fileutil.FileExists(path) {
+				files[prefix] = path
+				break
+			}
+		}
+	}
+	return files, marker
+}
+
+func evalsNotEvaluatedMarker(runDir, prefix string) string {
+	statusName := constants.EvalsStatusFilename.String()
+	evalsName := constants.EvalsArtifactName.String()
+	candidates := []string{
+		filepath.Join(runDir, prefix+evalsName, statusName),
+		filepath.Join(runDir, prefix+constants.UsageArtifactName.String(), evalsName, statusName),
+	}
+	if prefix == "" {
+		candidates = append(candidates, filepath.Join(runDir, statusName))
 	}
 	for _, candidate := range candidates {
 		data, readErr := os.ReadFile(candidate)
@@ -172,53 +195,6 @@ func findEvalsNotEvaluatedStatusFile(runDir string) string {
 		if json.Unmarshal(data, &marker) == nil && marker.Status == "not_evaluated" {
 			logsOrchestratorLog.Printf("Found evals not-evaluated marker at: %s", candidate)
 			return candidate
-		}
-	}
-	return ""
-}
-
-// findEvalsResultFile returns the first evals.jsonl path found in the locations
-// documented on runHasEvals, or an empty string when the run has no evals results.
-func findEvalsResultFile(runDir string) string {
-	logsOrchestratorLog.Printf("Checking run for evals results: dir=%s", runDir)
-
-	// Case 1: flattenSingleFileArtifacts moved the file directly to the run root.
-	rootEvalsFile := filepath.Join(runDir, constants.EvalsResultFilename.String())
-	if fileutil.FileExists(rootEvalsFile) {
-		logsOrchestratorLog.Printf("Found evals results at: %s", rootEvalsFile)
-		return rootEvalsFile
-	}
-	usageEvalsFile := filepath.Join(runDir, constants.UsageArtifactName.String(), constants.EvalsResultFilename.String())
-	if fileutil.FileExists(usageEvalsFile) {
-		logsOrchestratorLog.Printf("Found evals results in usage artifact at: %s", usageEvalsFile)
-		return usageEvalsFile
-	}
-
-	entries, err := os.ReadDir(runDir)
-	if err != nil {
-		return ""
-	}
-
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		// Match exact "evals" or workflow_call prefixed "{hash}-evals".
-		if name == constants.EvalsArtifactName.String() || strings.HasSuffix(name, "-"+constants.EvalsArtifactName.String()) {
-			evalsFile := filepath.Join(runDir, name, constants.EvalsResultFilename.String())
-			if fileutil.FileExists(evalsFile) {
-				logsOrchestratorLog.Printf("Found evals results at: %s", evalsFile)
-				return evalsFile
-			}
-		}
-		// Match workflow_call-prefixed "{hash}-usage".
-		if strings.HasSuffix(name, "-"+constants.UsageArtifactName.String()) {
-			evalsFile := filepath.Join(runDir, name, constants.EvalsResultFilename.String())
-			if fileutil.FileExists(evalsFile) {
-				logsOrchestratorLog.Printf("Found evals results in workflow_call usage artifact at: %s", evalsFile)
-				return evalsFile
-			}
 		}
 	}
 	return ""

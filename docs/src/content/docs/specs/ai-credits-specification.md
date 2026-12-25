@@ -8,9 +8,9 @@ sidebar:
 
 # AI Credits Specification
 
-**Version**: 1.6.1<br />
+**Version**: 1.6.2<br />
 **Status**: Draft  
-**Publication Date**: 2026-12-17<br />
+**Publication Date**: 2026-12-25<br />
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [ai-credits-specification](/gh-aw/specs/ai-credits-specification/)  
 **Latest Published Version**: This document
@@ -436,7 +436,7 @@ A conforming implementation MUST enforce the following at compile time:
 | T-AIC-DG-025 | Repo-memory trust, timestamp filtering, duplicate selection, and permissive read behavior match the separate backend contract | §9.15 |
 | T-AIC-DG-026 | A cancelled rerun without a verified producer carries usage only from the unique latest earlier executed job with a verified producer; missing accounting, ambiguous prior jobs, and other outcomes fail closed | §9.11 |
 | T-AIC-DG-027 | Run/attempt-bound advisory Decisions failures use the failed-Evaluations accounting policy, preserve other component usage, and replace whole-run estimates on the next scan | §9.11 |
-| T-AIC-DG-028 | Successful Decisions model-unavailable skips require coherent run/selected-attempt evidence and no answer records; other component usage and strict accounting precedence remain intact | §9.11 |
+| T-AIC-DG-028 | Decisions skips require coherent run/selected-attempt evidence and no model answers; a routing verdict from run records alone preserves zero usage and strict accounting precedence | §9.11 |
 | T-AIC-DG-029 | `pull_request` activation omits compiler-generated snapshot upload while other supported producer policies remain unchanged | §9.10 |
 | T-AIC-DG-030 | Uncached run resolution uses at most five concurrent workers, stops scheduling after quota/fatal failure, and persists successful in-flight observations without authorizing from the partial snapshot | §9.10, §9.14 |
 | T-AIC-DG-031 | A completed first attempt with `conclusion: skipped` returns confirmed zero without job lookup; skipped reruns inspect all attempts | §9.11 |
@@ -537,11 +537,13 @@ The following additional component zero-accounting fallbacks are supported. Othe
 | Legacy failed Agent before accounting | Verified coverage, no selected accounting, failed conclusion, missing raw file, no execution-evidence file, and no inspected legacy Agent artifact |
 | Failed Evaluations before accounting | Verified coverage, failed conclusion, and no selected accounting |
 | Advisory Decisions failure before accounting | Verified coverage, successful job conclusion, no selected accounting, and `evals/evals_status.json` identifying the same run and selected job attempt with engine `decisions`, status `not_evaluated`, reason `judge_failed`, execution outcome `failure`, and execution state `started` |
-| Unavailable Decisions model before accounting | Verified coverage, successful job conclusion, no selected accounting, and `evals/evals_status.json` identifying the same run and selected job attempt with engine `decisions`, status `not_evaluated`, reason `model_unavailable`, execution outcome `success`, and execution state `model_unavailable`; both `evals.jsonl` and `evals/evals.jsonl` MUST be missing or empty |
+| Unavailable Decisions model before accounting | Verified coverage, successful job conclusion, no selected accounting, and `evals/evals_status.json` identifying the same run and selected job attempt with engine `decisions`, status `not_evaluated`, reason `model_unavailable`, execution outcome `success`, and execution state `model_unavailable` |
 
 Legacy Agent evidence is inspected only when no non-empty Agent accounting candidate exists. The legacy artifact must be unexpired, timestamp-bound to its job, and contain a regular log no larger than 10 MiB. Detection's empty-raw exception is checked before lower-priority candidate selection. The remaining zero fallbacks MUST NOT override a malformed non-empty or higher-priority unreadable source.
 
-These are implemented evidence/compatibility policies, not a proof that a provider never charged a request. In particular, missing-accounting failure heuristics and absent provider-response usage cannot certify external billing. The advisory Decisions fallback applies the existing failed-Evaluations policy to the judge outcome when `continue-on-error` leaves its wrapper job successful. The unavailable-model fallback covers a rejected Decisions request with no answers, not arbitrary `not_evaluated` markers or missing usage. Mismatched identity, engine, reason, outcome, or state, and non-empty or unreadable answer files MUST NOT establish that fallback. Both Decisions fallbacks emit a warning that provider billing remains unverified and MUST NOT override non-empty or unreadable accounting.
+For both Decisions fallbacks, each of `evals.jsonl` and `evals/evals.jsonl` MUST be missing, empty, or contain only a single `routing_environment: NO` verdict from run records. That verdict MUST match the run and selected attempt and have no `model`, `limitAnswer` or `observations`. An unreadable file, malformed record or model answer without usage MUST NOT establish zero usage. When either Decisions marker above matches the run and selected job attempt and accompanies a model verdict, accounting MUST include a complete `routing_judge` usage observation, even if the job failed. A mismatched marker MUST NOT invalidate recorded workflow usage. Workflow evals usage alone cannot cover the verdict. Both purposes contribute to the total.
+
+These are implemented evidence/compatibility policies, not a proof that a provider never charged a request. The advisory Decisions fallback applies the existing failed-Evaluations policy to the judge outcome when `continue-on-error` leaves its wrapper job successful. Neither fallback accepts arbitrary `not_evaluated` markers or mismatched identity, engine, reason, outcome or state. Both emit a warning that provider billing remains unverified and MUST NOT override non-empty or unreadable accounting.
 
 ### 9.12 Conservative Whole-Run Maximum Fallback
 
@@ -742,6 +744,10 @@ explicit workflow pricing overrides, or the specification's minor version change
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 1.6.2 (2026-12-25)
+
+- **Clarified**: §9.11 and T-AIC-DG-028 distinguish record-based routing verdicts from model answers when workflow evals fail.
 
 ### Version 1.6.1 (2026-12-17)
 
