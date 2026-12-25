@@ -36,6 +36,40 @@ function run(root, command, args, env) {
   return child;
 }
 
+it.each([
+  ["copilot", "--attachment"],
+  ["codex", "--image"],
+])("passes verified staged PNGs to the %s user message", (convention, flag) => {
+  const root = fixture();
+  const artifacts = path.join(root, "artifacts");
+  fs.writeFileSync(path.join(artifacts, "aw-prompts", "prompt-import-tree.json"), "{}");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  const items = [{ type: "create_pull_request_artifact", name: "Visual", content: "![image](image.png)", attachments: [{ name: "image.png", data: png }] }];
+  const source = path.join(root, "source-images");
+  require("./pull_request_artifact_image_staging.cjs").stagePullRequestArtifactImages(items, source);
+  const output = path.join(artifacts, "agent_output.json");
+  fs.writeFileSync(output, JSON.stringify({ items }));
+  require("./stage_detection_images.cjs").stageDetectionImages(output, source, path.join(artifacts, "pr-artifact-images"));
+  const engine = path.join(root, "engine.cjs");
+  fs.writeFileSync(
+    engine,
+    `const fs = require("node:fs");
+const args = process.argv.slice(2);
+const image = args[args.indexOf(${JSON.stringify(flag)}) + 1];
+fs.writeFileSync(${JSON.stringify(path.join(root, "received.png"))}, fs.readFileSync(image));
+fs.writeFileSync(${JSON.stringify(path.join(root, "received-prompt"))}, fs.readFileSync(0));
+require("node:child_process").execFileSync("threat_detection_result", ["--prompt-injection=false", "--secret-leak=false", "--malicious-patch=false"]);`
+  );
+  fs.writeFileSync(path.join(root, "launch.json"), JSON.stringify({ command: process.execPath, args: [engine], convention, mode: "direct" }));
+  const child = run(root, process.execPath, [path.join(__dirname, "detect_threats.cjs"), "--launch-config", "launch.json", "--output", "verdict.json", "artifacts"], {
+    ...process.env,
+    GH_AW_DETECTION_CONTINUE_ON_ERROR: "false",
+  });
+  expect(child.status, child.stderr).toBe(0);
+  expect(fs.readFileSync(path.join(root, "received.png"))).toEqual(png);
+  expect(fs.readFileSync(path.join(root, "received-prompt"), "utf8")).toContain("Inspect all images attached to this user message");
+});
+
 // Supply the pinned Codex executable explicitly; the API is synthetic and loopback-only.
 const configuredCodexCli = process.env.GH_AW_CODEX_TEST_CLI;
 const codexCli = configuredCodexCli && (configuredCodexCli.includes(path.sep) ? path.resolve(configuredCodexCli) : configuredCodexCli);
@@ -414,7 +448,7 @@ describe("host candidate publication", () => {
     expect(fs.existsSync(output)).toBe(false);
   });
 
-  it("does not require the PR image staging artifact during detection", () => {
+  it("rejects a candidate when PR image staging is missing", () => {
     const root = fixture();
     const output = path.join(root, "result.json");
     fs.writeFileSync(path.join(root, "artifacts/aw-prompts/prompt-import-tree.json"), "{}");
@@ -436,8 +470,8 @@ describe("host candidate publication", () => {
       GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "false",
       GH_AW_PR_ARTIFACT_IMAGES_DIR: path.join(root, "missing-stage"),
     });
-    expect(child.status).toBe(0);
-    expect(fs.existsSync(output)).toBe(true);
+    expect(child.status).toBe(1);
+    expect(fs.existsSync(output)).toBe(false);
   });
 
   it.each(["missing", "ineligible", "symlink", "malformed"])("does not publish a %s candidate", scenario => {

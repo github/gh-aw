@@ -17,7 +17,7 @@ const { isDependencyUnsupportedType, validateSubmissionMetadata } = require("./s
 const { routedRequestError } = require("./request_continuation_routes.cjs");
 const { neutralizeWorkflowCommands, safeInfo, safeWarning, safeError } = require("./sanitized_logging.cjs");
 const { validateCollectedArtifactOutput } = require("./safe_outputs_append.cjs");
-const { stagePullRequestArtifactImages, clearRawPullRequestOutput } = require("./pull_request_artifact_image_staging.cjs");
+const { hasPullRequestImageAttachments, verifiedPullRequestArtifactImages, clearRawPullRequestOutput } = require("./pull_request_artifact_image_staging.cjs");
 const { readGuardedFile, replaceGuardedFile } = require("./symlink_guard.cjs");
 
 const MENTION_AWARE_OUTPUT_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
@@ -468,10 +468,13 @@ async function main(stagingTypes = []) {
       }
     }
     if (separateIssuePrArtifacts) {
-      const rawOutputFile = outputFile && fs.existsSync(outputFile) ? outputFile : undefined;
-      prArtifactImagesRequested = stagePullRequestArtifactImages(parsedItems, undefined, rawOutputFile);
+      prArtifactImagesRequested = hasPullRequestImageAttachments(parsedItems);
+      if (prArtifactImagesRequested) verifiedPullRequestArtifactImages(parsedItems, process.env.GH_AW_PR_ARTIFACT_IMAGES_DIR || path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "safeoutputs", "pr-artifact-images"));
       core.setOutput("pr_artifact_images_requested", prArtifactImagesRequested ? "true" : "false");
-      if (rawOutputFile) outputContent = readGuardedFile(rawOutputFile, Number.MAX_SAFE_INTEGER).toString("utf8");
+      if (outputFile && fs.existsSync(outputFile)) {
+        outputContent = parsedItems.map(item => JSON.stringify(item)).join("\n") + (parsedItems.length ? "\n" : "");
+        replaceGuardedFile(outputFile, outputContent, { mode: 0o600, directoryMode: 0o700 });
+      }
       if (prArtifactImagesRequested) {
         safeInfo("Moved PR image bytes to the dedicated Actions artifact");
       }
@@ -490,7 +493,6 @@ async function main(stagingTypes = []) {
       ...(collectorEngineErrorType ? { collectorEngineErrorType } : {}),
       ...(collectorInfrastructureCause ? { collectorInfrastructureCause } : {}),
     };
-    const path = require("path");
     const agentOutputFile = path.join(TMP_GH_AW_PATH, AGENT_OUTPUT_FILENAME);
     const validatedOutputJson = JSON.stringify(validatedOutput);
     try {

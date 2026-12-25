@@ -159,7 +159,7 @@ function publish(opts, result, warnings) {
 }
 
 async function detect(opts, signal) {
-  const { prompt, eligibility, warnings } = prepareAssessment(opts);
+  const { prompt, eligibility, warnings, images } = prepareAssessment(opts);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "threat-detect-"));
   let correction = "";
   try {
@@ -167,7 +167,9 @@ async function detect(opts, signal) {
       if (signal.aborted) return { reason: "cancelled", code: 2 };
       // A fresh path for every attempt: no stale or partially written verdict can carry forward.
       const sink = path.join(dir, `attempt-${i}.json`);
-      const run = await withReportEvents(sink, i + 1, () => runHarness({ launch: opts.launch, artifactsDir: opts.artifactsDir, sink, prompt: prompt + correction, eligibility, maxTurns: opts.maxTurns, timeoutMs: opts.timeoutMs, signal }));
+      const run = await withReportEvents(sink, i + 1, () =>
+        runHarness({ launch: opts.launch, artifactsDir: opts.artifactsDir, images, sink, prompt: prompt + correction, eligibility, maxTurns: opts.maxTurns, timeoutMs: opts.timeoutMs, signal })
+      );
       let result;
       try {
         // Always validate in this process, even if the deadline or an engine error just fired.

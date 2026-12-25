@@ -70,7 +70,7 @@ func (c *compilation) assembleDetectionSteps(slots *[]jobsteps.Slot, engines eng
 	}
 
 	// Step 4: Prepare files - copies agent output files to expected paths
-	add(buildPrepareDetectionFilesStep(prompt))
+	add(buildPrepareDetectionFilesStep(prompt, len(pullRequestArtifactImageStagingTypes(data.SafeOutputs)) > 0, engineEnabled))
 	if engineEnabled && len(data.SafeOutputs.ThreatDetection.NpmLockfilePackages) > 0 {
 		add(buildNpmLockfileMetadataStep(data.Network, effectiveFirewallConfig(data.Sandbox, data.Network), len(customAWFArgs(data.Sandbox, data.Network)) > 0, config.NpmLockfilePackages))
 	}
@@ -307,7 +307,7 @@ func buildCopyDetectionFirewallLogsStep(data *EngineRun) actions.Step {
 // It then verifies the staging contract, so a setup action that does not honour it
 // (for example an older pinned revision) fails this step instead of passing silently.
 // Deferred prompt values are staged from job outputs as separate untrusted evidence.
-func buildPrepareDetectionFilesStep(prompt activationResult) actions.RunStep {
+func buildPrepareDetectionFilesStep(prompt activationResult, imageArtifacts, engineEnabled bool) actions.RunStep {
 	var step actions.RunStep
 	step.Name = "Prepare threat detection files"
 	step.ID = "detection_prepare"
@@ -325,6 +325,22 @@ func buildPrepareDetectionFilesStep(prompt activationResult) actions.RunStep {
 		command.WriteString(shellEscapeArg(mapping.EnvVar))
 	}
 	step.Run = command.String() + "\n"
+	if imageArtifacts {
+		step.SetEnv("GH_AW_DETECTION_PR_IMAGES_REQUESTED", actions.Literal("${{ needs.agent.outputs.pr_artifact_images_requested }}"))
+		if !engineEnabled {
+			step.Run += `if [[ "$GH_AW_DETECTION_PR_IMAGES_REQUESTED" == "true" ]]; then
+  echo "::error::PR artifact images require a multimodal AI threat detector."
+  exit 1
+fi
+`
+			return step
+		}
+		step.Run += `
+if [[ "$GH_AW_DETECTION_PR_IMAGES_REQUESTED" == "true" ]]; then
+  "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_detection_images.cjs" "/tmp/gh-aw/agent_output.json" "${RUNNER_TEMP}/gh-aw/safeoutputs/pr-artifact-images" "/tmp/gh-aw/threat-detection-inputs/pr-artifact-images"
+fi
+`
+	}
 	return step
 }
 

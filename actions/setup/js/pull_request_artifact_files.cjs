@@ -3,8 +3,8 @@
 const { isUtf8 } = require("node:buffer");
 const path = require("node:path");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
-const { readGuardedFile } = require("./symlink_guard.cjs");
-const { artifactLimits, PNG_NAME, isAllowedArtifactType, maxPullRequestArtifacts, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize } = require("./pull_request_artifact_limits.cjs");
+const { ASSET_SIZE_EXCEEDED, readGuardedFile } = require("./symlink_guard.cjs");
+const { artifactLimits, MAX_ATTACHMENT_BYTES, PNG_NAME, isAllowedArtifactType, maxPullRequestArtifacts, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize } = require("./pull_request_artifact_limits.cjs");
 
 /** @param {string} message */
 function invalid(message) {
@@ -28,13 +28,19 @@ function resolvePullRequestArtifactFiles(entry, root = "/tmp/gh-aw/agent", confi
   /**
    * @param {unknown} name
    * @param {number} limit
+   * @param {boolean} [image]
    */
-  function read(name, limit) {
+  function read(name, limit, image = false) {
     if (typeof name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) throw invalid("expected a basename in /tmp/gh-aw/agent/");
     if (limits.extensions && !limits.extensions.includes(path.extname(name).toLowerCase())) throw invalid("file extension not permitted by allowed-extensions");
     try {
       return readGuardedFile(path.join(root, name), limit);
-    } catch {
+    } catch (error) {
+      if (image && error && typeof error === "object" && Reflect.get(error, "reason") === ASSET_SIZE_EXCEEDED) {
+        throw invalid(
+          `PNG attachment ${name} is ${Reflect.get(error, "actualBytes")} bytes. Each image is limited to ${MAX_ATTACHMENT_BYTES} bytes; ${remaining} bytes remain of the ${limits.bytes}-byte aggregate image limit. Resize or compress the PNG images, or remove attachments, and retry.`
+        );
+      }
       throw invalid(`cannot read file: use a regular file without links in /tmp/gh-aw/agent/ within the remaining ${limit} bytes`);
     }
   }
@@ -49,9 +55,9 @@ function resolvePullRequestArtifactFiles(entry, root = "/tmp/gh-aw/agent", confi
   let remaining = limits.bytes;
   const images = attachments.map(name => {
     if (typeof name !== "string" || !PNG_NAME.test(name)) throw invalid("attachments must be PNG basenames");
-    const bytes = read(name, remaining);
+    const bytes = read(name, Math.min(remaining, MAX_ATTACHMENT_BYTES), true);
     remaining -= bytes.length;
-    return { name, data: bytes.toString("base64") };
+    return { name, data: bytes };
   });
   validateArtifactAttachments(images, limits);
   const message = { ...fields, content: text, ...(images.length && { attachments: images }) };

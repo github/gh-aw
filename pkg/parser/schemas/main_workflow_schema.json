@@ -9891,7 +9891,7 @@
             },
             "max-attachments-size": {
               "$ref": "#/$defs/prArtifactAttachmentSize",
-              "description": "Combined PNG byte limit per report before base64 encoding (default 32 KiB, maximum 512 KiB)."
+              "description": "Combined PNG byte limit per report (default and maximum 1 MiB; 512 KiB per image)."
             },
             "allowed-types": {
               "type": "array",
@@ -15366,7 +15366,7 @@
     "prArtifactAttachmentSize": {
       "type": ["integer", "string"],
       "minimum": 1,
-      "maximum": 524288,
+      "maximum": 1048576,
       "maxLength": 64,
       "pattern": "^\\s*[0-9]+(?:\\.[0-9]+)?\\s*(?:[bB]|[kKmMgGtT](?:[iI]?[bB])?)?\\s*$"
     },

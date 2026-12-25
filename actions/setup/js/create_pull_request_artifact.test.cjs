@@ -9,7 +9,7 @@ const sha = "a".repeat(40);
 const pr = { number: 7, head: { sha, repo: { full_name: "org/project" } }, base: { repo: { id: 17, full_name: "org/project" } } };
 const message = { type: "create_pull_request_artifact", name: "Build report", content: "## Verified" };
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-const visual = { ...message, content: "![After](after.png)", attachments: [{ name: "after.png", data: png }] };
+const visual = { ...message, content: "![After](after.png)", attachments: [{ name: "after.png", data: Buffer.from(png, "base64") }] };
 const get = vi.fn();
 const request = vi.fn();
 const info = vi.fn();
@@ -128,7 +128,7 @@ describe("PR artifacts", () => {
     [{ artifact_type: "embedded_html", content: '<img src="https://example.org">' }],
     [{ artifact_type: "embedded_html", content: "<p onclick='alert(1)'>Click</p>" }],
     [{ ...visual, artifact_type: "embedded_html" }],
-    [{ attachments: [{ name: "../after.png", data: png }] }],
+    [{ attachments: [{ name: "../after.png", data: Buffer.from(png, "base64") }] }],
     [{ ...visual, attachments: [{ name: "after.png", data: "abcd" }] }],
     [{ artifact_type: "embedded_html" }, { allowed_types: ["generic"] }],
     [{}, { target: "*" }],
@@ -237,11 +237,11 @@ describe("PR artifacts", () => {
     chunk.write("tEXt", 4);
     chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
     const large = Buffer.concat([original.subarray(0, 33), chunk, original.subarray(33)]);
-    expect(await (await main())({ ...visual, attachments: [{ name: "after.png", data: large.toString("base64") }] })).toMatchObject({ success: false });
+    expect(await (await main({ max_attachments_size: 32 * 1024 }))({ ...visual, attachments: [{ name: "after.png", data: large }] })).toMatchObject({ success: false });
     expect(request).not.toHaveBeenCalled();
     const url = "https://github.com/user-attachments/assets/abcdef-1234";
     request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url } });
-    const result = await (await main({ max_attachments_size: 512 * 1024 }))({ ...visual, attachments: [{ name: "after.png", data: large.toString("base64") }] });
+    const result = await (await main())({ ...visual, attachments: [{ name: "after.png", data: large }] });
     expect(result).toMatchObject({ success: true });
     expect(request.mock.calls[1][1].data).toEqual(original);
     expect(request.mock.calls[2][1].body).toBe(`![After](${url})`);
@@ -250,7 +250,7 @@ describe("PR artifacts", () => {
   it("accepts uppercase PNG screenshot extensions", async () => {
     const url = "https://github.com/user-attachments/assets/abc";
     request.mockResolvedValueOnce({ data: { upload_token: "grant" } }).mockResolvedValueOnce({ data: { url } });
-    const report = { ...visual, content: "![After](after.PNG)", attachments: [{ name: "after.PNG", data: png }] };
+    const report = { ...visual, content: "![After](after.PNG)", attachments: [{ name: "after.PNG", data: Buffer.from(png, "base64") }] };
     expect(await (await main({ allowed_extensions: [".png"] }))(report)).toMatchObject({ success: true });
     expect(request.mock.calls[0][1].name).toBe("after.PNG");
     expect(request.mock.calls[2][1].body).toBe(`![After](${url})`);
@@ -322,7 +322,7 @@ describe("create_pull_request artifacts", () => {
       if (route.startsWith("POST https://uploads.github.com")) return { data: { url: "https://github.com/user-attachments/assets/0123abcd-0000-4000-8000-000000000000" } };
       return { status: 201, data: { number: 12, type: params.type, name: params.identifier, commit_oid: params.commit_oid } };
     });
-    const [result] = await publishCreatedPullRequestArtifacts([{ name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: png }] }], target);
+    const [result] = await publishCreatedPullRequestArtifacts([{ name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: Buffer.from(png, "base64") }] }], target);
     expect(result).toMatchObject({ success: true });
     expect(request.mock.calls.at(-1)?.[1].body).toBe("![After](https://github.com/user-attachments/assets/0123abcd-0000-4000-8000-000000000000)");
   });

@@ -22,14 +22,14 @@ func TestCreatePullRequestArtifactCompilation(t *testing.T) {
 		staged                  bool
 	}{
 		{name: "defaults"},
-		{name: "maximum attachment size", config: "    max-attachments-size: 512kb\n"},
-		{name: "maximum attachment size in bytes", config: "    max-attachments-size: 524288\n"},
+		{name: "maximum attachment size", config: "    max-attachments-size: 1mb\n"},
+		{name: "maximum attachment size in bytes", config: "    max-attachments-size: 1048576\n"},
 		{name: "restricted preview", config: "    target: '*'\n    max: 5\n    allowed-types: [embedded_html]\n    max-size: 1.5kb\n    allowed-extensions: [.html]\n    max-attachments-size: 1024\n    staged: true\n", staged: true},
 		{name: "oversized body", config: "    max-size: 33kb\n", wantError: "max-size"},
 		{name: "fractional byte", config: "    max-size: 0.1kb\n", wantError: "max-size"},
 		{name: "invalid attachment size", config: "    max-attachments-size: 0kb\n", wantError: "max-attachments-size"},
-		{name: "oversized attachment", config: "    max-attachments-size: 513kb\n", wantError: "max-attachments-size"},
-		{name: "one byte over attachment limit", config: "    max-attachments-size: 524289\n", wantError: "max-attachments-size"},
+		{name: "oversized attachment", config: "    max-attachments-size: 1025kb\n", wantError: "max-attachments-size"},
+		{name: "one byte over attachment limit", config: "    max-attachments-size: 1048577\n", wantError: "max-attachments-size"},
 		{name: "too many attachments", config: "    max-attachments: 4\n", wantError: "max-attachments"},
 		{name: "invalid extension", config: "    allowed-extensions: ['*.md']\n", wantError: "allowed-extensions"},
 		{name: "disabled detection", config: "  threat-detection: false\n", wantError: "requires threat detection with an AI engine enabled"},
@@ -89,11 +89,7 @@ Attach a report to a pull request.
 				assert.NotContains(t, string(lock), "For Markdown PNG attachments")
 				assert.Contains(t, string(lock), "Allowed file extensions: .html.")
 			} else {
-				size := "32768"
-				if strings.Contains(tt.config, "max-attachments-size:") {
-					size = "524288"
-				}
-				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"max_attachments_size\":`+size+`,\"max_size\":32768,\"target\":\"triggering\"`)
+				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"max_attachments_size\":1048576,\"max_size\":32768,\"target\":\"triggering\"`)
 				assert.Contains(t, string(lock), "For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png).")
 			}
 		})

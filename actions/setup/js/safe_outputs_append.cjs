@@ -5,7 +5,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const fs = require("fs");
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { normalizeRuntimeMessage } = require("./work_queue_client.cjs");
-const { MAX_MESSAGE_BYTES } = require("./pull_request_artifact_limits.cjs");
+const { MAX_MESSAGE_BYTES, projectArtifactImages } = require("./pull_request_artifact_limits.cjs");
 const { normalizeSafeOutputConfig, normalizeSafeOutputName } = require("./safe_output_names.cjs");
 const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 
@@ -25,6 +25,7 @@ function isArtifact(entry) {
  * @param {Record<string, any>} config
  */
 function projectedOutputBytes(items, config) {
+  items = projectArtifactImages(items);
   return Buffer.byteLength(
     JSON.stringify({
       items: items.map(item => {

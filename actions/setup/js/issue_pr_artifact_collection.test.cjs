@@ -36,7 +36,7 @@ it("keeps report text in safe outputs, stages only image bytes, and resolves the
     type: "create_pull_request_artifact",
     name: "Build report",
     content: report,
-    attachments: [{ name: "screenshot.png", data: png }],
+    attachments: [{ name: "screenshot.png", data: Buffer.from(png, "base64") }],
   };
   fs.writeFileSync(config, JSON.stringify({ create_issue_artifact: { max: 1 }, create_pull_request_artifact: { max: 1 } }));
   fs.writeFileSync(
@@ -60,6 +60,7 @@ it("keeps report text in safe outputs, stages only image bytes, and resolves the
       },
     })
   );
+  require("./pull_request_artifact_image_staging.cjs").stagePullRequestArtifactImages([message], stage);
   fs.writeFileSync(raw, [issueItem, message].map(item => JSON.stringify(item)).join("\n") + "\n");
   for (const [key, value] of Object.entries({
     ...executionEnv,
@@ -104,7 +105,13 @@ it("keeps report text in safe outputs, stages only image bytes, and resolves the
   for (const filename of ["prompt.txt", "prompt-template.txt", "prompt-import-tree.json"]) {
     fs.writeFileSync(path.join(root, "aw-prompts", filename), filename.endsWith(".json") ? "{}" : "Static content");
   }
-  const assessment = prepareAssessment({ artifactsDir: root });
+  const detectionRoot = path.join(root, "detection");
+  const detectionImages = path.join(detectionRoot, "pr-artifact-images");
+  expect(() => require("./stage_detection_images.cjs").stageDetectionImages(path.join(root, "agent_output.json"), path.join(root, "missing"), detectionImages)).toThrow();
+  require("./stage_detection_images.cjs").stageDetectionImages(path.join(root, "agent_output.json"), stage, detectionImages);
+  fs.cpSync(path.join(root, "aw-prompts"), path.join(detectionRoot, "aw-prompts"), { recursive: true });
+  fs.copyFileSync(path.join(root, "agent_output.json"), path.join(detectionRoot, "agent_output.json"));
+  const assessment = prepareAssessment({ artifactsDir: detectionRoot });
   expect(assessment.prompt).toContain(report);
   expect(assessment.prompt).not.toContain(png);
   const evidence = JSON.parse(assessment.prompt.split("\n").at(-1)).AGENT_OUTPUT.items;
@@ -113,6 +120,10 @@ it("keeps report text in safe outputs, stages only image bytes, and resolves the
     bytes: Buffer.from(png, "base64").length,
     sha256: crypto.createHash("sha256").update(Buffer.from(png, "base64")).digest("hex"),
   });
+  expect(assessment.images).toHaveLength(1);
+  expect(fs.readFileSync(assessment.images[0])).toEqual(Buffer.from(png, "base64"));
+  fs.writeFileSync(assessment.images[0], Buffer.from("tampered"));
+  expect(() => prepareAssessment({ artifactsDir: detectionRoot })).toThrow(/Artifact publication requires readable, complete agent output/);
 
   process.env.GH_AW_AGENT_OUTPUT = path.join(root, "agent_output.json");
   const loaded = require("./load_agent_output.cjs").loadAgentOutput();
@@ -146,4 +157,68 @@ it("keeps report text in safe outputs, stages only image bytes, and resolves the
   expect(request.mock.calls[1][1].data).toEqual(Buffer.from(png, "base64"));
   expect(request.mock.calls[2][1].body).toContain(`![Screenshot](${uploadedUrl})`);
   expect(request.mock.calls[2][1].body).toContain("PR-REPORT-TEXT");
+});
+
+it("collects and stages a full 1 MiB image budget without placing image bytes in safe outputs", async () => {
+  fs.mkdirSync(root, { recursive: true });
+  const stage = path.join(root, "pr-artifact-images");
+  const raw = path.join(root, "source.jsonl");
+  const config = path.join(root, "config.json");
+  const validation = path.join(root, "validation.json");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  const first = Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]);
+  const second = Buffer.from(first);
+  second[second.length - 1] = 1;
+  const item = {
+    type: "create_pull_request_artifact",
+    name: "Report",
+    content: "![first](first.png) ![second](second.png)",
+    attachments: [
+      { name: "first.png", data: first },
+      { name: "second.png", data: second },
+    ],
+  };
+  fs.writeFileSync(config, JSON.stringify({ create_pull_request_artifact: { max: 1 } }));
+  fs.writeFileSync(validation, JSON.stringify({ create_pull_request_artifact: { defaultMax: 1, fields: { name: { required: true, type: "string" }, content: { type: "string" }, attachments: { type: "array" } } } }));
+  require("./pull_request_artifact_image_staging.cjs").stagePullRequestArtifactImages([item], stage);
+  require("./safe_outputs_append.cjs").createAppendFunction(raw)(item);
+  for (const [key, value] of Object.entries({
+    ...executionEnv,
+    GH_AW_SAFE_OUTPUTS: raw,
+    GH_AW_SAFE_OUTPUTS_CONFIG_PATH: config,
+    GH_AW_VALIDATION_CONFIG_PATH: validation,
+    GH_AW_PR_ARTIFACT_IMAGES_DIR: stage,
+  }))
+    vi.stubEnv(key, value);
+  const setOutput = vi.fn();
+  vi.stubGlobal("core", {
+    info: vi.fn(),
+    warning: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+    setOutput,
+    exportVariable: vi.fn(),
+    setFailed: vi.fn(),
+    setSecret: vi.fn(),
+    summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn().mockResolvedValue() },
+  });
+  vi.stubGlobal("context", { eventName: "pull_request", actor: "actor", repo: { owner: "owner", repo: "repo" }, payload: {} });
+  vi.stubGlobal("github", {});
+  await collect([item.type]);
+  const outputPath = path.join(root, "agent_output.json");
+  const output = JSON.parse(fs.readFileSync(outputPath, "utf8"));
+  expect(output.errors).toEqual([]);
+  expect(output.items[0].content).toBe(item.content);
+  expect(output.items[0].attachments).toHaveLength(2);
+  expect(fs.statSync(outputPath).size).toBeLessThan(4096);
+  expect(fs.readFileSync(raw, "utf8")).not.toContain(first.toString("base64"));
+  expect(setOutput).toHaveBeenCalledWith("pr_artifact_images_requested", "true");
+  const detectionImages = path.join(root, "detection", "pr-artifact-images");
+  require("./stage_detection_images.cjs").stageDetectionImages(outputPath, stage, detectionImages);
+  expect(fs.readdirSync(path.join(detectionImages, "images"))).toHaveLength(2);
+  expect(
+    require("./pull_request_artifact_image_staging.cjs")
+      .verifiedPullRequestArtifactImages(output.items, detectionImages)
+      .map(image => image.bytes.length)
+  ).toEqual([512 * 1024, 512 * 1024]);
 });

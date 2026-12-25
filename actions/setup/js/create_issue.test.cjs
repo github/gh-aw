@@ -130,7 +130,7 @@ describe("create_issue", () => {
         body: "Body",
         artifacts: [{ name: "Plan", body: "ISSUE-ARTIFACT-TEXT" }],
       };
-      expect(stagePullRequestArtifactImages([issue], dir)).toBe(false);
+      expect(stagePullRequestArtifactImages([issue], dir).staged).toBe(false);
       expect(issue.artifacts[0].body).toBe("ISSUE-ARTIFACT-TEXT");
       expect(fs.existsSync(dir)).toBe(false);
     } finally {

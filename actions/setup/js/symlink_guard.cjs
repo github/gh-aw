@@ -17,6 +17,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
+const ASSET_SIZE_EXCEEDED = "asset_size_exceeded";
 
 /** @param {string} message */
 function assetValidationError(message) {
@@ -213,7 +214,9 @@ function readGuardedFile(filename, maximumBytes = 10 * 1024 * 1024) {
       if (!opened.isFile() || opened.nlink !== 1 || opened.dev !== expected.dev || opened.ino !== expected.ino) throw assetValidationError("Asset file changed while opening");
       const current = lstatGuard(source);
       if (!current || current.dev !== opened.dev || current.ino !== opened.ino) throw assetValidationError("Asset file changed while opening");
-      if (opened.size > maximumBytes) throw assetValidationError(`Asset exceeds maximum allowed size ${maximumBytes / 1024} KB`);
+      if (opened.size > maximumBytes) {
+        throw Object.assign(assetValidationError(`Asset exceeds maximum allowed size ${maximumBytes / 1024} KB`), { reason: ASSET_SIZE_EXCEEDED, actualBytes: opened.size });
+      }
       const content = Buffer.alloc(opened.size);
       let offset = 0;
       while (offset < content.length) {
@@ -342,4 +345,16 @@ function appendGuardedFile(filename, content) {
   });
 }
 
-module.exports = { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, resolveIssueArtifactPath, validateUploadSourcePath, withGuardedDirectory, readGuardedFile, writeGuardedFile, replaceGuardedFile, appendGuardedFile };
+module.exports = {
+  ASSET_SIZE_EXCEEDED,
+  lstatGuard,
+  normalizeGuardedPath,
+  resolveWorkspaceOrTmpPath,
+  resolveIssueArtifactPath,
+  validateUploadSourcePath,
+  withGuardedDirectory,
+  readGuardedFile,
+  writeGuardedFile,
+  replaceGuardedFile,
+  appendGuardedFile,
+};

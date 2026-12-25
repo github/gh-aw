@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { createServer, processReadBuffer, registerTool } from "./mcp_server_core.cjs";
 import { createHandlers } from "./safe_outputs_handlers.cjs";
 import { createAppendFunction } from "./safe_outputs_append.cjs";
@@ -37,7 +38,7 @@ describe("PR artifact MCP inputs", () => {
     expect(resolve({ ...fields, file: "report.md", attachments: ["figure.png"] })).toEqual({
       ...fields,
       content: "![🌐](figure.png)",
-      attachments: [{ name: "figure.png", data: png.toString("base64") }],
+      attachments: [{ name: "figure.png", data: png }],
     });
   });
 
@@ -49,7 +50,7 @@ describe("PR artifact MCP inputs", () => {
       { name: "Notes", artifact_type: "embedded_html", content: "<p>ok</p>" },
     ];
     expect(resolveCreatePullRequestArtifacts(artifacts, { max_artifacts: 2 }, root)).toEqual([
-      { name: "Report", content: "![Shot](shot.png)", attachments: [{ name: "shot.png", data: png.toString("base64") }] },
+      { name: "Report", content: "![Shot](shot.png)", attachments: [{ name: "shot.png", data: png }] },
       { name: "Notes", artifact_type: "embedded_html", content: "<p>ok</p>" },
     ]);
   });
@@ -91,7 +92,7 @@ describe("PR artifact MCP inputs", () => {
 
   it("accepts uppercase PNG extensions while applying the PNG policy", () => {
     fs.writeFileSync(local("figure.PNG"), png);
-    expect(resolvePullRequestArtifactFiles({ content: "![image](figure.PNG)", attachments: ["figure.PNG"] }, root, { allowed_extensions: [".png"] }).attachments).toEqual([{ name: "figure.PNG", data: png.toString("base64") }]);
+    expect(resolvePullRequestArtifactFiles({ content: "![image](figure.PNG)", attachments: ["figure.PNG"] }, root, { allowed_extensions: [".png"] }).attachments).toEqual([{ name: "figure.PNG", data: png }]);
   });
 
   it("limits UTF-8 bytes and local extensions before queuing reports", () => {
@@ -112,7 +113,10 @@ describe("PR artifact MCP inputs", () => {
     const input = { content: "![a](a.png) ![b](b.png) ![c](c.png) ![d](d.png)", attachments: ["a.png", "b.png", "c.png", "d.png"] };
     expect(resolvePullRequestArtifactFiles(input, root).attachments).toHaveLength(4);
     const pair = { content: "![a](a.png) ![b](b.png)", attachments: ["a.png", "b.png"] };
-    expect(() => resolvePullRequestArtifactFiles(pair, root, { max_attachments_size: png.length * 2 - 1 })).toThrow("remaining");
+    const policy = { max_attachments_size: png.length * 2 - 1 };
+    const expected = `PNG attachment b.png is ${png.length} bytes. Each image is limited to 524288 bytes; ${png.length - 1} bytes remain of the ${policy.max_attachments_size}-byte aggregate image limit. Resize or compress`;
+    expect(() => resolvePullRequestArtifactFiles(pair, root, policy)).toThrow(expected);
+    expect(() => resolveCreatePullRequestArtifacts([{ name: "Report", ...pair }], { max_artifacts: 1, artifact_policy: policy }, root)).toThrow(`artifacts[0]: ${expected}`);
     expect(resolvePullRequestArtifactFiles(pair, root, { max_attachments_size: png.length * 2 }).attachments).toHaveLength(2);
   });
 
@@ -121,10 +125,113 @@ describe("PR artifact MCP inputs", () => {
     fs.writeFileSync(local("large.png"), bytes);
     const input = { content: "![large](large.png)", attachments: ["large.png"] };
     const result = resolve(input, { max_attachments_size: 512 * 1024 });
-    expect(Buffer.from(result.attachments[0].data, "base64")).toEqual(bytes);
-    expect(() => resolve(input)).toThrow();
+    expect(result.attachments[0].data).toEqual(bytes);
+    expect(resolve(input).attachments).toHaveLength(1);
     fs.appendFileSync(local("large.png"), Buffer.alloc(1));
-    expect(() => resolve(input, { max_attachments_size: 512 * 1024 })).toThrow("within the remaining 524288 bytes");
+    expect(() => resolve(input)).toThrow("large.png is 524289 bytes. Each image is limited to 524288 bytes; 1048576 bytes remain of the 1048576-byte aggregate image limit. Resize or compress");
+  });
+
+  it("allows 1 MiB of images and rejects one byte over the aggregate budget", () => {
+    const half = Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]);
+    fs.writeFileSync(local("a.png"), half);
+    fs.writeFileSync(local("b.png"), half);
+    fs.writeFileSync(local("c.png"), png.subarray(0, 8));
+    const pair = { content: "report", attachments: ["a.png", "b.png"] };
+    expect(resolve(pair).attachments).toHaveLength(2);
+    fs.truncateSync(local("b.png"), half.length - 7);
+    expect(() => resolve({ ...pair, attachments: [...pair.attachments, "c.png"] })).toThrow("7 bytes remain of the 1048576-byte aggregate image limit");
+  });
+
+  it("does not mistake inaccessible PNGs for oversized images", () => {
+    fs.symlinkSync(local("missing.png"), local("link.png"));
+    for (const name of ["missing.png", "link.png"]) {
+      try {
+        resolve({ content: "report", attachments: [name] });
+        throw new Error("expected an unreadable file error");
+      } catch (error) {
+        expect(error.message).toContain("cannot read file");
+        expect(error.message).not.toContain("Resize or compress");
+      }
+    }
+  });
+
+  it("returns resize guidance from both MCP tools without appending or consuming quota", async () => {
+    fs.writeFileSync(local("large.png"), Buffer.concat([png, Buffer.alloc(1)]));
+    const load = createRequire(import.meta.url);
+    const filesPath = load.resolve("./pull_request_artifact_files.cjs");
+    const handlersPath = load.resolve("./safe_outputs_handlers.cjs");
+    const filesModule = load.cache[filesPath];
+    const previousFiles = filesModule.exports;
+    const previousHandlers = load.cache[handlersPath];
+    filesModule.exports = {
+      ...previousFiles,
+      resolvePullRequestArtifactFiles: (entry, unused, policy) => previousFiles.resolvePullRequestArtifactFiles(entry, root, policy),
+      resolveCreatePullRequestArtifacts: (artifacts, config) => previousFiles.resolveCreatePullRequestArtifacts(artifacts, config, root),
+    };
+    delete load.cache[handlersPath];
+    try {
+      const { createHandlers: createLocalHandlers } = load(handlersPath);
+      const append = vi.fn();
+      const policy = { max_attachments_size: png.length };
+      const config = { [type]: { max: 1, ...policy }, create_pull_request: { max: 1, max_artifacts: 1, artifact_policy: policy } };
+      const handlers = createLocalHandlers(createServer({ name: "safeoutputs", version: "1" }), append, config);
+      const definitions = load("./safe_outputs_tools.json").filter(definition => [type, "create_pull_request"].includes(definition.name));
+      const tools = Object.fromEntries(attachHandlers(definitions, handlers).map(tool => [tool.name, tool]));
+      const report = { name: "Report", content: "![large](large.png)", attachments: ["large.png"] };
+      for (const [tool, args] of [
+        [tools[type], report],
+        [tools.create_pull_request, { title: "Test", body: "Test", artifacts: [report] }],
+      ]) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const result = await tool.handler(args);
+          expect(result.isError).toBe(true);
+          expect(JSON.stringify(result)).toContain("Resize or compress");
+          expect(JSON.stringify(result)).toContain(`${png.length} bytes remain`);
+        }
+      }
+      expect(append).not.toHaveBeenCalled();
+      fs.writeFileSync(local("small.png"), png);
+      const stage = local("staged-images");
+      vi.stubEnv("GH_AW_PR_ARTIFACT_IMAGES_DIR", stage);
+      const valid = { name: "Report", content: "![image](small.png)", attachments: ["small.png"] };
+      append.mockImplementationOnce(() => {
+        throw new Error("queue rejected");
+      });
+      expect(() => tools[type].handler(valid)).toThrow("queue rejected");
+      expect(fs.existsSync(path.join(stage, "manifest.json"))).toBe(false);
+      expect(fs.readdirSync(path.join(stage, "images"))).toEqual([]);
+      append.mockClear();
+      expect((await tools[type].handler(valid)).isError).not.toBe(true);
+      expect(append).toHaveBeenCalledOnce();
+      const queued = append.mock.calls[0][0];
+      expect(queued.attachments[0]._issue_pr_image_bytes).toBe(png.length);
+      expect(queued.attachments[0]).not.toHaveProperty("data");
+      expect(fs.readFileSync(path.join(stage, "images", `${queued.attachments[0]._issue_pr_image_sha256}.png`))).toEqual(png);
+
+      const large = Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]);
+      fs.writeFileSync(local("one.png"), large);
+      large[large.length - 1] = 1;
+      fs.writeFileSync(local("two.png"), large);
+      vi.stubEnv("GH_AW_PR_ARTIFACT_IMAGES_DIR", local("queue-images"));
+      const queue = local("native-queue.jsonl");
+      const queuedHandlers = createLocalHandlers(createServer({ name: "safeoutputs", version: "1" }), createAppendFunction(queue), { [type]: { max: 3 } });
+      const [queuedTool] = attachHandlers(
+        definitions.filter(definition => definition.name === type),
+        queuedHandlers
+      );
+      for (const name of ["one.png", "two.png"]) expect((await queuedTool.handler({ name: "Report", content: `![image](${name})`, attachments: [name] })).isError).not.toBe(true);
+      const originalQueue = fs.readFileSync(queue, "utf8");
+      expect(originalQueue.length).toBeLessThan(4096);
+      expect(originalQueue).not.toContain(png.toString("base64"));
+      expect(() => queuedTool.handler(valid)).toThrow("0 bytes remain of the 1048576-byte aggregate budget. Resize or compress");
+      expect(fs.readFileSync(queue, "utf8")).toBe(originalQueue);
+      expect(fs.readdirSync(local("queue-images/images"))).toHaveLength(2);
+      expect(Object.keys(JSON.parse(fs.readFileSync(local("queue-images/manifest.json"), "utf8")).records)).toHaveLength(2);
+    } finally {
+      filesModule.exports = previousFiles;
+      if (previousHandlers) load.cache[handlersPath] = previousHandlers;
+      else delete load.cache[handlersPath];
+    }
   });
 
   it("rejects ambiguous, ill-formed, and oversized bodies", () => {
@@ -149,7 +256,7 @@ describe("PR artifact MCP inputs", () => {
     fs.writeFileSync(local("a.png"), png);
     fs.writeFileSync(local("b.png"), Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]));
     fs.writeFileSync(local("bad.png"), "not a PNG");
-    for (const attachments of [["a.png", "b.png"], ["bad.png"], ["a.png", "a.png"], ["../a.png"], [{ name: "a.png", data: "forged" }]]) {
+    for (const attachments of [["bad.png"], ["a.png", "a.png"], ["../a.png"], [{ name: "a.png", data: "forged" }]]) {
       expect(() => resolve({ content: "report", attachments })).toThrow();
     }
     expect(resolve({ content: "a".repeat(32768), attachments: ["b.png"] }, { max_attachments_size: 512 * 1024 }).attachments).toHaveLength(1);
@@ -197,5 +304,23 @@ describe("PR artifact MCP inputs", () => {
     const original = fs.readFileSync(queue, "utf8");
     expect(() => append({ type, content: "a".repeat(32768) })).toThrow("1 MiB");
     expect(fs.readFileSync(queue, "utf8")).toEqual(original);
+  });
+
+  it("counts raw PNG bytes across artifacts without charging base64 to the safe-output envelope", () => {
+    const queue = local("images.jsonl");
+    const append = createAppendFunction(queue);
+    const image = Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]);
+    const message = (name, bytes) => ({
+      type,
+      name,
+      content: "report",
+      attachments: [{ name: `${name}.png`, _issue_pr_image_ref: "aw_pr_image_000000000000000000000000", _issue_pr_image_sha256: "0".repeat(64), _issue_pr_image_bytes: bytes.length }],
+    });
+    append(message("a", image));
+    append(message("b", image));
+    expect(fs.statSync(queue).size).toBeLessThan(4096);
+    const original = fs.readFileSync(queue, "utf8");
+    expect(() => append(message("c", png))).toThrow("0 bytes remain of the 1048576-byte aggregate budget. Resize or compress");
+    expect(fs.readFileSync(queue, "utf8")).toBe(original);
   });
 });

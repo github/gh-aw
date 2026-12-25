@@ -4,9 +4,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { MAX_ATTACHMENT_BYTES, PNG_NAME } = require("./pull_request_artifact_limits.cjs");
+const { MAX_ATTACHMENT_BYTES, MAX_AGGREGATE_ATTACHMENT_BYTES, PNG_NAME, projectArtifactImages } = require("./pull_request_artifact_limits.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { readGuardedFile, replaceGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
+const { readGuardedFile, replaceGuardedFile, writeGuardedFile, withGuardedDirectory } = require("./symlink_guard.cjs");
 
 const ARTIFACT_DIR = "pr-artifact-images";
 const MANIFEST_NAME = "manifest.json";
@@ -31,24 +31,44 @@ function hasPullRequestImageReferences(items) {
   });
 }
 
+/** @param {Record<string, any>[]} items */
+function hasPullRequestImageAttachments(items) {
+  return items.some(item => {
+    const artifacts = item?.type === "create_pull_request_artifact" ? [item] : item?.type === "create_pull_request" && Array.isArray(item.artifacts) ? item.artifacts : [];
+    return artifacts.some(artifact => Array.isArray(artifact?.attachments) && artifact.attachments.length > 0);
+  });
+}
+
 /**
- * Replace only validated PR PNG bytes with references to content-addressed image files.
- * The report body and all other safe-output fields remain in the output stream.
+ * Stage native image bytes before appending the safe-output entry.
  * @param {Record<string, any>[]} items
  * @param {string} [dir]
- * @param {string} [rawOutputFile]
  */
-function stagePullRequestArtifactImages(items, dir = stagingDirFromEnv(), rawOutputFile) {
+function stagePullRequestArtifactImages(items, dir = stagingDirFromEnv()) {
   /** @type {Record<string, {sha256:string, bytes:number}>} */
-  const records = {};
+  const previous = fs.existsSync(path.join(dir, MANIFEST_NAME)) ? readManifest(dir) : null;
+  const records = { ...previous };
+  const created = [];
   let staged = false;
+  let manifestWritten = false;
+  let remaining = MAX_AGGREGATE_ATTACHMENT_BYTES;
+
+  function remove(directory, name) {
+    withGuardedDirectory(directory, false, guarded => fs.unlinkSync(path.join(guarded, name)));
+  }
+  function rollback() {
+    if (manifestWritten) {
+      if (previous) replaceGuardedFile(path.join(dir, MANIFEST_NAME), Buffer.from(JSON.stringify({ version: 1, records: previous })), { mode: 0o600, directoryMode: 0o700 });
+      else remove(dir, MANIFEST_NAME);
+    }
+    for (const name of created) remove(path.join(dir, "images"), name);
+  }
 
   function stageArtifact(artifact) {
     if (!artifact || typeof artifact !== "object" || !Object.hasOwn(artifact, "attachments")) return;
     if (!Array.isArray(artifact.attachments)) {
       throw new Error("PR artifact image staging requires a valid PNG attachments array");
     }
-    let remaining = MAX_ATTACHMENT_BYTES;
     const names = new Set();
     artifact.attachments = artifact.attachments.map(attachment => {
       if (
@@ -58,49 +78,55 @@ function stagePullRequestArtifactImages(items, dir = stagingDirFromEnv(), rawOut
         typeof attachment.name !== "string" ||
         !PNG_NAME.test(attachment.name) ||
         names.has(attachment.name) ||
-        typeof attachment.data !== "string" ||
+        !Buffer.isBuffer(attachment.data) ||
         Object.keys(attachment).length !== 2 ||
         IMAGE_REFERENCE_FIELDS.some(field => Object.hasOwn(attachment, field))
       ) {
-        throw new Error("PR artifact image staging requires distinct named PNG attachments with base64 data");
+        throw new Error("PR artifact image staging requires distinct named PNG attachments with native bytes");
       }
       names.add(attachment.name);
-      if (attachment.data.length > Math.ceil(MAX_ATTACHMENT_BYTES / 3) * 4) {
-        throw new Error(`PR artifact images exceed the ${MAX_ATTACHMENT_BYTES}-byte combined limit`);
+      if (attachment.data.length > MAX_ATTACHMENT_BYTES) {
+        throw new Error(`PR artifact image exceeds the ${MAX_ATTACHMENT_BYTES}-byte per-image limit`);
       }
-      const bytes = Buffer.from(attachment.data, "base64");
-      if (!bytes.length || bytes.toString("base64") !== attachment.data || !bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
-        throw new Error("PR artifact image staging requires valid base64 PNG data");
+      const bytes = attachment.data;
+      if (!bytes.length || !bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
+        throw new Error("PR artifact image staging requires valid PNG data");
       }
       remaining -= bytes.length;
-      if (remaining < 0) throw new Error(`PR artifact images exceed the ${MAX_ATTACHMENT_BYTES}-byte combined limit`);
+      if (remaining < 0) throw new Error(`PR artifact images exceed the ${MAX_AGGREGATE_ATTACHMENT_BYTES}-byte aggregate limit`);
 
       const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
       const ref = REF_PREFIX + crypto.randomBytes(12).toString("hex");
       records[ref] = { sha256, bytes: bytes.length };
       if (!Object.values(records).some(record => record.sha256 === sha256 && record !== records[ref])) {
-        writeGuardedFile(path.join(dir, "images", `${sha256}.png`), bytes, { mode: 0o600, directoryMode: 0o700 });
+        const name = `${sha256}.png`;
+        writeGuardedFile(path.join(dir, "images", name), bytes, { mode: 0o600, directoryMode: 0o700 });
+        created.push(name);
       }
       staged = true;
       return { name: attachment.name, _issue_pr_image_ref: ref, _issue_pr_image_sha256: sha256, _issue_pr_image_bytes: bytes.length };
     });
   }
 
-  for (const item of items) {
-    if (item?.type === "create_pull_request_artifact") {
-      stageArtifact(item);
-    } else if (item?.type === "create_pull_request" && Array.isArray(item.artifacts)) {
-      for (const artifact of item.artifacts) stageArtifact(artifact);
+  try {
+    for (const item of items) {
+      if (item?.type === "create_pull_request_artifact") {
+        stageArtifact(item);
+      } else if (item?.type === "create_pull_request" && Array.isArray(item.artifacts)) {
+        for (const artifact of item.artifacts) stageArtifact(artifact);
+      }
     }
+    if (staged) {
+      const manifest = Buffer.from(JSON.stringify({ version: 1, records }), "utf8");
+      if (previous) replaceGuardedFile(path.join(dir, MANIFEST_NAME), manifest, { mode: 0o600, directoryMode: 0o700 });
+      else writeGuardedFile(path.join(dir, MANIFEST_NAME), manifest, { mode: 0o600, directoryMode: 0o700 });
+      manifestWritten = true;
+    }
+    return { staged, rollback };
+  } catch (error) {
+    rollback();
+    throw error;
   }
-
-  if (staged) {
-    writeGuardedFile(path.join(dir, MANIFEST_NAME), Buffer.from(JSON.stringify({ version: 1, records }), "utf8"), { mode: 0o600, directoryMode: 0o700 });
-  }
-  if (rawOutputFile) {
-    replaceGuardedFile(rawOutputFile, items.map(item => JSON.stringify(item)).join("\n") + (items.length ? "\n" : ""), { mode: 0o600, directoryMode: 0o700 });
-  }
-  return staged;
 }
 
 /** @param {string} dir */
@@ -129,6 +155,7 @@ function rehydrateAttachment(attachment, records, dir) {
     !/^[a-f0-9]{64}$/.test(record.sha256) ||
     !Number.isSafeInteger(record.bytes) ||
     record.bytes < 1 ||
+    Object.keys(attachment).length !== 4 ||
     attachment._issue_pr_image_sha256 !== record.sha256 ||
     attachment._issue_pr_image_bytes !== record.bytes ||
     typeof attachment.name !== "string" ||
@@ -140,7 +167,7 @@ function rehydrateAttachment(attachment, records, dir) {
   if (bytes.length !== record.bytes || crypto.createHash("sha256").update(bytes).digest("hex") !== record.sha256 || !bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
     throw new Error("PR artifact image does not match its authorized digest and size");
   }
-  return { name: attachment.name, data: bytes.toString("base64") };
+  return { name: attachment.name, data: bytes };
 }
 
 /** @param {Record<string, any>[]} items @param {string} [dir] */
@@ -155,6 +182,34 @@ function rehydratePullRequestArtifactImages(items, dir = stagingDirFromEnv()) {
     else if (item?.type === "create_pull_request" && Array.isArray(item.artifacts)) item.artifacts.forEach(rehydrate);
   }
   return items;
+}
+
+/** @param {Record<string, any>[]} items @param {string} dir */
+function verifiedPullRequestArtifactImages(items, dir) {
+  if (!hasPullRequestImageAttachments(items)) return [];
+  projectArtifactImages(items);
+  for (const item of items) {
+    const artifacts = item?.type === "create_pull_request_artifact" ? [item] : item?.type === "create_pull_request" && Array.isArray(item.artifacts) ? item.artifacts : [];
+    for (const artifact of artifacts) {
+      if (Array.isArray(artifact?.attachments) && artifact.attachments.some(attachment => !hasReference(attachment))) {
+        throw new Error("PR artifact image is not staged as a verified reference");
+      }
+    }
+  }
+  const hydrated = rehydratePullRequestArtifactImages(structuredClone(items), dir);
+  const images = new Map();
+  for (const item of hydrated) {
+    const artifacts = item?.type === "create_pull_request_artifact" ? [item] : item?.type === "create_pull_request" && Array.isArray(item.artifacts) ? item.artifacts : [];
+    for (const artifact of artifacts) {
+      for (const attachment of Array.isArray(artifact?.attachments) ? artifact.attachments : []) {
+        if (!Buffer.isBuffer(attachment?.data)) throw new Error("PR artifact image is not staged as a verified reference");
+        const bytes = attachment.data;
+        const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+        images.set(sha256, { sha256, bytes });
+      }
+    }
+  }
+  return [...images.values()];
 }
 
 /** Fail closed by removing a payload-bearing raw output after a staging error. */
@@ -177,8 +232,10 @@ module.exports = {
   ARTIFACT_DIR,
   MANIFEST_NAME,
   hasPullRequestImageReferences,
+  hasPullRequestImageAttachments,
   stagePullRequestArtifactImages,
   rehydratePullRequestArtifactImages,
+  verifiedPullRequestArtifactImages,
   rehydratePullRequestItemFromDisk,
   readManifest,
   clearRawPullRequestOutput,

@@ -7,6 +7,8 @@ const path = require("node:path");
 const { CATEGORIES } = require("./threat_report_result.cjs");
 const { supervise } = require("./threat_supervision.cjs");
 const { prepareGoogleDetector } = require("./threat_google.cjs");
+/** @type {string[]} */
+const noImages = [];
 
 function quote(value) {
   return "'" + value.replaceAll("'", "'\"'\"'") + "'";
@@ -44,7 +46,7 @@ function stageConfigFiles(configFiles, cwd) {
   }
 }
 
-function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
+function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns, images) {
   const args = [...(launch.args || [])];
   const { convention, model, provider } = launch;
   const direct = launch.mode === "direct";
@@ -71,6 +73,7 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
       return args;
     case "copilot": {
       args.push("--log-level", "all", "--disable-builtin-mcps", "--no-ask-user");
+      for (const image of images) args.push("--attachment", image);
       if (artifactsDir) args.push("--add-dir", artifactsDir, "--allow-tool", `read(${artifactsDir}/**)`);
       if (sink) {
         args.push("--add-dir", path.dirname(sink), "--allow-tool", `write(${env.THREAT_DETECTION_REASONS_FILE})`, "--allow-tool", "shell(threat_detection_result:*)");
@@ -103,6 +106,7 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
       break;
     case "codex":
       args.push("exec");
+      for (const image of images) args.push("--image", image);
       if (model) args.push("-c", `model=${model}`);
       if (provider) args.push("-c", `model_provider=${provider}`);
       args.push("-c", "web_search=disabled", "--skip-git-repo-check");
@@ -148,7 +152,7 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
  * The caller owns the sink and must validate it even on timeout/nonzero exit.
  * Subprocess output is untrusted; never forward it as workflow commands.
  */
-async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, maxTurns = 0, timeoutMs = 0, signal }) {
+async function runHarness({ launch, prompt, artifactsDir, images = noImages, sink, eligibility, maxTurns = 0, timeoutMs = 0, signal }) {
   if (signal?.aborted) return { timedOut: false, cancelled: true, exitCode: null, error: new Error("engine cancelled") };
   let dir;
   try {
@@ -157,6 +161,10 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
     if (launch.mode !== undefined && !["harness", "direct"].includes(launch.mode)) throw new Error("Expected launch.mode to be harness or direct");
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "threat-harness-"));
     const env = { ...process.env, ...launch.env };
+    if (!Array.isArray(images) || images.some(image => typeof image !== "string" || !path.isAbsolute(image))) throw new Error("Expected absolute detector image paths");
+    if (images.length && (!["copilot", "codex"].includes(launch.convention) || (launch.convention === "copilot" && env.COPILOT_SDK_URI))) {
+      throw new Error(`Image threat detection is not supported by the ${launch.convention} detector in this configuration`);
+    }
     const workspace = path.join(dir, "workspace");
     fs.mkdirSync(workspace, { mode: 0o700 });
     if (["imported", "gemini", "agy"].includes(launch.convention)) {
@@ -209,7 +217,7 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
     const promptFile = path.join(dir, "prompt.txt");
     if (launch.mode !== "direct") fs.writeFileSync(promptFile, prompt, { mode: 0o600, flag: "wx" });
     if (["gemini", "agy"].includes(launch.convention)) prepareGoogleDetector(launch.convention, env, workspace, artifactsDir, sink);
-    const args = launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns);
+    const args = launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns, images);
     return await supervise({ launch, args, env, prompt, sink, timeoutMs, signal });
   } catch (error) {
     return { timedOut: false, cancelled: false, exitCode: null, error };

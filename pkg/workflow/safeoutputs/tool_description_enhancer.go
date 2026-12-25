@@ -541,7 +541,7 @@ func createPullRequestArtifactConstraints(cfg *model.CreatePullRequestArtifactCo
 		appendTargetConstraint(constraints, config.Target)
 		appendMaxConstraint(constraints, config.Max, "Maximum %d artifact(s) can be created.")
 		*constraints = append(*constraints, "Allowed artifact types: "+strings.Join(config.AllowedTypes, ", ")+".")
-		*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes. PNG attachments have no count limit and must total at most %d bytes.", config.MaxSize, config.MaxAttachmentsSize))
+		*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes. PNG attachments have no count limit, must be at most 524288 bytes each, and must total at most %d bytes; all PR artifact images in the output share a 1048576-byte budget.", config.MaxSize, config.MaxAttachmentsSize))
 		if slices.Contains(config.AllowedTypes, "generic") {
 			*constraints = append(*constraints, "For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png).")
 		}

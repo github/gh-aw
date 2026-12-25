@@ -2,7 +2,6 @@
 // @safe-outputs-exempt SEC-005: "target_repo" is only a scalar aw_info.json field copied into read-only threat-detection context; it is never used to select a repository, make API calls, or perform cross-repo writes.
 const fs = require("node:fs");
 const path = require("node:path");
-const { createHash } = require("node:crypto");
 const bundleReader = require("./threat_bundle_diff.cjs");
 const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
 const { MAX_MESSAGE_BYTES } = require("./pull_request_artifact_limits.cjs");
@@ -10,7 +9,7 @@ const fileLimit = 512 * 1024;
 const preparationLimit = 1024 * 1024;
 const artifactEvidenceLimit = 64 * 1024;
 const entryLimit = 256;
-const { hasPullRequestImageReferences } = require("./pull_request_artifact_image_staging.cjs");
+const { hasPullRequestImageAttachments, verifiedPullRequestArtifactImages } = require("./pull_request_artifact_image_staging.cjs");
 
 const labels = {
   prompt: "aw-prompts/prompt.txt",
@@ -98,10 +97,7 @@ function projectArtifactEvidence(parsed) {
         delete attachment._issue_pr_image_bytes;
         continue;
       }
-      if (typeof attachment.data !== "string") continue;
-      const bytes = Buffer.from(attachment.data, "base64");
-      if (bytes.toString("base64") !== attachment.data || !bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) continue;
-      attachment.data = { sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
+      if (Object.hasOwn(attachment, "data")) attachment.data = "[invalid image data]";
     }
   }
   for (const item of parsed.items) {
@@ -346,13 +342,21 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
   let hasIssueArtifacts = false;
   let requireArtifactEvidence = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true";
   let outputEvidence;
+  let images = [];
   if (output.error) warn("agent_output", `Agent output at ${output.path} could not be read: ${output.error}.`);
   else if (!output.path) warn("agent_output", `Missing agent output file at ${path.join(dir, "agent_output.json")}. Detection will run without the agent's structured output.`);
   else if (!output.size) warn("agent_output", `Agent output file at ${output.path} is empty. Detection will run without the agent's structured output.`);
   else {
     try {
       const parsed = JSON.parse(output.content);
-      if (Array.isArray(parsed?.items) && hasPullRequestImageReferences(parsed.items)) requireArtifactEvidence = true;
+      if (Array.isArray(parsed?.items) && hasPullRequestImageAttachments(parsed.items)) {
+        requireArtifactEvidence = true;
+        try {
+          images = verifiedPullRequestArtifactImages(parsed.items, path.join(dir, "pr-artifact-images")).map(image => path.join(dir, "pr-artifact-images", "images", `${image.sha256}.png`));
+        } catch (error) {
+          warn("agent_output", `Unable to verify staged PR images for threat detection: ${error.message}`);
+        }
+      }
       hasIssueArtifacts =
         Array.isArray(parsed?.items) && parsed.items.some(item => item?.type === "create_issue_artifact" || (["create_issue", "update_issue"].includes(item?.type) && Array.isArray(item.artifacts) && item.artifacts.length > 0));
       hasPullRequestArtifacts =
@@ -379,6 +383,7 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
     inputs,
     outputSize: output.size,
     outputEvidence,
+    images,
     requireArtifactEvidence,
     hasPullRequestArtifacts,
     hasIssueArtifacts,

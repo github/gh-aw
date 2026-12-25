@@ -9,6 +9,7 @@ import { extractInputs } from "./threat_static.cjs";
 import { createRequire } from "node:module";
 const bundleReader = createRequire(import.meta.url)("./threat_bundle_diff.cjs");
 const { compareDiff } = createRequire(import.meta.url)("./threat_npm_lockfile.cjs");
+const { stagePullRequestArtifactImages } = createRequire(import.meta.url)("./pull_request_artifact_image_staging.cjs");
 
 describe("pinned static analysis", () => {
   it("aligns rendered regions to template boundaries without treating template words as runtime input", () => {
@@ -51,6 +52,7 @@ describe("assessment preparation", () => {
   }
   const prepare = opts => prepareAssessment({ artifactsDir: dir, ...opts });
   const evidence = result => JSON.parse(result.prompt.split("\n").at(-1));
+  const stageImages = items => stagePullRequestArtifactImages(items, path.join(dir, "pr-artifact-images"));
   beforeEach(() => {
     dir = fs.mkdtempSync(path.resolve(".threat-assessment-"));
     write("aw-prompts/prompt.txt", "Static content");
@@ -207,9 +209,10 @@ describe("assessment preparation", () => {
   it("allows reporting injection from PR artifacts even with a static workflow and no patch", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     const items = [
-      { type: "create_pull_request_artifact", name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: "iVBORw0KGgo=" }] },
+      { type: "create_pull_request_artifact", name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: Buffer.from("89504e470d0a1a0a", "hex") }] },
       { type: "create_pull_request_artifact", name: "Report", artifact_type: "embedded_html", content: "<p>Untrusted report text</p>" },
     ];
+    stageImages(items);
     write("agent_output.json", JSON.stringify({ items }));
     const result = prepare();
     expect(result.eligibility).toEqual({ prompt_injection: true, secret_leak: true, malicious_patch: false });
@@ -238,20 +241,27 @@ describe("assessment preparation", () => {
 
   it("prepares bounded text and image digests for standalone and inline artifacts", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
-    const image = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(512 * 1024 - 8)]).toString("base64");
+    const image = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(512 * 1024 - 8)]);
     const visual = { name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: image }] };
     const items = [
       { type: "create_pull_request_artifact", ...visual },
-      { type: "create_pull_request", artifacts: [{ name: "Inline", content: "hello", attachments: [{ name: "small.png", data: "iVBORw0KGgo=" }] }] },
+      { type: "create_pull_request", artifacts: [{ name: "Inline", content: "hello", attachments: [{ name: "small.png", data: Buffer.from("89504e470d0a1a0a", "hex") }] }] },
     ];
+    stageImages(items);
     write("agent_output.json", JSON.stringify({ items }));
     const result = prepare();
     const projected = evidence(result).AGENT_OUTPUT.items;
-    expect(projected[0]).toMatchObject({ name: "Visual", content: visual.content, attachments: [{ name: "after.png", data: { bytes: 512 * 1024, sha256: createHash("sha256").update(Buffer.from(image, "base64")).digest("hex") } }] });
+    expect(projected[0]).toMatchObject({ name: "Visual", content: visual.content, attachments: [{ name: "after.png", data: { bytes: 512 * 1024, sha256: createHash("sha256").update(image).digest("hex") } }] });
     expect(projected[1].artifacts[0].attachments[0].data).toEqual({ bytes: 8, sha256: expect.any(String) });
-    expect(result.prompt).not.toContain(image);
-    expect(result.prompt).toContain("image bytes and pixels are not examined");
-    expect(result.prompt).toContain("do not submit a clean verdict");
+    expect(result.prompt).not.toContain(image.toString("base64"));
+    expect(result.prompt).toContain("Inspect all images attached to this user message");
+    expect(result.images).toHaveLength(2);
+    expect(result.prompt).toContain("Do not submit a clean verdict");
+  });
+
+  it("rejects unstaged inline image bytes instead of treating metadata as image inspection", () => {
+    write("agent_output.json", JSON.stringify({ items: [{ type: "create_pull_request_artifact", attachments: [{ name: "image.png", data: "iVBORw0KGgo=" }] }] }));
+    expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
   it("does not hide oversized unrecognized attachment data or escaped text", () => {

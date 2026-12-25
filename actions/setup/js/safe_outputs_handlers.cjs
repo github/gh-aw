@@ -549,7 +549,14 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     }
     const type = entry?.type;
     if (type) enforcePerTypeMax(type);
-    submissions.append(entry, appendSafeOutput);
+    const { hasPullRequestImageAttachments, stagePullRequestArtifactImages } = require("./pull_request_artifact_image_staging.cjs");
+    const stagedImages = hasPullRequestImageAttachments([entry]) ? stagePullRequestArtifactImages([entry]) : null;
+    try {
+      submissions.append(entry, appendSafeOutput);
+    } catch (error) {
+      stagedImages?.rollback();
+      throw error;
+    }
     if (type === "create_pull_request" && entry.transport_artifact_id) retainedTransportIds.add(entry.transport_artifact_id);
     if (type) operationCounts.set(scopedKey(type), (operationCounts.get(scopedKey(type)) || 0) + 1);
   };

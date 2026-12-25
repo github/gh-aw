@@ -734,7 +734,7 @@ jobs:
             {
               "description_suffixes": {
                 "add_comment": " CONSTRAINTS: Maximum 1 comment(s) can be added. Supports reply_to_id for discussion threading.",
-                "create_pull_request_artifact": " CONSTRAINTS: Target: triggering. Maximum 1 artifact(s) can be created. Allowed artifact types: generic. Maximum artifact body size: 24576 UTF-8 bytes. PNG attachments have no count limit and must total at most 524288 bytes. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png)."
+                "create_pull_request_artifact": " CONSTRAINTS: Target: triggering. Maximum 1 artifact(s) can be created. Allowed artifact types: generic. Maximum artifact body size: 24576 UTF-8 bytes. PNG attachments have no count limit, must be at most 524288 bytes each, and must total at most 524288 bytes; all PR artifact images in the output share a 1048576-byte budget. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png)."
               },
               "repo_params": {},
               "dynamic_tools": [],
@@ -1998,6 +1998,13 @@ jobs:
           if [ -f "/tmp/gh-aw/agent_output.json" ]; then
             echo "GH_AW_AGENT_OUTPUT=/tmp/gh-aw/agent_output.json" >> "$GITHUB_OUTPUT"
           fi
+      - name: Download PR artifact images
+        if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'create_pull_request_artifact') && needs.agent.outputs.pr_artifact_images_requested == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: safe-outputs-pr-artifact-images
+          path: ${{ runner.temp }}/gh-aw/safeoutputs/pr-artifact-images/
       - name: Clear agent token usage
         if: always()
         run: rm -f /tmp/gh-aw/agent_usage.json
@@ -2097,8 +2104,13 @@ jobs:
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         env:
           ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps.download-detection-activation.outcome }}
+          GH_AW_DETECTION_PR_IMAGES_REQUESTED: ${{ needs.agent.outputs.pr_artifact_images_requested }}
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
+
+          if [[ "$GH_AW_DETECTION_PR_IMAGES_REQUESTED" == "true" ]]; then
+            "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_detection_images.cjs" "/tmp/gh-aw/agent_output.json" "${RUNNER_TEMP}/gh-aw/safeoutputs/pr-artifact-images" "/tmp/gh-aw/threat-detection-inputs/pr-artifact-images"
+          fi
       - name: Install AWF binary
         id: detection_awf_install
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.3 --rootless

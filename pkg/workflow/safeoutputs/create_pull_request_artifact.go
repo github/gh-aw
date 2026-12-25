@@ -8,7 +8,7 @@ import (
 )
 
 const maxPRArtifactBytes = 32 * 1024
-const maxPRArtifactAttachmentBytes = 512 * 1024
+const maxPRArtifactAttachmentBytes = 1024 * 1024
 
 func parsePRArtifactSize(config map[string]any, key string, maximum int) (int, error) {
 	value, configured := config[key]
@@ -36,7 +36,7 @@ func defaultCreatePullRequestArtifactConfig() *model.CreatePullRequestArtifactCo
 		Target:             "triggering",
 		AllowedTypes:       []string{"generic", "embedded_html"},
 		MaxSize:            maxPRArtifactBytes,
-		MaxAttachmentsSize: maxPRArtifactBytes,
+		MaxAttachmentsSize: maxPRArtifactAttachmentBytes,
 	}
 }
 

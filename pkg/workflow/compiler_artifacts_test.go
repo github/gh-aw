@@ -691,6 +691,11 @@ Body.
 	assert.Less(t, strings.Index(agentJob, "id: copy_safe_outputs"), strings.Index(agentJob, "- name: Upload PR artifact images"))
 	assert.Contains(t, extractWorkflowStepByName(t, lockYAML, "Copy Safe Outputs"), "steps.collect_output.outcome == 'success'")
 	assert.NotContains(t, extractWorkflowStepByName(t, lockYAML, "Copy Safe Outputs"), "|| true")
+	detectionJob := extractJobSection(lockYAML, string(constants.DetectionJobName))
+	assert.Contains(t, detectionJob, "safe-outputs-pr-artifact-images")
+	assert.Contains(t, detectionJob, "needs.agent.outputs.pr_artifact_images_requested == 'true'")
+	assert.Less(t, strings.Index(detectionJob, "- name: Download PR artifact images"), strings.Index(detectionJob, "- name: Prepare threat detection files"))
+	assert.Contains(t, detectionJob, "stage_detection_images.cjs")
 
 	uploadSection := extractWorkflowStepByName(t, lockYAML, "Upload agent output fallback artifact")
 	assert.Contains(t, uploadSection, "if: always() && steps.redact_secrets.outcome == 'success'")
