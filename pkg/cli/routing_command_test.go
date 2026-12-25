@@ -185,7 +185,7 @@ func TestRoutingStatusIgnoresRetiredFieldsWithoutChangingGrades(t *testing.T) {
 	assert.Equal(t, 1, status.Window.ExcusedEnvironment)
 	assert.Equal(t, "lower_effort", status.LatestSelectionReason)
 	require.NotNil(t, status.Window.Records[0].Credits)
-	assert.Equal(t, 12.5, *status.Window.Records[0].Credits)
+	assert.InDelta(t, 12.5, *status.Window.Records[0].Credits, 1e-12)
 	assert.NotContains(t, data.String(), `"observations"`)
 	assert.NotContains(t, data.String(), "probe")
 	require.NoError(t, printRoutingStatus(&text, status))
