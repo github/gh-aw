@@ -637,12 +637,14 @@
               },
               "file": {
                 "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
                 "description": "Basename of a generated UTF-8 report directly under /tmp/gh-aw/agent. Respect max-size and allowed-extensions."
               },
               "attachments": {
                 "type": "array",
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\\.[Pp][Nn][Gg]$"
                 },
                 "uniqueItems": true,
                 "description": "Markdown only: generated PNG basenames under /tmp/gh-aw/agent. Each PNG must be at most 512 KiB, within the configured per-report limit and the 1 MiB run-wide PNG budget. Resize or compress larger images; do not send base64. Reference each as ![description](filename.png)."
@@ -2408,7 +2410,6 @@
     "inputSchema": {
       "type": "object",
       "required": ["name"],
-      "oneOf": [{ "required": ["content"] }, { "required": ["file"] }],
       "properties": {
         "name": {
           "type": "string",
@@ -2423,10 +2424,10 @@
           "description": "Markdown or self-contained HTML. Use details/summary for interaction, without scripts, attributes or external resources."
         },
         "content": { "type": "string", "minLength": 1, "maxLength": 32768, "description": "Complete UTF-8 report within max-size, including final attachment URLs." },
-        "file": { "type": "string", "description": "Basename of a generated UTF-8 report directly under /tmp/gh-aw/agent. Respect max-size and allowed-extensions." },
+        "file": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", "description": "Basename of a generated UTF-8 report directly under /tmp/gh-aw/agent. Respect max-size and allowed-extensions." },
         "attachments": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\\.[Pp][Nn][Gg]$" },
           "uniqueItems": true,
           "description": "Markdown only: generated PNG basenames under /tmp/gh-aw/agent. Each PNG must be at most 512 KiB, within the configured per-report limit and the 1 MiB run-wide PNG budget. Resize or compress larger images; do not send base64. Reference each as ![description](filename.png)."
         },

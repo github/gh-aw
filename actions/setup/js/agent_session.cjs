@@ -162,6 +162,7 @@ function redactArtifactToolCalls(events) {
   /** @param {any} value @param {boolean} collect @param {any} inherited @returns {any} */
   function visit(value, collect, inherited) {
     if (!value || typeof value !== "object") return value;
+    if (value.type === "session.collection_warning") return value;
     const scope = scopeFor(value, inherited);
     const name = value.mcpToolName ?? value.toolName ?? value.tool_name ?? value.function?.name ?? value.toolDescription?.name ?? (value.type || value.arguments || value.input ? value.name : undefined);
     const id = value.toolCallId ?? value.tool_call_id ?? value.tool_use_id ?? value.call_id ?? value.id;

@@ -51,10 +51,14 @@ describe("create_issue_artifact", () => {
   it("advertises distinct issue and PR artifact inputs for standalone and inline tools", () => {
     const properties = name => tools.find(tool => tool.name === name).inputSchema.properties;
     const ajv = new Ajv({ strict: false });
-    const validateIssue = ajv.compile(properties("create_issue_artifact").artifact);
     const issue = { name: "Plan", type: "plan", body: "Details" };
-    expect(validateIssue(issue)).toBe(true);
-    expect(validateIssue({ ...issue, attachments: ["chart.png"] })).toBe(false);
+    for (const schema of [properties("create_issue_artifact").artifact, properties("create_issue").artifacts.items, properties("update_issue").artifacts.items]) {
+      const validate = ajv.compile(schema);
+      expect(validate(issue)).toBe(true);
+      for (const invalid of [{ artifact_type: "generic" }, { content: "PR text" }, { file: "report.md" }, { attachments: ["chart.png"] }]) {
+        expect(validate({ ...issue, ...invalid })).toBe(false);
+      }
+    }
 
     const validateStandalonePR = ajv.compile(tools.find(tool => tool.name === "create_pull_request_artifact").inputSchema);
     const validateInlinePR = ajv.compile(properties("create_pull_request").artifacts.items);
@@ -62,10 +66,16 @@ describe("create_issue_artifact", () => {
       const pr = { name: "Evidence", content: "![Chart](chart.png)", attachments: ["chart.png"] };
       expect(validate(pr)).toBe(true);
       expect(validate({ name: pr.name, file: "report.md" })).toBe(true);
-      expect(validate({ name: pr.name })).toBe(false);
-      expect(validate({ ...pr, file: "report.md" })).toBe(false);
-      expect(validate(issue)).toBe(false);
+      expect(validate({ name: pr.name, file: "/tmp/gh-aw/agent/report.md" })).toBe(false);
+      expect(validate({ ...pr, attachments: ["images/chart.png"] })).toBe(false);
+      expect(validate({ ...pr, attachments: ["chart.jpg"] })).toBe(false);
+      expect(validate({ ...pr, attachments: ["chart.PNG"] })).toBe(true);
+      for (const invalid of [{ type: "plan" }, { body: "Issue text" }, { path: "/tmp/gh-aw/agent/report.md" }]) {
+        expect(validate({ ...pr, ...invalid })).toBe(false);
+      }
     }
+    expect(validateInlinePR({ name: "Evidence" })).toBe(false);
+    expect(validateInlinePR({ name: "Evidence", content: "Report", file: "report.md" })).toBe(false);
   });
 
   it("uses the configured Actions token client for issue verification and publication", async () => {
