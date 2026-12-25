@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -167,7 +169,7 @@ func copyIncludeDependenciesFromPackageWithForceAtRoot(dependencies []IncludeDep
 		// Check if target file already exists
 		info, err := root.Lstat(dep.TargetPath)
 		fileExists := err == nil
-		if err != nil && !os.IsNotExist(err) {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("failed to inspect include file %s: %w", targetPath, err)
 		}
 		if fileExists && info.Mode()&os.ModeSymlink != 0 {
