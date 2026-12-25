@@ -15,8 +15,7 @@
  * another writer moved the branch.
  */
 
-const { ERR_VALIDATION } = require("./error_codes.cjs");
-const { STATE_FILE, STATE_VERSION, UNEXPLAINED_WINDOW, hasRetiredUnexplainedUnverified, isValidUnexplainedWindow } = require("./routing_history_contract.cjs");
+const { STATE_VERSION, UNEXPLAINED_WINDOW, isValidUnexplainedWindow } = require("./routing_history_contract.cjs");
 const { isSavedConclusion } = require("./routing_save_guard.cjs");
 
 const DAY_SECONDS = 86400;
@@ -42,7 +41,7 @@ const ATTRIBUTION_LOSS_SKIPS = new Set(["unknown_evidence", "pair_mismatch"]);
  * @typedef {{ incumbent: string | null, seq: number, pairs: Record<string, PairRecord>, last_failure?: LastFailure & {at: string} }} ScopeRecord
  * @typedef {{ runs: number[], charged: number[] }} UnexplainedWindow
  * @typedef {{ v: number, workflow: string, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, unexplained_window?: UnexplainedWindow, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
- * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, limit?: LastFailure["limit"], unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, observations?: Record<string, string>, errors?: string[] }} RunLine
+ * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, limit?: LastFailure["limit"], unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, errors?: string[] }} RunLine
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
  * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], resolved?: number[] }} ReconciliationCoverage
@@ -355,16 +354,11 @@ function validRunNumbers(values, minExclusive) {
 }
 
 /**
- * Initialize mutable window sets from persisted state, failing closed if a persisted
- * `unexplained_window` still carries the retired `unverified` key.
  * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
  */
 function initUnexplainedWindow(state) {
   const reset = state.reset_after_run;
   const raw = state.unexplained_window;
-  if (hasRetiredUnexplainedUnverified(raw)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} contains retired unexplained_window.unverified`);
-  }
   const runs = validRunNumbers(raw?.runs, reset);
   /** @type {Set<number>} */
   const charged = new Set();

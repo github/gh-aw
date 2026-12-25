@@ -524,7 +524,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
   });
 
   it.each([
-    ["retired key", { unexplained_window: { runs: [], charged: [], unverified: [] } }, "retired unexplained_window.unverified; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state"],
     ["malformed window", { unexplained_window: { runs: "bad", charged: [] } }, "invalid unexplained_window; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state"],
     ["invalid generation", { generation: { hash: "", since_run: 1 } }, "state.json has an invalid generation fence"],
   ])("returns the specific validation diagnostic for %s", async (_name, patch, error) => {
@@ -1483,7 +1482,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     }
   });
 
-  it("validates unexplained_window invariants and tally agreement, fails closed on retired unverified keys, and resumes exploration once unexplained drops below 2", () => {
+  it("validates unexplained_window and resumes exploration once unexplained drops below 2", () => {
     const valid = {
       ...emptyState("triage"),
       generation: { hash: GEN_A, since_run: 1 },
@@ -1496,31 +1495,13 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         charged: [31],
       },
     };
-    const retiredUnverified = {
-      ...emptyState("triage"),
-      generation: { hash: GEN_A, since_run: 1 },
-      last_run: 55,
-      reconciled_through: 55,
-      unresolved_runs: [],
-      unexplained: 2,
-      unexplained_window: {
-        runs: [51, 52, 54, 55],
-        charged: [52],
-        unverified: [53],
-      },
-    };
     expect(persistedStateValidationError(valid, "triage")).toBeNull();
     expect(persistedStateValidationError({ ...valid, unexplained_window: undefined }, "triage")).toBeNull();
     expect(persistedStateValidationError({ ...valid, unexplained: 2 }, "triage")).toBeNull();
     const invalidWindow = "invalid unexplained_window; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state";
-    const retiredWindow = "retired unexplained_window.unverified; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state";
     expect(persistedStateValidationError({ ...valid, last_run: 100, unexplained: 2, unexplained_window: { runs: "bad", charged: [99, 100] } }, "triage")).toBe(invalidWindow);
     // Tally mismatch: charged has 2 runs while unexplained claims 0.
     expect(persistedStateValidationError({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).toBe(invalidWindow);
-    // Retired unexplained_window.unverified key fails closed (non-empty, empty, or null).
-    expect(persistedStateValidationError(retiredUnverified, "triage")).toBe(retiredWindow);
-    expect(persistedStateValidationError({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: [] } }, "triage")).toBe(retiredWindow);
-    expect(persistedStateValidationError({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: null } }, "triage")).toBe(retiredWindow);
     // Charged entry not in runs.
     expect(persistedStateValidationError({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).toBe(invalidWindow);
     // Exceeds 50-run window bound.
@@ -1549,13 +1530,9 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     const active = { ...valid, unexplained: 2, unexplained_window: { runs: valid.unexplained_window.runs, charged: [42, 51] } };
     expect(buildSummary({ state: active, run: legacyRun, level: "balanced" }).explore).toMatchObject({ allowed: false, reason: "unexplained_runs" });
 
-    expect(() =>
-      buildSummary({
-        state: retiredUnverified,
-        run: { workflow: "triage", run: { id: "5600", number: 56, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" },
-        level: "balanced",
-      })
-    ).toThrow(/retired unexplained_window\.unverified/);
+    const extra = { ...valid, unexplained_window: { ...valid.unexplained_window, unverified: [50, 51] } };
+    expect(persistedStateValidationError(extra, "triage")).toBeNull();
+    expect(buildSummary({ state: extra, run: legacyRun, level: "balanced" }).explore).toEqual(resumed.explore);
   });
 
   it.each(["last_run", "reset_after_run", "unexplained"])("rejects invalid %s values", field => {

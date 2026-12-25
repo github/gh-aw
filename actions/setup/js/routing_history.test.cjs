@@ -1239,7 +1239,7 @@ describe("10-run sliding unexplained-run window", () => {
     expect(res.state.scopes[SCOPE].pairs[PAIR].history.length).toBe(9);
   });
 
-  it("tracks all eligible runs uniformly across edits and pull_request_target, fails closed on retired unverified keys, and ignores late reconciliation older than the newest 10", () => {
+  it("tracks all eligible runs uniformly across edits and pull_request_target and ignores late reconciliation older than the newest 10", () => {
     let state = emptyState("triage");
     let runs = [];
     // Seed 2 charges (#40, #41) -> paused, then recover across a prompt edit at #46 and clean reconciled runs.
@@ -1308,23 +1308,6 @@ describe("10-run sliding unexplained-run window", () => {
       runs: Array.from({ length: 10 }, (_, i) => 142 + i),
       charged: [145],
     });
-
-    // Persisted unexplained_window carrying the retired `unverified` key fails closed instead of silently dropping charges.
-    const retiredUnverified = {
-      ...emptyState("triage"),
-      generation: { hash: GEN1, since_run: 1 },
-      reset_after_run: 1,
-      last_run: 51,
-      reconciled_through: 51,
-      unresolved_runs: [],
-      unexplained: 2,
-      unexplained_window: {
-        runs: Array.from({ length: 50 }, (_, i) => 2 + i),
-        charged: [2],
-        unverified: [52],
-      },
-    };
-    expect(() => applyRun(retiredUnverified, [], makeRun(53))).toThrow(/retired unexplained_window\.unverified/);
   });
 
   it("starts a fresh window on upgrade without discarding learned history or verified save coverage", () => {

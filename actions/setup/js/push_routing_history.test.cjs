@@ -511,16 +511,14 @@ describe("push_routing_history saves", () => {
       expect(state.scopes["copilot/cost/shared"]).toBeUndefined();
     }
     const rendered = global.core.summary.addRaw.mock.calls.at(-1)[0];
+    expect(line).not.toHaveProperty("observations");
+    expect(rendered).not.toContain("Observations");
+    expect(rendered).not.toContain("PRIVATE TRACE");
+    expect(remoteFile(remote, "state.json")).not.toContain("observations");
     if (summary) {
       expect(rendered).toContain(summary);
-      expect(line.observations).toEqual(outcome === "success" ? observations : failureObservations);
-      for (const [name, answer] of Object.entries(line.observations)) expect(rendered.split(`${name}: ${answer}`)).toHaveLength(2);
-      expect(rendered).not.toContain("PRIVATE TRACE");
-      expect(remoteFile(remote, "state.json")).not.toContain("observations");
     } else {
-      expect(line).not.toHaveProperty("observations");
       expect(rendered).not.toContain("Routing judge:");
-      expect(rendered).not.toContain("Observations");
     }
     if (outcome === "failure") expect(rendered).toContain("not counted (environment_failure)");
   });
@@ -546,16 +544,21 @@ describe("push_routing_history saves", () => {
     expect(global.core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining(`Last failure: \`${PAIR}\`, limit: ${limit ?? "none"}, repeated: no`));
   });
 
-  it("does not borrow observations from another run, attempt or superseded answer", () => {
+  it("does not borrow a limit from another run, attempt or superseded answer", () => {
     const run = { id: "9001", attempt: 1 };
-    const result = { type: "eval.result", data: { id: "routing_environment", answer: "YES", runId: run.id, observations }, provenance: { component: "eval", phase: "evals" } };
-    const evidence = (...events) => extractSessionEvidence([{ type: "routing.observation", data: { outcome: "failure" }, provenance: { component: "collector", phase: "conclusion" } }, ...events], { run, warn: global.core.warning });
-    expect(evidence(result).observations).toEqual(observations);
+    const result = { type: "eval.result", data: { id: "routing_environment", answer: "NO", runId: run.id, recordedLimit: "credits", observations }, provenance: { component: "eval", phase: "evals" } };
+    const session = fs
+      .readFileSync(sessionFile("limit", "failure", { number: 1 }), "utf8")
+      .trim()
+      .split("\n")
+      .map(JSON.parse);
+    const evidence = (...events) => extractSessionEvidence([...session, ...events], { run, warn: global.core.warning });
+    expect(evidence(result).limit).toBe("credits");
     const otherAttempt = { type: "workflow.info", data: { runId: run.id, runAttempt: 2 }, provenance: { component: "workflow", phase: "activation" } };
-    const legacy = { ...result, data: { ...result.data, observations: undefined } };
+    const legacy = { ...result, data: { ...result.data, recordedLimit: undefined } };
     for (const saved of [evidence({ ...result, data: { ...result.data, runId: "9002" } }), evidence(otherAttempt, result), evidence(result, otherAttempt), evidence(result, legacy)]) {
-      expect(saved).not.toHaveProperty("observations");
-      expect(saved).toMatchObject({ environment: "YES", observation: { outcome: "failure" } });
+      expect(saved).not.toHaveProperty("limit");
+      expect(saved).toMatchObject({ environment: "NO", observation: { outcome: "failure" } });
     }
   });
 
@@ -932,8 +935,8 @@ describe("push_routing_history saves", () => {
     fs.appendFileSync(session, `${JSON.stringify(result)}\n`);
     await save(remote, 102, "success", { github, push: conflictingPush, session });
     expect(github.calls.lists.length).toBe(2);
-    expect(remoteRuns(remote).filter(line => line.observations)).toEqual([expect.objectContaining({ number: 102, quality: "YES", observations })]);
-    expect(global.core.summary.addRaw.mock.calls.filter(([text]) => text.includes("progress: YES"))).toHaveLength(1);
+    expect(remoteRuns(remote).find(line => line.number === 102)).toMatchObject({ quality: "YES" });
+    expect(remoteRuns(remote).some(line => line.observations)).toBe(false);
     expect(remoteRuns(remote).map(({ number, note }) => ({ number, note }))).toEqual([
       { number: 100, note: null },
       { number: 103, note: null },
@@ -2773,18 +2776,7 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(remoteRuns(remote)).toEqual([oldV2Run]);
   });
 
-  it.each([
-    {
-      label: "retired unexplained_window.unverified",
-      window: { runs: [98, 99, 100], charged: [99], unverified: [97] },
-      error: /retired unexplained_window\.unverified; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/,
-    },
-    {
-      label: "a malformed charge window",
-      window: MALFORMED_CHARGE_WINDOW,
-      error: /invalid unexplained_window; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/,
-    },
-  ])("rejects $label on initial read without mutating the branch", async ({ window, error }) => {
+  it("rejects a malformed charge window on initial read without mutating the branch", async () => {
     const remote = bareRemote();
     const invalidState = {
       ...emptyState("triage"),
@@ -2793,12 +2785,14 @@ describe("routing history writer parity between full agent artifact and fallback
       reconciled_through: 100,
       unresolved_runs: [],
       unexplained: 2,
-      unexplained_window: window,
+      unexplained_window: MALFORMED_CHARGE_WINDOW,
     };
     seedHistory(remote, invalidState, []);
     const headBefore = remoteHead(remote);
     const push = vi.fn(signedPush(remote));
-    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(error);
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(
+      /invalid unexplained_window; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/
+    );
     expect(push).not.toHaveBeenCalled();
     expect(remoteHead(remote)).toBe(headBefore);
     expect(remoteState(remote)).toEqual(invalidState);
@@ -3501,6 +3495,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
         last_run: 1,
         reconciled_through: 1,
         unresolved_runs: [],
+        unexplained_window: { runs: [1], charged: [], unverified: [1] },
         scopes: {
           "pi/cost/shared": {
             incumbent: PAIR,
@@ -3529,6 +3524,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
           scope: "pi/cost/shared",
           mode: "observe",
           role: "observe",
+          observations,
           pair: PAIR,
           outcome: "success",
           credits: 10,
@@ -3666,6 +3662,8 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     const runLines = remoteFile(remote, "runs.jsonl").split("\n");
     expect(runLines).toHaveLength(2);
     expect(runLines[0]).toBe(priorRunLine);
-    expect(JSON.parse(runLines[1])).toMatchObject({ scope: "pi/cost/shared", mode: "live", role: "test", pair: CHALLENGER, outcome: "success", credits: 3, counted: true, quality: "YES", observations, unexplained: false });
+    const live = JSON.parse(runLines[1]);
+    expect(live).toMatchObject({ scope: "pi/cost/shared", mode: "live", role: "test", pair: CHALLENGER, outcome: "success", credits: 3, counted: true, quality: "YES", unexplained: false });
+    expect(live).not.toHaveProperty("observations");
   });
 });
