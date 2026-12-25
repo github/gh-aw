@@ -1,7 +1,13 @@
 // Package lifecycle defines provider-independent safe-output lifecycle rules.
 package lifecycle
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/github/gh-aw/pkg/logger"
+)
+
+var rulesLog = logger.New("lifecycle:rules")
 
 const RuleVersion = "gh-aw-adoption-v1"
 
@@ -114,6 +120,9 @@ func setRuleSignals(result map[string]Rule) {
 
 func RuleFor(outputType string) (Rule, bool) {
 	rule, ok := rules[outputType]
+	if !ok {
+		rulesLog.Printf("RuleFor: no lifecycle rule registered for type=%s", outputType)
+	}
 	rule.HumanDecision = slices.Clone(rule.HumanDecision)
 	rule.Rejection = slices.Clone(rule.Rejection)
 	rule.Reversal = slices.Clone(rule.Reversal)
