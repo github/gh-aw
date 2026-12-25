@@ -330,8 +330,9 @@ function sumCoveredComponents(directory, components, artifactCreatedAt, artifact
       continue;
     }
     const evalsStatus = name === "evals" ? readEvalsNotEvaluatedStatus(path.join(directory, "evals", EVALS_STATUS_FILENAME)) : null;
+    const decisionsReason = decisionsSkipReason(evalsStatus, runId, job.run_attempt);
     // Workflow usage can survive a rejected response. It cannot cover a separate judge request.
-    const needsJudgeUsage = evalsStatus && (!hasNoModelAnswers(path.join(directory, "evals.jsonl"), evalsStatus) || !hasNoModelAnswers(path.join(directory, "evals", "evals.jsonl"), evalsStatus));
+    const needsJudgeUsage = decisionsReason && (!hasNoModelAnswers(path.join(directory, "evals.jsonl"), evalsStatus) || !hasNoModelAnswers(path.join(directory, "evals", "evals.jsonl"), evalsStatus));
     if (!selected && needsJudgeUsage) throw new Error(`Missing accounting for executed evals component in run ${runId}: routing judge usage required`);
     if (!selected) {
       if (provesExecutionNotStarted(directory, name, runId, job.run_attempt)) {
@@ -344,7 +345,7 @@ function sumCoveredComponents(directory, components, artifactCreatedAt, artifact
         });
         continue;
       }
-      const skipReason = job.conclusion === "success" ? decisionsSkipReason(evalsStatus, runId, job.run_attempt) : null;
+      const skipReason = job.conclusion === "success" ? decisionsReason : null;
       if (skipReason === EVALS_REASON_CODES.MODEL_UNAVAILABLE) {
         core.warning(`[daily-workflow-aic] Counting unavailable Decisions model without response usage as zero for run ${runId}, attempt ${job.run_attempt}; provider billing remains unverified.`);
         logComponentAIC(runId, name, job, 0, EVALS_REASON_CODES.MODEL_UNAVAILABLE, {

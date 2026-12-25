@@ -244,6 +244,20 @@ it("rejects unavailable-model evidence bound to the run attempt rather than the 
   await expect(f.result).rejects.toThrow("Missing accounting for executed evals component");
 });
 
+it.each([{ run_id: "2" }, { run_attempt: "2" }, { engine: "copilot" }, { reason_code: "model_unavailable" }])("counts workflow answers and usage despite a mismatched Decisions marker %j", async overrides => {
+  const f = evaluate(
+    {
+      "agent/token_usage.jsonl": '{"aic":2}',
+      "evals/token_usage.jsonl": '{"purpose":"evals","aic":3}',
+      "evals.jsonl": '{"id":"docs","answer":"YES","model":"microsoft-decision-1-1","runid":"1"}',
+      "evals/evals_status.json": JSON.stringify({ ...failedDecisionsStatus, ...overrides }),
+    },
+    [job("agent", { run_attempt: 2 }), job("evals")],
+    { attempt: 2 }
+  );
+  await expect(f.result).resolves.toBe(5);
+});
+
 it.each([
   ['{"aic":3}', 5],
   ["{invalid", null],
