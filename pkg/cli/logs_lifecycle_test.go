@@ -125,9 +125,11 @@ func TestLifecycleLogsBudgetUsesTargetHostAndStopsBeforeRequest(t *testing.T) {
 	deadline, ok := networkCtx.Deadline()
 	require.True(t, ok)
 	assert.WithinDuration(t, time.Now().Add(time.Second), deadline, 100*time.Millisecond)
-	_, err := requestLifecycleAPI(ctx, "ghe.example.com/acme/repo", []string{"api", "repos/acme/repo/issues/42"})
-	require.ErrorIs(t, err, errLogsAPIRateLimitReached)
-	_, err = os.Stat(calls)
+	for _, request := range []func(context.Context, string, []string) ([]byte, error){requestLifecycleAPI, requestBoundedLifecycleAPI} {
+		_, err := request(ctx, "ghe.example.com/acme/repo", []string{"api", "repos/acme/repo/issues/42"})
+		require.ErrorIs(t, err, errLogsAPIRateLimitReached)
+	}
+	_, err := os.Stat(calls)
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 

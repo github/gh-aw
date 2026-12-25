@@ -85,8 +85,7 @@ type DeliveryData struct {
 	Coverage      string          `json:"coverage"`
 	Error         string          `json:"error,omitempty"`
 	RetentionDays int             `json:"retention_days"`
-	// Source is "job_log" when delivery was established from the safe_outputs job log
-	// because no execution artifact or retained record was available.
+	// Source is "jobs_api" when the selected attempt's complete job inventory established zero delivery.
 	Source string `json:"source,omitempty"`
 }
 
@@ -199,11 +198,9 @@ func collectRunLifecycle(ctx context.Context, run ProcessedRun, mapping *github.
 		found = len(items) > 0
 	}
 	if !found {
-		if reason := jobLogShowsNoDelivery(ctx, run); reason != "" {
-			// The run's own job log proves nothing was applied, so the zero is complete, not unknown.
-			report.Delivery.Source = deliverySourceJobLog
+		if report.Delivery.Coverage == "complete" && skippedDeliveryAttempt(ctx, run) {
+			report.Delivery.Source = deliverySourceJobsAPI
 			report.Summary = ComputeOutcomeSummary(report.Items, mapping)
-			logsDeliveryJobLogLog.Printf("Delivery established from job log: run=%d reason=%s", run.Run.DatabaseID, reason)
 			return report, nil
 		}
 		report.EvalError = "safe-output execution evidence unavailable; delivery and adoption coverage are unknown"
