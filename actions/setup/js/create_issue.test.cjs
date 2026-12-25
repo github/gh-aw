@@ -1,11 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
 import { createRequire } from "module";
 import { expectExecutionProvenance, expectMissingRuntimeFailure, requiredExecutionEnvKeys, useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 useExecutionProvenanceFixture();
 
 const require = createRequire(import.meta.url);
-const { main } = require("./create_issue.cjs");
+const { main, createIssue } = require("./create_issue.cjs");
 const { processMessages } = require("./safe_output_handler_manager.cjs");
 const { main: createCommentHandler } = require("./add_comment.cjs");
 const { emitSafeOutputActionOutputs } = require("./safe_outputs_action_outputs.cjs");
@@ -114,6 +117,25 @@ describe("create_issue", () => {
     }
     Object.assign(process.env, originalEnv);
     vi.clearAllMocks();
+  });
+
+  it("keeps issue artifact text out of PR image staging", () => {
+    const root = fs.mkdtempSync(path.join(process.cwd(), ".test-inline-issue-artifact-"));
+    try {
+      const dir = path.join(root, "pr-artifact-images");
+      const { stagePullRequestArtifactImages } = require("./pull_request_artifact_image_staging.cjs");
+      const issue = {
+        type: "create_issue",
+        title: "Inline artifact issue",
+        body: "Body",
+        artifacts: [{ name: "Plan", body: "ISSUE-ARTIFACT-TEXT" }],
+      };
+      expect(stagePullRequestArtifactImages([issue], dir).staged).toBe(false);
+      expect(issue.artifacts[0].body).toBe("ISSUE-ARTIFACT-TEXT");
+      expect(fs.existsSync(dir)).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it.each([true, false])("creates and closes older issues with the same client (handler token: %s)", async useHandlerToken => {

@@ -9889,16 +9889,9 @@
               "items": { "type": "string", "pattern": "^\\.[a-z0-9][a-z0-9_-]{0,126}$" },
               "description": "Allowed lowercase extensions for local report files and PNG attachments, e.g. [.md, .html, .png]. Omit to permit any UTF-8 report filename. Attachments remain PNG only."
             },
-            "max-attachments": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 3,
-              "default": 3,
-              "description": "Maximum PNG attachments per Markdown report. Set to 0 to disable."
-            },
             "max-attachments-size": {
-              "$ref": "#/$defs/prArtifactSize",
-              "description": "Combined PNG byte limit per report before base64 encoding (default 32 KiB)."
+              "$ref": "#/$defs/prArtifactAttachmentSize",
+              "description": "Combined PNG byte limit per report (default and maximum 1 MiB; 512 KiB per image)."
             },
             "allowed-types": {
               "type": "array",
@@ -15370,6 +15363,13 @@
     }
   ],
   "$defs": {
+    "prArtifactAttachmentSize": {
+      "type": ["integer", "string"],
+      "minimum": 1,
+      "maximum": 1048576,
+      "maxLength": 64,
+      "pattern": "^\\s*[0-9]+(?:\\.[0-9]+)?\\s*(?:[bB]|[kKmMgGtT](?:[iI]?[bB])?)?\\s*$"
+    },
     "prArtifactSize": {
       "type": ["integer", "string"],
       "minimum": 1,

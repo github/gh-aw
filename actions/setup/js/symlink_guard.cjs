@@ -17,6 +17,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
+const ASSET_SIZE_EXCEEDED = "asset_size_exceeded";
 
 /** @param {string} message */
 function assetValidationError(message) {
@@ -213,7 +214,9 @@ function readGuardedFile(filename, maximumBytes = 10 * 1024 * 1024) {
       if (!opened.isFile() || opened.nlink !== 1 || opened.dev !== expected.dev || opened.ino !== expected.ino) throw assetValidationError("Asset file changed while opening");
       const current = lstatGuard(source);
       if (!current || current.dev !== opened.dev || current.ino !== opened.ino) throw assetValidationError("Asset file changed while opening");
-      if (opened.size > maximumBytes) throw assetValidationError(`Asset exceeds maximum allowed size ${maximumBytes / 1024} KB`);
+      if (opened.size > maximumBytes) {
+        throw Object.assign(assetValidationError(`Asset exceeds maximum allowed size ${maximumBytes / 1024} KB`), { reason: ASSET_SIZE_EXCEEDED, actualBytes: opened.size });
+      }
       const content = Buffer.alloc(opened.size);
       let offset = 0;
       while (offset < content.length) {
@@ -249,6 +252,53 @@ function writeGuardedFile(filename, content, { mode = 0o600, directoryMode = 0o7
       try {
         fs.writeFileSync(fd, content);
         fs.fchmodSync(fd, mode);
+      } finally {
+        fs.closeSync(fd);
+      }
+    },
+    directoryMode
+  );
+}
+
+/**
+ * Replace one existing regular file without following destination or parent links.
+ * Creates a missing file only in an already-guarded directory.
+ * @param {string} filename
+ * @param {Buffer|string} content
+ * @param {{mode?: number, directoryMode?: number}} [options]
+ */
+function replaceGuardedFile(filename, content, { mode = 0o600, directoryMode = 0o700 } = {}) {
+  if (!((mode === 0o600 && directoryMode === 0o700) || (mode === 0o644 && directoryMode === 0o755))) {
+    throw assetValidationError("Invalid guarded asset permissions");
+  }
+  return withGuardedDirectory(
+    path.dirname(filename),
+    true,
+    directory => {
+      const target = path.join(directory, path.basename(filename));
+      /** @type {import('fs').Stats | null} */
+      let expected = null;
+      try {
+        expected = lstatGuard(target);
+        if (!expected) throw assetValidationError("Asset symlinks are not allowed");
+      } catch (error) {
+        if (!error || typeof error !== "object" || Reflect.get(error, "code") !== "ENOENT") throw error;
+      }
+      if (expected && (!expected.isFile() || expected.nlink !== 1)) throw assetValidationError("Asset must be an isolated regular file");
+      const flags = fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK | (expected ? 0 : fs.constants.O_CREAT | fs.constants.O_EXCL);
+      const fd = fs.openSync(target, flags, 0o600);
+      try {
+        const opened = fs.fstatSync(fd);
+        if (!opened.isFile() || opened.nlink !== 1 || (expected && (opened.dev !== expected.dev || opened.ino !== expected.ino))) {
+          throw assetValidationError("Asset file changed while opening");
+        }
+        const current = lstatGuard(target);
+        if (!current || current.dev !== opened.dev || current.ino !== opened.ino) throw assetValidationError("Asset file changed while opening");
+        fs.writeFileSync(fd, content);
+        fs.ftruncateSync(fd, Buffer.isBuffer(content) ? content.length : Buffer.byteLength(content));
+        fs.fchmodSync(fd, mode);
+        const after = lstatGuard(target);
+        if (!after || after.dev !== opened.dev || after.ino !== opened.ino) throw assetValidationError("Asset file changed during replacement");
       } finally {
         fs.closeSync(fd);
       }
@@ -295,4 +345,16 @@ function appendGuardedFile(filename, content) {
   });
 }
 
-module.exports = { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, resolveIssueArtifactPath, validateUploadSourcePath, withGuardedDirectory, readGuardedFile, writeGuardedFile, appendGuardedFile };
+module.exports = {
+  ASSET_SIZE_EXCEEDED,
+  lstatGuard,
+  normalizeGuardedPath,
+  resolveWorkspaceOrTmpPath,
+  resolveIssueArtifactPath,
+  validateUploadSourcePath,
+  withGuardedDirectory,
+  readGuardedFile,
+  writeGuardedFile,
+  replaceGuardedFile,
+  appendGuardedFile,
+};

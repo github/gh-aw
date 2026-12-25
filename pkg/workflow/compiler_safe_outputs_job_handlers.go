@@ -23,6 +23,7 @@ func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *ap
 		return nil, err
 	}
 	c.appendUploadArtifactStagingDownloadStep(data.SafeOutputs, agentArtifactPrefix, &state)
+	c.appendPullRequestArtifactImageStagingDownloadStep(data.SafeOutputs, agentArtifactPrefix, &state)
 	if err := c.appendHandlerManagerStep(appTokens, in.engines, data, &state); err != nil {
 		return nil, err
 	}
@@ -123,6 +124,35 @@ func (c *compilation) appendUploadArtifactStagingDownloadStep(outputs *SafeOutpu
 		step.SetWith("path", actions.Literal(artifactStagingDirExpr))
 		state.steps = append(state.steps, step)
 	}
+}
+
+// appendPullRequestArtifactImageStagingDownloadStep downloads the dedicated PR image
+// artifact before safe-output handlers run, allowing fail-closed rehydration.
+func (c *compilation) appendPullRequestArtifactImageStagingDownloadStep(outputs *SafeOutputsConfig, agentArtifactPrefix string, state *safeOutputsHandlerOutputsAndActionState) {
+	if step := pullRequestArtifactImageStagingDownloadStep(outputs, agentArtifactPrefix, c.getActionPin); step != nil {
+		state.steps = append(state.steps, step)
+	}
+}
+
+func pullRequestArtifactImageStagingDownloadStep(outputs *SafeOutputsConfig, agentArtifactPrefix string, pinAction func(string) string) actions.Step {
+	types := pullRequestArtifactImageStagingTypes(outputs)
+	if len(types) == 0 {
+		return nil
+	}
+	consolidatedSafeOutputsJobLog.Print("Adding PR artifact image staging download step")
+	condition := BuildSafeOutputType(types[0])
+	for _, outputType := range types[1:] {
+		condition = BuildOr(condition, BuildSafeOutputType(outputType))
+	}
+	stagingOutput := BuildPropertyAccess("needs.agent.outputs.pr_artifact_images_requested")
+	condition = BuildAnd(condition, BuildEquals(stagingOutput, BuildStringLiteral("true")))
+	step := actions.ActionStep{Uses: pinAction("actions/download-artifact")}
+	step.Name = "Download PR artifact images"
+	step.If = actions.Context(RenderCondition(condition))
+	step.ContinueOnError = actions.Boolean(true)
+	step.SetWith("name", actions.Literal(agentArtifactPrefix+SafeOutputsPullRequestArtifactImageStagingArtifactName))
+	step.SetWith("path", actions.Literal(pullRequestArtifactImageStagingDirExpr))
+	return step
 }
 
 // appendHandlerManagerStep appends the consolidated handler manager step, when the workflow

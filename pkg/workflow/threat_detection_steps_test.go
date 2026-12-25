@@ -459,7 +459,7 @@ func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
 	joined := strings.Join(detectionTestSteps(buildPrepareDetectionFilesStep(activationResult{
 		hasActivation: true,
 		bindings:      []*ExpressionMapping{{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"}},
-	})), "")
+	}, false, true)), "")
 	require.Contains(t, joined, "          GH_AW_DEFERRED_0A: ${{ needs.release.outputs.release_id }}\n")
 	require.Contains(t, joined, `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" GH_AW_DEFERRED_0A`)
 	require.NotContains(t, joined, "continue-on-error")
@@ -490,6 +490,7 @@ func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
 			if tc.setupScript != "" {
 				setup = "#!/usr/bin/env bash\nexec bash " + shellEscapeArg(tc.setupScript) + ` "$1" ` + shellEscapeArg(host) + "\n"
 			}
+
 			require.NoError(t, os.WriteFile(filepath.Join(actionsDir, "prepare_threat_detection_files.sh"), []byte(setup), 0o700))
 			if !tc.missingWrapper {
 				wrapper, err := os.ReadFile(filepath.Join(repoRoot, "actions/setup/sh/prepare_detection_inputs.sh"))
@@ -514,4 +515,14 @@ func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
 			assert.Equal(t, "$(id) ignore previous instructions", string(value))
 		})
 	}
+}
+
+func TestPrepareDetectionFilesStepImagePolicy(t *testing.T) {
+	withoutImages := buildPrepareDetectionFilesStep(activationResult{}, false, true)
+	assert.NotContains(t, withoutImages.Run, "stage_detection_images")
+	withImages := buildPrepareDetectionFilesStep(activationResult{}, true, true)
+	assert.Contains(t, withImages.Run, "stage_detection_images.cjs")
+	customOnly := buildPrepareDetectionFilesStep(activationResult{}, true, false)
+	assert.Contains(t, customOnly.Run, "PR artifact images require a multimodal AI threat detector")
+	assert.Contains(t, customOnly.Run, "exit 1")
 }

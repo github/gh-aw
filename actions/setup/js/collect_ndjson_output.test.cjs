@@ -195,6 +195,7 @@ describe("collect_ndjson_output.cjs", () => {
       "undefined" != typeof global && (delete global.fs, delete global.core, global.originalConsole && ((global.console = global.originalConsole), delete global.originalConsole));
       delete process.env.GH_AW_VALIDATION_CONFIG_PATH;
       delete process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH;
+      delete process.env.GH_AW_PR_ARTIFACT_IMAGES_DIR;
     }),
     it.each([true, false])("publishes comment data using handler collapse_data=%s", async collapseData => {
       const outputFile = "/tmp/gh-aw/test-ndjson-output.txt";

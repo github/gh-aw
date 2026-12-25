@@ -114,6 +114,9 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	// Use agent-downstream prefix since this job depends on the agent job.
 	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)
 	slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...))
+	if step := pullRequestArtifactImageStagingDownloadStep(data.SafeOutputs, agentArtifactPrefix, c.getActionPin); step != nil {
+		slots = append(slots, generatedAt(len(steps), step))
+	}
 	// Do not attribute the agent's usage to detection, even when its scan is skipped.
 	clear := actions.RunStep{Run: "rm -f /tmp/gh-aw/agent_usage.json"}
 	clear.Name = "Clear agent token usage"

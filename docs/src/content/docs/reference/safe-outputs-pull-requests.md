@@ -24,7 +24,6 @@ safe-outputs:
     max-size: 16kb
     allowed-types: [generic, embedded_html]
     allowed-extensions: [.md, .html, .png]
-    max-attachments: 2
     max-attachments-size: 12kb
     target: triggering
 ```
@@ -95,14 +94,13 @@ Pass exactly one of `content` or `file` (a basename in `/tmp/gh-aw/agent/`). Use
 | Setting | Per-report limit | Default and maximum |
 |---|---|---|
 | `max-size` | UTF-8 body bytes before and after sanitization, including final image URLs | 32 KiB |
-| `max-attachments` | Distinct PNGs in Markdown; set `0` to disable | 3 |
-| `max-attachments-size` | Combined PNG bytes before base64 encoding | 32 KiB |
+| `max-attachments-size` | Combined PNG bytes per report, up to 1 MiB; each PNG is limited to 512 KiB | 1 MiB |
 
-Use positive byte counts or sizes such as `1536` or `1.5kb` for either size setting. The complete serialized agent output, including base64 images and other requests, must fit the 64 KiB threat-detection budget. These are **gh-aw limits**, not guaranteed GitHub API limits. Use Actions artifacts for larger files or video. Review screenshots for sensitive pixels; removing metadata cannot redact what is visible.
+Use positive byte counts or sizes such as `1536` or `1.5kb` for either size setting. All PR artifact images in a run share a 1 MiB raw-byte budget, with no separate attachment-count limit. When PNGs exceed a limit, the MCP tool asks the agent to resize or compress them. Native PNG files are staged in a dedicated Actions artifact; safe outputs carry only image references. GitHub may impose its own acceptance limits. The complete serialized agent output must fit 1 MiB; detector evidence with PNG data replaced by digests and byte counts must fit 64 KiB. These are **gh-aw limits**, not guaranteed GitHub API limits. Use Actions artifacts for larger files or video. Review screenshots for sensitive pixels; removing metadata cannot redact what is visible.
 
 GitHub's preview reference does not specify a stable script or network sandbox. gh-aw allows attribute-free HTML report fragments with headings, paragraphs, lists, tables, inline formatting, and interactive `details`/`summary` elements. It rejects scripts, CSS, external resource elements, and HTML attachments. Escape literal `<` as `&lt;`. Never include credentials, unfiltered logs, or private workflow data.
 
-AI threat detection reviews the PR target, complete report (including file contents), links, and attachment records. A warning, failure, or missing verdict blocks both screenshot uploads and publication. Detection does not guarantee that screenshot pixels are free of secrets.
+AI threat detection reviews the PR target, complete report (including file contents), links, and attachment records. Verified images are sent as multimodal user-message attachments; this requires a multimodal-capable model and the Copilot CLI or Codex detector. Other detectors, including Copilot SDK mode, fail when images are present. A warning, failure, or missing verdict blocks both screenshot uploads and publication. Detection does not guarantee that screenshot pixels are free of secrets.
 
 For authorization or not-found errors, check repository access and preview availability. Wait for the rate limit to reset before rerunning. If the outcome is indeterminate, inspect the Artifacts tab first: retrying can create another version. Uploads occur before publication, so an interrupted run can leave an unreferenced upload.
 

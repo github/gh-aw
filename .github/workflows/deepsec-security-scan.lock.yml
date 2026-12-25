@@ -2153,6 +2153,7 @@ jobs:
           WORKFLOW_DESCRIPTION: "On-demand DeepSec scan that bootstraps a bounded agentic vulnerability review and files one issue for actionable findings"
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
           GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"

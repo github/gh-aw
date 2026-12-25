@@ -262,11 +262,14 @@ func (c *compilation) buildMainJobOutputs(engines engineBinding, data *WorkflowD
 	// Add safe-output specific outputs if the workflow uses the safe-outputs feature
 	if data.SafeOutputs != nil {
 		// Artifact bodies can exceed the Actions job-output limit. Consumers use the uploaded file.
-		if data.SafeOutputs.CreateIssueArtifact == nil && data.SafeOutputs.CreatePullRequestArtifact == nil {
+		if data.SafeOutputs.CreateIssueArtifact == nil && data.SafeOutputs.CreatePullRequestArtifact == nil && data.SafeOutputs.CreatePullRequests.EffectiveMaxArtifacts() == 0 {
 			outputs["output"] = "${{ steps.collect_output.outputs.output }}"
 		}
 		outputs["output_types"] = "${{ steps.collect_output.outputs.output_types }}"
 		outputs["has_patch"] = "${{ steps.collect_output.outputs.has_patch }}"
+		if len(pullRequestArtifactImageStagingTypes(data.SafeOutputs)) > 0 {
+			outputs["pr_artifact_images_requested"] = "${{ steps.collect_output.outputs.pr_artifact_images_requested }}"
+		}
 		if safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 			outputs["continuation_evidence"] = "${{ steps." + continuationEvidenceStepID + ".outputs.continuation_evidence }}"
 		}

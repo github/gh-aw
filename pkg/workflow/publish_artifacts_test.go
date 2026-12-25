@@ -74,3 +74,40 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		assert.Nil(t, generateSafeOutputsArtifactStagingUpload(data, getActionPin), "should generate nothing when SafeOutputs is nil")
 	})
 }
+
+func TestGeneratePullRequestArtifactImageStagingUpload(t *testing.T) {
+	maxArtifacts := 1
+	data := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{
+			CreateIssues:              &CreateIssuesConfig{},
+			UpdateIssues:              &UpdateIssuesConfig{},
+			CreateIssueArtifact:       &CreateIssueArtifactConfig{},
+			CreatePullRequests:        &CreatePullRequestsConfig{MaxArtifacts: &maxArtifacts},
+			CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{},
+		},
+	}
+	result := renderedSharedStep(generatePullRequestArtifactImageStagingUpload(data, getActionPin))
+	assert.Contains(t, result, "safe-outputs-pr-artifact-images")
+	assert.Contains(t, result, "pr-artifact-images")
+	assert.Contains(t, result, "steps.collect_output.outputs.pr_artifact_images_requested == 'true'")
+	assert.Contains(t, result, "steps.collect_output.outcome == 'success'")
+	assert.Contains(t, result, "steps.copy_safe_outputs.outcome == 'success'")
+
+	collectionStep, err := newJobBuilderCompiler().generateOutputCollectionStep(data, false)
+	require.NoError(t, err)
+	collection := renderedSharedStep(collectionStep)
+	assert.Contains(t, collection, "create_pull_request")
+	assert.Contains(t, collection, "create_pull_request_artifact")
+	assert.NotContains(t, collection, "create_issue")
+	assert.NotContains(t, collection, "create_issue_artifact")
+	assert.NotContains(t, collection, "update_issue")
+	assert.Contains(t, collection, "typeof requested !== 'boolean'")
+
+	issueOnly := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
+		CreateIssues:        &CreateIssuesConfig{},
+		UpdateIssues:        &UpdateIssuesConfig{},
+		CreateIssueArtifact: &CreateIssueArtifactConfig{},
+	}}
+	assert.Nil(t, generatePullRequestArtifactImageStagingUpload(issueOnly, getActionPin))
+	assert.Empty(t, pullRequestArtifactImageStagingTypes(issueOnly.SafeOutputs))
+}

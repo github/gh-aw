@@ -22,10 +22,14 @@ func TestCreatePullRequestArtifactCompilation(t *testing.T) {
 		staged                  bool
 	}{
 		{name: "defaults"},
-		{name: "restricted preview", config: "    target: '*'\n    max: 5\n    allowed-types: [embedded_html]\n    max-size: 1.5kb\n    allowed-extensions: [.html]\n    max-attachments: 0\n    max-attachments-size: 1024\n    staged: true\n", staged: true},
+		{name: "maximum attachment size", config: "    max-attachments-size: 1mb\n"},
+		{name: "maximum attachment size in bytes", config: "    max-attachments-size: 1048576\n"},
+		{name: "restricted preview", config: "    target: '*'\n    max: 5\n    allowed-types: [embedded_html]\n    max-size: 1.5kb\n    allowed-extensions: [.html]\n    max-attachments-size: 1024\n    staged: true\n", staged: true},
 		{name: "oversized body", config: "    max-size: 33kb\n", wantError: "max-size"},
 		{name: "fractional byte", config: "    max-size: 0.1kb\n", wantError: "max-size"},
 		{name: "invalid attachment size", config: "    max-attachments-size: 0kb\n", wantError: "max-attachments-size"},
+		{name: "oversized attachment", config: "    max-attachments-size: 1025kb\n", wantError: "max-attachments-size"},
+		{name: "one byte over attachment limit", config: "    max-attachments-size: 1048577\n", wantError: "max-attachments-size"},
 		{name: "too many attachments", config: "    max-attachments: 4\n", wantError: "max-attachments"},
 		{name: "invalid extension", config: "    allowed-extensions: ['*.md']\n", wantError: "allowed-extensions"},
 		{name: "disabled detection", config: "  threat-detection: false\n", wantError: "requires threat detection with an AI engine enabled"},
@@ -76,15 +80,16 @@ Attach a report to a pull request.
 				assert.NotEqual(t, "write", compiled.Jobs[job].Permissions["pull-requests"])
 			}
 			assert.NotContains(t, compiled.Jobs["agent"].Outputs, "output")
-			assert.Contains(t, string(lock), `GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"`)
+			assert.Contains(t, string(lock), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT:")
+			assert.NotContains(t, string(lock), "needs.agent.outputs.pr_artifact_images_requested != 'false'")
 			if tt.staged {
-				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_extensions\":[\".html\"],\"allowed_types\":[\"embedded_html\"],\"max\":5,\"max_attachments\":0,\"max_attachments_size\":1024,\"max_size\":1536,\"staged\":true,\"target\":\"*\"`)
+				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_extensions\":[\".html\"],\"allowed_types\":[\"embedded_html\"],\"max\":5,\"max_attachments_size\":1024,\"max_size\":1536,\"staged\":true,\"target\":\"*\"`)
 				assert.Contains(t, string(lock), "Allowed artifact types: embedded_html.")
 				assert.Contains(t, string(lock), "Maximum artifact body size: 1536 UTF-8 bytes.")
 				assert.NotContains(t, string(lock), "For Markdown PNG attachments")
 				assert.Contains(t, string(lock), "Allowed file extensions: .html.")
 			} else {
-				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"max_attachments\":3,\"max_attachments_size\":32768,\"max_size\":32768,\"target\":\"triggering\"`)
+				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"max_attachments_size\":1048576,\"max_size\":32768,\"target\":\"triggering\"`)
 				assert.Contains(t, string(lock), "For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png).")
 			}
 		})
@@ -100,7 +105,7 @@ func TestCreatePullRequestArtifactHostDetection(t *testing.T) {
 	assert.Equal(t, actions.Literal("true"), buildPublishDetectionCandidateStep(data.SafeOutputs).Env["GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT"])
 
 	data.SafeOutputs.CreatePullRequests.MaxArtifacts = new(int)
-	assert.NotContains(t, buildPublishDetectionCandidateStep(data.SafeOutputs).Env, "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
+	assert.Contains(t, buildPublishDetectionCandidateStep(data.SafeOutputs).Env, "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
 }
 
 func TestCreatePullRequestArtifactWildcard(t *testing.T) {
@@ -120,7 +125,8 @@ func TestCreatePullRequestInlineArtifactsCompilation(t *testing.T) {
 		name, config, extra, wantError, wantConfig, wantConstraint string
 	}{
 		{name: "disabled by default", wantConfig: `\"max_artifacts\":0`, wantConstraint: "Pull request artifacts are disabled; omit artifacts."},
-		{name: "opted in with artifact policy", config: "    max-artifacts: 1\n", extra: "  create-pull-request-artifact:\n    allowed-types: [generic]\n    allowed-extensions: [.md]\n    max-size: 1kb\n    max-attachments: 0\n    max-attachments-size: 1kb\n", wantConfig: `\"max_artifacts\":1`, wantConstraint: "Maximum 1 pull request artifact(s) can be published per pull request via artifacts."},
+		{name: "opted in without artifact policy", config: "    max-artifacts: 1\n", wantConfig: `\"max_artifacts\":1`, wantConstraint: "Maximum 1 pull request artifact(s) can be published per pull request via artifacts."},
+		{name: "opted in with artifact policy", config: "    max-artifacts: 1\n", extra: "  create-pull-request-artifact:\n    allowed-types: [generic]\n    allowed-extensions: [.md]\n    max-size: 1kb\n    max-attachments-size: 1kb\n", wantConfig: `\"max_artifacts\":1`, wantConstraint: "Maximum 1 pull request artifact(s) can be published per pull request via artifacts."},
 		{name: "disabled", config: "    max-artifacts: 0\n", wantConfig: `\"max_artifacts\":0`, wantConstraint: "Pull request artifacts are disabled; omit artifacts."},
 		{name: "disabled detection", config: "    max-artifacts: 1\n", extra: "  threat-detection: false\n", wantError: "requires threat detection with an AI engine enabled"},
 		{name: "disabled AI", config: "    max-artifacts: 1\n", extra: "  threat-detection:\n    engine: false\n", wantError: "requires threat detection with an AI engine enabled"},
@@ -151,13 +157,22 @@ Open a pull request.
 			require.NoError(t, err)
 			assert.Contains(t, string(lock), tt.wantConfig)
 			assert.Contains(t, string(lock), tt.wantConstraint)
+			var compiled struct {
+				Jobs map[string]struct {
+					Outputs map[string]string
+				}
+			}
+			require.NoError(t, yaml.Unmarshal(lock, &compiled))
 			if strings.Contains(tt.config, "max-artifacts: 1") {
-				assert.Contains(t, string(lock), `GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"`)
+				assert.Contains(t, string(lock), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT:")
+				assert.NotContains(t, string(lock), "needs.agent.outputs.pr_artifact_images_requested != 'false'")
+				assert.NotContains(t, compiled.Jobs["agent"].Outputs, "output")
 			} else {
-				assert.NotContains(t, string(lock), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
+				assert.Contains(t, string(lock), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
+				assert.Contains(t, compiled.Jobs["agent"].Outputs, "output")
 			}
 			if tt.name == "opted in with artifact policy" {
-				assert.Contains(t, string(lock), `\"artifact_policy\":{\"allowed_extensions\":[\".md\"],\"allowed_types\":[\"generic\"],\"max_attachments\":0,\"max_attachments_size\":1024,\"max_size\":1024}`)
+				assert.Contains(t, string(lock), `\"artifact_policy\":{\"allowed_extensions\":[\".md\"],\"allowed_types\":[\"generic\"],\"max_attachments_size\":1024,\"max_size\":1024}`)
 			}
 		})
 	}

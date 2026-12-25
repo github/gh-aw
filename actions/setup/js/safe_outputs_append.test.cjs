@@ -187,13 +187,13 @@ describe("safe_outputs_append", () => {
       const other = { type: "add_comment", body: "" };
       const items = order === "artifact-first" ? [artifact, other] : [other, artifact];
       const base = Buffer.byteLength(JSON.stringify({ items, errors: [] }));
-      other.body = "x".repeat(65536 - base);
+      other.body = "x".repeat(1048576 - base);
 
       appendFn(items[0]);
       appendFn(items[1]);
       const before = fs.readFileSync(testOutputFile, "utf8");
-      expect(Buffer.byteLength(JSON.stringify({ items: before.trim().split("\n").map(JSON.parse), errors: [] }))).toBe(65536);
-      expect(() => appendFn({ type: "noop", message: "x" })).toThrow("64 KiB");
+      expect(Buffer.byteLength(JSON.stringify({ items: before.trim().split("\n").map(JSON.parse), errors: [] }))).toBe(1048576);
+      expect(() => appendFn({ type: "noop", message: "x" })).toThrow("1 MiB");
       expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
     });
 
@@ -201,18 +201,39 @@ describe("safe_outputs_append", () => {
       const artifact = { type: "create_pull_request_artifact", content: "ok" };
       const other = { type: "add_comment", body: "" };
       const items = order === "artifact-first" ? [artifact, other] : [other, artifact];
-      other.body = "x".repeat(65537 - Buffer.byteLength(JSON.stringify({ items, errors: [] })));
+      other.body = "x".repeat(1048577 - Buffer.byteLength(JSON.stringify({ items, errors: [] })));
       appendFn(items[0]);
       const before = fs.readFileSync(testOutputFile, "utf8");
-      expect(() => appendFn(items[1])).toThrow("64 KiB");
+      expect(() => appendFn(items[1])).toThrow("1 MiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
+    });
+
+    it("accounts for JSON escape expansion without changing the existing queue on overflow", () => {
+      const artifact = { type: "create_pull_request_artifact", content: "ok" };
+      appendFn(artifact);
+      const before = fs.readFileSync(testOutputFile, "utf8");
+      const other = { type: "add_comment", body: "\u0001".repeat(170000) };
+      expect(Buffer.byteLength(other.body)).toBeLessThan(1048576);
+      const envelopeSize = () => Buffer.byteLength(JSON.stringify({ items: [artifact, other], errors: [] }));
+      other.body += "x".repeat(1048576 - envelopeSize());
+      expect(envelopeSize()).toBe(1048576);
+      appendFn(other);
+      const atLimit = fs.readFileSync(testOutputFile, "utf8");
+      expect(atLimit.startsWith(before)).toBe(true);
+      expect(() => appendFn({ type: "noop", message: "\u0001" })).toThrow("1 MiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(atLimit);
+      fs.writeFileSync(testOutputFile, before);
+      other.body += "x";
+      expect(envelopeSize()).toBe(1048577);
+      expect(() => appendFn(other)).toThrow("1 MiB");
       expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
     });
 
     it("rejects an artifact that exceeds the envelope when appended to existing entries", () => {
-      const other = { type: "add_comment", body: "x".repeat(65500) };
+      const other = { type: "add_comment", body: "x".repeat(1048540) };
       appendFn(other);
       const before = fs.readFileSync(testOutputFile, "utf8");
-      expect(() => appendFn({ type: "create-pull-request-artifact", content: "test" })).toThrow("64 KiB");
+      expect(() => appendFn({ type: "create-pull-request-artifact", content: "test" })).toThrow("1 MiB");
       expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
     });
 
@@ -221,7 +242,7 @@ describe("safe_outputs_append", () => {
       if (order === "artifact-first") appendFn(artifact);
       fs.appendFileSync(testOutputFile, " \nnot-json\n");
       const before = fs.readFileSync(testOutputFile, "utf8");
-      expect(() => appendFn(order === "artifact-first" ? { type: "noop" } : artifact)).toThrow("64 KiB");
+      expect(() => appendFn(order === "artifact-first" ? { type: "noop" } : artifact)).toThrow("1 MiB");
       expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
     });
 
@@ -234,10 +255,10 @@ describe("safe_outputs_append", () => {
       const artifact = { type: "create_pull_request_artifact", content: "ok" };
       const continuation = { type: "request_continuation", message: "" };
       const projected = { items: [artifact, { ...continuation, timestamp: "2000-01-01T00:00:00.000Z" }], errors: [] };
-      continuation.message = "x".repeat(65536 - Buffer.byteLength(JSON.stringify(projected)));
+      continuation.message = "x".repeat(1048576 - Buffer.byteLength(JSON.stringify(projected)));
       appendFn(artifact);
       appendFn(continuation);
-      expect(() => appendFn({ type: "noop" })).toThrow("64 KiB");
+      expect(() => appendFn({ type: "noop" })).toThrow("1 MiB");
     });
 
     it("accounts for configured collector-added workflow names and safe-job defaults", () => {
@@ -250,11 +271,11 @@ describe("safe_outputs_append", () => {
         const dispatch = { type: "dispatch_workflow" };
         const job = { type: "custom_job" };
         const projected = { items: [artifact, { ...dispatch, workflow_name: "deploy" }, { ...job, result: "success" }], errors: [] };
-        artifact.content = "x".repeat(65536 - Buffer.byteLength(JSON.stringify(projected)));
+        artifact.content = "x".repeat(1048576 - Buffer.byteLength(JSON.stringify(projected)));
         appendFn(artifact);
         appendFn(dispatch);
         appendFn(job);
-        expect(() => appendFn({ type: "noop" })).toThrow("64 KiB");
+        expect(() => appendFn({ type: "noop" })).toThrow("1 MiB");
       } finally {
         if (previous === undefined) delete process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH;
         else process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH = previous;
@@ -270,10 +291,10 @@ describe("safe_outputs_append", () => {
     it("checks all actual collector-added fields without limiting ordinary outputs", () => {
       const output = { items: [{ type: "create_pull_request_artifact", content: "" }], errors: ["é"], rejectedReviewOutputs: [] };
       const base = Buffer.byteLength(JSON.stringify(output));
-      output.items[0].content = "x".repeat(65536 - base);
+      output.items[0].content = "x".repeat(1048576 - base);
       expect(() => validateCollectedArtifactOutput(output)).not.toThrow();
       output.errors.push("extra");
-      expect(() => validateCollectedArtifactOutput(output)).toThrow("64 KiB");
+      expect(() => validateCollectedArtifactOutput(output)).toThrow("1 MiB");
       output.items[0].type = "add_comment";
       expect(() => validateCollectedArtifactOutput(output)).not.toThrow();
     });
@@ -282,7 +303,7 @@ describe("safe_outputs_append", () => {
       const configPath = path.join(path.dirname(testOutputFile), "config.json");
       const staleOutputPath = path.join(path.dirname(testOutputFile), "agent_output.json");
       fs.writeFileSync(staleOutputPath, JSON.stringify({ items: [{ type: "create_pull_request_artifact", content: "stale" }], errors: [] }));
-      fs.writeFileSync(configPath, JSON.stringify({ create_pull_request_artifact: { inputs: { content: { default: "x".repeat(65536) } } } }));
+      fs.writeFileSync(configPath, JSON.stringify({ create_pull_request_artifact: { inputs: { content: { default: "x".repeat(1048576) } } } }));
       fs.writeFileSync(testOutputFile, JSON.stringify({ type: "create_pull_request_artifact" }) + "\n");
       const core = { info: vi.fn(), warning: vi.fn(), error: vi.fn(), setFailed: vi.fn(), setOutput: vi.fn(), exportVariable: vi.fn() };
       const previousCore = global.core;
@@ -295,17 +316,23 @@ describe("safe_outputs_append", () => {
         expect(path.basename(String(target))).toBe("agent_output.json");
         remove(staleOutputPath, options);
       });
+      const open = fs.openSync;
+      const openSpy = vi.spyOn(fs, "openSync").mockImplementation((target, ...args) => {
+        if (String(target).endsWith("/agent_output.json")) throw Object.assign(new Error("not found"), { code: "ENOENT" });
+        return Reflect.apply(open, fs, [target, ...args]);
+      });
       vi.stubEnv("GH_AW_SAFE_OUTPUTS", testOutputFile);
       vi.stubEnv("GH_AW_SAFE_OUTPUTS_CONFIG_PATH", configPath);
       vi.stubEnv("GH_AW_VALIDATION_CONFIG_PATH", path.join(path.dirname(testOutputFile), "missing-validation.json"));
       try {
-        await expect(collectOutputs()).rejects.toThrow("64 KiB");
+        await expect(collectOutputs()).rejects.toThrow("1 MiB");
         expect(core.setFailed).toHaveBeenCalled();
         expect(core.exportVariable).not.toHaveBeenCalled();
         expect(removeSpy).toHaveBeenCalledOnce();
         expect(fs.existsSync(staleOutputPath)).toBe(false);
       } finally {
         removeSpy.mockRestore();
+        openSpy.mockRestore();
         writeSpy.mockRestore();
         global.core = previousCore;
         vi.unstubAllEnvs();

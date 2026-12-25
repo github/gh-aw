@@ -4,11 +4,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const bundleReader = require("./threat_bundle_diff.cjs");
 const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
+const { MAX_MESSAGE_BYTES } = require("./pull_request_artifact_limits.cjs");
 const fileLimit = 512 * 1024;
 const preparationLimit = 1024 * 1024;
-// Keep complete structured output small enough to fit in detector context.
 const artifactEvidenceLimit = 64 * 1024;
 const entryLimit = 256;
+const { hasPullRequestImageAttachments, verifiedPullRequestArtifactImages } = require("./pull_request_artifact_image_staging.cjs");
 
 const labels = {
   prompt: "aw-prompts/prompt.txt",
@@ -81,7 +82,31 @@ function inspect(dir, relative, { probe = false, limit = fileLimit, budget = und
 
 /** @param {string} dir @param {{remaining:number}} [budget] */
 function inspectAgentOutput(dir, budget) {
-  return inspect(dir, "agent_output.json", process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true" ? { limit: artifactEvidenceLimit } : { budget });
+  return inspect(dir, "agent_output.json", process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true" ? { limit: MAX_MESSAGE_BYTES } : { budget });
+}
+
+function projectArtifactEvidence(parsed) {
+  function projectAttachments(artifact) {
+    if (!Array.isArray(artifact?.attachments)) return;
+    for (const attachment of artifact.attachments) {
+      if (!attachment || typeof attachment !== "object") continue;
+      if (typeof attachment._issue_pr_image_ref === "string") {
+        attachment.data = { bytes: attachment._issue_pr_image_bytes, sha256: attachment._issue_pr_image_sha256 };
+        delete attachment._issue_pr_image_ref;
+        delete attachment._issue_pr_image_sha256;
+        delete attachment._issue_pr_image_bytes;
+        continue;
+      }
+      if (Object.hasOwn(attachment, "data")) attachment.data = "[invalid image data]";
+    }
+  }
+  for (const item of parsed.items) {
+    if (item?.type === "create_pull_request_artifact") projectAttachments(item);
+    if (item?.type === "create_pull_request" && Array.isArray(item.artifacts)) {
+      for (const artifact of item.artifacts) projectAttachments(artifact);
+    }
+  }
+  return parsed;
 }
 
 // Bound enumeration itself, not just the number of matching entries retained.
@@ -314,16 +339,38 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
   const output = inspectAgentOutput(dir, budget);
   let validOutput = false;
   let hasPullRequestArtifacts = false;
+  let hasIssueArtifacts = false;
+  let requireArtifactEvidence = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true";
+  let outputEvidence;
+  let images = [];
   if (output.error) warn("agent_output", `Agent output at ${output.path} could not be read: ${output.error}.`);
   else if (!output.path) warn("agent_output", `Missing agent output file at ${path.join(dir, "agent_output.json")}. Detection will run without the agent's structured output.`);
   else if (!output.size) warn("agent_output", `Agent output file at ${output.path} is empty. Detection will run without the agent's structured output.`);
   else {
     try {
       const parsed = JSON.parse(output.content);
+      if (Array.isArray(parsed?.items) && hasPullRequestImageAttachments(parsed.items)) {
+        requireArtifactEvidence = true;
+        try {
+          images = verifiedPullRequestArtifactImages(parsed.items, path.join(dir, "pr-artifact-images")).map(image => path.join(dir, "pr-artifact-images", "images", `${image.sha256}.png`));
+        } catch (error) {
+          warn("agent_output", `Unable to verify staged PR images for threat detection: ${error.message}`);
+        }
+      }
+      hasIssueArtifacts =
+        Array.isArray(parsed?.items) && parsed.items.some(item => item?.type === "create_issue_artifact" || (["create_issue", "update_issue"].includes(item?.type) && Array.isArray(item.artifacts) && item.artifacts.length > 0));
       hasPullRequestArtifacts =
         Array.isArray(parsed?.items) && parsed.items.some(item => item?.type === "create_pull_request_artifact" || (item?.type === "create_pull_request" && Array.isArray(item.artifacts) && item.artifacts.length > 0));
-      validOutput = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT !== "true" || Array.isArray(parsed?.items);
+      validOutput = !requireArtifactEvidence || Array.isArray(parsed?.items);
       if (!validOutput) warn("agent_output", `Agent output file at ${output.path} does not contain an items array.`);
+      else if (requireArtifactEvidence) {
+        outputEvidence = projectArtifactEvidence(parsed);
+        const serialized = JSON.stringify(outputEvidence).replace(/[<>&`\u0085\u2028\u2029]/g, ch => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+        if (Buffer.byteLength(serialized) > artifactEvidenceLimit) {
+          outputEvidence = undefined;
+          warn("agent_output", `Agent output at ${output.path} exceeds the ${artifactEvidenceLimit}-byte detection evidence limit.`);
+        }
+      }
     } catch {
       warn("agent_output", `Agent output file at ${output.path} is not valid JSON. Detection will run without the agent's structured output.`);
     }
@@ -335,7 +382,11 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
   return {
     inputs,
     outputSize: output.size,
+    outputEvidence,
+    images,
+    requireArtifactEvidence,
     hasPullRequestArtifacts,
+    hasIssueArtifacts,
     outputUnreadable: output.status === "unreadable",
     outputPath: output.error ? uninspectable("Agent output", "it could not be read") : output.path || "No agent output file found",
     activation,

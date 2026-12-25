@@ -519,6 +519,7 @@ SAFE_OUTPUTS_FILES=(
   "allowed_extensions_helpers.cjs"
   "safe_outputs_append.cjs"
   "pull_request_artifact_files.cjs"
+  "pull_request_artifact_image_staging.cjs"
   "pull_request_artifact_limits.cjs"
   "service_correlation.cjs"
   "mcp_server_core.cjs"

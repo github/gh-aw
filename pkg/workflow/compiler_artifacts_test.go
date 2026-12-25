@@ -39,6 +39,22 @@ func TestMCPScriptsPostAgentPlacement(t *testing.T) {
 	assert.Less(t, scripts, strings.Index(text, "Parse MCP Gateway logs"))
 }
 
+func TestClaimAgentArtifactPreservesRawClaimOutputsWhenStaging(t *testing.T) {
+	data := &WorkflowData{
+		Engine:      &EngineConfig{ID: "copilot"},
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+		SafeOutputs: &SafeOutputsConfig{CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{}},
+	}
+	paths := newJobBuilderCompiler().collectPostAgentOutputs(data, NewCopilotEngine(), constants.AgentStdioLogPath, nil).artifactPaths
+	for _, extension := range secretRedactionScannedExtensions {
+		assert.Contains(t, paths, constants.WorkQueueClaimArtifactsPath+"/**/*"+extension)
+	}
+	assert.NotContains(t, paths, constants.WorkQueueClaimArtifactsPath+"/*/aw-*.patch")
+	assert.NotContains(t, paths, constants.WorkQueueClaimArtifactsPath+"/*/aw-*.bundle")
+	assert.Contains(t, paths, constants.WorkQueueFinishIntentPath)
+	assert.Contains(t, paths, constants.WorkQueueIntentPath)
+}
+
 func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	var protected strings.Builder
@@ -640,6 +656,8 @@ strict: false
 graders: {}
 safe-outputs:
   create-issue:
+  create-pull-request-artifact:
+    max: 1
 ---
 
 # Test Agent Output Fallback
@@ -669,9 +687,22 @@ Body.
 	assert.Contains(t, redactionSection, "id: redact_secrets")
 	assert.Equal(t, 1, strings.Count(redactionSection, "id: redact_secrets"))
 	assert.Less(t, strings.Index(lockYAML, "id: redact_secrets"), strings.Index(lockYAML, "- name: Upload agent output fallback artifact"))
+	assert.Less(t, strings.Index(agentJob, "id: collect_output"), strings.Index(agentJob, "- name: Copy Safe Outputs"))
+	assert.Less(t, strings.Index(agentJob, "id: copy_safe_outputs"), strings.Index(agentJob, "- name: Upload PR artifact images"))
+	assert.Contains(t, extractWorkflowStepByName(t, lockYAML, "Copy Safe Outputs"), "steps.collect_output.outcome == 'success'")
+	assert.NotContains(t, extractWorkflowStepByName(t, lockYAML, "Copy Safe Outputs"), "|| true")
+	detectionJob := extractJobSection(lockYAML, string(constants.DetectionJobName))
+	assert.Contains(t, detectionJob, "safe-outputs-pr-artifact-images")
+	assert.Contains(t, detectionJob, "needs.agent.outputs.pr_artifact_images_requested == 'true'")
+	assert.Less(t, strings.Index(detectionJob, "- name: Download PR artifact images"), strings.Index(detectionJob, "- name: Prepare threat detection files"))
+	assert.Contains(t, detectionJob, "stage_detection_images.cjs")
 
 	uploadSection := extractWorkflowStepByName(t, lockYAML, "Upload agent output fallback artifact")
 	assert.Contains(t, uploadSection, "if: always() && steps.redact_secrets.outcome == 'success'")
+	assert.Contains(t, uploadSection, "steps.collect_output.outcome == 'success'")
+	assert.Contains(t, uploadSection, "steps.copy_safe_outputs.outcome == 'success'")
+	assert.Contains(t, extractWorkflowStepByName(t, lockYAML, "Upload agent artifacts"), "steps.collect_output.outcome == 'success'")
+	assert.Contains(t, extractWorkflowStepByName(t, lockYAML, "Upload agent artifacts"), "steps.copy_safe_outputs.outcome == 'success'")
 	for _, expected := range []string{
 		"name: agent-output-fallback\n",
 		"/tmp/gh-aw/agent_output.json",

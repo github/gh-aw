@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -430,12 +431,23 @@ func providerScopedSubagentPatterns(model string, patterns []string, provider st
 	return scoped
 }
 
-func outputCopySteps(workQueue bool) []actions.Step {
+func outputCopySteps(workQueue, afterCollection bool) []actions.Step {
 	const safeOutputs = actions.Context("steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS")
 	// /tmp/gh-aw is agent-writable: copy without following planted symlinks.
+	condition := "always()"
+	copyCommand := fmt.Sprintf("bash %q file \"$GH_AW_SAFE_OUTPUTS\" /tmp/gh-aw/%s", safeCopyScriptPath, constants.SafeOutputsFilename)
+	if afterCollection {
+		condition += " && steps.collect_output.outcome == 'success'"
+	} else {
+		copyCommand += " || true"
+	}
+	copyCommand += "\n"
 	copyOutputs := actions.RunStep{
-		StepOptions: actions.StepOptions{Name: "Copy Safe Outputs", If: actions.Context("always()")},
-		Run:         fmt.Sprintf("bash %q file \"$GH_AW_SAFE_OUTPUTS\" /tmp/gh-aw/%s || true\n", safeCopyScriptPath, constants.SafeOutputsFilename),
+		StepOptions: actions.StepOptions{Name: "Copy Safe Outputs", If: actions.Context(condition)},
+		Run:         copyCommand,
+	}
+	if afterCollection {
+		copyOutputs.ID = "copy_safe_outputs"
 	}
 	copyOutputs.SetEnv("GH_AW_SAFE_OUTPUTS", safeOutputs)
 	steps := []actions.Step{copyOutputs}
@@ -509,7 +521,11 @@ func (c *compilation) generateOutputCollectionStep(data *WorkflowData, protected
 	}
 
 	script := workflowyaml.GitHubScriptSetupBody(false) + "const { main } = require('" + SetupActionDestination + "/collect_ndjson_output.cjs');\n"
-	if types := safeOutputsArtifactStagingTypes(data.SafeOutputs); len(types) > 0 {
+	allStagingTypes := append([]string{}, safeOutputsArtifactStagingTypes(data.SafeOutputs)...)
+	allStagingTypes = append(allStagingTypes, pullRequestArtifactImageStagingTypes(data.SafeOutputs)...)
+	slices.Sort(allStagingTypes)
+	allStagingTypes = slices.Compact(allStagingTypes)
+	if types := allStagingTypes; len(types) > 0 {
 		encoded, err := json.Marshal(types)
 		if err != nil {
 			return actions.ActionStep{}, err

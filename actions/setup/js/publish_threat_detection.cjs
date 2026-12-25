@@ -10,7 +10,7 @@ function publishCandidate(candidate, artifactsDir, output) {
   if (arts.allPrimaryMissing) throw new Error("Missing detection evidence");
   const analysis = buildAnalysis(arts);
   const warnings = [...arts.warnings, ...analysis.warnings];
-  if (process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true") {
+  if (arts.requireArtifactEvidence) {
     const failure = artifactEvidenceFailure(warnings);
     if (failure) throw new Error(failure);
   }
