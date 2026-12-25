@@ -272,6 +272,25 @@ it("preserves other component usage when an advisory Decisions judge fails in a 
 });
 
 it.each([
+  ["failure", "", null],
+  ["success", '{"purpose":"evals","aic":3}', null],
+  ["success", '{"purpose":"evals","aic":3}\n{"purpose":"routing_judge"}', null],
+  ["success", '{"purpose":"evals","aic":3}\n{"purpose":"routing_judge","aic":4}', 9],
+])("requires judge accounting after a failed eval request (%s job, usage %j)", async (conclusion, usage, total) => {
+  const f = evaluate(
+    {
+      "agent/token_usage.jsonl": '{"aic":2}',
+      "evals/evals_status.json": JSON.stringify(failedDecisionsStatus),
+      "evals.jsonl": JSON.stringify({ ...recordedFailure, model: "microsoft-decision-1-1" }),
+      "evals/token_usage.jsonl": usage,
+    },
+    [job("agent"), job("evals", { conclusion })]
+  );
+  if (total === null) await expect(f.result).rejects.toThrow(/Missing accounting|no complete usage observations/);
+  else await expect(f.result).resolves.toBe(total);
+});
+
+it.each([
   ["another run", { run_id: "2" }],
   ["another attempt", { run_attempt: "2" }],
   ["missing run identity", { run_id: undefined }],

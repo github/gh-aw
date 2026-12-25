@@ -188,13 +188,11 @@ function hasNoModelAnswers(file, status) {
   }
 }
 
-function decisionsSkipReason(directory, runId, runAttempt) {
-  const status = readEvalsNotEvaluatedStatus(path.join(directory, "evals", EVALS_STATUS_FILENAME));
+function decisionsSkipReason(status, runId, runAttempt) {
   if (status?.engine !== "decisions" || status.run_id !== String(runId) || status.run_attempt !== String(runAttempt)) return null;
   const failed = status.reason_code === EVALS_REASON_CODES.JUDGE_FAILED && status.execution_outcome === "failure" && status.execution_state === "started";
   const unavailable = status.reason_code === EVALS_REASON_CODES.MODEL_UNAVAILABLE && status.execution_outcome === "success" && status.execution_state === EVALS_REASON_CODES.MODEL_UNAVAILABLE;
   if (!failed && !unavailable) return null;
-  if (!hasNoModelAnswers(path.join(directory, "evals.jsonl"), status) || !hasNoModelAnswers(path.join(directory, "evals", "evals.jsonl"), status)) return null;
   return status.reason_code;
 }
 
@@ -331,6 +329,10 @@ function sumCoveredComponents(directory, components, artifactCreatedAt, artifact
       });
       continue;
     }
+    const evalsStatus = name === "evals" ? readEvalsNotEvaluatedStatus(path.join(directory, "evals", EVALS_STATUS_FILENAME)) : null;
+    // Workflow usage can survive a rejected response. It cannot cover a separate judge request.
+    const needsJudgeUsage = evalsStatus && (!hasNoModelAnswers(path.join(directory, "evals.jsonl"), evalsStatus) || !hasNoModelAnswers(path.join(directory, "evals", "evals.jsonl"), evalsStatus));
+    if (!selected && needsJudgeUsage) throw new Error(`Missing accounting for executed evals component in run ${runId}: routing judge usage required`);
     if (!selected) {
       if (provesExecutionNotStarted(directory, name, runId, job.run_attempt)) {
         logComponentAIC(runId, name, job, 0, "execution_not_started");
@@ -342,7 +344,7 @@ function sumCoveredComponents(directory, components, artifactCreatedAt, artifact
         });
         continue;
       }
-      const skipReason = name === "evals" && job.conclusion === "success" ? decisionsSkipReason(directory, runId, job.run_attempt) : null;
+      const skipReason = job.conclusion === "success" ? decisionsSkipReason(evalsStatus, runId, job.run_attempt) : null;
       if (skipReason === EVALS_REASON_CODES.MODEL_UNAVAILABLE) {
         core.warning(`[daily-workflow-aic] Counting unavailable Decisions model without response usage as zero for run ${runId}, attempt ${job.run_attempt}; provider billing remains unverified.`);
         logComponentAIC(runId, name, job, 0, EVALS_REASON_CODES.MODEL_UNAVAILABLE, {
@@ -361,7 +363,7 @@ function sumCoveredComponents(directory, components, artifactCreatedAt, artifact
       }
       throw new Error(`Missing accounting for executed ${name} component in run ${runId} (attempt ${job.run_attempt}, job ${job.id}, conclusion ${job.conclusion}): ${candidateSummary}`);
     }
-    const componentAIC = sumAICFromUsageJSONLFiles([selected], { strict: true });
+    const componentAIC = sumAICFromUsageJSONLFiles([selected], { strict: true, requiredPurpose: needsJudgeUsage ? "routing_judge" : undefined });
     logComponentAIC(runId, name, job, componentAIC, "accounting_file", {
       source: candidateStates[selectedIndex].file,
     });
