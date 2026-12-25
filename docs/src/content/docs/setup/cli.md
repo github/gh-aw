@@ -35,10 +35,10 @@ The `--timeout` flag accepts integer minutes or a Go duration. Bare integers wit
 | `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |
 | `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |
 | `value` | Positive integer minutes or Go duration | `5m` | `--timeout 10m` | Rejected |
-| `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
+| `connector test` | Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
 | `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |
-| `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |
-| `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |
+| `logs`, `forecast` | Integer minutes or Go duration | `0` | `--timeout 5` or `--timeout 30s` | No timeout |
+| `trial` | Integer minutes or Go duration | `30m` | `--timeout 10` or `--timeout 30s` | No timeout |
 
 ### Dry-run flag meanings
 
@@ -631,7 +631,7 @@ Unlike `run --repo/-r`, `trial` has no `--repo/-r`: `--logical-repo/-l` sets the
 
 `--auto-merge-prs` enables auto-merge for pull requests created by the trial workflow. It differs from `--auto-merge`, which applies to a pull request created by commands such as `update`.
 
-`--timeout` sets the execution timeout in minutes (default: `30`; `0` disables the timeout). Both `--timeout 10` and `--timeout 10m` are accepted. Durations must resolve to whole minutes; sub-minute values such as `30s` are rejected.
+`--timeout` sets the execution timeout (default: `30m`; `0` disables the timeout). Bare integers are minutes; Go durations such as `30s` are also accepted.
 
 By default, the host repository is retained after the trial. Specify
 `--delete-host-repo-after` to delete it when the trial completes, including an existing
@@ -867,7 +867,7 @@ gh aw logs --runtime cloud-hypervisor                    # Filter to runs using 
 
 `logs` defaults `--artifacts` to `usage` for faster, compact downloads. When usage lacks `aw_info.json`, metadata is fetched from the compact `info` artifact before falling back to legacy activation artifacts. The `--last` flag is an alias for `--count/-c`.
 `--only-dry-run` selects only dry-run runs; `--no-dry-run` excludes them. These filters are mutually exclusive and work with workflow targets or `--stdin`. The old `--dry-run` name remains available as a deprecated alias for `--only-dry-run`. Older valid metadata without `dry_run` counts as a normal run; missing or malformed `aw_info.json` is excluded when either filter is active. Unified sessions preserve the flag as `workflow.info.data.dryRun`, and audit engine configuration exposes `dry_run`.
-When multiple targets run concurrently, `--count` limits the combined number of workflow runs and `--timeout` limits the total wall-clock download time across all targets. `--timeout` accepts integer minutes or whole-minute durations (for example, `--timeout 10` or `--timeout 10m`); the default `0` disables the timeout.
+When multiple targets run concurrently, `--count` limits the combined number of workflow runs and `--timeout` limits the total wall-clock download time across all targets. `--timeout` accepts integer minutes or Go durations (for example, `--timeout 10` or `--timeout 30s`); the default `0` disables the timeout.
 `--retained` refreshes due retained deliveries without discovering or downloading runs. It requires `--adoption` and `--repo`; `--count` limits delivery checks.
 
 `--evals` and `--graders` each pull in a matching artifact set automatically: `--evals` includes results from `evals.jsonl`, `--graders` includes deterministic grader results and their artifacts. `--audit` generates `audit.json` in each downloaded run's cache directory (comparisons use only the runs downloaded in that invocation). `--ignore-workflow-runs` excludes specific run IDs (or `slug/ID` values, where the slug is informational and matching uses the numeric ID) from an otherwise matching set.
@@ -922,6 +922,8 @@ with workflow-call-prefixed and historical agent artifacts supported.
 | `error` | `message`: collection or finalization failed; the command exits unsuccessfully. |
 
 Events are written without output buffering. Concurrent targets can interleave events; within each target, accepted runs preserve discovery order. Human diagnostics remain on stderr, so consumers should parse stdout without merging streams. Successful collections with empty results still emit a summary and `complete` event. Failed collections emit an `error` event and may omit the summary, including when every workflow target fails. Use `-v` for full run/report fields, as with `--json`. `--format jsonl` cannot be combined with `--json` or `--report-file`. Argument-validation errors occur before streaming starts; interrupted processes or broken output pipes may not emit a terminal event.
+
+This stream is distinct from the versioned command-result records emitted by `deploy`, `update`, and `upgrade` with `--jsonl`, and from the unified-session JSONL written by `sessions download`.
 
 ```bash
 gh aw logs --format jsonl | jq --unbuffered 'select(.type == "run") | .run'
@@ -1367,7 +1369,7 @@ gh aw forecast --eval                       # Backtest forecast quality against 
 
 The `--days` flag accepts only `7` or `30` (default: `30`). Other values produce an error.
 
-`--timeout` gracefully stops computation after the specified number of minutes or whole-minute duration (for example, `--timeout 10` or `--timeout 10m`). The default `0` disables the timeout.
+`--timeout` gracefully stops computation after the specified integer minutes or Go duration (for example, `--timeout 10` or `--timeout 30s`). The default `0` disables the timeout.
 
 #### `experiments`
 

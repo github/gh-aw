@@ -290,6 +290,8 @@ func loadStdinLogsOptions(cmd *cobra.Command) (StdinLogsOptions, error) {
 		AdditionalGraders: values.AdditionalGraders,
 		OutcomesDir:       values.OutcomesDir,
 		Timeout:           values.TimeoutMinutes,
+		TimeoutDuration:   values.TimeoutDuration,
+		TimeoutSeconds:    values.TimeoutSeconds,
 		MaxStorageMB:      values.MaxStorageMB,
 		MaxStorageMBSet:   values.MaxStorageMBSet,
 		PruneOlderRuns:    values.PruneOlderRuns,
@@ -474,7 +476,7 @@ func loadCommonLogsOptions(cmd *cobra.Command) (LogsDownloadOptions, error) { //
 		Harbor:                getBoolFlag(cmd, "harbor"),
 		AdditionalGraders:     getStringSliceFlag(cmd, "additional-grader"),
 		OutcomesDir:           getStringFlag(cmd, "adoption-dir"),
-		TimeoutMinutes:        getIntFlag(cmd, "timeout"),
+		TimeoutDuration:       getDurationFlag(cmd, "timeout"),
 		TimeoutSeconds:        getIntFlag(cmd, "timeout-seconds"),
 		MaxGitHubAPIRateLimit: getIntFlag(cmd, "max-github-api-rate-limit"),
 		MaxStorageMB:          getIntFlag(cmd, "max-storage"),
@@ -556,6 +558,9 @@ func resolveLogsDateRange(startDate, endDate string, now time.Time) (string, str
 }
 
 func validateLogsOptions(options LogsDownloadOptions) error {
+	if options.TimeoutDuration < 0 {
+		return errors.New("--timeout must not be negative")
+	}
 	switch options.Format {
 	case "", "jsonl", "console", "tsv", "pretty", "markdown":
 	default:
@@ -726,7 +731,7 @@ func addLogsCommandFlags(logsCmd *cobra.Command, validArtifactSets string) {
 	logsCmd.Flags().Bool("parse", false, "Run JavaScript parsers on agent logs and firewall logs, writing Markdown to log.md and firewall.md")
 	logsCmd.Flags().Bool("audit", false, "Generate audit.json in each workflow run cache directory (comparisons use downloaded runs only)")
 	addJSONFlag(logsCmd)
-	addMinuteTimeoutFlag(logsCmd, 0, "Total download timeout across all targets in minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)")
+	addMinuteTimeoutFlag(logsCmd, 0, "Total download timeout across all targets (0 = no timeout)")
 	logsCmd.Flags().Int("timeout-seconds", 0, "Download timeout in seconds (0 = use --timeout)")
 	_ = logsCmd.Flags().MarkHidden("timeout-seconds")
 	logsCmd.Flags().Int("max-github-api-rate-limit", 0, "Maximum used GitHub core API requests before pausing one target or stopping multiple targets (positive = absolute, negative = reserve from API limit; e.g. 12000 or -2000)")

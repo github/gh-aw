@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -9,22 +8,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
-
-// minuteTimeoutValue preserves integer-minute flags while accepting whole-minute durations.
-type minuteTimeoutValue struct {
-	pflag.Value
-}
-
-func (v minuteTimeoutValue) Set(value string) error {
-	if minutes, err := parseTimeoutMinutes(value); err == nil {
-		return v.Value.Set(strconv.FormatInt(minutes, 10))
-	}
-	duration, err := time.ParseDuration(value)
-	if err != nil || duration%time.Minute != 0 {
-		return errors.New("must be an integer number of minutes or a whole-minute duration like \"5m\" or \"1h\"")
-	}
-	return v.Value.Set(strconv.FormatInt(int64(duration/time.Minute), 10))
-}
 
 func parseTimeoutMinutes(value string) (int64, error) {
 	unsigned := strings.TrimPrefix(strings.TrimPrefix(value, "+"), "-")
@@ -62,6 +45,9 @@ func (v durationTimeoutValue) Set(value string) error {
 	if minutes, err := parseTimeoutMinutes(value); err == nil {
 		value = strconv.FormatInt(minutes, 10) + "m"
 	}
+	if _, err := time.ParseDuration(value); err != nil {
+		return err
+	}
 	return v.Value.Set(value)
 }
 
@@ -70,10 +56,14 @@ func allowMinuteDurationTimeout(cmd *cobra.Command) {
 	flag.Value = durationTimeoutValue{Value: flag.Value}
 }
 
-func addMinuteTimeoutFlag(cmd *cobra.Command, defaultValue int, usage string) {
-	cmd.Flags().Int("timeout", defaultValue, "Accepts `minutes|duration` (whole minutes, e.g. 10 or 1h). "+usage)
-	flag := cmd.Flags().Lookup("timeout")
-	flag.Value = minuteTimeoutValue{Value: flag.Value}
+func addMinuteTimeoutFlag(cmd *cobra.Command, defaultValue time.Duration, usage string) {
+	cmd.Flags().Duration("timeout", defaultValue, "Accepts `minutes|duration` (e.g. 10, 30s or 1h). "+usage)
+	allowMinuteDurationTimeout(cmd)
+}
+
+func getDurationFlag(cmd *cobra.Command, name string) time.Duration {
+	value, _ := cmd.Flags().GetDuration(name)
+	return value
 }
 
 const engineFlagHelpList = "copilot, claude, codex, gemini, pi, agy (experimental)"

@@ -280,7 +280,7 @@ func buildContinuationIfNeeded(
 	} else if rateLimitReached {
 		message = "GitHub API rate limit ceiling reached. Use these parameters to continue fetching more logs after the rate limit resets."
 	}
-	return &ContinuationData{
+	continuation := &ContinuationData{
 		Message:               message,
 		WorkflowName:          opts.workflowName,
 		Count:                 opts.count,
@@ -298,6 +298,16 @@ func buildContinuationIfNeeded(
 		MaxStorageMB:          opts.maxStorageMB,
 		PruneOlderRuns:        opts.pruneOlderRuns,
 	}
+	if opts.timeoutDuration > 0 {
+		if opts.timeoutDuration%time.Minute == 0 {
+			continuation.Timeout = int(opts.timeoutDuration / time.Minute)
+		} else {
+			continuation.Timeout = 0
+			continuation.TimeoutDuration = opts.timeoutDuration.String()
+			continuation.Message += " For CLI resume, pass --timeout " + continuation.TimeoutDuration + "."
+		}
+	}
+	return continuation
 }
 
 var logsExportHarborJob = exportHarborJob
@@ -307,7 +317,7 @@ func DownloadWorkflowLogs(ctx context.Context, opts LogsDownloadOptions) (err er
 	opts = normalizeLogsDownloadOptions(opts)
 	if opts.Delivery || opts.Outcomes {
 		var cancel context.CancelFunc
-		ctx, cancel = lifecycleLogsContext(ctx, opts.TimeoutMinutes, opts.TimeoutSeconds, opts.MaxGitHubAPIRateLimit)
+		ctx, cancel = lifecycleLogsDurationContext(ctx, logsTimeoutDuration(opts.TimeoutDuration, opts.TimeoutMinutes, opts.TimeoutSeconds), opts.MaxGitHubAPIRateLimit)
 		defer cancelLogsDownload(cancel)
 	}
 	ctx, stream, finish := startLogsJSONL(ctx, opts.Format, opts.Verbose, workQueueEvidenceRequested(opts.ArtifactSets) || len(ResolveArtifactFilter(opts.ArtifactSets)) == 0)

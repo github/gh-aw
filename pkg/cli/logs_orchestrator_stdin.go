@@ -13,7 +13,6 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/fileutil"
@@ -25,9 +24,10 @@ import (
 // This is used when the --stdin flag is passed to the logs command.
 func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (err error) { //nolint:largefunc // Existing stdin orchestration remains centralized.
 	opts = normalizeStdinLogsOptions(opts)
+	timeout := logsTimeoutDuration(opts.TimeoutDuration, opts.Timeout, opts.TimeoutSeconds)
 	if opts.Delivery || opts.Outcomes {
 		var cancel context.CancelFunc
-		ctx, cancel = lifecycleLogsContext(ctx, opts.Timeout, 0, 0)
+		ctx, cancel = lifecycleLogsDurationContext(ctx, timeout, 0)
 		defer cancelLogsDownload(cancel)
 	}
 	ctx, stream, finish := startLogsJSONL(ctx, opts.Format, opts.Verbose, workQueueEvidenceRequested(opts.ArtifactSets) || len(ResolveArtifactFilter(opts.ArtifactSets)) == 0)
@@ -135,13 +135,8 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 	allAPIRateLimits := startGitHubAPIRateLimitReports(ctx, rateLimitHosts)
 
 	// Start timeout timer if specified.
-	var startTime time.Time
-	if opts.Timeout > 0 {
-		startTime = time.Now()
-		if opts.Verbose {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Timeout set to %d minutes", opts.Timeout)))
-		}
-	}
+	activeCtx, cancelTimeout, _, _ := buildLogsDurationContext(ctx, timeout, opts.Verbose)
+	defer cancelLogsDownload(cancelTimeout)
 
 	if opts.Verbose {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Fetching metadata for %d runs from stdin...", len(opts.RunURLs))))
@@ -157,7 +152,7 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 		default:
 		}
 
-		if opts.Timeout > 0 && time.Since(startTime).Seconds() >= float64(opts.Timeout)*60 {
+		if errors.Is(activeCtx.Err(), context.DeadlineExceeded) {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Timeout reached before all run metadata could be fetched"))
 			break
 		}
@@ -186,7 +181,7 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 		}
 
 		stream.emit(logsJSONLEvent{Type: "progress", Stage: "fetching", RunID: components.Number, Repository: path.Join(owner, repo)})
-		run, err := fetchWorkflowRunMetadata(ctx, components.Number, owner, repo, host, opts.Verbose)
+		run, err := fetchWorkflowRunMetadata(activeCtx, components.Number, owner, repo, host, opts.Verbose)
 		if err != nil {
 			stream.emit(logsJSONLEvent{Type: "progress", Stage: "failed", RunID: components.Number, Repository: path.Join(owner, repo), Message: err.Error()})
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Skipping run %d: failed to fetch metadata: %v", components.Number, err)))
@@ -196,14 +191,22 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 		stream.emit(logsJSONLEvent{Type: "progress", Stage: "discovered", RunID: run.DatabaseID, Repository: run.Repository, Count: 1})
 	}
 	logsOrchestratorLog.Printf("Resolved %d/%d run(s) from stdin input", len(runs), len(opts.RunURLs))
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	timeoutReached := errors.Is(activeCtx.Err(), context.DeadlineExceeded)
 
 	if len(runs) == 0 {
 		finishGitHubAPIRateLimitReports(ctx, allAPIRateLimits, opts.JSONOutput)
 		cacheGitHubAPIRateLimitReports(cachedJSONLWriter, allAPIRateLimits...)
-		if err := emitStdinEmptySummary(stream, opts, "No runs found. No valid runs could be loaded from the provided input.", allAPIRateLimits); err != nil {
+		message := "No runs found. No valid runs could be loaded from the provided input."
+		if timeoutReached {
+			message = noRunsMessage("", true, false)
+		}
+		if err := emitStdinEmptySummary(stream, opts, message, allAPIRateLimits); err != nil {
 			return err
 		}
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("No valid runs could be loaded from stdin"))
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(message))
 		if opts.Harbor {
 			if err := exportLogsHarbor(ctx, opts.OutputDir, nil, opts.AdditionalGraders); err != nil {
 				return fmt.Errorf("harbor export: %w", err)
@@ -236,7 +239,7 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 	var downloadResults []DownloadResult
 	if stream != nil {
 		var processingErr error
-		processedRuns, _, storageLimitReached = appendProcessedWorkflowRuns(ctx, nil, runs, 0, processWorkflowRunBatchOptions{
+		processedRuns, _, storageLimitReached = appendProcessedWorkflowRuns(activeCtx, nil, runs, 0, processWorkflowRunBatchOptions{
 			count:             len(runs),
 			outputDir:         opts.OutputDir,
 			verbose:           opts.Verbose,
@@ -256,8 +259,12 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 			return processingErr
 		}
 	} else {
-		downloadResults = downloadRunArtifactsConcurrent(ctx, runs, runArtifactsConcurrentOptions{outputDir: opts.OutputDir, verbose: opts.Verbose, maxRuns: len(runs), repoOverride: opts.RepoOverride, artifactFilter: artifactFilter, evalsOnly: opts.EvalsOnly, artifactSets: opts.ArtifactSets, storageLimit: storageLimit, cachedRuns: cachedRuns, filters: filters})
+		downloadResults = downloadRunArtifactsConcurrent(activeCtx, runs, runArtifactsConcurrentOptions{outputDir: opts.OutputDir, verbose: opts.Verbose, maxRuns: len(runs), repoOverride: opts.RepoOverride, artifactFilter: artifactFilter, evalsOnly: opts.EvalsOnly, artifactSets: opts.ArtifactSets, storageLimit: storageLimit, cachedRuns: cachedRuns, filters: filters})
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	timeoutReached = timeoutReached || errors.Is(activeCtx.Err(), context.DeadlineExceeded)
 	for _, result := range downloadResults {
 		collectionStats.recordResult(result)
 		if result.CachedRun != nil {
@@ -337,10 +344,12 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 		finishGitHubAPIRateLimitReports(ctx, allAPIRateLimits, opts.JSONOutput)
 		cacheGitHubAPIRateLimitReports(cachedJSONLWriter, allAPIRateLimits...)
 		renderLogsDownloadStatsSummary(collectionStats, allAPIRateLimits...)
-		if err := emitStdinEmptySummary(stream, opts, noRunsMessage("", false, storageLimitReached), allAPIRateLimits); err != nil {
+		if err := emitStdinEmptySummary(stream, opts, noRunsMessage("", timeoutReached, storageLimitReached), allAPIRateLimits); err != nil {
 			return err
 		}
-		if storageLimitReached {
+		if timeoutReached {
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Timeout reached before any runs could be processed"))
+		} else if storageLimitReached {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Storage limit reached before any new runs could be processed"))
 		} else {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("No workflow runs with artifacts found matching the specified criteria"))
@@ -349,7 +358,10 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 	}
 
 	message := ""
-	if storageLimitReached {
+	if timeoutReached {
+		message = "Timeout reached. Results are partial because some input runs were not downloaded."
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(message))
+	} else if storageLimitReached {
 		message = "Storage limit reached. Results are partial because some input runs were not downloaded."
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(message))
 	}
