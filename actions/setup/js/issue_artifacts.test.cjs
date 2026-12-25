@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import Ajv from "ajv";
 import { useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 const { main, createIssue } = require("./create_issue.cjs");
@@ -35,6 +36,36 @@ describe("create_issue_artifact", () => {
       body: "<p>Details</p>",
       headers: { "X-GitHub-Api-Version": "2026-03-10" },
     });
+  });
+
+  it("rejects PR artifact fields before making any GitHub request", async () => {
+    const handler = await createIssueArtifactHandler({ target: "42" });
+    expect(await handler({ artifact: { ...message.artifact, attachments: ["chart.png"] } }, {})).toMatchObject({
+      success: false,
+      error: expect.stringContaining("Native PNG attachments require a pull request artifact"),
+    });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("advertises distinct issue and PR artifact inputs for standalone and inline tools", () => {
+    const properties = name => tools.find(tool => tool.name === name).inputSchema.properties;
+    const ajv = new Ajv({ strict: false });
+    const validateIssue = ajv.compile(properties("create_issue_artifact").artifact);
+    const issue = { name: "Plan", type: "plan", body: "Details" };
+    expect(validateIssue(issue)).toBe(true);
+    expect(validateIssue({ ...issue, attachments: ["chart.png"] })).toBe(false);
+
+    const validateStandalonePR = ajv.compile(tools.find(tool => tool.name === "create_pull_request_artifact").inputSchema);
+    const validateInlinePR = ajv.compile(properties("create_pull_request").artifacts.items);
+    for (const validate of [validateStandalonePR, validateInlinePR]) {
+      const pr = { name: "Evidence", content: "![Chart](chart.png)", attachments: ["chart.png"] };
+      expect(validate(pr)).toBe(true);
+      expect(validate({ name: pr.name, file: "report.md" })).toBe(true);
+      expect(validate({ name: pr.name })).toBe(false);
+      expect(validate({ ...pr, file: "report.md" })).toBe(false);
+      expect(validate(issue)).toBe(false);
+    }
   });
 
   it("uses the configured Actions token client for issue verification and publication", async () => {

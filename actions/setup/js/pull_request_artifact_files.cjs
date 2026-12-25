@@ -19,6 +19,9 @@ function invalid(message) {
  * @param {Record<string, any>} [config]
  */
 function resolvePullRequestArtifactFiles(entry, root = "/tmp/gh-aw/agent", config = {}) {
+  if (["artifact", "body", "path", "issue_number"].some(key => Object.hasOwn(entry, key))) {
+    throw invalid("issue artifact fields are not supported; use artifact_type, content or file, and pull_request_number for PR targeting");
+  }
   const limits = artifactLimits(config);
   const { file, content, attachments = [], ...fields } = entry;
   if (Object.hasOwn(entry, "file") === Object.hasOwn(entry, "content")) throw invalid("provide exactly one of content or file");

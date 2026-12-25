@@ -62,6 +62,9 @@ function normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolNam
     if (!artifact || typeof artifact !== "object" || Array.isArray(artifact)) {
       throw new Error(`${ERR_VALIDATION}: ${field} must be an object`);
     }
+    if (["artifact_type", "content", "file", "attachments"].some(key => Object.hasOwn(artifact, key))) {
+      throw new Error(`${ERR_VALIDATION}: ${field} is a text-only issue artifact: use type and exactly one of body or path. Native PNG attachments require a pull request artifact.`);
+    }
     if (Object.keys(artifact).some(key => !["type", "name", "body", "path"].includes(key))) {
       throw new Error(`${ERR_VALIDATION}: ${field} accepts only type, name, body, and path`);
     }

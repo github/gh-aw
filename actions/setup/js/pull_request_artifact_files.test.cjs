@@ -242,6 +242,11 @@ describe("PR artifact MCP inputs", () => {
     }
   });
 
+  it("rejects mixed issue and PR fields before staging", () => {
+    expect(() => resolve({ content: "PR report", body: "Issue report" })).toThrow("issue artifact fields are not supported");
+    expect(() => resolve({ content: "PR report", issue_number: 42 })).toThrow("use artifact_type, content or file, and pull_request_number");
+  });
+
   it("rejects traversal, absolute paths, links, and non-regular files", () => {
     fs.writeFileSync(local("original"), "report");
     fs.linkSync(local("original"), local("hard"));

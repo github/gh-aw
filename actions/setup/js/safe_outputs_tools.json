@@ -156,7 +156,7 @@
         },
         "artifacts": {
           "type": "array",
-          "description": "Artifacts to attach after issue creation. Each artifact requires a name and exactly one of body or path; type defaults to generic. The MCP backend reads path-based UTF-8 content without requiring the agent to load it. Use plan for implementation plans, link for a URL, or embedded_html for HTML source.",
+          "description": "Text-only issue artifacts to attach after issue creation. Each requires a name and exactly one of body or an absolute UTF-8 text path; type defaults to generic. Use plan for implementation plans, link for a URL, or embedded_html for HTML source. Native PNG attachments are supported only by pull request artifact tools.",
           "items": {
             "type": "object",
             "required": ["name"],
@@ -611,10 +611,11 @@
         "artifacts": {
           "type": "array",
           "maxItems": 5,
-          "description": "Optional review evidence to publish on the new PR's Artifacts tab (GitHub.com, workflow repository only; disabled by default, enable with max-artifacts 1-5). Each item needs a stable name and exactly one of content or file. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png). '#aw_ID' temporary ID references in content, including this PR's temporary_id, are replaced with real numbers before publishing. Never include secrets, private logs or external resources.",
+          "description": "Optional review evidence to publish on the new PR's Artifacts tab (GitHub.com, workflow repository only; disabled by default, enable with max-artifacts 1-5). Use the PR artifact fields artifact_type and content or file, not the issue artifact fields type and body or path. For Markdown PNG attachments, pass each basename in attachments and reference it as ![description](filename.png). '#aw_ID' temporary ID references in content, including this PR's temporary_id, are replaced with real numbers before publishing. Never include secrets, private logs or external resources.",
           "items": {
             "type": "object",
             "required": ["name"],
+            "oneOf": [{ "required": ["content"] }, { "required": ["file"] }],
             "properties": {
               "name": {
                 "type": "string",
@@ -644,7 +645,7 @@
                   "type": "string"
                 },
                 "uniqueItems": true,
-                "description": "Markdown only: generated PNG basenames, with no count limit and within the configured combined byte limit. Reference each as ![description](filename.png). Keep all serialized safe outputs within 1 MiB."
+                "description": "Markdown only: generated PNG basenames under /tmp/gh-aw/agent. Each PNG must be at most 512 KiB, within the configured per-report limit and the 1 MiB run-wide PNG budget. Resize or compress larger images; do not send base64. Reference each as ![description](filename.png)."
               }
             },
             "additionalProperties": false
@@ -1299,7 +1300,7 @@
   },
   {
     "name": "create_issue_artifact",
-    "description": "Experimental. Attach one new artifact to an existing GitHub issue without editing the issue or its existing artifacts. Provide artifact.name and exactly one of artifact.body or artifact.path. issue_number is required only for target: '*'.",
+    "description": "Experimental. Attach one new text-only artifact to an existing GitHub issue, not a pull request, without editing the issue or its existing artifacts. Provide artifact.name and exactly one of artifact.body or artifact.path. Native PNG attachments are supported only by pull request artifact tools. issue_number is required only for target: '*'.",
     "inputSchema": {
       "type": "object",
       "required": ["artifact"],
@@ -1351,7 +1352,7 @@
         },
         "artifacts": {
           "type": "array",
-          "description": "Artifacts to create or update by exact sanitized name on the target issue. Matching names add a new version instead of a second artifact. Each artifact requires a name and exactly one of body or path; type defaults to generic and must match the existing artifact type. The MCP backend reads path-based UTF-8 content without requiring the agent to load it.",
+          "description": "Text-only issue artifacts to create or update by exact sanitized name. Matching names add a new version instead of a second artifact. Each requires a name and exactly one of body or an absolute UTF-8 text path; type defaults to generic and must match the existing artifact type. Native PNG attachments are supported only by pull request artifact tools.",
           "items": {
             "type": "object",
             "required": ["name"],
@@ -2403,10 +2404,11 @@
   },
   {
     "name": "create_pull_request_artifact",
-    "description": "Publish versioned review evidence on the PR Artifacts tab, not a conversation comment or downloadable Actions artifact. Evaluate the PR head, not the merge commit. Reuse the same name and type across runs. Provide content OR file. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png). Never include secrets, private logs or external resources.",
+    "description": "Publish versioned review evidence on the PR Artifacts tab, not on an issue or as an Actions artifact. Evaluate the PR head, not the merge commit. Reuse the same name and artifact_type across runs. Provide exactly one of content or file, not the issue artifact fields body or path. For Markdown PNG attachments, pass each basename in attachments and reference it as ![description](filename.png). Never include secrets, private logs or external resources.",
     "inputSchema": {
       "type": "object",
       "required": ["name"],
+      "oneOf": [{ "required": ["content"] }, { "required": ["file"] }],
       "properties": {
         "name": {
           "type": "string",
@@ -2426,7 +2428,7 @@
           "type": "array",
           "items": { "type": "string" },
           "uniqueItems": true,
-          "description": "Markdown only: generated PNG basenames, with no count limit and within the configured combined byte limit. Reference each as ![description](filename.png). Keep all serialized safe outputs within 1 MiB."
+          "description": "Markdown only: generated PNG basenames under /tmp/gh-aw/agent. Each PNG must be at most 512 KiB, within the configured per-report limit and the 1 MiB run-wide PNG budget. Resize or compress larger images; do not send base64. Reference each as ![description](filename.png)."
         },
         "pull_request_number": { "type": "integer", "minimum": 1, "description": "PR in this repository; required for target: '*'. Otherwise inferred." },
         "head_sha": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$", "description": "Full head SHA evaluated. Required when the event does not supply the target PR head; never substitute a newer head." }

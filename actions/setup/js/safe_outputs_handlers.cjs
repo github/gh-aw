@@ -3341,6 +3341,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     buildErrorMessage: eventName => `create_issue_artifact requires a triggering issue; "${eventName}" is not an issue event. Configure a fixed target or target: '*' with issue_number.`,
   });
   const createIssueArtifactHandler = args => {
+    if (args && ["artifact_type", "content", "file", "attachments", "pull_request_number", "head_sha"].some(key => Object.hasOwn(args, key))) {
+      return buildIntentErrorResponse("create_issue_artifact: PR artifact fields are not supported; provide text in artifact.body or artifact.path and use issue_number for issue targeting");
+    }
     const artifactConfig = getSafeOutputsToolConfig(config, "create_issue_artifact");
     const [artifact] = resolveIssueArtifactPaths([args?.artifact], 1, artifactConfig.max_size, "create_issue_artifact", artifactConfig.allowed_types);
     return recordIssueArtifact({ ...args, artifact });
