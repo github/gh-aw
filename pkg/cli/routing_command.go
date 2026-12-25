@@ -540,12 +540,11 @@ func summarizeRoutingRunLines(lines []RoutingRunLine) (int, map[string]int, Rout
 	return noTurnSkips, noTurnCapacities, summary
 }
 
-func buildRoutingScopeStatus(name string, scope *routingHistoryScope, unexplained int64) RoutingScopeStatus {
+func buildRoutingScopeStatus(name string, scope *routingHistoryScope) RoutingScopeStatus {
 	view := RoutingScopeStatus{
-		Scope:      name,
-		Incumbent:  scope.Incumbent,
-		NextAction: routingScopeNextAction(scope, unexplained),
-		Pairs:      make([]RoutingPairStatus, 0, len(scope.Pairs)),
+		Scope:     name,
+		Incumbent: scope.Incumbent,
+		Pairs:     make([]RoutingPairStatus, 0, len(scope.Pairs)),
 	}
 	if failure := scope.LastFailure; failure != nil && time.Since(failure.At) < 60*24*time.Hour {
 		view.LastFailure = &failure.RoutingFailure
@@ -759,7 +758,11 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		Recent:                recent,
 	}
 	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
-		view := buildRoutingScopeStatus(name, state.Scopes[name], state.Unexplained)
+		scope := state.Scopes[name]
+		view := buildRoutingScopeStatus(name, scope)
+		if currentMode == "live" {
+			view.NextAction = routingScopeNextAction(scope, state.Unexplained)
+		}
 		status.Scopes = append(status.Scopes, view)
 	}
 	if currentMode == "live" {

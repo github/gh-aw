@@ -119,6 +119,7 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	assert.Nil(t, status.Recommendation)
 	assert.NotContains(t, out.String(), "observe")
 	require.Len(t, status.Scopes, 1)
+	assert.Empty(t, status.Scopes[0].NextAction)
 	pairs := status.Scopes[0].Pairs
 	require.Len(t, pairs, 2)
 	assert.Equal(t, "github-copilot/model-b@high", pairs[0].Pair, "the pair with the most runs comes first")
@@ -147,6 +148,7 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	assert.NotContains(t, text.String(), "Streak")
 	assert.NotContains(t, text.String(), "Window (since")
 	assert.Contains(t, text.String(), "No adaptive routing run recorded")
+	assert.NotContains(t, text.String(), "Next action:")
 	assert.Contains(t, text.String(), "Recent runs (last 1): 0 counted; did not count: no_agent 1")
 	assert.NotContains(t, text.String(), "Observations")
 	assert.NotContains(t, out.String(), `"observations"`)
