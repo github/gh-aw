@@ -29,7 +29,10 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 
 	return analyzerutil.Preorder(pass, []ast.Node{(*ast.CallExpr)(nil)}, func(n ast.Node) {
-		call := n.(*ast.CallExpr)
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return
+		}
 		signature, ok := pass.TypesInfo.TypeOf(call.Fun).(*types.Signature)
 		if !ok {
 			return
@@ -48,7 +51,11 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 			param := params.At(index).Type()
 			if signature.Variadic() && index == params.Len()-1 {
-				param = param.(*types.Slice).Elem()
+				slice, ok := param.(*types.Slice)
+				if !ok {
+					continue
+				}
+				param = slice.Elem()
 			}
 			if !isIOReader(param) {
 				continue
