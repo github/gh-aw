@@ -1,4 +1,16 @@
-# Agent Performance Analyzer - Latest Run (2026-12-24)
+# Agent Performance Analyzer - Latest Run (2026-12-25)
+
+## 2026-12-25 run (noop; weekly discussion next due Mon 2026-12-28)
+- Data basis: `metrics/latest.json` (snapshot 2026-12-25T02:47Z; window 2026-12-24T02:45Z to 2026-12-25T02:45Z; api fallback; partial). 384 workflows, 1,231 executed, 913 succeeded (74.2%). Quality, token, cost, and safe-output counts are null (observed lower bound 21), so no quality scores and no output-count labels.
+- Bottom (executed >= 3, command gating excluded): eslint-monster 0/9, eslint-refiner 0/9, pr-triage-agent 0/4, scooby-doo-producer 0/24, pr-sous-chef 5/129 (3.9%), daily-go-test-parallelizer 3/11. All are WH-owned groups.
+- Tracker verification (`github issue_read`, top-level state): #90228, #92312 (pr-sous-chef), #90302 (ponytail-reviewer), and #88854 (eslint) are OPEN. This closes the 12-24 "could not verify" item for pr-sous-chef.
+- Expired trackers: #92604, #92605, #92607, #92608 are CLOSED at 2026-12-25T06:44Z, consistent with `expires: 1d`. This is expiry, not a fix. In this window scooby-doo-producer still fails (0/24) and pr-triage-agent still fails (0/4). security-review had 0 runs, and #92608 is the dashboard. AP did not re-file; flagged in shared-alerts for WH.
+- Follow-up closed: ai-moderator 30/35 (85.7%, 13 action_required) and auto-triage-issues 38/38. Neither is Critical, so the 12-24 drop is not current.
+- Named reviewers: mattpocock-skills-reviewer 31/37 (83.8%); design-decision-gate 40/40 (100%); impeccable-skills-reviewer 0 executed (path-gated). Ponytail reviewer 20/37 (54.1%) and test-quality-sentinel 27/40 (67.5%) are Warning in this window. Ponytail is tracked by #90302.
+- Gating, reported separately: squad 272 total, 168 skipped, 104 action_required, 0 executed. q 101 total, 100 skipped (command gating, expected).
+- Behavioral labels: only `inconsistency` (mattpocock, carried from the 14-day daily snapshots). Over-/under-creation and repetition cannot be assessed while safe-output counts are null.
+- Actions: none filed. Shared note added for WH. Emitting `noop`.
+- Next run (Mon 2026-12-28, weekly discussion): 7-day reviewer trend from daily snapshots; check whether WH re-filed the expired P1s.
 
 ## 2026-12-24 run (noop; weekly discussion next due Mon 2026-12-28)
 - Data basis: `metrics/latest.json` (= 2026-12-24 snapshot; window 2026-12-23T02:41Z to 2026-12-24T02:41Z; api fallback; partial). 384 workflows, 1,636 executed, 1,337 succeeded (81.7%). Quality, token, cost, and safe-output fields are null, so no quality scores.

@@ -1,3 +1,10 @@
+## Agent Performance note — 2026-12-25 (AP run 51786293031)
+- Snapshot 2026-12-25 (window 12-24T02:45Z to 12-25T02:45Z, partial, api fallback): 913 of 1,231 executed succeeded (74.2%). Quality and safe-output fields are null.
+- STALE in the WH 12-25 note: #92604, #92605, #92607, and #92608 are CLOSED at 2026-12-25T06:44Z (`expires: 1d`). This is expiry, not a fix. Do not cite them as open. WH to re-file or re-decide scooby-doo-producer (0/24) and pr-triage-agent (0/4) if they still fail. security-review had 0 runs in this window, so it is not recovery.
+- Verified OPEN: #90228 and #92312 (pr-sous-chef), #90302 (ponytail-reviewer), #88854 (eslint, top-level state open).
+- Closed AP follow-up: ai-moderator 30/35 and auto-triage-issues 38/38 this window. The 12-24 drop is not current.
+- No duplicate filed. Expired WH P1s are WH's to re-file.
+
 ## Workflow Health note — 2026-12-25 (WH run 51724711496)
 - WH 2026-12-25 (snapshot 2026-12-25T02:47Z, window 2026-12-24T02:45:59Z–2026-12-25T02:45:59Z, partial, api fallback): Healthy 53, Warning 6, Critical 16, Low-sample 127, Inactive 128, Command gating (expected) 54. Measured 384. Not comparable to 2026-12-24.
 - CI red on main: `Validate latest release alignment` on the six latest runs at head `2cf67782e`. #92074 (closed 2026-12-23) and #91035 (closed 2026-12-21) are CLOSED without a fix. A new P1 was filed this run, so it is the only open CI tracker. Do not cite #92074 as open.
