@@ -295,24 +295,24 @@ func nativeRetryValidateStartups(path string, source *nativeRetrySource, chains 
 		return "missing enclosing startup identity"
 	}
 	var parents []nativeRetryAttempt
-	observed := make(map[string]bool, len(source.scopes))
+	observed := make(map[string]struct{}, len(source.scopes))
 	for scope := range source.scopes {
 		if _, ok := source.parents[scope]; len(source.parents) != 0 && !ok {
 			return "missing enclosing startup identity"
 		}
-		observed[scope] = true
+		observed[scope] = struct{}{}
 	}
 	for scope, parent := range source.parents {
 		if !source.scopes[scope] && !parent.hasFailureClass("startup_error") {
 			return "unaccounted startup invocation"
 		}
-		observed[scope] = true
+		observed[scope] = struct{}{}
 		parents = append(parents, parent)
 	}
 	var latest int64
 	for ordinal := range len(observed) {
 		scope := "startup:" + strconv.Itoa(ordinal+1)
-		if !observed[scope] {
+		if _, exists := observed[scope]; !exists {
 			return "gapped startup history"
 		}
 		end := latest

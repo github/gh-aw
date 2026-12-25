@@ -49,7 +49,7 @@ const containerMappingNoticePrefix = "container-map:"
 
 // ResetContainerMappingNotices lets a new compilation batch report container
 // redirects again without resetting other pin warnings.
-func ResetContainerMappingNotices(warnings map[string]bool) {
+func ResetContainerMappingNotices(warnings map[string]struct{}) {
 	for key := range warnings {
 		if strings.HasPrefix(key, containerMappingNoticePrefix) {
 			delete(warnings, key)

@@ -337,7 +337,7 @@ func newNativeContextMemory(events []nativeContextEvent) *nativeContextMemory {
 // uniqueRecords keeps the first agent record per scoped identifier. Without a
 // conflict set, any invalid identity or conflicting duplicate makes the whole
 // set unavailable (nil); with one, those records are skipped or dropped.
-func (memory *nativeContextMemory) uniqueRecords(eventType, idField string, conflicts map[string]bool) []nativeContextMemoryRecord {
+func (memory *nativeContextMemory) uniqueRecords(eventType, idField string, conflicts map[string]struct{}) []nativeContextMemoryRecord {
 	records := make([]nativeContextMemoryRecord, 0)
 	positions := make(map[string]int)
 	for _, event := range memory.byType[eventType] {
@@ -358,7 +358,7 @@ func (memory *nativeContextMemory) uniqueRecords(eventType, idField string, conf
 				if conflicts == nil {
 					return nil
 				}
-				conflicts[key] = true
+				conflicts[key] = struct{}{}
 			}
 			continue
 		}
@@ -368,7 +368,10 @@ func (memory *nativeContextMemory) uniqueRecords(eventType, idField string, conf
 	if len(conflicts) == 0 {
 		return records
 	}
-	return slices.DeleteFunc(records, func(record nativeContextMemoryRecord) bool { return conflicts[record.key] })
+	return slices.DeleteFunc(records, func(record nativeContextMemoryRecord) bool {
+		_, conflicted := conflicts[record.key]
+		return conflicted
+	})
 }
 
 // nativeOptional is a JavaScript number-or-null.
@@ -509,12 +512,12 @@ func (memory *nativeContextMemory) observed(inferences []nativeContextInference,
 		measure(id, total, len(values))
 	}
 
-	conflictingStarts := make(map[string]bool)
+	conflictingStarts := make(map[string]struct{})
 	starts := make(map[string]nativeContextMemoryRecord)
 	for _, row := range memory.uniqueRecords("session.compaction_start", "compactionId", conflictingStarts) {
 		starts[row.key] = row
 	}
-	attempts := slices.DeleteFunc(memory.uniqueRecords("session.compaction_end", "compactionId", map[string]bool{}), func(row nativeContextMemoryRecord) bool {
+	attempts := slices.DeleteFunc(memory.uniqueRecords("session.compaction_end", "compactionId", map[string]struct{}{}), func(row nativeContextMemoryRecord) bool {
 		return !nativeContextAttempted(row.data)
 	})
 	var applied []nativeContextMemoryRecord
@@ -526,7 +529,7 @@ func (memory *nativeContextMemory) observed(inferences []nativeContextInference,
 	type pair struct{ before, after float64 }
 	paired := make([]pair, 0)
 	for _, row := range applied {
-		if conflictingStarts[row.key] {
+		if _, isConflicting := conflictingStarts[row.key]; isConflicting {
 			continue
 		}
 		start, hasStart := starts[row.key]
@@ -544,7 +547,7 @@ func (memory *nativeContextMemory) observed(inferences []nativeContextInference,
 			paired = append(paired, pair{before, after})
 		}
 	}
-	history := slices.DeleteFunc(memory.uniqueRecords("history.retrieval", "retrievalId", map[string]bool{}), func(row nativeContextMemoryRecord) bool {
+	history := slices.DeleteFunc(memory.uniqueRecords("history.retrieval", "retrievalId", map[string]struct{}{}), func(row nativeContextMemoryRecord) bool {
 		return !nativeContextRetrievalAttempted(row.data)
 	})
 	type tokenCall struct {
@@ -595,16 +598,16 @@ func (memory *nativeContextMemory) completeCompactions() []nativeContextMemoryRe
 	if starts == nil || ends == nil {
 		return nil
 	}
-	ended := make(map[string]bool, len(ends))
+	ended := make(map[string]struct{}, len(ends))
 	for _, row := range ends {
 		if !nativeContextAttempted(row.data) {
 			return nil
 		}
-		ended[row.key] = true
+		ended[row.key] = struct{}{}
 	}
 	startsByKey := make(map[string]nativeContextMemoryRecord, len(starts))
 	for _, row := range starts {
-		if !ended[row.key] {
+		if _, exists := ended[row.key]; !exists {
 			return nil
 		}
 		startsByKey[row.key] = row
@@ -643,10 +646,10 @@ func (memory *nativeContextMemory) taskActions(history []nativeContextMemoryReco
 	for _, row := range starts {
 		started[row.key] = row
 	}
-	retrievalCalls := make(map[string]bool)
+	retrievalCalls := make(map[string]struct{})
 	for _, row := range history {
 		if nativeContextMemoryIdentity(row.data["toolCallId"]) {
-			retrievalCalls[nativeJSStableStringify([]any{row.scope, row.data["toolCallId"]})] = true
+			retrievalCalls[nativeJSStableStringify([]any{row.scope, row.data["toolCallId"]})] = struct{}{}
 		}
 	}
 	actions := make([]nativeContextMemoryAction, 0)
@@ -663,10 +666,11 @@ func (memory *nativeContextMemory) taskActions(history []nativeContextMemoryReco
 			return nil
 		}
 		kind := nativeJSCoalesce(startKind, endKind)
-		if (kind == nil || nativeJSIsUndefined(kind)) && retrievalCalls[row.key] {
+		_, isRetrievalCall := retrievalCalls[row.key]
+		if (kind == nil || nativeJSIsUndefined(kind)) && isRetrievalCall {
 			kind = "history"
 		}
-		if kind == "task" && retrievalCalls[row.key] {
+		if kind == "task" && isRetrievalCall {
 			return nil
 		}
 		if kind == "polling" || kind == "retry" || kind == "history" {
@@ -776,7 +780,7 @@ func (memory *nativeContextMemory) actionWindows(boundaries []nativeContextMemor
 				actionCursor++
 			}
 			firstAfter := actionCursor
-			previous := make(map[string]bool)
+			previous := make(map[string]struct{})
 			previousHasUnknown := false
 			for cursor, beforeCount := firstAfter-1, 0; cursor >= previousCursor && beforeCount < window; cursor-- {
 				action := task[cursor]
@@ -787,7 +791,7 @@ func (memory *nativeContextMemory) actionWindows(boundaries []nativeContextMemor
 				if action.fingerprint == nil {
 					previousHasUnknown = true
 				} else {
-					previous[*action.fingerprint] = true
+					previous[*action.fingerprint] = struct{}{}
 				}
 				beforeCount++
 			}
@@ -804,7 +808,11 @@ func (memory *nativeContextMemory) actionWindows(boundaries []nativeContextMemor
 				if !hasPrevious {
 					continue
 				}
-				if action.fingerprint != nil && previous[*action.fingerprint] {
+				wasPrevious := false
+				if action.fingerprint != nil {
+					_, wasPrevious = previous[*action.fingerprint]
+				}
+				if action.fingerprint != nil && wasPrevious {
 					repeated++
 				} else if action.fingerprint == nil || previousHasUnknown {
 					canCompare = false

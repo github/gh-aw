@@ -146,7 +146,7 @@ func TestSpec_PublicAPI_ResolveActionPin_DocumentedExample(t *testing.T) {
 // Thread Safety: warning deduplication mutates the caller's repo@version map.
 func TestSpec_Types_PinContextWarnings(t *testing.T) {
 	t.Parallel()
-	warnings := make(map[string]bool)
+	warnings := make(map[string]struct{})
 	ctx := &actionpins.PinContext{Warnings: warnings, EnforcePinned: true, AllowActionRefs: true}
 	for _, tt := range []struct {
 		name    string
@@ -160,7 +160,7 @@ func TestSpec_Types_PinContextWarnings(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := actionpins.ResolveActionPin("example/unlisted-spec-action", tt.version, ctx)
 			require.NoError(t, err, "AllowActionRefs must downgrade an unresolved pin failure to a warning")
-			assert.True(t, warnings["example/unlisted-spec-action@"+tt.version],
+			assert.Contains(t, warnings, "example/unlisted-spec-action@"+tt.version,
 				"warning deduplication must mark the caller's repo@version key")
 			assert.Len(t, warnings, tt.count, "repeated refs must reuse the warning deduplication entry")
 		})
@@ -185,7 +185,7 @@ func TestSpec_Types_PinContext(t *testing.T) {
 			t.Parallel()
 			resolver := &specSHAResolver{sha: specResolvedSHA}
 			got, err := actionpins.ResolveActionPin("example/action", "v1", &actionpins.PinContext{
-				Ctx: tt.ctx, Resolver: resolver, Warnings: make(map[string]bool),
+				Ctx: tt.ctx, Resolver: resolver, Warnings: make(map[string]struct{}),
 			})
 			require.NoError(t, err, "a successful dynamic resolver should produce a pinned reference")
 			assert.Equal(t, tt.want, resolver.ctx, "dynamic resolution should receive the documented context")
@@ -211,7 +211,7 @@ func TestSpec_PublicAPI_ResolveActionPin_EnforcePinned(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			_, err := actionpins.ResolveActionPin("example/unlisted-spec-action", "v1", &actionpins.PinContext{
-				EnforcePinned: true, AllowActionRefs: allow, Warnings: make(map[string]bool),
+				EnforcePinned: true, AllowActionRefs: allow, Warnings: make(map[string]struct{}),
 			})
 			if allow {
 				require.NoError(t, err, "AllowActionRefs should downgrade an unresolved pin failure")
@@ -239,7 +239,7 @@ func TestSpec_PublicAPI_ResolveActionPin_SkipHardcodedFallback(t *testing.T) {
 				Resolver:              &specSHAResolver{err: errors.New("spec resolver failure")},
 				EnforcePinned:         true,
 				SkipHardcodedFallback: skip,
-				Warnings:              make(map[string]bool),
+				Warnings:              make(map[string]struct{}),
 			})
 			if skip {
 				require.Error(t, err, "skipping fallback should leave the dynamic failure unresolved")
@@ -259,7 +259,7 @@ func TestSpec_PublicAPI_ResolveActionPin_SHALabel(t *testing.T) {
 	pin, ok := actionpins.GetLatestActionPinByRepo("actions/checkout")
 	require.True(t, ok, "the documented repository should have an embedded pin")
 	got, err := actionpins.ResolveActionPin(pin.Repo, pin.SHA, &actionpins.PinContext{
-		SkipHardcodedFallback: true, Warnings: make(map[string]bool),
+		SkipHardcodedFallback: true, Warnings: make(map[string]struct{}),
 	})
 	require.NoError(t, err, "a known SHA should remain resolvable when version fallback is skipped")
 	assert.Equal(t, pin.Repo+"@"+pin.SHA+" # "+pin.Version, got,
@@ -278,7 +278,7 @@ func TestSpec_PublicAPI_ResolveLatestActionPin(t *testing.T) {
 		resolver := &specSHAResolver{sha: specResolvedSHA}
 		if dynamic {
 			name, sha = "dynamic", specResolvedSHA
-			ctx = &actionpins.PinContext{Resolver: resolver, Warnings: make(map[string]bool)}
+			ctx = &actionpins.PinContext{Resolver: resolver, Warnings: make(map[string]struct{})}
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -318,7 +318,7 @@ func TestSpec_PublicAPI_RecordResolutionFailure(t *testing.T) {
 			t.Parallel()
 			var failures []actionpins.ResolutionFailure
 			_, _ = actionpins.ResolveActionPin("unknown/action", "v1", &actionpins.PinContext{
-				Resolver: tt.resolver, Warnings: make(map[string]bool),
+				Resolver: tt.resolver, Warnings: make(map[string]struct{}),
 				RecordResolutionFailure: func(f actionpins.ResolutionFailure) {
 					failures = append(failures, f)
 				},
@@ -348,7 +348,7 @@ func TestSpec_PublicAPI_ResolveActionPin_Mappings(t *testing.T) {
 			t.Parallel()
 			resolver := &specSHAResolver{sha: specResolvedSHA}
 			ctx := &actionpins.PinContext{
-				Resolver: resolver, Warnings: make(map[string]bool),
+				Resolver: resolver, Warnings: make(map[string]struct{}),
 				Mappings: map[string]string{"actions/checkout@v4": "acme-corp/checkout@v2"},
 			}
 			got, err := actionpins.ResolveActionPin("actions/checkout", tt.version, ctx)
@@ -372,7 +372,7 @@ func TestSpec_PublicAPI_ApplyResolvedActionPinPrefix(t *testing.T) {
 			t.Parallel()
 			got := actionpins.ApplyResolvedActionPinPrefix("actions/checkout",
 				"actions/checkout@"+specResolvedSHA+" # "+version, &actionpins.PinContext{
-					Warnings:       make(map[string]bool),
+					Warnings:       make(map[string]struct{}),
 					PrefixMappings: map[string]string{"actions/checkout": "acme-corp/checkout"},
 				})
 			assert.Equal(t, "acme-corp/checkout@"+specResolvedSHA+" # "+version, got,
@@ -402,7 +402,7 @@ func TestSpec_PublicAPI_ApplyContainerPinMapping(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := actionpins.ApplyContainerPinMapping(original, &actionpins.PinContext{
-				Warnings:          make(map[string]bool),
+				Warnings:          make(map[string]struct{}),
 				ContainerMappings: map[string]string{original: tt.replacement},
 			})
 			assert.Equal(t, tt.want, got, "only a digest-pinned replacement should redirect the image")

@@ -220,19 +220,21 @@ func nativeContextCanonicalPath(path string) bool {
 }
 
 func nativeContextSourceIncomplete(events, reports []nativeContextEvent) bool {
-	sources := make(map[string]bool)
+	sources := make(map[string]struct{})
 	var hasCanonicalReport bool
 	for _, event := range reports {
 		if path, ok := event.Provenance["path"].(string); ok {
-			sources[path] = true
+			sources[path] = struct{}{}
 			hasCanonicalReport = hasCanonicalReport || nativeContextCanonicalPath(path)
 		}
 	}
 	var manifests []nativeContextEvent
 	for _, event := range events {
 		if event.Type == "session.collection_warning" {
-			if path, ok := event.Data["path"].(string); ok && (sources[path] || nativeContextCanonicalPath(path)) {
-				return true
+			if path, ok := event.Data["path"].(string); ok {
+				if _, exists := sources[path]; exists || nativeContextCanonicalPath(path) {
+					return true
+				}
 			}
 		}
 		if hasCanonicalReport && event.Type == "session.collection" && event.Component == "collector" && event.Phase == "conclusion" && event.Path == "usage/aw_session.jsonl" {
@@ -265,7 +267,7 @@ func nativeContextSourceIncomplete(events, reports []nativeContextEvent) bool {
 		if !ok {
 			return true
 		}
-		declared := make(map[string]bool)
+		declared := make(map[string]struct{})
 		for _, raw := range sources {
 			source, _ := raw.(map[string]any)
 			path := nativeString(source["path"])
@@ -274,7 +276,8 @@ func nativeContextSourceIncomplete(events, reports []nativeContextEvent) bool {
 			}
 			count := nativeReceiptCount(source["events"])
 			indexed := actual[path]
-			if declared[path] || count != int64(len(indexed)) {
+			_, alreadyDeclared := declared[path]
+			if alreadyDeclared || count != int64(len(indexed)) {
 				return true
 			}
 			for index := range indexed {
@@ -282,10 +285,10 @@ func nativeContextSourceIncomplete(events, reports []nativeContextEvent) bool {
 					return true
 				}
 			}
-			declared[path] = true
+			declared[path] = struct{}{}
 		}
 		for path := range actual {
-			if !declared[path] {
+			if _, exists := declared[path]; !exists {
 				return true
 			}
 		}

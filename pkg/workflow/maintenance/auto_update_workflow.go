@@ -69,7 +69,7 @@ type GenerateAutoUpdateWorkflowOptions struct {
 	// UpgradeOptions contains supported command-line options passed to gh aw upgrade.
 	UpgradeOptions []string
 	RepoConfig     *repoconfig.RepoConfig
-	PinWarnings    map[string]bool
+	PinWarnings    map[string]struct{}
 	NoLogo         bool
 }
 

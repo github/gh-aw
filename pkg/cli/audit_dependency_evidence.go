@@ -575,12 +575,12 @@ func dependencyEvidenceStepContent(archive dependencyEvidenceArchive, jobLog []b
 	}
 	var matched []byte
 	matches := 0
-	candidateDirs := make(map[string]bool)
+	candidateDirs := make(map[string]struct{})
 	for dir := range archive.Files {
-		candidateDirs[dir] = true
+		candidateDirs[dir] = struct{}{}
 	}
 	for dir := range archive.Ambiguous {
-		candidateDirs[dir] = true
+		candidateDirs[dir] = struct{}{}
 	}
 	for dir := range candidateDirs {
 		files := archive.Files[dir]

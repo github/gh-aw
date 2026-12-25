@@ -190,7 +190,7 @@ func TestGenerateMaintenanceWorkflow_LedgerCompaction(t *testing.T) {
 func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 	dir := t.TempDir()
 	enabled := true
-	warnings := make(map[string]bool)
+	warnings := make(map[string]struct{})
 	data := &WorkflowData{
 		DisplayName: "test",
 		WorkflowID:  "test",

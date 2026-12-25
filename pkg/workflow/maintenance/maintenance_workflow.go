@@ -122,7 +122,7 @@ type Options struct {
 	RepoConfig      *repoconfig.RepoConfig
 	RepoSlug        string
 	Resolver        actionpins.SHAResolver
-	PinWarnings     map[string]bool
+	PinWarnings     map[string]struct{}
 	NoLogo          bool
 }
 
@@ -134,7 +134,7 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 	workflowDataList := opts.Workflows
 	pinWarnings := opts.PinWarnings
 	if pinWarnings == nil {
-		pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
+		pinWarnings = make(map[string]struct{})
 	}
 	workflowDir := opts.WorkflowDir
 	version := opts.Version

@@ -171,7 +171,7 @@ func generateWorkQueueEventWorkflowWrapper(ctx context.Context, compiler *workfl
 		repoConfig = nil
 	}
 	var resolver workflow.SHAResolver
-	var pinWarnings map[string]bool
+	var pinWarnings map[string]struct{}
 	if compiler != nil {
 		resolver = compiler.GetSharedActionResolver()
 		pinWarnings = compiler.GetSharedActionPinWarnings()
@@ -216,7 +216,7 @@ func generateCentralSlashCommandWorkflowWrapper(
 	}
 
 	var resolver workflow.SHAResolver
-	var pinWarnings map[string]bool
+	var pinWarnings map[string]struct{}
 	if compiler != nil {
 		resolver = compiler.GetSharedActionResolver()
 		pinWarnings = compiler.GetSharedActionPinWarnings()

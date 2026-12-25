@@ -850,7 +850,7 @@ func TestAuditEngineStepFailure_EvalsSummarySharedJobLogLocation(t *testing.T) {
 
 	prefixes, complete := evalsUploadPrefixesFromJobLogs(runDir)
 	assert.False(t, complete, "a log location shared by two evals jobs cannot identify both prefixes")
-	assert.Equal(t, map[string]bool{"aaaaaaaa-": true}, prefixes)
+	assert.Equal(t, map[string]struct{}{"aaaaaaaa-": {}}, prefixes)
 
 	summary := buildEvalsSummary(processedRun.Run)
 

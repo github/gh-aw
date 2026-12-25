@@ -329,14 +329,14 @@ func normalizeEventTypes(value any) []any {
 
 func mergeUniqueEventTypes(left, right []any) []any {
 	merged := make([]any, 0, len(left)+len(right))
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 	for _, value := range append(slices.Clone(left), right...) {
 		text, ok := value.(string)
-		if ok && seen[text] {
-			continue
-		}
 		if ok {
-			seen[text] = true
+			if _, exists := seen[text]; exists {
+				continue
+			}
+			seen[text] = struct{}{}
 		}
 		merged = append(merged, value)
 	}

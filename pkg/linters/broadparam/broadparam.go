@@ -40,9 +40,9 @@ func run(pass *analysis.Pass) (any, error) {
 
 func check(pass *analysis.Pass, baseline string, list bool) {
 	dir := strings.TrimPrefix(strings.TrimPrefix(pass.Pkg.Path(), workflow), "/")
-	left := make(map[string]bool)
+	left := make(map[string]struct{})
 	for line := range strings.Lines(baseline) {
-		left[strings.TrimSpace(line)] = true
+		left[strings.TrimSpace(line)] = struct{}{}
 	}
 	interfaces := interfaceMethods(pass)
 	for _, file := range pass.Files {
@@ -53,7 +53,7 @@ func check(pass *analysis.Pass, baseline string, list bool) {
 		prefix := path.Join(dir, name) + " "
 		record := func(pos token.Pos, symbol, reason string) {
 			key := prefix + symbol
-			known := left[key]
+			_, known := left[key]
 			delete(left, key)
 			if reason != "" && (!known || list) {
 				pass.Reportf(pos, "%s: %s", key, reason)

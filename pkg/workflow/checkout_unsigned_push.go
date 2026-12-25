@@ -13,13 +13,17 @@ import (
 
 var literalPushRepository = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$`)
 
+type unsignedPushTarget struct {
+	allowWorkflows bool
+}
+
 // unsignedPRPushTargets excludes fork pushes and workflows with an explicit
 // handler token, which takes precedence for shared PR checkout credentials.
-func unsignedPRPushTargets(outputs *SafeOutputsConfig) map[string]bool {
+func unsignedPRPushTargets(outputs *SafeOutputsConfig) map[string]unsignedPushTarget {
 	if outputs == nil || !usesPatchesAndCheckouts(outputs) {
 		return nil
 	}
-	targets := make(map[string]bool)
+	targets := make(map[string]unsignedPushTarget)
 	addTarget := func(signed *bool, target, headRepo, headToken string, allowed []string, staged, allowWorkflows bool) {
 		if staged || signed == nil || *signed || headRepo != "" || headToken != "" {
 			return
@@ -31,7 +35,9 @@ func unsignedPRPushTargets(outputs *SafeOutputsConfig) map[string]bool {
 		for _, repo := range repositories {
 			repo = strings.ToLower(repo)
 			if literalPushRepository.MatchString(repo) || strings.ContainsAny(repo, "*?$[") {
-				targets[repo] = targets[repo] || allowWorkflows
+				target := targets[repo]
+				target.allowWorkflows = target.allowWorkflows || allowWorkflows
+				targets[repo] = target
 			}
 		}
 	}
@@ -56,7 +62,7 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 	targets := unsignedPRPushTargets(outputs)
 	cm.unsignedPushRepositories = nil
 	cm.unsignedPushWorkflows = nil
-	selected := make(map[string]bool)
+	selected := make(map[string]struct{})
 	for i, entry := range cm.merged.Ordered {
 		if entry.SafeOutputApp == nil || entry.Wiki {
 			continue
@@ -72,7 +78,7 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		if !matches {
 			continue
 		}
-		if selected[repo] {
+		if _, exists := selected[repo]; exists {
 			continue
 		}
 		checkoutPath, knownPath := knownCheckoutPushPath(entry)
@@ -111,7 +117,7 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		}
 		cm.unsignedPushRepositories[i] = repo
 		cm.unsignedPushWorkflows[i] = allowWorkflows
-		selected[repo] = true
+		selected[repo] = struct{}{}
 	}
 	return limitedDynamicScope, nestedCheckoutAuth
 }
@@ -124,14 +130,14 @@ func checkoutAppIncludesPushRepository(app *GitHubAppConfig, repo string) bool {
 		}))
 }
 
-func unsignedPushTargetMatches(repo string, targets map[string]bool) (matches, allowWorkflows bool) {
+func unsignedPushTargetMatches(repo string, targets map[string]unsignedPushTarget) (matches, allowWorkflows bool) {
 	if !literalPushRepository.MatchString(repo) {
 		return false, false
 	}
-	for pattern, workflows := range targets {
+	for pattern, target := range targets {
 		if matched, _ := path.Match(pattern, repo); matched || pattern == "*" {
 			matches = true
-			allowWorkflows = allowWorkflows || workflows
+			allowWorkflows = allowWorkflows || target.allowWorkflows
 		}
 	}
 	return matches, allowWorkflows

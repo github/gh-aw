@@ -106,8 +106,8 @@ func (out *deferredWorkflowOutput) writeInvalid(lockFile, yaml, message string) 
 func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 	out.enqueue(func(parent *Compiler) {
 		warnings := parent.GetSharedActionPinWarnings()
-		if !warnings[key] {
-			warnings[key] = true
+		if _, exists := warnings[key]; !exists {
+			warnings[key] = struct{}{}
 			parent.report.Notice(message)
 		}
 	})

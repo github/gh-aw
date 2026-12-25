@@ -200,13 +200,13 @@ func (c *Compiler) GetSharedActionResolver() *actioncache.ActionResolver {
 
 // GetSharedActionPinWarnings returns the shared action pin warning deduplication map
 // used by this compiler instance across all workflows in a batch compile.
-func (c *operation) GetSharedActionPinWarnings() map[string]bool {
+func (c *operation) GetSharedActionPinWarnings() map[string]struct{} {
 	return actionPinWarnings(&c.report)
 }
 
-func actionPinWarnings(report *diagnostics.Reporter) map[string]bool {
+func actionPinWarnings(report *diagnostics.Reporter) map[string]struct{} {
 	if report.ActionPinWarnings == nil {
-		report.ActionPinWarnings = make(map[string]bool)
+		report.ActionPinWarnings = make(map[string]struct{})
 	}
 	return report.ActionPinWarnings
 }
