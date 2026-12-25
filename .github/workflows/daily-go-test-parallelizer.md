@@ -113,11 +113,15 @@ Running the assigned `go test` commands is permitted validation, not credential 
 
 Stop after the first policy denial or unrecoverable tool failure; do not retry or probe around it. At turn 55 of 60 or 55 minutes of the 60-minute timeout, whichever comes first, checkpoint. Continue only if all remaining analysis and validation can finish with at least five turns and five minutes reserved for diff review and the terminal safe output. Otherwise restore candidate edits and report incomplete.
 
-Before starting each package's race validation, check the remaining job time, including time already spent on setup, analysis, and earlier packages. Start it only if there is time for the full 30-minute test timeout, any build time, and the five-minute reserve. If there is not enough time or you cannot establish the remaining time, restore candidate edits and report incomplete due to the job budget.
+Print the candidate-only diff; require only safe `t.Parallel()` additions in selected files. Group all changed tests by package, using the enclosing top-level test for subtest edits.
 
-Print the candidate-only diff before validation; require only safe `t.Parallel()` additions in selected files. Run `go test -race -timeout=30m -json` once per unique modified package; this is the complete required validation because test-only edits cannot affect other packages, and CI runs the full suite on the draft PR. Do not run `go test ./...`. Use `set -o pipefail` and `tee` to save each complete output under `/tmp/gh-aw/agent/parallelizer-validation/`; preserve Go's exit status. Read saved JSON failure events and nearby output, not a truncated tool excerpt. Report failing test names and errors; a package-level FAIL alone is insufficient when test evidence exists.
+Before starting each package's race validation, check the remaining job time. Allow for the build, the full five-minute test timeout and the five-minute reserve. If time is insufficient or unknown, restore candidate edits and report incomplete due to the job budget.
 
-On failed, blocked, or out-of-scope validation, restore only your edits and report incomplete. Never omit tests, substitute static analysis, grant exceptions, or bypass denied operations. Suspected policy incompatibility is not proof of a block or no safe candidate.
+Run `go test -race -count=3 -timeout=5m -json -run '^(TestA|TestB)$' ./path/to/pkg` once per modified package. Substitute its path and exactly its changed top-level names. This builds the package and runs those tests with their subtests. Do not run the full package or `go test ./...`.
+
+Use `set -o pipefail` and `tee` to save each complete output under `/tmp/gh-aw/agent/parallelizer-validation/`; preserve Go's exit status. Require exit zero and three `pass` events per changed test, including edited subtests. Build errors, races, timeouts, test failures and skipped or missing changed tests block the PR. Read saved JSON failure events and nearby output, not a truncated tool excerpt. Report failing test names and errors when available.
+
+On failed, blocked, or out-of-scope validation, restore only your edits and report incomplete. Never omit changed tests, substitute static analysis, grant exceptions, or bypass denied operations. Suspected policy incompatibility is not proof of a block or no safe candidate.
 
 Before `report_incomplete`, self-check and report:
 
@@ -127,6 +131,8 @@ Before `report_incomplete`, self-check and report:
 ## Persist and report
 
 Assess every selected file before calling analysis complete. Use `noop` only when no safe edit is available (no tests claimed); create a draft PR only when edits pass all validation and diff checks. For any partial, blocked, failed, or uncertain result, use `report_incomplete`, never `noop`.
+
+In the PR, name the race-tested tests by package and state that the rest of each package was not race-tested.
 
 The restore-only cache makes `state.json` a completed-analysis cursor, not an attempted-batch cursor. Never write it or its directory; preserve the cursor unchanged on every outcome. Run-number rotation advances attempted batches only; it neither persists progress nor proves analysis succeeded.
 

@@ -43,10 +43,13 @@ func TestGoTestParallelizerPreservesValidationAndCompletedCursor(t *testing.T) {
 	}
 	text := strings.Join(strings.Fields(string(content)), " ")
 	for _, token := range []string{
-		"Run `go test -race -timeout=30m -json` once per unique modified package",
+		"Group all changed tests by package, using the enclosing top-level test for subtest edits",
 		"Before starting each package's race validation, check the remaining job time",
-		"the full 30-minute test timeout, any build time, and the five-minute reserve",
-		"Do not run `go test ./...`",
+		"the build, the full five-minute test timeout and the five-minute reserve",
+		"go test -race -count=3 -timeout=5m -json -run '^(TestA|TestB)$' ./path/to/pkg",
+		"Do not run the full package or `go test ./...`",
+		"Require exit zero and three `pass` events per changed test, including edited subtests",
+		"name the race-tested tests by package and state that the rest of each package was not race-tested",
 		"Running the assigned `go test` commands is permitted validation",
 		"Do not pre-screen packages for policy compatibility",
 		"completed-analysis cursor, not an attempted-batch cursor",
@@ -75,6 +78,7 @@ func TestGoTestParallelizerPreservesValidationAndCompletedCursor(t *testing.T) {
 	}
 
 	for _, obsolete := range []string{
+		"go test -race -timeout=30m",
 		"Always create `/tmp/gh-aw/cache-memory/go-test-parallelizer/`",
 		"Revert the edit and use `noop` if any test command fails",
 		"otherwise use `noop`",
