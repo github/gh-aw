@@ -4,8 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const { sumAICFromUsageJSONLFiles } = require("./daily_aic_workflow_helpers.cjs");
 const { API_READ_OPERATIONS } = require("./daily_aic_api_budget.cjs");
-const { EVALS_STATUS_FILENAME } = require("./evals_constants.cjs");
+const { EVALS_STATUS_FILENAME, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { EVALS_REASON_CODES, readEvalsNotEvaluatedStatus } = require("./evals_status.cjs");
+const { readJsonlFileEvents } = require("./jsonl_helpers.cjs");
 
 // These are the compiler-owned jobs and collect_usage_artifact_files.sh paths.
 // Raw firewall accounting is preferred to the overlapping engine summary.
@@ -162,32 +163,39 @@ function provesExecutionNotStarted(directory, name, runId, runAttempt) {
   }
 }
 
-function hasFailedDecisionsEvals(directory, runId, runAttempt) {
-  const status = readEvalsNotEvaluatedStatus(path.join(directory, "evals", EVALS_STATUS_FILENAME));
-  return (
-    status?.engine === "decisions" &&
-    status.reason_code === EVALS_REASON_CODES.JUDGE_FAILED &&
-    status.execution_outcome === "failure" &&
-    status.execution_state === "started" &&
-    status.run_id === String(runId) &&
-    status.run_attempt === String(runAttempt)
-  );
+// The judge can settle a failure from run records alone. A model answer, even
+// next to a failed workflow eval, still needs its own usage evidence.
+function hasNoModelAnswers(file, status) {
+  const [, environmentID] = ROUTING_JUDGE_IDS;
+  let seen = false;
+  try {
+    for (const event of readJsonlFileEvents(file, { fatalUTF8: true })) {
+      if (event.type === "invalid") {
+        if (event.reason === "blank") continue;
+        return false;
+      }
+      const row = event.value;
+      if (seen || row?.id !== environmentID || row.answer !== "NO") return false;
+      if (row.runid !== status.run_id || row.run_attempt !== status.run_attempt) return false;
+      if ("model" in row || "limitAnswer" in row || "observations" in row) return false;
+      if ("recordedLimit" in row && !["credits", "other"].includes(row.recordedLimit)) return false;
+      seen = true;
+    }
+    return true;
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return true;
+    throw new Error("Missing accounting for executed evals component: unreadable evals answers", { cause: error });
+  }
 }
 
-function hasUnavailableDecisionsModel(directory, runId, runAttempt) {
+function decisionsSkipReason(directory, runId, runAttempt) {
   const status = readEvalsNotEvaluatedStatus(path.join(directory, "evals", EVALS_STATUS_FILENAME));
-  return (
-    status?.engine === "decisions" &&
-    status.reason_code === EVALS_REASON_CODES.MODEL_UNAVAILABLE &&
-    status.execution_outcome === "success" &&
-    status.execution_state === EVALS_REASON_CODES.MODEL_UNAVAILABLE &&
-    status.run_id === String(runId) &&
-    status.run_attempt === String(runAttempt) &&
-    ["evals.jsonl", path.join("evals", "evals.jsonl")].every(file => {
-      const state = inspectAccountingFile(directory, path.join(directory, file)).state;
-      return state === "missing" || state === "empty";
-    })
-  );
+  if (status?.engine !== "decisions" || status.run_id !== String(runId) || status.run_attempt !== String(runAttempt)) return null;
+  const failed = status.reason_code === EVALS_REASON_CODES.JUDGE_FAILED && status.execution_outcome === "failure" && status.execution_state === "started";
+  const unavailable = status.reason_code === EVALS_REASON_CODES.MODEL_UNAVAILABLE && status.execution_outcome === "success" && status.execution_state === EVALS_REASON_CODES.MODEL_UNAVAILABLE;
+  if (!failed && !unavailable) return null;
+  if (!hasNoModelAnswers(path.join(directory, "evals.jsonl"), status) || !hasNoModelAnswers(path.join(directory, "evals", "evals.jsonl"), status)) return null;
+  return status.reason_code;
 }
 
 function inspectAccountingFile(directory, file) {
@@ -334,9 +342,8 @@ function sumCoveredComponents(directory, components, artifactCreatedAt, artifact
         });
         continue;
       }
-      // Only a run-bound rejected-model marker without answer records covers a
-      // graceful Decisions skip; arbitrary not-evaluated markers do not.
-      if (name === "evals" && job.conclusion === "success" && hasUnavailableDecisionsModel(directory, runId, job.run_attempt)) {
+      const skipReason = name === "evals" && job.conclusion === "success" ? decisionsSkipReason(directory, runId, job.run_attempt) : null;
+      if (skipReason === EVALS_REASON_CODES.MODEL_UNAVAILABLE) {
         core.warning(`[daily-workflow-aic] Counting unavailable Decisions model without response usage as zero for run ${runId}, attempt ${job.run_attempt}; provider billing remains unverified.`);
         logComponentAIC(runId, name, job, 0, EVALS_REASON_CODES.MODEL_UNAVAILABLE, {
           source: candidateStates[0].file,
@@ -345,7 +352,7 @@ function sumCoveredComponents(directory, components, artifactCreatedAt, artifact
       }
       // Decisions is advisory: continue-on-error can leave the job successful
       // even though the run-bound judge outcome records a failed request.
-      if (name === "evals" && (job.conclusion === "failure" || (job.conclusion === "success" && hasFailedDecisionsEvals(directory, runId, job.run_attempt)))) {
+      if ((name === "evals" && job.conclusion === "failure") || skipReason === EVALS_REASON_CODES.JUDGE_FAILED) {
         core.warning(`[daily-workflow-aic] Counting failed evals without response usage as zero under the failed-evaluation accounting policy for run ${runId}, attempt ${job.run_attempt}; provider billing remains unverified.`);
         logComponentAIC(runId, name, job, 0, "failed_before_accounting", {
           source: candidateStates[0].file,

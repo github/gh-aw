@@ -76,7 +76,8 @@ func buildEvalsSummary(run WorkflowRun) *EvalsSummary {
 	if run.LogsPath == "" {
 		return nil
 	}
-	files, ok := auditedAttemptEvalsResultFiles(run, findEvalsInvocationResultFiles(run.LogsPath))
+	files, _ := findEvalsArtifacts(run.LogsPath)
+	files, ok := auditedAttemptEvalsResultFiles(run, files)
 	if !ok || len(files) == 0 {
 		return nil
 	}
@@ -102,7 +103,7 @@ func buildEvalsInvocationSummaries(run WorkflowRun) map[string]*EvalsSummary {
 	if run.LogsPath == "" {
 		return nil
 	}
-	files := findEvalsInvocationResultFiles(run.LogsPath)
+	files, _ := findEvalsArtifacts(run.LogsPath)
 	if len(files) == 0 {
 		return nil
 	}
@@ -125,47 +126,6 @@ func summarizeEvalsInvocationFiles(run WorkflowRun, files map[string]string) map
 		summaries[prefix] = summary
 	}
 	return summaries
-}
-
-// findEvalsInvocationResultFiles returns one evals.jsonl path per evals invocation,
-// keyed by artifact prefix. The evals artifact and the compact usage artifact of the
-// same invocation carry copies of the same file, so only the first existing copy is
-// used. The run-root evals.jsonl (a flattened evals artifact or the evals state
-// branch history) belongs to the unprefixed invocation.
-func findEvalsInvocationResultFiles(runDir string) map[string]string {
-	evalsName := constants.EvalsArtifactName.String()
-	usageName := constants.UsageArtifactName.String()
-	resultName := constants.EvalsResultFilename.String()
-	candidates := map[string][]string{
-		"": {
-			filepath.Join(runDir, resultName),
-			filepath.Join(runDir, usageName, resultName),
-			filepath.Join(runDir, evalsName, resultName),
-		},
-	}
-	if entries, err := os.ReadDir(runDir); err == nil {
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-			for _, name := range []string{evalsName, usageName} {
-				if hash, ok := strings.CutSuffix(entry.Name(), "-"+name); ok && hash != "" {
-					prefix := hash + "-"
-					candidates[prefix] = append(candidates[prefix], filepath.Join(runDir, entry.Name(), resultName))
-				}
-			}
-		}
-	}
-	files := map[string]string{}
-	for prefix, paths := range candidates {
-		for _, path := range paths {
-			if fileutil.FileExists(path) {
-				files[prefix] = path
-				break
-			}
-		}
-	}
-	return files
 }
 
 // auditedAttemptEvalsResultFiles narrows the evals result files found for a run to the

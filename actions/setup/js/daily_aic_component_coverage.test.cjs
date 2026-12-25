@@ -160,12 +160,41 @@ it.each(["cancelled", "timed_out"])("does not apply unavailable-model evidence t
   await expect(f.result).rejects.toThrow("Missing accounting for executed evals component");
 });
 
-it.each(["evals.jsonl", "evals/evals.jsonl"])("does not accept unavailable-model evidence alongside answer records in %s", async answerFile => {
+const recordedFailure = { id: "routing_environment", answer: "NO", runid: "1", run_attempt: "1" };
+
+it.each([
+  ["a workflow answer", { id: "docs", answer: "YES" }],
+  ["a model answer", { ...recordedFailure, model: "microsoft-decision-1-1" }],
+  ["a different run", { ...recordedFailure, runid: "2" }],
+  ["a different attempt", { ...recordedFailure, run_attempt: "2" }],
+  ["a quality verdict", { ...recordedFailure, id: "routing_quality" }],
+  ["an excused failure", { ...recordedFailure, answer: "YES" }],
+  ["a limit response", { ...recordedFailure, limitAnswer: "NO" }],
+  ["an invalid recorded limit", { ...recordedFailure, recordedLimit: "unknown" }],
+])("requires usage for %s alongside unavailable-model evidence", async (_description, row) => {
   const f = evaluate(
     {
       "agent/token_usage.jsonl": '{"aic":2}',
       "evals/evals_status.json": JSON.stringify(unavailableDecisionsStatus),
-      [answerFile]: '{"question":"Is the result valid?","answer":"YES"}',
+      "evals.jsonl": JSON.stringify(recordedFailure),
+      "evals/evals.jsonl": JSON.stringify(row),
+    },
+    [job("agent"), job("evals")]
+  );
+  await expect(f.result).rejects.toThrow("Missing accounting for executed evals component");
+});
+
+it.each([
+  [unavailableDecisionsStatus, JSON.stringify({ ...recordedFailure, model: "microsoft-decision-1-1" })],
+  [failedDecisionsStatus, JSON.stringify({ ...recordedFailure, model: "microsoft-decision-1-1" })],
+  [unavailableDecisionsStatus, `${JSON.stringify(recordedFailure)}\n{invalid`],
+  [failedDecisionsStatus, `${JSON.stringify(recordedFailure)}\n${JSON.stringify(recordedFailure)}`],
+])("does not hide missing judge usage behind %j with answers %s", async (status, answers) => {
+  const f = evaluate(
+    {
+      "agent/token_usage.jsonl": '{"aic":2}',
+      "evals/evals_status.json": JSON.stringify(status),
+      "evals.jsonl": answers,
     },
     [job("agent"), job("evals")]
   );

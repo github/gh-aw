@@ -3,9 +3,8 @@
 /**
  * evals_status — shared reader for the BinEval run-level not-evaluated marker.
  *
- * run_evals.cjs writes evals_status.json (and no evals.jsonl) when the evals judge
- * did not start, failed, was skipped, or produced no assistant response. Consumers
- * use this helper to recognize the marker without treating it as answer records.
+ * A routing verdict can appear in evals.jsonl alongside evals_status.json.
+ * The marker still means there are no workflow eval answers to publish.
  */
 
 "use strict";

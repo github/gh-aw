@@ -218,8 +218,9 @@ func TestNotEvaluatedEvalsRunHasNoResults(t *testing.T) {
 			require.NoError(t, os.WriteFile(markerPath, []byte(notEvaluatedMarker40955414354+"\n"), 0o644))
 
 			assert.False(t, runHasEvals(runDir, false), "a not-evaluated run must not satisfy the evals results filter")
-			assert.Empty(t, findEvalsResultFile(runDir), "the marker must never be treated as an answer file")
-			assert.Equal(t, markerPath, findEvalsNotEvaluatedStatusFile(runDir), "the marker should be retained as diagnostic evidence")
+			files, marker := findEvalsArtifacts(runDir)
+			assert.Empty(t, files, "the marker must never be treated as an answer file")
+			assert.Equal(t, markerPath, marker, "the marker should be retained as diagnostic evidence")
 		})
 	}
 }
@@ -231,7 +232,29 @@ func TestGenuineUnknownEvalsRunStillHasResults(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(runDir, "evals", "evals.jsonl"), []byte(row+"\n"), 0o644))
 
 	assert.True(t, runHasEvals(runDir, false), "a judge that answered UNKNOWN still produced results")
-	assert.Empty(t, findEvalsNotEvaluatedStatusFile(runDir))
+	_, marker := findEvalsArtifacts(runDir)
+	assert.Empty(t, marker)
+}
+
+func TestRoutingVerdictDoesNotCompleteFailedWorkflowEvals(t *testing.T) {
+	runDir := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		file := filepath.Join(runDir, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755))
+		require.NoError(t, os.WriteFile(file, []byte(data+"\n"), 0o644))
+	}
+	const verdict = `{"id":"routing_quality","answer":"NO","model":"microsoft-decision-1-1","runid":"123","run_attempt":"1"}`
+	write("a1b2c3-usage/evals/evals_status.json", `{"status":"not_evaluated","reason_code":"judge_failed","reason":"The Decisions evals request failed.","run_id":"123","run_attempt":"1"}`)
+	write("a1b2c3-usage/evals.jsonl", verdict)
+	write("a1b2c3-evals/evals.jsonl", verdict)
+	run := WorkflowRun{DatabaseID: 123, LogsPath: runDir}
+	assert.False(t, runHasEvals(runDir, false))
+	assert.Nil(t, buildEvalsSummary(run))
+
+	write("d4e5f6-usage/evals.jsonl", `{"id":"docs","answer":"YES","runid":"123"}`)
+	assert.True(t, runHasEvals(runDir, false))
+	assert.Equal(t, &EvalsSummary{Questions: 1, Yes: 1}, buildEvalsSummary(run))
 }
 
 func TestEnsureEvalsResultsFromBranchSkipsNotEvaluatedRun(t *testing.T) {
@@ -239,6 +262,7 @@ func TestEnsureEvalsResultsFromBranchSkipsNotEvaluatedRun(t *testing.T) {
 	runDir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(runDir, "evals"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(runDir, "evals", "evals_status.json"), []byte(notEvaluatedMarker40955414354+"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(runDir, "evals", "evals.jsonl"), []byte(`{"id":"routing_environment","answer":"NO","runid":"40955414354","run_attempt":"1"}`+"\n"), 0o644))
 
 	assert.False(t, ensureEvalsResultsFromBranch(context.Background(), WorkflowRun{DatabaseID: 123}, runDir, "owner", "repo", "github.com", false))
 	_, err := os.Stat(filepath.Join(runDir, "evals.jsonl"))
