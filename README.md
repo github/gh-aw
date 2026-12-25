@@ -2,19 +2,20 @@
 
 This directory contains historical NLP analysis results of Copilot-authored PRs.
 
-## Latest Analysis: 2026-12-16
+## Latest Analysis: 2026-12-25
 
-- **PRs analyzed**: 60 merged in the last 7 days
-- **Messages**: 340 non-bot (248 Copilot, 92 human); 214 used for NLP
-- **Average sentiment**: 0.05 (median 0.0); 34.6% positive, 56.1% neutral, 9.3% negative
-- **Coverage caveat**: 29 of 69 PRs had at least one endpoint filtered by the GitHub MCP integrity policy; the no-discussion count is not reliable
+- **PRs analyzed**: 53 merged in the last 7 days (49 with discussion)
+- **Messages**: 1494 collected; 818 automation excluded; 434 scored (276 Copilot, 158 human)
+- **Average sentiment**: 0.046 (median 0.044); 45.9% positive, 41.7% neutral, 12.4% negative
+- **Coverage caveat**: pre-fetched comment files were empty (0/53); comments were fetched live. 6 PRs had integrity-filtered endpoints. Window counts are not directly comparable with the prior 80-PR window.
 
 ## Files
 
 - `nlp-analysis-YYYY-MM-DD.json` - Daily analysis summaries with sentiment, topics, keywords
 - `nlp-analysis-history.jsonl` - One line per run (trend data)
+- `latest-analysis.md` - Short summary of the most recent run
 - `README.md` - This file
 
 ## Trends
 
-Compare `avg` and `pos_pct` across rows of `nlp-analysis-history.jsonl`. Check `prs_partial_access` before comparing runs, because coverage varies between runs.
+Compare `avg` and `pos_pct` across rows of `nlp-analysis-history.jsonl`. Check `prs_partial_access` and `comment_source` before comparing runs, because coverage varies between runs.

@@ -1,0 +1,354 @@
+{
+ "window_start": "2026-12-18T10:26:37Z",
+ "merged_prs": 53,
+ "prs_with_messages": 49,
+ "messages_collected": 1494,
+ "messages_by_kind": {
+  "review_comment": 322,
+  "comment": 798,
+  "review": 374
+ },
+ "automation_excluded": 818,
+ "duplicates_removed": 7,
+ "empty_body_dropped": 233,
+ "messages_scored": 434,
+ "unusable_after_cleaning": 2,
+ "scored_by_group": {
+  "copilot": 276,
+  "human": 158
+ },
+ "overall": {
+  "n": 434,
+  "mean": 0.046,
+  "median": 0.044,
+  "pos_pct": 45.9,
+  "neu_pct": 41.7,
+  "neg_pct": 12.4
+ },
+ "by_group": {
+  "copilot": {
+   "n": 276,
+   "mean": 0.056,
+   "median": 0.057,
+   "pos_pct": 51.4,
+   "neu_pct": 35.5,
+   "neg_pct": 13.0
+  },
+  "human": {
+   "n": 158,
+   "mean": 0.029,
+   "median": 0.0,
+   "pos_pct": 36.1,
+   "neu_pct": 52.5,
+   "neg_pct": 11.4
+  }
+ },
+ "by_kind": {
+  "comment": {
+   "n": 206,
+   "mean": 0.057,
+   "median": 0.059,
+   "pos_pct": 54.4,
+   "neu_pct": 37.9,
+   "neg_pct": 7.8
+  },
+  "review_comment": {
+   "n": 228,
+   "mean": 0.036,
+   "median": 0.0,
+   "pos_pct": 38.2,
+   "neu_pct": 45.2,
+   "neg_pct": 16.7
+  }
+ },
+ "by_stage": {
+  "early": {
+   "n": 146,
+   "mean": 0.052,
+   "median": 0.043,
+   "pos_pct": 43.8,
+   "neu_pct": 44.5,
+   "neg_pct": 11.6
+  },
+  "late": {
+   "n": 162,
+   "mean": 0.056,
+   "median": 0.059,
+   "pos_pct": 53.7,
+   "neu_pct": 35.2,
+   "neg_pct": 11.1
+  },
+  "mid": {
+   "n": 126,
+   "mean": 0.027,
+   "median": 0.021,
+   "pos_pct": 38.1,
+   "neu_pct": 46.8,
+   "neg_pct": 15.1
+  }
+ },
+ "stage_by_group": {
+  "copilot": {
+   "early": 0.075,
+   "late": 0.057,
+   "mid": 0.035
+  },
+  "human": {
+   "early": 0.011,
+   "late": 0.056,
+   "mid": 0.01
+  }
+ },
+ "rapid_shift_prs": 2,
+ "response_gap_h": {
+  "human_to_copilot_median_h": 0.3,
+  "copilot_to_human_median_h": 0.38,
+  "n_h2c": 67,
+  "n_c2h": 50
+ },
+ "bucket_share_pct": {
+  "Testing & CI": 74.9,
+  "Bug fixes & regressions": 55.1,
+  "Merge & branch hygiene": 35.9,
+  "Security & firewall": 29.5,
+  "Feature & enhancement": 21.2,
+  "Review & approval": 17.7,
+  "Docs & wording": 5.5,
+  "Refactor & code quality": 8.3
+ },
+ "bucket_counts": {
+  "Testing & CI": 325,
+  "Bug fixes & regressions": 239,
+  "Merge & branch hygiene": 156,
+  "Security & firewall": 128,
+  "Feature & enhancement": 92,
+  "Review & approval": 77,
+  "Docs & wording": 24,
+  "Refactor & code quality": 36
+ },
+ "bucket_coverage_pct": 97.0,
+ "top_bucket": "Testing & CI",
+ "top_keywords": [
+  [
+   "tests",
+   206
+  ],
+  [
+   "test",
+   142
+  ],
+  [
+   "main",
+   134
+  ],
+  [
+   "workflow",
+   132
+  ],
+  [
+   "fixed",
+   116
+  ],
+  [
+   "app",
+   116
+  ],
+  [
+   "validation",
+   110
+  ],
+  [
+   "job",
+   107
+  ],
+  [
+   "checkout",
+   102
+  ],
+  [
+   "final",
+   93
+  ],
+  [
+   "run",
+   89
+  ],
+  [
+   "focused",
+   88
+  ],
+  [
+   "merge",
+   86
+  ],
+  [
+   "passed",
+   81
+  ],
+  [
+   "lock",
+   80
+  ]
+ ],
+ "top_tech": [
+  "tests",
+  "test",
+  "workflow",
+  "job",
+  "checkout"
+ ],
+ "top_action": [
+  "fixed",
+  "run",
+  "passed",
+  "pass",
+  "merged"
+ ],
+ "top_feedback": [
+  "review",
+  "feedback",
+  "fail",
+  "error",
+  "missing"
+ ],
+ "kmeans": {
+  "best_k": 8,
+  "silhouette": {
+   "3": 0.032,
+   "4": 0.04,
+   "5": 0.047,
+   "6": 0.051,
+   "7": 0.06,
+   "8": 0.067
+  },
+  "best_silhouette": 0.067,
+  "clusters": [
+   {
+    "id": 0,
+    "size": 13,
+    "terms": [
+     "merge conflicts",
+     "resolve merge",
+     "conflicts branch",
+     "conflicts"
+    ]
+   },
+   {
+    "id": 1,
+    "size": 47,
+    "terms": [
+     "replied github",
+     "auto replied",
+     "auto",
+     "replied"
+    ]
+   },
+   {
+    "id": 2,
+    "size": 55,
+    "terms": [
+     "outstanding",
+     "prep help",
+     "outstanding work",
+     "help assignment"
+    ]
+   },
+   {
+    "id": 3,
+    "size": 173,
+    "terms": [
+     "fixed",
+     "added",
+     "checkout",
+     "tests"
+    ]
+   },
+   {
+    "id": 4,
+    "size": 20,
+    "terms": [
+     "test passes",
+     "restored",
+     "passes",
+     "job validation"
+    ]
+   },
+   {
+    "id": 5,
+    "size": 94,
+    "terms": [
+     "main",
+     "lock",
+     "tests",
+     "workflow"
+    ]
+   },
+   {
+    "id": 6,
+    "size": 20,
+    "terms": [
+     "fix",
+     "fix failing",
+     "failing",
+     "failing ci"
+    ]
+   },
+   {
+    "id": 7,
+    "size": 12,
+    "terms": [
+     "feedback",
+     "review feedback",
+     "address review",
+     "address"
+    ]
+   }
+  ]
+ },
+ "most_positive_pr": {
+  "pr": 91896,
+  "title": "Discover agentic workflows in the `gh aw logs --repo` target",
+  "mean": 0.169,
+  "n": 4
+ },
+ "most_discussed_pr": {
+  "pr": 91313,
+  "title": "Preserve parallel step syntax and env expressions in custom steps",
+  "messages": 32
+ },
+ "notable_topics_pr": {
+  "pr": 91223,
+  "title": "Correct audited package specifications",
+  "topics": [
+   "Bug fixes & regressions",
+   "Docs & wording",
+   "Feature & enhancement",
+   "Merge & branch hygiene",
+   "Refactor & code quality",
+   "Review & approval",
+   "Security & firewall",
+   "Testing & CI"
+  ]
+ },
+ "pattern": {
+  "avg_copilot_msgs_per_pr": 5.63,
+  "avg_human_msgs_per_pr": 3.27,
+  "prs_active_gt3": 35,
+  "prs_no_discussion": 4,
+  "prs_with_filtered_endpoints": 6,
+  "filtered_pr_numbers": [
+   90038,
+   90199,
+   90459,
+   90467,
+   90519,
+   91444
+  ]
+ },
+ "fetch": {
+  "method": "live pull_request_read (pre-fetched comment files were empty 0/53)",
+  "errors": 7,
+  "filtered_calls": 7
+ },
+ "charts_dir": "/tmp/gh-aw/agent/nlp/charts"
+}
