@@ -4,7 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var thresholdLog = logger.New("detector:threshold")
 
 type Mode string
 type Direction string
@@ -92,6 +96,7 @@ func NewThreshold(cfg ThresholdConfig) (*Threshold, error) {
 	default:
 		return nil, fmt.Errorf("unsupported threshold mode %q", cfg.Mode)
 	}
+	thresholdLog.Printf("Created threshold: mode=%s, direction=%s, threshold=%g, minSamples=%d", cfg.Mode, cfg.Direction, cfg.Threshold, cfg.MinSamples)
 	return &Threshold{config: cfg}, nil
 }
 
@@ -103,9 +108,11 @@ func (t *Threshold) Observe(obs Observation) error {
 	case obs.Cohort == Baseline && t.config.Mode != Absolute:
 		m = &t.baseline
 	default:
+		thresholdLog.Printf("Rejected observation: invalid cohort=%s, mode=%s", obs.Cohort, t.config.Mode)
 		return fmt.Errorf("invalid cohort %q for %s mode", obs.Cohort, t.config.Mode)
 	}
 	if m.Count+m.Missing == maxCount {
+		thresholdLog.Printf("Rejected observation: cohort=%s reached limit of %d", obs.Cohort, maxCount)
 		return errors.New("cohort observation limit exceeded")
 	}
 	if obs.Value == nil {
@@ -114,6 +121,7 @@ func (t *Threshold) Observe(obs Observation) error {
 	}
 	x := *obs.Value
 	if !t.accepts(x) {
+		thresholdLog.Printf("Rejected observation: cohort=%s, value=%g is non-finite or outside bounds", obs.Cohort, x)
 		return errors.New("observation must be finite and within configured bounds")
 	}
 	m.Count++
@@ -175,6 +183,7 @@ func (t *Threshold) Evaluate() Evaluation {
 		}
 	}
 	if !finite(score) {
+		thresholdLog.Printf("Evaluate: score not representable, mode=%s", cfg.Mode)
 		e.Reason = "unrepresentable_score"
 		return Evaluation{Status: Insufficient, Evidence: e}
 	}
@@ -204,5 +213,7 @@ func (t *Threshold) Evaluate() Evaluation {
 			status = Detected
 		}
 	}
+	thresholdLog.Printf("Evaluate: status=%s, mode=%s, score=%g, threshold=%g, currentCount=%d, baselineCount=%d",
+		status, cfg.Mode, score, cfg.Threshold, t.current.Count, t.baseline.Count)
 	return Evaluation{Status: status, Evidence: e}
 }

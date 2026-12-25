@@ -9,7 +9,11 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var lifecycleLog = logger.New("lifecycle:lifecycle")
 
 type Identity struct {
 	Host             string `json:"host"`
@@ -122,6 +126,7 @@ func Delivered(identity Identity, at, observedAt time.Time, source string) (Reco
 	}
 	rule, registered := RuleFor(identity.Type)
 	if !registered {
+		lifecycleLog.Printf("Delivered: no adoption rule for type=%s, adoption coverage unsupported", identity.Type)
 		return record, nil
 	}
 	record.Adoption.Coverage = "available"
@@ -199,7 +204,9 @@ func Observe(record Record, observation Observation) (Record, error) {
 		record.Survival = Survival{State: "reversed", Signal: observation.Signal, ObservedAt: observation.ObservedAt.UTC(), Coverage: "snapshot"}
 		record.ReversalSignal = observation.Signal
 		record.ReversedAt = observation.At.UTC()
+		lifecycleLog.Printf("Observe: adoption reversed, type=%s, previousState=%s, signal=%s", record.Type, previous.State, observation.Signal)
 	}
+	lifecycleLog.Printf("Observe: type=%s, adoption %s -> %s, signal=%s, source=github-api", record.Type, previous.State, record.Adoption.State, record.Adoption.Signal)
 	return record, nil
 }
 
@@ -234,6 +241,7 @@ func Merge(previous, incoming Record) (Record, error) {
 	if previous.ID != incoming.ID || previous.Identity != incoming.Identity ||
 		!previous.Delivery.At.Equal(incoming.Delivery.At) ||
 		previous.Adoption.RuleVersion != incoming.Adoption.RuleVersion {
+		lifecycleLog.Printf("Merge: conflicting lifecycle identity or delivery evidence, id=%s", incoming.ID)
 		return Record{}, errors.New("conflicting lifecycle identity or delivery evidence")
 	}
 	if previous.Execution != nil {

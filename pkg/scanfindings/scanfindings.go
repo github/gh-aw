@@ -18,7 +18,10 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var scanLog = logger.New("scanfindings:scanfindings")
 
 // SeverityLevel is the shared severity vocabulary used by every scanner
 // integration. Native severity labels are normalized with ParseSeverity.
@@ -56,6 +59,7 @@ func ParseSeverity(raw string) SeverityLevel {
 	case "info", "information", "informational", "note", "notice":
 		return SeverityInfo
 	default:
+		scanLog.Printf("ParseSeverity: unrecognized severity label=%q, using unknown", raw)
 		return SeverityUnknown
 	}
 }
@@ -205,6 +209,7 @@ func FormatMessage(severityLabel, ruleID, description string) string {
 
 // Render writes the findings to w using the shared console error format.
 func Render(w io.Writer, findings []Finding) {
+	scanLog.Printf("Render: writing %d findings", len(findings))
 	for _, finding := range findings {
 		fmt.Fprint(w, console.FormatError(finding.CompilerError()))
 	}
