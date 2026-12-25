@@ -84,6 +84,29 @@ func TestLocalScannerPathVersionSelection(t *testing.T) {
 	}
 }
 
+func TestLocalScannerPathIgnoresStderrVersion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test binaries use a POSIX shell")
+	}
+	t.Setenv(localScannerTrustEnv, "true")
+	for _, tt := range []struct {
+		name, stdout string
+	}{
+		{"zizmor", "zizmor 1.33.0"},
+		{"actionlint", "1.7.11"},
+		{"poutine", "poutine 1.1.5"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			script := "#!/bin/sh\nprintf '%s\\n' 'warning: update available 99.0.0' >&2\nprintf '%s\\n' '" + tt.stdout + "'\n"
+			require.NoError(t, os.WriteFile(filepath.Join(dir, tt.name), []byte(script), 0o755))
+			t.Setenv("PATH", dir)
+			require.Empty(t, localScannerPath(context.Background(), tt.name),
+				"a version-like string on stderr must not satisfy the minimum-version gate")
+		})
+	}
+}
+
 func TestLocalScannerVersionFailureDoesNotLogOutput(t *testing.T) {
 	const helperEnv = "GH_AW_TEST_SCANNER_LOG_HELPER"
 	if os.Getenv(helperEnv) == "1" {

@@ -69,7 +69,9 @@ func localScannerPath(ctx context.Context, name string) string {
 	case "syft", "grype", "grant":
 		versionArgs = []string{"version"}
 	}
-	output, err := exec.CommandContext(versionCtx, path, versionArgs...).CombinedOutput() //nolint:execcommandoutputerrdiscard // Output is parsed below when the command succeeds.
+	// Parse stdout only: update notices or warnings on stderr can contain a
+	// version-like string that would otherwise satisfy the minimum-version gate.
+	output, _, err := runCommandSeparateStreams(exec.CommandContext(versionCtx, path, versionArgs...))
 	if err != nil {
 		scannerLocalLog.Printf("Local %s version check failed: %v", name, err)
 		return ""
