@@ -108,7 +108,7 @@ func LegacyText(fragments []string, meta *Legacy) List {
 			continue
 		}
 		at := offsets[slot.Before] + slot.Offset
-		slot.internal = (slot.Offset > 0 || typedLeader[slot.Before]) && at < offsets[slot.Before+1]
+		slot.internal = typedLeader[slot.Before] || slot.Offset > 0 && at < offsets[slot.Before+1]
 		if slot.StartsFragment && slot.Offset == 0 && slot.Before < len(fragments) {
 			typedLeader[slot.Before] = true
 		}

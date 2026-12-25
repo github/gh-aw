@@ -723,7 +723,7 @@ func (c *compilation) computeAllowedDomainsForSanitization(data *WorkflowData) (
 		return "", err
 	}
 	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.MCPConnectionTools())...)
-	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
+	return mergeAPITargetDomains(base, geminiAPITarget(workflowEngineSettings(data), engineID)), nil
 }
 
 // The agent policy is stable across jobs in one build. Standalone queries
@@ -753,20 +753,20 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 	if err != nil {
 		return nil, nil, err
 	}
-	engines := c.newEngineBinding()
+	engines := c.engineCatalog.newEngineBinding(c.buildSettings)
 	maps.Copy(engines.engineCatalog.definitions, data.EngineDefinitions.ByID)
 	for _, def := range data.EngineDefinitions.DeclaredRuntimes {
 		if err := engines.engineRegistry.registerDeclaredRuntime(def); err != nil {
 			return nil, nil, err
 		}
 	}
-	engine, err := engines.getAgenticEngine(ResolveEngineID(data))
+	engine, err := engines.getAgenticEngine(engineConfigID(data.Engine))
 	if err != nil {
 		return nil, nil, err
 	}
 	if data.Engine != nil && data.Engine.Durable != nil {
 		if behaviorEngine, ok := engine.(*BehaviorDefinedEngine); ok {
-			engine, _, err = behaviorEngine.durableExecutionEngine(engineSettings(data))
+			engine, _, err = behaviorEngine.durableExecutionEngine(workflowEngineSettings(data))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -803,7 +803,7 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 
 // Watch mode keeps only the latest frontmatter hash for each source path.
 func (c *compilation) lookupAgentDomains(data *WorkflowData) (string, error) {
-	path, hash := c.settings.currentInputs().path, data.Document.FrontmatterHash
+	path, hash := c.settings.markdownPath, data.Document.FrontmatterHash
 	reusable := path != "" && hash != ""
 	if reusable {
 		if cached, ok := c.allowedDomainsCache[path]; ok && cached.frontmatterHash == hash {
@@ -824,6 +824,7 @@ func (c *compilation) lookupAgentDomains(data *WorkflowData) (string, error) {
 }
 
 func computeAgentFirewallDomainBase(data *WorkflowData) (string, error) {
+	run := workflowEngineSettings(data)
 	engineID, err := validateDomainEngineModel(data)
 	if err != nil {
 		return "", err
@@ -836,13 +837,13 @@ func computeAgentFirewallDomainBase(data *WorkflowData) (string, error) {
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.
-	for _, copilotTarget := range GetCopilotAllowlistTargets(data) {
+	for _, copilotTarget := range copilotAllowlistTargets(run) {
 		base = mergeAPITargetDomains(base, copilotTarget)
 	}
 
 	// Preserve explicit custom-target egress, but never infer agent access from
 	// the default Gemini proxy upstream.
-	if geminiAPITarget := explicitGeminiAPITargetHost(data, engineID); geminiAPITarget != "" {
+	if geminiAPITarget := explicitGeminiAPITargetHost(run, engineID); geminiAPITarget != "" {
 		base = mergeAPITargetDomains(base, geminiAPITarget)
 	}
 
@@ -854,13 +855,13 @@ func rejectRawAWFDomainOverrides(data *WorkflowData) error {
 		source string
 		values []string
 	}{}
-	if agent := getAgentConfig(data); agent != nil {
+	if agent := data.Sandbox.Agent; agent != nil {
 		args = append(args, struct {
 			source string
 			values []string
 		}{source: "sandbox.agent.args", values: agent.Args})
 	}
-	if firewall := getFirewallConfig(data); firewall != nil {
+	if firewall := effectiveFirewallConfig(data.Sandbox, data.Network); firewall != nil {
 		args = append(args, struct {
 			source string
 			values []string
@@ -878,8 +879,7 @@ func rejectRawAWFDomainOverrides(data *WorkflowData) error {
 	return nil
 }
 
-func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
-	data := engineSettings(input)
+func explicitGeminiAPITargetHost(data *EngineRun, engineID string) string {
 	if data == nil || data.EngineConfig() == nil || data.EngineConfig().Env == nil {
 		return ""
 	}

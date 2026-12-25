@@ -2694,7 +2694,7 @@ func TestBuildAWFCommand_DisabledBudgetKeepsTimeoutSteering(t *testing.T) {
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
 				Run: NewMainEngineRun(&WorkflowData{
-					TimeoutMinutes: "timeout-minutes: 30",
+					TimeoutMinutes: "30",
 					Engine:         &EngineConfig{ID: "copilot"},
 					Budgets:        budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tt.configured}},
 					Network: NetworkPermissions{

@@ -10,18 +10,18 @@ import (
 
 // Frontmatter extraction helpers for workflow builder.
 
-func (c *resolver) extractYAMLSections(frontmatter map[string]any, concurrency string) (string, string, string) {
+func extractYAMLSections(frontmatter map[string]any, concurrency string) (string, string, string) {
 	if concurrency == "" {
-		concurrency = c.extractConcurrencySection(frontmatter)
+		concurrency = extractConcurrencySection(frontmatter)
 	}
-	return concurrency, extractConcurrencyJobDiscriminator(frontmatter), c.extractTopLevelYAMLSection(frontmatter, "run-name")
+	return concurrency, extractConcurrencyJobDiscriminator(frontmatter), extractTopLevelYAMLSection(frontmatter, "run-name")
 }
 
 type jobSettings struct {
-	Permissions                          *Permissions
-	RunsOn, AgentImageRunner, RunsOnSlim string
-	Environment, Container, Cache        string
-	Services, ServicePortExpressions     string
+	Permissions                                     *Permissions
+	RunsOn, RunsOnSlim, Environment, Container      any
+	Services                                        map[string]any
+	AgentImageRunner, Cache, ServicePortExpressions string
 }
 
 func resolveJobSettings(report *diagnostics.Reporter, frontmatter map[string]any, imports *parser.ImportsResult) (jobSettings, error) {
@@ -31,17 +31,17 @@ func resolveJobSettings(report *diagnostics.Reporter, frontmatter map[string]any
 	}
 	settings := jobSettings{
 		Permissions: extractPermissions(frontmatter),
-		Environment: renderTopLevelYAMLSection(frontmatter, "environment"),
-		Container:   renderTopLevelYAMLSection(frontmatter, "container"),
+		Environment: frontmatter["environment"],
+		Container:   frontmatter["container"],
 		Cache:       cache,
 	}
 	runsOn, imported := resolveEffectiveRunsOn(frontmatter, imports.Frontmatters)
 	if _, local := frontmatter["runs-on"]; imported || local {
-		settings.RunsOn = renderTopLevelYAMLSection(map[string]any{"runs-on": runsOn}, "runs-on")
+		settings.RunsOn = runsOn
 		settings.AgentImageRunner = formatAgentImageRunnerIdentifier(runsOn)
 	}
 	if v, ok := frontmatter["runs-on-slim"]; ok && !isEmptyRunsOnValue(v) {
-		settings.RunsOnSlim = renderTopLevelYAMLSection(map[string]any{"runs-on": v}, "runs-on")
+		settings.RunsOnSlim = v
 	}
 	settings.Services, settings.ServicePortExpressions = processAndMergeServices(report, frontmatter, imports)
 	return settings, nil
@@ -120,7 +120,7 @@ func extractConcurrencyJobDiscriminator(frontmatter map[string]any) string {
 // extractConcurrencySection extracts the workflow-level concurrency YAML section,
 // stripping the gh-aw-specific job-discriminator field so it does not appear in
 // the compiled lock file (which must be valid GitHub Actions YAML).
-func (c *resolver) extractConcurrencySection(frontmatter map[string]any) string {
+func extractConcurrencySection(frontmatter map[string]any) string {
 	concurrencyRaw, ok := frontmatter["concurrency"]
 	if !ok {
 		return ""
@@ -128,12 +128,12 @@ func (c *resolver) extractConcurrencySection(frontmatter map[string]any) string 
 	concurrencyMap, ok := concurrencyRaw.(map[string]any)
 	if !ok || len(concurrencyMap) == 0 {
 		// String or empty format: serialize as-is (no job-discriminator possible)
-		return c.extractTopLevelYAMLSection(frontmatter, "concurrency")
+		return extractTopLevelYAMLSection(frontmatter, "concurrency")
 	}
 
 	_, hasDiscriminator := concurrencyMap["job-discriminator"]
 	if !hasDiscriminator {
-		return c.extractTopLevelYAMLSection(frontmatter, "concurrency")
+		return extractTopLevelYAMLSection(frontmatter, "concurrency")
 	}
 
 	// Build a copy of the concurrency map without job-discriminator for serialization.
@@ -153,5 +153,5 @@ func (c *resolver) extractConcurrencySection(frontmatter map[string]any) string 
 	}
 	// Use a minimal temporary frontmatter containing only the concurrency key to avoid
 	// copying the entire (potentially large) frontmatter map.
-	return c.extractTopLevelYAMLSection(map[string]any{"concurrency": cleanMap}, "concurrency")
+	return extractTopLevelYAMLSection(map[string]any{"concurrency": cleanMap}, "concurrency")
 }

@@ -22,7 +22,7 @@ func TestConclusionTimingInventoryUsesFinalJobs(t *testing.T) {
 		{Name: "agent", DisplayName: "Author agent"},
 		{Name: "unnamed"},
 		{Name: "dynamic", DisplayName: "${{ inputs.name }}"},
-		{Name: "matrix", DisplayName: "Build", Strategy: "strategy:\n      matrix:\n        os: [linux]"},
+		{Name: "matrix", DisplayName: "Build", Strategy: map[string]any{"matrix": map[string]any{"os": []any{"linux"}}}},
 		{Name: "reusable", DisplayName: "Deploy", Uses: "./.github/workflows/deploy.yml"},
 		{Name: "send_report", DisplayName: "Send report"},
 		{Name: "push_repo_memory"},

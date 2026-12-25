@@ -53,7 +53,7 @@ func TestPiDurablePlanUsesNativeSessionsWithoutExtraDependencies(t *testing.T) {
 			Network:    NetworkPermissions{Firewall: &FirewallConfig{Enabled: false}},
 			Sandbox:    cfg,
 		}
-		require.False(t, isFirewallDisabledBySandboxAgent(data))
+		require.False(t, data.Sandbox.AgentDisabled())
 		require.False(t, workflowFirewallEnabled(data))
 		plan, err := NewPiEngine().GetDurableExecutionPlan(data, "")
 		require.NoError(t, err)
@@ -72,6 +72,8 @@ func TestPiDurableRejectsConflictingNativeSessionSelection(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}, Config: `{"session":{"enabled":true}}`}}
 	_, err := NewPiEngine().GetDurableExecutionPlan(data, "")
 	require.ErrorContains(t, err, "remove engine.config.session")
+	c := NewCompiler()
+	require.ErrorContains(t, validateEngineDurable(NewPiEngine(), workflowEngineSettings(data), c.pinServices(), "", false), "remove engine.config.session")
 }
 
 func TestCompilePiDurableSandboxRuntimes(t *testing.T) {

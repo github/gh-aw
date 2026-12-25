@@ -281,7 +281,7 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 	if binaryName == "" && behavior.Execution != nil {
 		binaryName = behavior.Execution.CommandName
 	}
-	if binaryName != "" && (isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData)) {
+	if binaryName != "" && (isCloudHypervisorRuntime(getAgentConfig(workflowData)) || isNVXRuntime(getAgentConfig(workflowData))) {
 		npmSteps = append(npmSteps, microVMNpmCLIInstallStep(
 			install.PackageName,
 			version,
@@ -299,25 +299,22 @@ func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pi
 }
 
 func verificationStep(name, command, site string) installStep {
-	if strings.Contains(command, "${{") {
-		var env map[string]string
-		if site != "" {
-			env = map[string]string{"GH_AW_PYTHON_PACKAGES": site}
-		}
-		return installCommandStep(name, command, env)
+	// The previous expression path used a clipped literal block, even for one line.
+	if strings.Contains(command, "${{") && !strings.HasSuffix(command, "\n") {
+		command += "\n"
 	}
 	step := actions.RunStep{StepOptions: actions.StepOptions{Name: name}, Run: command}
 	if site != "" {
 		step.SetEnv("GH_AW_PYTHON_PACKAGES", actions.Literal(site))
 	}
-	return installStep{typed: step}
+	return installStep{typed: actions.WithAuthorText(step)}
 }
 
 // GetPluginInstallationSteps checks out pinned Agent Plugins and makes them available to
 // the engine, either by staging them in the engine's plugin folder or by running the
 // engine CLI's plugin installation command, as declared in the plugins behavior.
 func (e *BehaviorDefinedEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getPluginInstallationSteps(engineSettings(workflowData), actionPinServices{}).actions()
+	return e.getPluginInstallationSteps(workflowEngineSettings(workflowData), actionPinServices{}).actions()
 }
 
 func (e *BehaviorDefinedEngine) getPluginInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {

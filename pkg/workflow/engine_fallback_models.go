@@ -67,8 +67,7 @@ func isUnshadowedBuiltinChain(name string, mappings map[string][]string) bool {
 	return check(name)
 }
 
-func fallbackModelProviders(input engineInput) []LLMProvider {
-	data := engineSettings(input)
+func fallbackModelProviders(data *EngineRun) []LLMProvider {
 	if data == nil || data.EngineConfig() == nil || len(data.EngineConfig().FallbackModels) == 0 {
 		return nil
 	}
@@ -118,8 +117,7 @@ func fallbackModelProviders(input engineInput) []LLMProvider {
 	return providers
 }
 
-func fallbackProviderSecretNames(input engineInput) []string {
-	data := engineSettings(input)
+func fallbackProviderSecretNames(data *EngineRun) []string {
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
 		if fallbackUsesOIDC(data, provider) {
@@ -164,9 +162,9 @@ func fallbackProviderValidationStepID(provider LLMProvider) string {
 	return "validate-fallback-" + string(provider)
 }
 
-func buildFallbackProviderValidationSteps(data *EngineRun, environment string) []actions.RunStep {
+func buildFallbackProviderValidationSteps(data *EngineRun, environment any) []actions.RunStep {
 	providers := fallbackModelProviders(data)
-	if len(providers) < 2 || data.EngineConfig().Command != "" || strings.TrimSpace(environment) != "" {
+	if len(providers) < 2 || data.EngineConfig().Command != "" || environment != nil {
 		return nil
 	}
 	var steps []actions.RunStep
@@ -196,16 +194,7 @@ func isAutomaticFallbackRetryModel(model string) bool {
 	return strings.EqualFold(base, "auto")
 }
 
-func validateEngineFallbackModels(data *WorkflowData) error {
-	return validateEngineFallbackModelsWithPins(data, actionPinServices{})
-}
-
-func (c *resolver) validateEngineFallbackModels(data *WorkflowData) error {
-	return validateEngineFallbackModelsWithPins(data, c.pinServices())
-}
-
-func validateEngineFallbackModelsWithPins(input engineInput, pins actionPinServices) error {
-	data := pins.settings(input)
+func validateEngineFallbackModelsWithPins(data *EngineRun, pins actionPinServices) error {
 	if data == nil || data.EngineConfig() == nil || len(data.EngineConfig().FallbackModels) == 0 {
 		return nil
 	}

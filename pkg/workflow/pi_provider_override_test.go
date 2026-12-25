@@ -30,8 +30,8 @@ func TestPiProviderOverridesSelectOneConsistentProfile(t *testing.T) {
 					Engine:  &EngineConfig{ID: "pi", LLMProvider: test.override},
 					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewall}},
 				}
-				assert.Equal(t, test.backend, resolvePiBackend(data))
-				profile := piProviderProfile(data)
+				assert.Equal(t, test.backend, resolvePiBackend(workflowEngineSettings(data)))
+				profile := piProviderProfile(workflowEngineSettings(data))
 				assert.Contains(t, profile.coreSecretNames, test.secret)
 				assert.Equal(t, test.port, profile.gatewayPort)
 				assert.Equal(t, test.provider, piExecutionProvider(NewMainEngineRun(data)))

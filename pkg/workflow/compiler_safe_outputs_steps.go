@@ -39,7 +39,8 @@ var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs
 func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) {
 	consolidatedSafeOutputsStepsLog.Print("Building shared PR checkout steps (mirroring agent job layout)")
 	checkoutMgr, prCheckoutToken := prepareSharedPRCheckout(data)
-	c.settings.warnUnsignedCheckoutPushScope(checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs))
+	limitedDynamicScope, nestedCheckoutAuth := checkoutMgr.resolveUnsignedCheckoutPushes(data.SafeOutputs)
+	warnUnsignedCheckoutPushScope(c.settings.report.Warning, limitedDynamicScope, nestedCheckoutAuth)
 	if len(checkoutMgr.unsignedPushRepositories) > 0 {
 		// The checkouts already retain their own credentials. Do not copy the
 		// destination's write token into the rest of the workspace.
@@ -139,11 +140,7 @@ func (c *compilation) appendSharedPRCheckouts(job *Job, data *WorkflowData, chec
 func (steps checkoutSteps) appendSharedPRCheckoutLayout() jobsteps.List {
 	var list jobsteps.List
 	for _, s := range steps {
-		if s.step != nil {
-			list.Append(jobsteps.Generated(s.step, &jobsteps.GeneratedOptions{Checkout: true}))
-		} else {
-			list.Append(jobsteps.LegacyText([]string{s.script}, &jobsteps.Legacy{CheckoutFragments: true}))
-		}
+		list.Append(jobsteps.Generated(s, &jobsteps.GeneratedOptions{Checkout: true}))
 	}
 	return list
 }
@@ -436,16 +433,13 @@ func generateSafeOutputScriptContent(scriptName string, scriptConfig *SafeScript
 
 // buildCustomScriptFilesStep generates a run step that writes inline safe-output script files
 // to the setup action destination folder so they can be required by the handler manager.
-func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) ([]string, error) {
+func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) (actions.Step, error) {
 	if len(scripts) == 0 {
 		return nil, nil
 	}
 
 	scriptNames := sliceutil.SortedKeys(scripts)
-	var steps []string
-	steps = append(steps, "      - name: Configure Safe Output Scripts\n")
-	steps = append(steps, "        run: |\n")
-
+	var script strings.Builder
 	for _, scriptName := range scriptNames {
 		scriptConfig := scripts[scriptName]
 		normalizedName := stringutil.NormalizeSafeOutputIdentifier(scriptName)
@@ -458,14 +452,11 @@ func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) ([]string,
 			return nil, fmt.Errorf("safe-output script %q: %w", scriptName, err)
 		}
 
-		steps = append(steps, fmt.Sprintf("          cat > \"%s\" << '%s'\n", filePath, delimiter)) //nolint:generatedyamlheredoc // Legacy safe-output script rendering remains to be migrated.
-		for line := range strings.SplitSeq(scriptContent, "\n") {
-			steps = append(steps, "          "+line+"\n")
-		}
-		steps = append(steps, "          "+delimiter+"\n")
+		fmt.Fprintf(&script, "cat > \"%s\" << '%s'\n%s\n%s\n", filePath, delimiter, scriptContent, delimiter) //nolint:generatedyamlheredoc // The work queue authorization digest covers this exact script.
 	}
-
-	return steps, nil
+	step := actions.RunStep{Run: script.String()}
+	step.Name = "Configure Safe Output Scripts"
+	return actions.WithAuthorText(step), nil
 }
 
 // addSafeOutputCoreEnvVars appends the core environment variables required by the handler
@@ -637,7 +628,7 @@ func addSafeOutputTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 	// Handler-specific credentials are already passed in the handler configuration.
 	// Do not broadcast one handler's token (or the legacy default) to other handlers
 	// when the shared client uses the broker.
-	if usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		projectToken = ""
 	}
 	if projectURL != "" {
@@ -651,7 +642,7 @@ func addSafeOutputTokenEnvVars(env *scriptEnv, data *WorkflowData) {
 }
 
 func addSafeOutputAgentTokenEnvVars(env *scriptEnv, data *WorkflowData) {
-	if usesTokenBrokerTasks(data) {
+	if usesTokenBrokerTasks(data.TokenBroker.CopilotTask, data.SafeOutputs) {
 		env.add(tokenBrokerURLEnv, tokenBrokerURLExpression)
 		return
 	}

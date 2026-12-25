@@ -17,8 +17,8 @@ type agentStepSlots struct {
 }
 
 type executionStepPair struct {
-	before string
-	after  string
+	before actions.Step
+	after  actions.Step
 }
 
 type agentSteps []GitHubActionStep
@@ -35,7 +35,7 @@ func (steps agentSteps) writeTo(yaml *strings.Builder) {
 // Installation can select a version that earlier steps must not see.
 type preparedAgent struct {
 	installedVersion string
-	data             *WorkflowData
+
 	engine           CodingAgentEngine
 	durablePlan      *preparedDurablePlan
 	inlineRouting    *inlineRouting
@@ -47,8 +47,8 @@ type agentResult struct {
 	installedVersion string
 	insertions       []agentInsertion
 	storage          storageRequirements
-	data             *WorkflowData
-	checkouts        []detectionCheckout
+
+	checkouts []detectionCheckout
 }
 
 type agentInsertion struct {
@@ -92,7 +92,9 @@ func (result *agentResult) insert(yaml *strings.Builder, name string, step actio
 func (result *agentResult) stepSlots(start int) []jobsteps.Slot {
 	var slots []jobsteps.Slot
 	for _, insertion := range result.insertions {
-		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: start, Offset: insertion.offset, Steps: insertion.generated, StartsFragment: insertion.name == "agent-evidence"})
+		// A pre-step or checkout can lead the agent fragment before evidence.
+		leader := len(insertion.generated) > 0 || insertion.steps.Len() > 0
+		slots = append(slots, jobsteps.Slot{Name: insertion.name, Before: start, Offset: insertion.offset, Steps: insertion.generated, StartsFragment: leader})
 	}
 	return slots
 }
@@ -173,23 +175,23 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	}
 
 	// Phase 4: Agent execution and immediate post-agent steps
-	result.data = data
+
 	result.storage.drive = driveAccess
 	if needsDetectionCheckoutState(data.SafeOutputs) {
 		result.checkouts, err = checkouts.workspaceCheckouts(stepSections)
 		if err != nil {
 			return nil, err
 		}
-		yaml.WriteString(captureCheckoutStateStep(c.getActionPin, result.checkouts))
+		result.insert(yaml, "checkout-state", captureCheckoutStateStep(c.getActionPin, result.checkouts))
 	}
-	artifactPaths, logFileFull, err := c.generateAgentRunSteps(in.engineBinding, order, yaml, agent, needsGitConfig, result)
+	artifactPaths, logFileFull, err := c.generateAgentRunSteps(data, in.engineBinding, order, yaml, agent, needsGitConfig, result)
 	if err != nil {
 		return nil, err
 	}
 
 	// Phase 5: Artifact collection, log parsing, upload, and cleanup
 	compilerYamlLog.Printf("Main job steps generation complete for workflow: %s", data.DisplayName)
-	commitsDrive, err := c.generatePostAgentCollectionAndUpload(order, yaml, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
+	commitsDrive, err := c.generatePostAgentCollectionAndUpload(data, order, yaml, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
 	if err != nil {
 		return nil, err
 	}

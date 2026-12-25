@@ -79,7 +79,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 
 	// Validate dangerous permissions
 	workflowLog.Printf("Validating dangerous permissions")
-	if err := validateDangerousPermissions(workflowData, workflowPermissions); err != nil {
+	if err := validateDangerousPermissions(workflowData.Permissions); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -91,22 +91,22 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 
 	// Validate tools.github.github-app.permissions does not use "write"
 	workflowLog.Printf("Validating GitHub MCP app permissions (no write)")
-	if err := validateGitHubMCPAppPermissionsNoWrite(workflowData); err != nil {
+	if err := validateGitHubMCPAppPermissionsNoWrite(workflowData.Tools); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := validateMentionGitHubAppPermissionsReadOnly(workflowData); err != nil {
+	if err := validateMentionGitHubAppPermissionsReadOnly(workflowData.SafeOutputs); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
 	// Warn when github-app.permissions is set in contexts that don't support it
-	warnGitHubAppPermissionsUnsupportedContexts(c.settings.sink(), workflowData)
+	warnGitHubAppPermissionsUnsupportedContexts(diagnosticSink(c.settings.report.Sink), workflowData)
 
 	// Validate workflow_run triggers have branch restrictions
 	workflowLog.Printf("Validating workflow_run triggers for branch restrictions")
 	if err := validateWorkflowRunBranches(&c.settings.report, c.settings.effectiveStrictMode(), c.settings.verbose, workflowData.Triggers.YAML, markdownPath); err != nil {
 		return nil, err
 	}
-	c.warnWorkflowRunDispatchToken(workflowData, markdownPath)
+	warnWorkflowRunDispatchToken(&c.settings.report, workflowData, markdownPath)
 
 	// Validate pull_request_target trigger security
 	workflowLog.Printf("Validating pull_request_target trigger security")
@@ -149,7 +149,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 					}
 
 					c.emitPermissionWarning(markdownPath, workflowData.Document.FrontmatterHash, message)
-					c.settings.IncrementWarningCount()
+					c.settings.report.IncrementWarningCount()
 				}
 			}
 		}
@@ -172,10 +172,10 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	if err := validateCodexCopilotAwfVersion(workflowData); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := validateTokenBrokerRequestPermissions(workflowData, workflowPermissions); err != nil {
+	if err := validateTokenBrokerRequestPermissions(workflowData.TokenBroker.CopilotRequest, workflowPermissions); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := c.validateTokenBrokerInference(workflowData); err != nil {
+	if err := validateTokenBrokerInference(workflowEngineSettings(workflowData)); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := validateTokenBrokerGitHubConfig(workflowData); err != nil {
@@ -187,19 +187,19 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 		infoMsg := `This workflow grants id-token: write permission
 OIDC tokens can authenticate to cloud providers (AWS, Azure, GCP).
 Ensure proper audience validation and trust policies are configured.`
-		c.settings.emitDiagnostic(formatCompilerMessage(markdownPath, "info", infoMsg))
+		c.settings.report.Notice(formatCompilerMessage(markdownPath, "info", infoMsg))
 	}
-	if (!c.settings.quiet || c.settings.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
+	if (!c.settings.quiet || c.settings.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData.Engine, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
 		if c.settings.batchMode {
 			c.settings.report.CopilotTipNeeded = true
 		} else {
 			tipMsg := `Tip: set permissions.copilot-requests: write to use GitHub Actions token-based inference with the Copilot engine instead of a personal access token (COPILOT_GITHUB_TOKEN). This option requires that your organization has centralized Copilot billing enabled and may not be available in all organizations. To suppress this tip when using a PAT, set permissions.copilot-requests: none — see https://github.github.com/gh-aw/reference/billing/ for details.`
-			c.settings.emitTipOnce(markdownPath, tipMsg)
+			emitTipOnce(&c.settings.report, c.settings.quiet, markdownPath, tipMsg)
 		}
 	}
 	if shouldWarnClaudeCopilotRequestsPermission(workflowData, workflowPermissions) {
 		warnMsg := `Claude engine with model-provider: github uses the COPILOT_GITHUB_TOKEN secret because this workflow does not grant permissions: { copilot-requests: write }. Personal access tokens may be rejected by the Copilot model catalog (401 from /models), which leaves Claude-on-Copilot without models. Set permissions: { copilot-requests: write } to use ${{ github.token }} instead — see https://github.github.com/gh-aw/reference/billing/ for details. To keep using COPILOT_GITHUB_TOKEN and silence this warning, set permissions.copilot-requests: none.`
-		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", warnMsg))
+		c.settings.report.Warning(formatCompilerMessage(markdownPath, "warning", warnMsg))
 	}
 
 	return workflowPermissions, nil
@@ -225,7 +225,7 @@ func (c *compilation) emitPermissionWarning(path, fingerprint, message string) {
 		})
 		return
 	}
-	c.settings.emitDiagnostic(formatCompilerMessage(path, "warning", message))
+	c.settings.report.Notice(formatCompilerMessage(path, "warning", message))
 }
 
 // repositoryOwnerIsIndividualUser reports whether the repository owner is confirmed
@@ -237,7 +237,7 @@ func (c *compilation) emitPermissionWarning(path, fingerprint, message string) {
 // default ensures the copilot-requests tip continues to be shown whenever the owner
 // type cannot be determined, preserving prior behavior.
 func (c *compilation) repositoryOwnerIsIndividualUser() bool {
-	slug := c.settings.currentInputs().repositorySlug
+	slug := c.settings.repositorySlug
 	owner, repo, ok := strings.Cut(slug, "/")
 	if !ok || owner == "" || repo == "" {
 		workflowLog.Printf("Skipping owner-type check: slug %q is not in owner/repo format", slug)
@@ -266,11 +266,11 @@ func (c *compilation) repositoryOwnerIsIndividualUser() bool {
 	return ownerType == "User"
 }
 
-func shouldEmitCopilotRequestsEnableTip(workflowData *WorkflowData, workflowPermissions *Permissions) bool {
-	if workflowData == nil || workflowPermissions == nil {
+func shouldEmitCopilotRequestsEnableTip(engine *EngineConfig, workflowPermissions *Permissions) bool {
+	if workflowPermissions == nil {
 		return false
 	}
-	if workflowData.Engine == nil || workflowData.Engine.ID != "copilot" {
+	if engine == nil || engine.ID != "copilot" {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {
@@ -283,13 +283,14 @@ func shouldEmitCopilotRequestsEnableTip(workflowData *WorkflowData, workflowPerm
 // resolves to the GitHub/Copilot provider falls back to the COPILOT_GITHUB_TOKEN
 // secret because permissions.copilot-requests: write is not granted.
 func shouldWarnClaudeCopilotRequestsPermission(workflowData *WorkflowData, workflowPermissions *Permissions) bool {
+	run := workflowEngineSettings(workflowData)
 	if workflowData == nil || workflowPermissions == nil {
 		return false
 	}
-	if ResolveEngineID(workflowData) != "claude" || tokenBrokerRequestEnabled(workflowData) {
+	if runEngineID(run) != "claude" || tokenBrokerRequestEnabled(run) {
 		return false
 	}
-	if NewClaudeEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
+	if NewClaudeEngine().ResolveLLMProvider(run) != LLMProviderGitHub {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {
@@ -318,7 +319,7 @@ func validateOIDCPermissions(workflowData *WorkflowData, workflowPermissions *Pe
 
 	// observability.otlp.workload-identity does not require a user-declared permission:
 	// ensureOTLPOIDCJobPermissions grants id-token: write to every job that mints the token.
-	if !requiresIDTokenWrite && requiresOTLPUserIDTokenPermission(workflowData) {
+	if !requiresIDTokenWrite && requiresOTLPUserIDTokenPermission(workflowData.Observability) {
 		requiresIDTokenWrite = true
 		errorPrefix = "observability.otlp.github-app"
 	}
@@ -352,7 +353,7 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 	if !hasGitHubOIDCAuthInTools(workflowData.Tools.MCPConnectionTools()) {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if awfSupportsExcludeEnv(firewallConfig) {
 		return nil
 	}
@@ -369,7 +370,7 @@ func validateCodexCopilotAwfVersion(workflowData *WorkflowData) error {
 		NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderGitHub {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if awfSupportsExcludeEnv(firewallConfig) {
 		return nil
 	}

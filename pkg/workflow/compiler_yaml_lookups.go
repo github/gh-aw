@@ -73,8 +73,7 @@ func behaviorEngineDefaultVersion(engineID string, registry *EngineRegistry) str
 // getAWFVersionForSetup returns the AWF runtime version to inject as
 // GH_AW_INFO_AWF_VERSION in setup steps so all job-local OTel spans can
 // attribute telemetry to the firewall runtime that executed the job.
-func getAWFVersionForSetup(input engineInput) string {
-	firewallConfig := getFirewallConfig(input)
+func getAWFVersionForSetup(firewallConfig *FirewallConfig) string {
 	if firewallConfig == nil || !firewallConfig.Enabled {
 		return ""
 	}
@@ -158,7 +157,7 @@ func (c engineBinding) collectEngineVersionsForMetadata(data *WorkflowData) map[
 		string(constants.PiEngine):      string(constants.DefaultPiVersion),
 	}
 
-	mainEngineID := strings.TrimSpace(ResolveEngineID(data))
+	mainEngineID := strings.TrimSpace(runEngineID(workflowEngineSettings(data)))
 	if mainEngineID == "" {
 		mainEngineID = string(constants.DefaultEngine)
 	}

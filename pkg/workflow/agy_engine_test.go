@@ -178,7 +178,7 @@ func TestAgyUsesExistingGeminiProviderTarget(t *testing.T) {
 	}}
 	engine, err := NewEngineRegistry().GetEngine("agy")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"gemini-proxy.example"}, getEngineAPIHosts(data, engine))
+	assert.Equal(t, []string{"gemini-proxy.example"}, getEngineAPIHosts(workflowEngineSettings(data), engine))
 	assert.Equal(t, DefaultGeminiAPITarget, GetGeminiAPITarget(data, "gemini"), "Agy endpoint configuration must not change Gemini behavior")
 	assert.Equal(t, DefaultGeminiAPITarget, GetGeminiAPITarget(nil, "agy"))
 }
@@ -193,7 +193,7 @@ func TestBehaviorDefinedUnknownInferenceHostsPreservePriorBehavior(t *testing.T)
 	require.NoError(t, err)
 	assert.Nil(t, getEngineAPIHosts(nil, engine), "installation and infrastructure domains are not inference hosts")
 	data := &WorkflowData{Engine: &EngineConfig{APITarget: "explicit.example"}}
-	assert.Equal(t, []string{"explicit.example"}, getEngineAPIHosts(data, engine))
+	assert.Equal(t, []string{"explicit.example"}, getEngineAPIHosts(workflowEngineSettings(data), engine))
 	assert.IsType(t, &PiEngine{}, NewPiEngine(), "Pi retains its dedicated runtime")
 	assert.Nil(t, getEngineAPIHosts(nil, NewPiEngine()), "Pi's unknown-host behavior is unchanged")
 }

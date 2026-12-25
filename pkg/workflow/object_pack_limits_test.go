@@ -25,11 +25,10 @@ func TestObjectPackLimitNamesMatchRuntime(t *testing.T) {
 
 func TestObjectPackLimitRepositoryBindings(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 	envs := []map[string]string{
-		compiler.standaloneSteps().buildMainJobEnv(data),
+		buildMainJobEnv(compiler.standaloneSteps().engines, getCompiledProjectUTCOffset(compiler.standaloneSteps().settings.loadRepoConfig(compiler.standaloneSteps().settings.gitRoot, &compiler.standaloneSteps().settings.report)), data),
 		compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(data, "test"),
 		collectMCPEnvironmentVariables(nil, []string{"safe-outputs"}, data, false),
 	}
@@ -39,7 +38,7 @@ func TestObjectPackLimitRepositoryBindings(t *testing.T) {
 		}
 	}
 	var guard strings.Builder
-	generateRecoveryEnvelopeValidationStep(&guard, "test_guard", "test upload", data, func(name string) string { return name + "@pin" })
+	guard.WriteString(renderedSharedStep(generateRecoveryEnvelopeValidationStep("test_guard", "test upload", data, func(name string) string { return name + "@pin" })))
 	for _, name := range objectPackLimitEnvNames {
 		assert.Contains(t, guard.String(), name+": ${{ vars."+name+" }}")
 	}

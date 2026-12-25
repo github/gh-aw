@@ -132,8 +132,8 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 	require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 	require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	require.NotContains(t, job.Permissions.RenderToYAML(), "contents: write")
-	require.Contains(t, job.Concurrency, "'42'")
-	require.Contains(t, job.Concurrency, "queue: max")
+	require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "'42'")
+	require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "queue: max")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "Write comment-memory configuration")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
 	require.Contains(t, strings.Join(job.stepFragments(), ""), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
@@ -268,12 +268,12 @@ func TestLedgerPersistenceConcurrencyQueue(t *testing.T) {
 					require.Empty(t, job.Concurrency)
 					return
 				}
-				require.Contains(t, job.Concurrency, "gh-aw-comment-ledger-")
-				require.Contains(t, job.Concurrency, "cancel-in-progress: false")
+				require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "gh-aw-comment-ledger-")
+				require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: false")
 				if queue.enabled {
-					require.Contains(t, job.Concurrency, "\n      queue: max")
+					require.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "\n      queue: max")
 				} else {
-					require.NotContains(t, job.Concurrency, "queue:")
+					require.NotContains(t, renderedSetting(t, "concurrency", job.Concurrency), "queue:")
 				}
 			})
 		}

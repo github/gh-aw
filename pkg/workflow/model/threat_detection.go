@@ -21,8 +21,7 @@ func (c *ThreatDetectionConfig) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	c.RunsOn = RenderRunsOnSnippet(aux.RunsOn)
-	runsOnUnmarshalLog.Printf("Unmarshaled ThreatDetectionConfig with runs-on snippet (%d bytes)", len(c.RunsOn))
+	c.RunsOn = aux.RunsOn
 	return nil
 }
 
@@ -41,7 +40,7 @@ type ThreatDetectionConfig struct {
 	DisableCACert       bool          `yaml:"-"`                           // Explicitly disable inheriting sandbox.agent.ca-cert
 	EngineConfig        *EngineConfig `yaml:"engine-config,omitempty"`     // Extended engine configuration for threat detection
 	EngineDisabled      bool          `yaml:"-"`                           // Internal flag: true when engine is explicitly set to false
-	RunsOn              string        `yaml:"runs-on,omitempty"`           // Runner override for the detection job
+	RunsOn              any           `yaml:"runs-on,omitempty"`           // Runner override for the detection job
 	Environment         string        `yaml:"environment,omitempty"`       // GitHub Actions environment override for the detection job (defaults to top-level environment when OIDC is used)
 	ContinueOnError     *bool         `yaml:"continue-on-error,omitempty"` // When true (default), detection failures produce warnings instead of blocking safe outputs
 	ReportAsIssue       *bool         `yaml:"report-as-issue,omitempty"`   // When true (default), detection warnings/failures create/update the "[aw] Detection Runs" tracking issue

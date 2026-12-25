@@ -39,20 +39,20 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 		jobNeeds = append(jobNeeds, string(constants.EvalsJobName))
 	}
 
-	upstream := memoryUpstream{condition: jobCondition, needs: jobNeeds, idMap: hasConsolidatedSafeOutputsJob, prefix: artifactPrefixExprForAgentDownstreamJob(data)}
+	upstream := memoryUpstream{condition: jobCondition, needs: jobNeeds, idMap: hasConsolidatedSafeOutputsJob, prefix: artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)}
 	refs := c.jobRefs()
 	var ledger dailyAICLedger
 	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
-		ledger = prepareDailyAICLedger(refs, entry, data.WorkflowID, dailyAICLimitPtr(data), usageArtifacts{
-			prefix: artifactPrefixExprForDownstreamJob(data), detection: IsDetectionJobEnabled(data.SafeOutputs), evals: hasEvals,
+		ledger = prepareDailyAICLedger(refs, entry, data.WorkflowID, dailyAICLimitPtr(data.DailyAICredits), usageArtifacts{
+			prefix: artifactPrefixExprForDownstreamJob(data.Triggers.YAML), detection: IsDetectionJobEnabled(data.SafeOutputs), evals: hasEvals,
 		})
 	}
-	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(data.Environment, "    ")}
+	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: data.Environment}
 	return buildPushRepoMemoryJob(refs, data.EffectiveTools().Memory.Repo.Memories, setup, placement, upstream, ledger), nil
 }
 
 type stateJobPlacement struct {
-	runsOn, environment string
+	runsOn, environment any
 }
 
 type memoryUpstream struct {
@@ -67,7 +67,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 
 	tokens := ledger.tokens
 	permissions := tokenperms.NewContentsRead()
-	environment := ""
+	var environment any
 	for _, memory := range stores {
 		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
 			environment = placement.environment

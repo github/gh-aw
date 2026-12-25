@@ -374,7 +374,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 				},
 			}
 
-			err := compiler.standaloneSteps().validatePrivateToPublicFlowsPolicy(workflowData)
+			err := validatePrivateToPublicFlowsPolicy(&compiler.report, compiler.workflowStrict(workflowData.WorkflowPolicy), workflowData.Tools)
 			if tt.wantError {
 				require.Error(t, err)
 				require.ErrorContains(t, err, "tools.github.private-to-public-flows")
@@ -393,9 +393,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 	t.Run("absent setting has no warning", func(t *testing.T) {
 		compiler := NewCompiler()
 		initialWarnings := compiler.BatchReport().WarningCount
-		require.NoError(t, compiler.standaloneSteps().validatePrivateToPublicFlowsPolicy(&WorkflowData{
-			Tools: &Tools{GitHub: &GitHubToolConfig{}},
-		}))
+		require.NoError(t, validatePrivateToPublicFlowsPolicy(&compiler.report, false, &Tools{GitHub: &GitHubToolConfig{}}))
 		assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)
 	})
 }
@@ -459,7 +457,7 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 				WorkQueue: workQueueObserverSlice(),
 			},
 		}
-		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd))
+		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd.Tools))
 	})
 
 	t.Run("unknown server ID rejected", func(t *testing.T) {
@@ -468,7 +466,7 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "work-queue", "undeclared-server"}},
 			},
 		}
-		err := validatePrivateToPublicFlowsServerIDs(wd)
+		err := validatePrivateToPublicFlowsServerIDs(wd.Tools)
 		require.Error(t, err, "undeclared server ID should be rejected")
 		require.ErrorContains(t, err, "undeclared-server")
 		require.ErrorContains(t, err, "work-queue")
@@ -480,12 +478,12 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "allow"},
 			},
 		}
-		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd),
+		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd.Tools),
 			"string allow form should not trigger server ID validation")
 	})
 
 	t.Run("nil parsed tools returns nil", func(t *testing.T) {
-		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(&WorkflowData{}))
+		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(nil))
 	})
 }
 
@@ -496,7 +494,7 @@ func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "allow"},
 			},
 		}
-		assert.NoError(t, validatePrivateToPublicFlowsStringValue(wd))
+		assert.NoError(t, validatePrivateToPublicFlowsStringValue(wd.Tools))
 	})
 
 	t.Run("invalid string rejected", func(t *testing.T) {
@@ -505,7 +503,7 @@ func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "Allow"},
 			},
 		}
-		err := validatePrivateToPublicFlowsStringValue(wd)
+		err := validatePrivateToPublicFlowsStringValue(wd.Tools)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "invalid value")
 		require.ErrorContains(t, err, "Allow")
@@ -517,7 +515,7 @@ func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github"}},
 			},
 		}
-		assert.NoError(t, validatePrivateToPublicFlowsStringValue(wd))
+		assert.NoError(t, validatePrivateToPublicFlowsStringValue(wd.Tools))
 	})
 }
 

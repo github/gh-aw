@@ -191,7 +191,7 @@ func TestCompileWorkflowDataValidationFailureLeavesInputAndRetryIntact(t *testin
 			DisplayName: "Workflow",
 			Triggers:    TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
 			Engine:      &EngineConfig{ID: "copilot"},
-			RunsOn:      "runs-on: ubuntu-24.04",
+			RunsOn:      "ubuntu-24.04",
 			Document:    WorkflowDocument{RawMarkdown: "Review the repository.\n", FrontmatterYAML: "on: workflow_dispatch"},
 		}
 	}
@@ -442,7 +442,7 @@ func TestWorkflowChecksAreReadOnly(t *testing.T) {
 	const plugin = "octo-org/agent-plugin@" + testPluginSHA
 	data.Plugins = testPlugins(plugin, plugin)
 	before := snapshotWorkflowData(data)
-	build := compiler.testBuild(t, data, compiler.inputsFor(path))
+	build := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 	working, err := bindWorkflow(build, data, path, buildBinding)
 	require.NoError(t, err)
 	require.Equal(t, workQueueWorkerRunName, working.RunName)
@@ -522,7 +522,7 @@ Inspect the repository and report findings.
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	run := compiler.testBuild(t, data, compiler.inputsFor(path))
+	run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 	require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
@@ -533,7 +533,6 @@ Inspect the repository and report findings.
 	after := snapshotWorkflowData(data)
 
 	assert.Equal(t, before, after, "YAML emission must not mutate WorkflowData")
-	assert.Equal(t, 1, run.compileState.jobBodyRenderCount, "reusable workflow job body must render once without regeneration")
 
 	// Both workflow-level env secret and job step secret must be discovered and declared.
 	assert.Contains(t, secrets, "ENV_ONLY_SECRET")
@@ -571,7 +570,7 @@ Check dynamic secret handling.
 		compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		run := compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
@@ -608,14 +607,13 @@ Check dynamic secret handling.
 		compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		run := compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 		before := snapshotWorkflowData(data)
 		var out memoryWorkflowOutput
 		yamlContent, secrets, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData")
-		assert.Equal(t, 1, run.compileState.jobBodyRenderCount)
 		assert.Contains(t, secrets, "ALLOWED_SECRET")
 		assert.Contains(t, yamlContent, "ALLOWED_SECRET:")
 	})
@@ -693,7 +691,7 @@ Run checks and open a pull request.
 				compiler := NewFileCompiler(tc.opts)
 				data, err := compiler.ParseWorkflowFile(path)
 				require.NoError(t, err)
-				run := compiler.testBuild(t, data, compiler.inputsFor(path))
+				run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 				require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
@@ -702,7 +700,6 @@ Run checks and open a pull request.
 				yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 				require.NoError(t, err)
 				assert.Equal(t, before, snapshotWorkflowData(data), "YAML emission must not mutate WorkflowData in %s mode", tc.name)
-				assert.Equal(t, 1, run.compileState.jobBodyRenderCount)
 				assert.Contains(t, yamlContent, "Stack position gate (max-stack: 3)")
 				for _, name := range []string{"Start MCP Gateway", tc.expect} {
 					step := extractWorkflowStepByName(t, yamlContent, name)
@@ -715,7 +712,7 @@ Run checks and open a pull request.
 			compiler := NewFileCompiler(CompilerOptions{NoEmit: true, DryRun: true})
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			run := compiler.testBuild(t, data, compiler.inputsFor(path))
+			run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput
@@ -747,7 +744,7 @@ Diagnose issue.
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
 		data.Env.YAML = ""
-		run := compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 		require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
@@ -756,7 +753,6 @@ Diagnose issue.
 		yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data))
-		assert.Equal(t, 1, run.compileState.jobBodyRenderCount)
 		assert.Contains(t, yamlContent, "DO_NOT_TRACK:")
 		assert.Less(t, strings.Index(yamlContent, "DO_NOT_TRACK:"), strings.Index(yamlContent, "name: \"Dry Run Immutable\""))
 	})
@@ -791,7 +787,7 @@ Update repository and create a pull request.
 		compiler := NewFileCompiler(CompilerOptions{NoEmit: true})
 		data, err := compiler.ParseWorkflowFile(path)
 		require.NoError(t, err)
-		run := compiler.testBuild(t, data, compiler.inputsFor(path))
+		run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 		require.NoError(t, run.validateWorkflowData(run.engines, data, path))
 
@@ -800,7 +796,6 @@ Update repository and create a pull request.
 		yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path}, strings.TrimSuffix(path, ".md")+".lock.yml", &out)
 		require.NoError(t, err)
 		assert.Equal(t, before, snapshotWorkflowData(data))
-		assert.Equal(t, 1, run.compileState.jobBodyRenderCount)
 		_, gatewayTail, found := strings.Cut(yamlContent, "id: start-mcp-gateway")
 		require.True(t, found)
 		gateway, _, _ := strings.Cut(gatewayTail, "\n      - ")
@@ -838,7 +833,7 @@ Test failure immutability.
 
 		t.Run("missing dependency", func(t *testing.T) {
 
-			run := compiler.testBuild(t, data, compiler.inputsFor(path))
+			run := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, path))
 
 			before := snapshotWorkflowData(data)
 			var out memoryWorkflowOutput

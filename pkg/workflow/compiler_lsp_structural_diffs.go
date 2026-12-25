@@ -98,7 +98,7 @@ func (c *compilation) structuralSnapshotUploadStep(data *WorkflowData) actions.S
 	step.ID = "upload_structural_snapshots"
 	step.If = actions.Context("always() && !cancelled() && steps.capture_structural_snapshots.outcome == 'success' && " + secretRedactionSuccessCondition(data))
 	step.ContinueOnError = actions.Boolean(true)
-	step.SetWith("name", actions.Literal(artifactPrefixExprForDownstreamJob(data)+structuralSnapshotsArtifact))
+	step.SetWith("name", actions.Literal(artifactPrefixExprForDownstreamJob(data.Triggers.YAML)+structuralSnapshotsArtifact))
 	step.SetWith("path", actions.Literal(structuralSnapshotsPath))
 	step.SetWith("if-no-files-found", actions.Literal("error"))
 	step.SetWith("retention-days", actions.Number(1))
@@ -117,7 +117,7 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 		return err
 	}
 	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", nil)
-	job, err := buildStructuralDiffJob(c.references().generated, setup, data, languages, c.workflowEnvForJobs(data).names)
+	job, err := buildStructuralDiffJob(c.references().generated, setup, data, languages, c.workflowEnvForJobs(data.Env).names)
 	if err != nil {
 		return err
 	}
@@ -125,7 +125,7 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 }
 
 func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data *WorkflowData, languages string, envNames []string) (*Job, error) {
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 	steps := setup.generatedSteps()
 	runtimes, installers := buildLSPAnalysisSetupSteps(data.EffectiveTools().LSP)
 	const gate = "needs.agent.outputs.structural_snapshots == 'true'"
@@ -185,7 +185,7 @@ env -i PATH=/usr/bin:/bin RUNNER_TEMP="$RUNNER_TEMP" GH_AW_LSP_LANGUAGES="$GH_AW
 	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	return &Job{
 		Name:            structuralDiffsJobName,
-		RunsOn:          "runs-on: ubuntu-24.04",
+		RunsOn:          "ubuntu-24.04",
 		Needs:           []string{string(constants.ActivationJobName), string(constants.AgentJobName)},
 		If:              "always() && !cancelled() && needs.agent.result != 'skipped' && needs.agent.result != 'cancelled'",
 		Permissions:     permissions.NewContentsRead(),

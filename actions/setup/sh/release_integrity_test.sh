@@ -476,6 +476,8 @@ test "$(release_artifact_sha256 github/gh-aw-firewall v0.30.0 checksums.txt)" = 
   "c15d525281c6eeb57a5f0d9761b08f456e361cd518e25847043988917fdbef30"
 test "$(release_artifact_sha256 github/gh-aw-firewall v0.30.2 checksums.txt)" = \
   "256d37b254f23bcf9d60f8258f13f7583fbe93bfddce01296051206bc756f988"
+test "$(release_artifact_sha256 github/gh-aw-firewall v0.30.3 checksums.txt)" = \
+  "8a981e3a40e808913b7d9e04d0e2ede10fb7ad108eee5bcc5fb0970cf56ef66c"
 for version in v0.29.10 0.29.10; do
   test "$(release_artifact_sha256 github/gh-aw-firewall "$version" checksums.txt)" = \
     "a60c61e67aad4810e9a4f52ae26d3b2a58a7cf190aff66aeb338238b7b0e1467"

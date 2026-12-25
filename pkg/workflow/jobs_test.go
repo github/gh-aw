@@ -13,7 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -235,7 +238,7 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 			jobs: []*Job{
 				{
 					Name:    "build",
-					RunsOn:  "runs-on: ubuntu-latest",
+					RunsOn:  "ubuntu-latest",
 					steps:   jobsteps.LegacyText([]string{"      - name: Build\n        run: make build\n"}, nil),
 					Outputs: map[string]string{"sha": "${{ steps.build.outputs.sha }}"},
 				},
@@ -258,12 +261,12 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 			jobs: []*Job{
 				{
 					Name:   "test",
-					RunsOn: "runs-on: ubuntu-latest",
+					RunsOn: "ubuntu-latest",
 					steps:  jobsteps.LegacyText([]string{"      - name: Test\n        run: echo test\n"}, nil),
 				},
 				{
 					Name:   "deploy",
-					RunsOn: "runs-on: ubuntu-latest",
+					RunsOn: "ubuntu-latest",
 					Needs:  []string{"test"},
 					steps:  jobsteps.LegacyText([]string{"      - name: Deploy\n        run: echo deploy\n"}, nil),
 				},
@@ -306,7 +309,7 @@ func TestReportExperimentsJobRendering(t *testing.T) {
 	for _, reporter := range []bool{false, true} {
 		job := &Job{
 			Name:                      "report_experiments",
-			RunsOn:                    "runs-on: windows-latest",
+			RunsOn:                    "windows-latest",
 			steps:                     jobsteps.LegacyText([]string{"      - run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\"\n"}, nil),
 			experimentsBrokerReporter: reporter,
 		}
@@ -326,7 +329,7 @@ func TestReportExperimentsJobRendering(t *testing.T) {
 
 func TestRenderStepForRunner(t *testing.T) {
 	windowsStep := "    steps:\n      - name: Run script\n        run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\" --verbose\n"
-	got := renderStepForRunner(windowsStep, "runs-on: windows-latest", "agent")
+	got := renderStepForRunner(windowsStep, "windows-latest", "agent")
 	if !strings.Contains(got, "        run: |\n") || !strings.Contains(got, "wsl.exe --distribution Ubuntu --user root --exec bash --noprofile --norc -e -o pipefail") {
 		t.Fatalf("Windows step did not invoke the POSIX script through WSL:\n%s", got)
 	}
@@ -381,7 +384,7 @@ func TestRenderStepForRunner(t *testing.T) {
 	}
 
 	withShell := "    steps:\n      - name: Run script\n        run: ./script.ps1\n        shell: pwsh\n"
-	got = renderStepForRunner(withShell, "runs-on: windows-latest", "agent")
+	got = renderStepForRunner(withShell, "windows-latest", "agent")
 	if got != withShell {
 		t.Fatalf("Windows step changed its explicit shell:\n%s", got)
 	}
@@ -394,7 +397,7 @@ func TestRenderStepForRunner(t *testing.T) {
       - name: Install runtime
         run: npm install -g example
 `
-	got = renderStepForRunner(nodeSetup, "runs-on: windows-latest", "agent")
+	got = renderStepForRunner(nodeSetup, "windows-latest", "agent")
 	for _, expected := range []string{
 		"id: wsl_setup_node",
 		"name: Setup Node.js in WSL",
@@ -418,11 +421,11 @@ func TestRenderStepForRunner(t *testing.T) {
 	}
 
 	ubuntuStep := "    steps:\n      - name: Run script\n        run: ./script.sh\n"
-	if got = renderStepForRunner(ubuntuStep, "runs-on: ubuntu-latest", "agent"); got != ubuntuStep {
+	if got = renderStepForRunner(ubuntuStep, "ubuntu-latest", "agent"); got != ubuntuStep {
 		t.Fatalf("Non-Windows step changed:\n%s", got)
 	}
 
-	if got = renderStepForRunner(windowsStep, "runs-on: windows-latest", "release"); got != windowsStep {
+	if got = renderStepForRunner(windowsStep, "windows-latest", "release"); got != windowsStep {
 		t.Fatalf("Unrelated Windows job changed:\n%s", got)
 	}
 }
@@ -438,7 +441,7 @@ func TestRenderStepForRunnerPreservesWorkingDirectoryAndExplicitEnvironment(t *t
           FRAMEWORK_TOKEN: ${{ secrets.FRAMEWORK_TOKEN }}
         run: pwd
 `
-	got := renderStepForRunner(job, "runs-on: windows-latest", "agent")
+	got := renderStepForRunner(job, "windows-latest", "agent")
 	for _, expected := range []string{
 		"'JOB_SETTING'",
 		"'FRAMEWORK_TOKEN'",
@@ -582,12 +585,7 @@ Inspect the TypeScript code.
 		!strings.Contains(decodeWindowsWSLRunScript(t, installer), `/install_typescript_lsp.sh" `+typescriptLSPManifestSHA256+` `+typescriptLSPLockSHA256) {
 		t.Fatal("expected the locked TypeScript installer to run inside WSL")
 	}
-	lookalike := renderWindowsPOSIXRunStep(renderedSharedStep(generateTypeScriptLSPInstallStep(nil))+"\n", nil)
-	wslArray := func(step, name string) string {
-		_, value, _ := strings.Cut(step, "$"+name+" = @(")
-		value, _, _ = strings.Cut(value, "\n")
-		return value
-	}
+	lookalike := renderStepForRunner("    steps:\n"+renderedSharedStep(generateTypeScriptLSPInstallStep(nil))+"\n", "windows-latest", "agent")
 	if !strings.Contains(wslArray(installer, "pathVariables"), "'NPM_CONFIG_USERCONFIG'") {
 		t.Error("expected the WSL wrapper to mark the npm user config as a path")
 	}
@@ -601,6 +599,12 @@ Inspect the TypeScript code.
 			}
 		}
 	}
+}
+
+func wslArray(step, name string) string {
+	_, value, _ := strings.Cut(step, "$"+name+" = @(")
+	value, _, _ = strings.Cut(value, "\n")
+	return value
 }
 
 func decodeWindowsWSLRunScript(t *testing.T, rendered string) string {
@@ -634,6 +638,11 @@ func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
         uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
+      - name: Load script
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { main } = require('${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs');
       - name: Set runtime paths
         run: |
           echo "GH_AW_SAFE_OUTPUTS=${RUNNER_TEMP}/gh-aw/safeoutputs/outputs.jsonl" >> "$GITHUB_OUTPUT"
@@ -648,7 +657,7 @@ func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
         run: |
           mkdir -p /tmp/gh-aw
 `
-	got := renderStepForRunner(job, "runs-on: windows-latest", "agent")
+	got := renderStepForRunner(job, "windows-latest", "agent")
 	if !strings.Contains(got, "path: ${{ runner.temp }}/gh-aw/agent_output.json") {
 		t.Fatalf("Windows artifact path was not mapped to runner temp:\n%s", got)
 	}
@@ -657,6 +666,10 @@ func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
 	}
 	if !strings.Contains(got, "destination: ${{ runner.temp }}/gh-aw-setup/actions") {
 		t.Fatalf("Windows setup scripts were not separated from writable runtime artifacts:\n%s", got)
+	}
+	if !strings.Contains(got, "const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');") ||
+		!strings.Contains(got, "require(path.join(actionsDir, 'generate_aw_info.cjs'))") {
+		t.Fatalf("Windows helper import did not use the runtime setup directory:\n%s", got)
 	}
 	if !strings.Contains(got, "uses: actions/upload-artifact@v4") {
 		t.Fatalf("Windows artifact action was not preserved:\n%s", got)
@@ -675,17 +688,23 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
           GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["${{ runner.temp }}/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]'
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions
 `
-	got := rewriteWindowsActionTempPath(step)
+	got := renderStepForRunner("    steps:\n"+step+"      - run: echo hi\n", "windows-latest", "agent")
 	if !strings.Contains(got, `GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/agent-stdio.log`) {
 		t.Fatalf("Native helper output path was not mapped to runner temp:\n%s", got)
 	}
-	if !strings.Contains(got, `GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["${{ runner.temp }}/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]'`) {
+	var doc struct {
+		Steps []struct{ Env map[string]string }
+	}
+	if err := yaml.Unmarshal([]byte(got), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Steps) != 3 || doc.Steps[1].Env["GH_AW_RECOVERY_ADDITIONAL_ROOTS"] != `["${{ runner.temp }}/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]` {
 		t.Fatalf("Recovery artifact paths were not kept on the Windows host:\n%s", got)
 	}
 	if !strings.Contains(got, `GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions`) {
 		t.Fatalf("Setup action path was unexpectedly rewritten:\n%s", got)
 	}
-	if strings.Contains(got, "/tmp/gh-aw") {
+	if strings.Contains(got, "GH_AW_AGENT_OUTPUT: /tmp/gh-aw") {
 		t.Fatalf("Native helper retained an incompatible POSIX path:\n%s", got)
 	}
 }
@@ -751,7 +770,7 @@ func TestRenderStepForRunnerGivesSafeCopyRunnerTempPaths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := renderStepForRunner("    steps:\n"+tt.step, "runs-on: windows-latest", "agent")
+			got := renderStepForRunner("    steps:\n"+tt.step, "windows-latest", "agent")
 			script := decodeWindowsWSLRunScript(t, got)
 			for _, want := range tt.want {
 				if !strings.Contains(script, want) {
@@ -781,6 +800,10 @@ engine:
   id: codex
   model-provider: github
 network: {}
+mcp-scripts:
+  show-example:
+    description: Print the example repository name
+    run: echo example-org/gh-aw/actions/example
 tools:
   bash:
     - "*"
@@ -806,6 +829,10 @@ Compile this workflow on a Windows runner.
 	lockBytes, err := os.ReadFile(lockFile)
 	if err != nil {
 		t.Fatalf("read lock file: %v", err)
+	}
+	tools := extractWorkflowStepByName(t, string(lockBytes), "Write MCP Scripts Tool Files")
+	if script := decodeWindowsWSLRunScript(t, tools); !strings.Contains(script, "echo example-org/gh-aw-setup/actions/example\n") {
+		t.Fatalf("Windows setup path substitution missing from authored MCP tool: %s", script)
 	}
 	fallbackStep := extractWorkflowStepByName(t, string(lockBytes), "Upload agent output fallback artifact")
 
@@ -1019,5 +1046,110 @@ func TestBuildCustomJobsActivationDependency(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func parseWindowsStep(text string) (map[string]any, bool) {
+	var steps []map[string]any
+	if err := yaml.Unmarshal([]byte(text), &steps); err != nil || len(steps) != 1 {
+		return nil, false
+	}
+	return steps[0], true
+}
+
+func renderStepForRunner(text, runsOn, name string) string {
+	var doc struct {
+		Agent struct{ Env map[string]string }
+	}
+	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+		panic(err)
+	}
+	header, body, ok := strings.Cut(text, "    steps:\n")
+	if !ok {
+		panic("missing steps")
+	}
+	job := &Job{Name: name, RunsOn: runsOn, Env: doc.Agent.Env, steps: jobsteps.LegacyText([]string{body}, nil)}
+	steps, err := windowsSteps(job)
+	if err != nil {
+		panic(err)
+	}
+	var b strings.Builder
+	b.WriteString(header + "    steps:\n")
+	if err := steps.WriteYAML(&b); err != nil {
+		panic(err)
+	}
+	return b.String()
+}
+
+func TestWindowsAuthoredScriptPaths(t *testing.T) {
+	const script = "echo example-org/gh-aw/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n"
+	fields := map[string]any{"name": "Example", "run": script}
+	got := windowsStepFields(fields, nil)
+	if decoded := decodeWindowsWSLRunScript(t, got["run"].(string)); decoded != "echo example-org/gh-aw-setup/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n" || fields["run"] != script {
+		t.Fatalf("unexpected Windows script: %q", decoded)
+	}
+
+}
+
+func TestWindowsBareEnvironment(t *testing.T) {
+	text := renderStepForRunner("  agent:\n    steps:\n      - name: Prepare\n        env:\n        run: echo ready\n", "windows-latest", "agent")
+	if script := decodeWindowsWSLRunScript(t, text); script != "echo ready" {
+		t.Fatalf("unexpected script with bare env: %q", script)
+	}
+}
+
+func TestWindowsLegacyAliasesAndPin(t *testing.T) {
+	const pin = "      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v4\n"
+	text := renderStepForRunner("  agent:\n    steps:\n"+pin+`      - name: First
+        env: &shared
+          EXAMPLE: shared-value
+        shell: pwsh
+        run: Write-Output $env:EXAMPLE
+      - name: Second
+        env: *shared
+        run: echo "$EXAMPLE"
+`, "windows-latest", "agent")
+	if !strings.Contains(text, pin) || strings.Count(text, "shared-value") != 2 || !strings.Contains(wslArray(text, "allowedEnvironmentVariables"), "EXAMPLE") {
+		t.Fatalf("lost action pin or shared environment:\n%s", text)
+	}
+}
+
+func TestWindowsHookStringEnvironment(t *testing.T) {
+	env := map[string]string{"HOOK_PATH": "/tmp/gh-aw/example"}
+	run := windowsStepFields(map[string]any{"run": "echo hello", "env": env}, nil)
+	action := windowsStepFields(map[string]any{"uses": "example/action@v1", "env": env}, nil)
+	script, _ := run["run"].(string)
+	host, _ := action["env"].(map[string]any)
+	if !strings.Contains(wslArray(script, "allowedEnvironmentVariables"), "HOOK_PATH") || host["HOOK_PATH"] != "${{ runner.temp }}/gh-aw/example" || env["HOOK_PATH"] != "/tmp/gh-aw/example" {
+		t.Fatalf("incorrect hook environment: %v, original %v", host, env)
+	}
+}
+
+func TestWindowsSetupActionAndParallelImports(t *testing.T) {
+	const script = `const path = require('path');
+const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+const { main } = require('${{ runner.temp }}/gh-aw/actions/example.cjs');
+`
+	job := &Job{Name: "agent", RunsOn: "windows-latest"}
+	job.steps.Append(jobsteps.Generated(actions.ActionStep{Uses: "github/gh-aw/actions/setup@v1 # release"}, nil))
+	job.steps.Append(jobsteps.Authored(map[string]any{"parallel": []any{
+		map[string]any{"uses": "actions/github-script@v7", "with": map[string]any{"script": script}},
+	}}))
+	job.steps.Append(jobsteps.Generated(actions.RunStep{Run: "echo ready"}, nil))
+	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+		t.Fatal(err)
+	}
+	steps, err := windowsSteps(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := steps.WriteYAML(&out); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "uses: github/gh-aw-setup/actions/setup@v1 # release") ||
+		strings.Count(text, "const actionsDir =") != 1 || !strings.Contains(text, "require(path.join(actionsDir, 'example.cjs'))") {
+		t.Fatalf("Windows setup reference or nested helper import changed:\n%s", text)
 	}
 }

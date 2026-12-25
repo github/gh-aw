@@ -147,7 +147,11 @@ type setupSource struct {
 }
 
 func (c *compilation) setupSource(data *WorkflowData) setupSource {
-	return setupSource{ref: c.resolveActionReference("./actions/setup", data), tag: getActionTagFromFeatures(data)}
+	source := setupSource{ref: c.resolveActionReference("./actions/setup", data)}
+	if data != nil {
+		source.tag = getActionTagFromFeatures(data.WorkflowPolicy.Features)
+	}
+	return source
 }
 
 type jobSetup struct {
@@ -174,7 +178,7 @@ func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, r
 	source := c.setupSource(data)
 	setup := setupStep{
 		ref: source.ref, destination: SetupActionDestination, env: engines.setupJobEnv(data, c.settings.split),
-		jobName: request.jobName, telemetry: resolvedObservability(data),
+		jobName: request.jobName, telemetry: data.Observability,
 		enableArtifactClient: request.enableArtifactClient, artifactClientCondition: request.artifactClientCondition,
 	}
 	if request.suppressTelemetry {
@@ -282,13 +286,13 @@ func (c engineBinding) setupJobEnv(data *WorkflowData, split bool) actions.StepO
 	if v := cmp.Or(c.installedVersion, getVersionForSetup(data, c.engineRegistry)); v != "" {
 		opts.SetEnv("GH_AW_INFO_VERSION", actions.Literal(v))
 	}
-	if v := getAWFVersionForSetup(data); v != "" {
+	if v := getAWFVersionForSetup(effectiveFirewallConfig(data.Sandbox, data.Network)); v != "" {
 		opts.SetEnv("GH_AW_INFO_AWF_VERSION", actions.Literal(v))
 	}
 	if data.Source != "" {
 		opts.SetEnv("GH_AW_INFO_BODY_MODIFIED", actions.Literal("false"))
 	}
-	if v := ResolveEngineID(data); v != "" {
+	if v := runEngineID(workflowEngineSettings(data)); v != "" {
 		opts.SetEnv("GH_AW_INFO_ENGINE_ID", actions.Literal(v))
 	}
 	if v := resolveBYOKGenAIProviderName(data); v != "" {
@@ -332,14 +336,14 @@ fi
 // so engine and GenAI provider attribution must be passed explicitly for jobs without aw_info.json.
 //
 // Only call this in script mode (c.settings.GetActionMode().IsScript()).
-func (c *compilation) generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
+func generateScriptModeCleanupStep(data *WorkflowData) actions.RunStep {
 	step := actions.RunStep{Run: "bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"\n"}
 	step.Name = "Clean Scripts"
 	step.If = actions.Context("always()")
 	step.SetEnv("GH_AW_ACTIONS_SOURCE_DIR", actions.Literal(scriptModeActionsSourcePath()))
 	step.SetEnv("INPUT_DESTINATION", actions.Literal(SetupActionDestination))
 	step.SetEnv("INPUT_JOB_NAME", actions.Literal("${{ github.job }}"))
-	if engineID := ResolveEngineID(data); engineID != "" {
+	if engineID := runEngineID(workflowEngineSettings(data)); engineID != "" {
 		step.SetEnv("GH_AW_INFO_ENGINE_ID", actions.Literal(engineID))
 	}
 	if provider := resolveBYOKGenAIProviderName(data); provider != "" {

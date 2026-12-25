@@ -72,12 +72,12 @@ func adaptiveRoutingActive(data *WorkflowData) bool {
 // unified session, and it must not be a work-queue worker, a reusable workflow, or
 // run experiments.
 func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *actioncache.ActionCache) string {
-	routed := isModelRoutingEnabled(data)
+	routed := isModelRoutingEnabled(workflowEngineSettings(data))
 	imageCheck := apiProxyCheckOptionalImage
 	if routed {
 		imageCheck = apiProxyCheckRoutedImage
 	}
-	if !apiProxySupportsVersionWithCache(data, constants.AWFAdaptiveRoutingMinVersion, imageCheck, cache) {
+	if !apiProxySupportsVersionWithCache(workflowEngineSettings(data), constants.AWFAdaptiveRoutingMinVersion, imageCheck, cache) {
 		return fmt.Sprintf("adaptive routing requires AWF %s or newer and a compatible apiProxy image", constants.AWFAdaptiveRoutingMinVersion)
 	}
 	if !routed {
@@ -88,7 +88,7 @@ func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *actioncach
 	default:
 		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.Engine.ID)
 	}
-	if isWorkQueueWorker(data) {
+	if data.EffectiveTools().WorkQueue.IsWorker() {
 		return "work-queue workers are not supported"
 	}
 	if len(data.Experiments.Experiments) > 0 {
@@ -147,8 +147,7 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 	return ""
 }
 
-func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext) error {
-	data := ctx.workflowData
+func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext, data *WorkflowData) error {
 	if err := wrapModelPolicyError(ctx.engineSetup.modelDiagnostics.Adaptive); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
@@ -164,7 +163,7 @@ func (c *resolver) validateAdaptiveRouting(ctx *workflowBuildContext) error {
 	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
 		warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 			data.WorkflowID, strings.Join(excluded, ", "))
-		c.emitCountedWarning(console.FormatWarningMessageStderr(warning))
+		c.report.Warning(console.FormatWarningMessageStderr(warning))
 	}
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil
@@ -285,7 +284,7 @@ func adaptiveRoutingConcurrencyMode(data *WorkflowData) string {
 		return "queued"
 	}
 	if data.Engine != nil && data.Engine.Durable != nil &&
-		group == "gh-aw-durable-"+durableWorkflowID(data) {
+		group == "gh-aw-durable-"+durableWorkflowID(data.WorkflowID, data.DisplayName) {
 		return "queued"
 	}
 	return "overlapping"
@@ -370,9 +369,10 @@ type routingStepInput struct {
 }
 
 func routingInput(data *WorkflowData) routingStepInput {
+	run := workflowEngineSettings(data)
 	return routingStepInput{
 		workflowID: data.WorkflowID, generation: routingGenerationHash(data), engineID: strings.ToLower(data.Engine.ID),
-		goal: data.Engine.ModelRouting.Goal, dynamic: isModelRoutingDynamic(data), guarded: isModelRoutingRuntimeGuarded(data),
+		goal: data.Engine.ModelRouting.Goal, dynamic: isModelRoutingDynamic(run), guarded: isModelRoutingRuntimeGuarded(run),
 	}
 }
 
@@ -461,7 +461,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	setup := c.prepareStateSetup(data, pushRoutingHistoryJobName)
 
 	if c.settings.GetActionMode().IsScript() {
-		setup.cleanup = scriptModeCleanupStepWithJobResult(c.generateScriptModeCleanupStep(data))
+		setup.cleanup = scriptModeCleanupStepWithJobResult(generateScriptModeCleanupStep(data))
 	} else if setup.hasRef {
 		setup.cleanup = generateRecordJobResultStep()
 	}
@@ -469,8 +469,8 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	verifyPR := shouldVerifyPullRequestRoutingTrust(data)
 	history := routingHistoryInput{
 		verifyPR: verifyPR, guarded: input.guarded,
-		artifact: artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
-		env:      input.historyEnv(verifyPR, subagentModelDeclarations(engineSettings(data), data.SubAgentModels, input.engineID, false, c.settings.actionCache)),
+		artifact: artifactPrefixExprForDownstreamJob(data.Triggers.YAML) + constants.UsageArtifactName.String(),
+		env:      input.historyEnv(verifyPR, subagentModelDeclarations(workflowEngineSettings(data), data.SubAgentModels, input.engineID, false, c.settings.actionCache)),
 	}
 	return jobs.AddJob(buildPushRoutingHistoryJob(c.references().generated, setup, history, c.formatFrameworkJobRunsOn(data), RenderCondition(jobCond)))
 }
@@ -481,7 +481,7 @@ type routingHistoryInput struct {
 	env               actions.StepOptions
 }
 
-func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, history routingHistoryInput, runsOn, condition string) *Job {
+func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup, history routingHistoryInput, runsOn any, condition string) *Job {
 	setup.stepSlots = buildPushRoutingHistorySteps(refs, setup, history)
 	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	job := &Job{

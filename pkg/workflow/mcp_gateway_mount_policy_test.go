@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -11,6 +13,43 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
+
+func TestMCPGatewayCustomCommandExpressions(t *testing.T) {
+	const expression = "${{ vars.GATEWAY_ARG }}"
+	data := &WorkflowData{
+		Tools: NewTools(map[string]any{"github": map[string]any{}}),
+		Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{
+			Entrypoint: expression, EntrypointArgs: []string{"--name=" + expression}, Args: []string{expression},
+		}},
+	}
+	var output strings.Builder
+	require.NoError(t, generateMCPGatewaySetup(&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil))
+	env, script, ok := strings.Cut(output.String(), "        run: |\n")
+	require.True(t, ok)
+	require.Contains(t, env, expression)
+	require.NotContains(t, script, "${{")
+	require.Contains(t, script, ` --entrypoint "'"${GH_AW_MCP_EXPR_`)
+}
+
+func TestGatewayArgumentReadsStepEnvironment(t *testing.T) {
+	const compound = "${{ env.CLI || 'fallback' }}"
+	data := &WorkflowData{
+		Tools:   NewTools(map[string]any{"github": map[string]any{}}),
+		Sandbox: SandboxConfig{MCP: &sandbox.MCPConfig{Args: []string{"${{ env.CLI }}", compound}}},
+	}
+	var output strings.Builder
+	require.NoError(t, generateMCPGatewaySetup(&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil))
+	_, script, ok := strings.Cut(output.String(), "export MCP_GATEWAY_DOCKER_COMMAND=")
+	require.True(t, ok)
+	value, _, _ := strings.Cut(script, "\n")
+	require.NotContains(t, value, "${{ env.CLI }}")
+	require.Contains(t, value, "env.CLI ||")
+	cmd := exec.Command("bash", "-ec", "command="+value+"\n"+`printf '%s' "$command"`)
+	cmd.Env = []string{"CLI=two words"}
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.Contains(t, string(out), `"two words" "`+compound+`"`)
+}
 
 func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
 	const mount = "${{ github.workspace }}/cache:/cache:ro"
@@ -21,12 +60,46 @@ func TestMCPGatewayMountExpressionAndEngineConfigShareRun(t *testing.T) {
 	require.NoError(t, data.Sandbox.Validate())
 	var output strings.Builder
 	require.NoError(t, generateMCPGatewaySetup(&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil))
-	_, script, ok := strings.Cut(output.String(), "        run: |\n")
+	env, script, ok := strings.Cut(output.String(), "        run: |\n")
 	require.True(t, ok)
-	_, continuation, ok := strings.Cut(script, " -v "+mount)
+	require.Contains(t, env, `: ${{ github.workspace }}`)
+	require.NotContains(t, script, "${{")
+	require.Equal(t, mount, data.Sandbox.MCP.Mounts[0])
+	_, continuation, ok := strings.Cut(script, ` -v '"${GH_AW_`)
 	require.True(t, ok)
 	assert.Contains(t, continuation, `mkdir -p "$HOME/.copilot"`)
 	assert.NotContains(t, continuation, "\n      - name:")
+
+	const prefix = "export MCP_GATEWAY_DOCKER_COMMAND="
+	_, value, ok := strings.Cut(script, prefix)
+	require.True(t, ok)
+	value, _, _ = strings.Cut(value, "\n")
+	_, key, ok := strings.Cut(env, "GH_AW_MCP_EXPR_")
+	require.True(t, ok)
+	key, _, _ = strings.Cut(key, ":")
+	key = "GH_AW_MCP_EXPR_" + key
+	expand := func(script, workspace string) string {
+		cmd := exec.Command("bash", "-ec", prefix+script+"\n"+`printf '%s' "$MCP_GATEWAY_DOCKER_COMMAND"`)
+		cmd.Env = []string{key + "=" + workspace, "GITHUB_WORKSPACE=/other"}
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(output))
+		return string(output)
+	}
+	// Match the launcher's simple quoting rule, including its split at spaces.
+	token := regexp.MustCompile(`(?:[^\s"']+|"[^"]*"|'[^']*')+`)
+	for _, workspace := range []string{"/work/repo", "/work/two words", `/work/a "quote"`} {
+		original := strings.ReplaceAll(value, `'"${`+key+`}"'`, workspace)
+		before, after := expand(original, workspace), expand(value, workspace)
+		require.Equal(t, before, after)
+		require.Contains(t, after, " -v "+workspace+"/cache:/cache:ro ")
+		if workspace == "/work/two words" {
+			for _, command := range []string{before, after} {
+				args := token.FindAllString(command, -1)
+				require.Contains(t, args, "/work/two")
+				require.Contains(t, args, "words/cache:/cache:ro")
+			}
+		}
+	}
 }
 
 // TestBuildMCPGatewayAllowedMountRoots verifies that the gateway's
@@ -173,7 +246,7 @@ func TestWriteMCPGatewayExportsIncludesAllowedMountRoots(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		run:           engineSettings(&WorkflowData{}),
+		run:           workflowEngineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{},
 		port:          8080,
 		domain:        "localhost",
@@ -192,7 +265,7 @@ func TestWriteMCPGatewayExportsIncludesCustomServerMounts(t *testing.T) {
 	var runScript strings.Builder
 	writeMCPGatewayExports(&runScript, writeMCPGatewayExportsOptions{
 		engine:        NewCopilotEngine(),
-		run:           engineSettings(&WorkflowData{}),
+		run:           workflowEngineSettings(&WorkflowData{}),
 		gatewayConfig: &sandbox.MCPConfig{},
 		tools: map[string]any{
 			"my-custom-server": map[string]any{

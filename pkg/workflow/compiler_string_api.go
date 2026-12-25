@@ -9,7 +9,7 @@ import (
 // CompileToYAML compiles workflow data and returns the YAML as a string
 // without writing to disk. This is useful for Wasm builds and programmatic usage.
 func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
-	build, err := c.beginCompilation(workflowData, c.inputsFor(markdownPath))
+	build, err := c.beginCompilation(workflowData, c.inputsFor(c.split, markdownPath))
 	if err != nil {
 		return "", err
 	}
@@ -25,12 +25,12 @@ func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	c.settings.reportAutoModelRouting(workflowData.ModelPolicy.AutoRouting, c.settings.markdownPath)
+	reportAutoModelRouting(&c.settings.report, workflowData.ModelPolicy.AutoRouting, c.settings.markdownPath)
 	return content, nil
 }
 
 // ParseWorkflowString parses workflow markdown content from a string rather than a file.
 // The virtualPath anchors relative imports and diagnostics.
 func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*WorkflowData, error) {
-	return c.parseSource(c.inputsFor(filepath.Clean(virtualPath)), &content)
+	return c.parseSource(c.inputsFor(c.split, filepath.Clean(virtualPath)), &content)
 }

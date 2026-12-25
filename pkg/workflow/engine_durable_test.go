@@ -26,7 +26,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		`{"id":"pi","durable":{},"model":"openai/gpt-5"}`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			config, model, err := NewCompiler().extractEngineConfigFromJSON(source)
+			config, model, err := extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
 			require.Equal(t, "pi", config.ID)
 			require.Equal(t, "openai/gpt-5", model)
@@ -45,7 +45,7 @@ func TestDurableEngineConfiguration(t *testing.T) {
 		`{"pi":{"durable":null}}`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			config, _, err := NewCompiler().extractEngineConfigFromJSON(source)
+			config, _, err := extractEngineConfigFromJSON(source)
 			require.NoError(t, err)
 			require.Error(t, config.DurableError)
 		})
@@ -87,7 +87,7 @@ func TestDurableEngineSchema(t *testing.T) {
 
 func TestDurableArtifactEnvironment(t *testing.T) {
 	data := &WorkflowData{WorkflowID: "continuable", Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}}}
-	env, err := durableExecutionEnv(data)
+	env, err := durableExecutionEnv(workflowEngineSettings(data))
 	require.NoError(t, err)
 	require.Equal(t, "artifact", env["GH_AW_DURABLE_STORAGE"])
 	require.Equal(t, "/tmp/gh-aw/agent/durable/pi-durable-continuable.json", env["GH_AW_DURABLE_CHECKPOINT"])
@@ -153,8 +153,9 @@ func TestDurableWorkflowID(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{WorkflowID: test.workflowID, DisplayName: test.workflowName}
-			require.Equal(t, test.want, durableWorkflowID(data))
-			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, durableWorkflowID(data))
+			id := durableWorkflowID(data.WorkflowID, data.DisplayName)
+			require.Equal(t, test.want, id)
+			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, id)
 			require.Equal(t, "pi-durable-"+test.want+".json", durableCheckpointName(NewMainEngineRun(data)))
 		})
 	}
@@ -227,14 +228,15 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		c.SetContext(ctx)
-		resolution := engineResolution{&c.resolver, c.engineBinding}
-		require.NoError(t, resolution.validateEngineDurable(&data))
+		pins := c.pinServices()
+		require.NoError(t, validateEngineDurable(engine, pins.settings(&data), pins, "", false))
 		_, err := os.Stat(logFile)
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
 
 		c.SetContext(t.Context())
 		c.actionResolver = actioncache.NewActionResolver(c.GetSharedActionCache())
-		require.NoError(t, resolution.validateEngineDurable(&data))
+		pins = c.pinServices()
+		require.NoError(t, validateEngineDurable(engine, pins.settings(&data), pins, "", false))
 		calls, err := os.ReadFile(logFile)
 		require.NoError(t, err)
 		require.Contains(t, string(calls), "octo-org/custom-setup-node")

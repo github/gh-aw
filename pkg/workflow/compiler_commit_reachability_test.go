@@ -53,7 +53,7 @@ func TestCompilerStartBatch(t *testing.T) {
 	})
 
 	for batch := 1; batch <= 2; batch++ {
-		compiler.standaloneSteps().recordLowSeverityWarning("test.md", "warning")
+		recordLowSeverityWarning(&compiler.standaloneSteps().settings.report, "test.md", "warning")
 		compiler.StartBatch()
 		require.Zero(t, compiler.BatchReport().WarningCount)
 		require.True(t, compiler.GetSharedActionPinWarnings()["session-warning"])
@@ -91,9 +91,9 @@ func TestCompilerLintCommitVerifierHost(t *testing.T) {
 			SetDefaultGHHost(tt.defaultHost)
 			compiler := NewCompiler(WithLint(true))
 			compiler.verifyAuthorization = tt.authorization
-			compiler.ghesCompatFromCLI = tt.ghes
+			compiler.ghesCompat = tt.ghes
 			data := &WorkflowData{}
-			build := compiler.testBuild(t, data, compiler.inputsFor("test.md"))
+			build := compiler.testBuild(t, data, compiler.inputsFor(compiler.split, "test.md"))
 			input := build.settings.compilerLintInput(data, &actions.Workflow{}, "test.md")
 			if tt.enabled {
 				assert.NotNil(t, input.CommitVerifier)
@@ -151,7 +151,7 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 		worker := parent.CloneForWorker()
 		require.NoError(t, worker.standaloneSteps().lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, path))
 		// Ordinary diagnostics precede accepted lint regardless of registration order.
-		worker.emitDiagnostic("prepared " + path)
+		worker.report.Notice("prepared " + path)
 		return worker.WorkerOutcome()
 	}
 	second := compile(later, "b.md")

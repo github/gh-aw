@@ -95,7 +95,7 @@ func jobToActions(original *Job) (*actions.Job, error) {
 		ID: actions.JobID(name), Outputs: make(map[actions.OutputName]actions.Expression),
 		Uses: original.Uses, CacheMode: original.CacheMode,
 	}
-	if original.RunsOn != "" {
+	if original.RunsOn != nil {
 		job.RunsOn = original.RunsOn
 	}
 	for _, dep := range original.Needs {
@@ -153,14 +153,14 @@ func copyEnclosingJobSettings(job *actions.Job, original *Job, typed *actions.Jo
 		}
 	}
 	job.SecretsInherit = original.SecretsInherit
-	if original.Environment != "" {
+	if original.Environment != nil {
 		job.Environment = original.Environment
 	}
-	if original.Container != "" {
+	if original.Container != nil {
 		job.Container = original.Container
 	}
-	if original.Services != "" {
-		job.Services = map[string]any{"legacy": original.Services}
+	if original.Services != nil {
+		job.Services = original.Services
 	}
 	job.TimeoutMinutes = original.TimeoutMinutes
 	if original.TimeoutMinutesExpression != "" {

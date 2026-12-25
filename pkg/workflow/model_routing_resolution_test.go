@@ -75,8 +75,8 @@ func TestModelRoutingResolution(t *testing.T) {
 					wantFirewall := *firewall
 					data.ModelPolicy.Blocked = trial.blocked
 					ctx := &workflowBuildContext{
-						workflowData: data,
-						engineSetup:  &engineSetupResult{engineConfig: config, modelChoiceDeclared: path.model != ""},
+
+						engineSetup: &engineSetupResult{engineConfig: config, modelChoiceDeclared: path.model != ""},
 					}
 					ctx.engineSetup.mainEngine.AuthoredAutoModelLocally = true
 					wantConfig, wantModel := *config, path.model
@@ -87,7 +87,7 @@ func TestModelRoutingResolution(t *testing.T) {
 						wantModel = path.wantModel
 					}
 
-					choice := NewCompiler().chooseModel(ctx)
+					choice := NewCompiler().chooseModel(ctx, data)
 					require.Equal(t, path.model, data.Model)
 					require.Same(t, config, data.Engine)
 					require.Nil(t, config.ModelRouting)

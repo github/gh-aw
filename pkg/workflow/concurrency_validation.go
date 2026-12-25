@@ -141,7 +141,11 @@ func validateConcurrencyQueueConfiguration(concurrencyYAML string) error {
 		)
 	}
 
-	if hasQueueMax && hasCancelInProgressTrue {
+	return validateConcurrencyQueue(hasQueueMax, hasCancelInProgressTrue)
+}
+
+func validateConcurrencyQueue(maxQueue, cancel bool) error {
+	if maxQueue && cancel {
 		return NewValidationError(
 			"concurrency",
 			"invalid concurrency queue configuration",

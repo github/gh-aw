@@ -37,19 +37,19 @@ func TestSafeOutputsPublishingJobIdentity(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		on       string
-		strategy string
+		strategy map[string]any
 	}{
 		{name: "ordinary", on: "on: workflow_dispatch"},
 		{name: "reusable", on: "on:\n  workflow_call:"},
 		{
 			name:     "matrix",
 			on:       "on: workflow_dispatch",
-			strategy: "strategy:\n      matrix:\n        target: [first, second]",
+			strategy: map[string]any{"matrix": map[string]any{"target": []any{"first", "second"}}},
 		},
 		{
 			name:     "reusable matrix",
 			on:       "on:\n  workflow_call:",
-			strategy: "strategy:\n      matrix:\n        target: [first, second]",
+			strategy: map[string]any{"matrix": map[string]any{"target": []any{"first", "second"}}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

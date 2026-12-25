@@ -22,7 +22,7 @@ func TestJobManagerCacheMode(t *testing.T) {
 				if reusable {
 					job.Uses = "./.github/workflows/worker.yml"
 				} else {
-					job.RunsOn = "runs-on: ubuntu-latest"
+					job.RunsOn = "ubuntu-latest"
 					job.steps.Append(jobsteps.LegacyText([]string{"      - run: echo data\n"}, nil))
 				}
 				require.NoError(t, jm.AddJob(job))

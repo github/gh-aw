@@ -60,7 +60,7 @@ func summarizeMaintenance(list []*WorkflowData) []maintenance.Input {
 			DisplayName:    data.DisplayName,
 			WorkflowID:     data.WorkflowID,
 			HasWorkQueue:   tools.WorkQueue.RequiresMaintenance(),
-			HasSteering:    isSteeringIssueEnabled(data),
+			HasSteering:    isSteeringIssueEnabled(data.SafeOutputs),
 			HasCacheMemory: tools.Memory.Cache != nil && len(tools.Memory.Cache.Caches) > 0,
 			Ledgers:        tools.Memory.Ledger.CompactionEnabledLedgers(),
 		}
@@ -84,9 +84,9 @@ func summarizeMaintenance(list []*WorkflowData) []maintenance.Input {
 				})
 			}
 		}
-		if engine := ResolveEngineID(data); engine == "" || engine == string(constants.CopilotEngine) {
+		if engine := engineConfigID(data.Engine); engine == "" || engine == string(constants.CopilotEngine) {
 			input.Billing = maintenance.CopilotOther
-			if hasCopilotRequestsWritePermission(data) {
+			if hasCopilotRequestsWritePermission(workflowEngineSettings(data)) {
 				input.Billing = maintenance.CopilotOrg
 			}
 		}

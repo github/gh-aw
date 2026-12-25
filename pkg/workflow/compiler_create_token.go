@@ -5,16 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
-
-type tokenFields []jobsteps.TokenField
-
-func (fields *tokenFields) add(offset int, fallback, minted string) {
-	if fields != nil {
-		*fields = append(*fields, jobsteps.TokenField{TokenPosition: jobsteps.TokenPosition{Offset: offset}, Fallback: fallback, Minted: minted})
-	}
-}
 
 const mintedToken = "${{ steps.create-token.outputs.token }}"
 
@@ -84,7 +75,7 @@ func validateFederatedAppTokenMint(job *Job, data *WorkflowData) error {
 	if job == nil || job.Name != string(constants.AgentJobName) || data == nil {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(data)
+	firewallConfig := effectiveFirewallConfig(data.Sandbox, data.Network)
 	if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(firewallConfig) {
 		return fmt.Errorf(
 			"github-app.workload-federation in the agent job requires an enabled AWF sandbox at version %s or newer to keep Actions OIDC credentials out of the agent; enable sandbox.agent and update sandbox.agent.version",

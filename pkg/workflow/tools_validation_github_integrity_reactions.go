@@ -41,7 +41,7 @@ var validEndorserMinIntegrityLevels = map[GitHubIntegrityLevel]bool{
 //   - the integrity-reactions feature flag requires min-integrity to be set (defaults will be injected)
 //   - disapproval-integrity and endorser-min-integrity use valid integrity levels
 //   - the integrity-reactions feature flag requires MCPG >= v0.2.18
-func validateIntegrityReactions(tools *Tools, workflowName string, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) error {
+func validateIntegrityReactions(tools *Tools, workflowName string, features map[string]any, gatewayConfig *sandbox.MCPConfig) error {
 	if tools == nil || tools.GitHub == nil {
 		return nil
 	}
@@ -53,7 +53,7 @@ func validateIntegrityReactions(tools *Tools, workflowName string, data *Workflo
 	hasDisapprovalIntegrity := github.DisapprovalIntegrity != ""
 	hasEndorserMinIntegrity := github.EndorserMinIntegrity != ""
 	hasExplicitReactionFields := hasEndorsementReactions || hasDisapprovalReactions || hasDisapprovalIntegrity || hasEndorserMinIntegrity
-	featureEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data)
+	featureEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, features)
 
 	// If none of the reaction fields are set and the feature flag is not enabled, nothing to validate
 	if !hasExplicitReactionFields && !featureEnabled {

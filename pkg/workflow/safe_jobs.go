@@ -63,7 +63,7 @@ func parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJobConfig { //n
 		if err := extractCustomJobRunsOn(runsOnJob, jobName, jobConfig); err != nil {
 			safeJob.RunsOnError = err
 		} else if isEmptySafeJobRunsOn(jobConfig["runs-on"]) {
-			safeJob.RunsOn = ""
+			safeJob.RunsOn = nil
 		} else {
 			safeJob.RunsOn = runsOnJob.RunsOn
 		}
@@ -308,8 +308,8 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 	for _, entry := range entries {
 		normalizedJobName := entry.normalizedName
 
-		environment := c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")
-		env := c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath)
+		environment := resolveSafeOutputsEnvironment(data)
+		env := c.settings.buildJobLevelSafeOutputEnvVars(c.settings.gitRoot, &c.settings.report, c.settings.effectiveTrial(), c.engines.installedVersion, data, in.markdownPath)
 		prepared, err := c.prepareSafeJobSteps(in.engines, data, entry, threatDetectionEnabled)
 		if err != nil {
 			return nil, err
@@ -366,8 +366,8 @@ func buildSafeJob(entry safeJobEntry, outputs *SafeOutputsConfig, threatDetectio
 	const defaultRunsOn = "ubuntu-latest"
 
 	runsOn := jobConfig.RunsOn
-	if runsOn == "" {
-		runsOn = "runs-on: " + defaultRunsOn
+	if isEmptyRunsOnValue(runsOn) {
+		runsOn = defaultRunsOn
 	}
 	job.RunsOn = runsOn
 	// Set if condition - combine safe output type check with user-provided condition
@@ -443,7 +443,7 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 	// Add step to download agent output artifact using shared helper.
 	// In workflow_call context, use the per-invocation prefix to avoid artifact name clashes.
 	// Safe-jobs depend on the agent job, so the prefix comes from needs.agent.outputs.
-	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data)
+	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)
 	downloadSteps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:     agentArtifactPrefix + constants.AgentArtifactName.String(),
 		FallbackArtifact: agentArtifactPrefix + constants.AgentOutputFallbackArtifactName.String(),

@@ -4,9 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func TestRewriteTmpGhAwPathsForArcDind(t *testing.T) {
@@ -57,11 +58,11 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 	compiler := withTestJobs(&Compiler{})
 
 	var output strings.Builder
-	compiler.generateTokenUsageSummary(&output, data)
+	compiler.testTokenUsageSummary(&output, data)
 	assert.Contains(t, output.String(), "GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw")
 
 	output.Reset()
-	output.WriteString(renderedSharedStep(appendAgentSummary(secretMaskingSuccessCondition(data), isArcDindTopology(data))))
+	output.WriteString(renderedSharedStep(appendAgentSummary(secretMaskingSuccessCondition(data), data.Runner.IsArcDind())))
 	assert.Contains(t, output.String(), "GH_AW_TMP_DIR: ${{ runner.temp }}/gh-aw")
 
 	output.Reset()

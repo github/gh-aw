@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 )
 
 func webhookWorkflow(on string) string {
@@ -31,7 +32,6 @@ Event: ${{ github.aw.context.webhook.event }}
 func newWebhookCompiler() *Compiler {
 	compiler := NewCompiler()
 	compiler.repoConfig = &RepoConfig{GatewayDispatch: true}
-	compiler.repoConfigLoaded = true
 	return compiler
 }
 
@@ -78,11 +78,11 @@ func TestCompileWebhookTriggers(t *testing.T) {
 	assert.Contains(t, extractJobSection(output, "gateway_provenance"), "check_gateway_provenance.cjs")
 	activation := extractJobSection(output, "activation")
 	assert.Contains(t, activation, "Validate webhook relay")
-	assert.Contains(t, activation, "if: "+conditions.StripExpressionWrapper(webhookTriggerExpression(data)))
+	assert.Contains(t, activation, "if: "+conditions.StripExpressionWrapper(webhookTriggerExpression(data.WorkflowID)))
 	assert.Contains(t, activation, "GH_AW_WEBHOOK_SUBSCRIPTIONS:")
 	assert.NotContains(t, activation, "GH_AW_WEBHOOK_ACTOR")
 	assert.NotContains(t, output, "trusted_actors")
-	assert.Contains(t, activation, "uses: "+getCachedActionPin("actions/github-script", data))
+	assert.Contains(t, activation, "uses: "+getCachedActionPin("actions/github-script", &data.Document))
 	assert.Contains(t, activation, "          script: |")
 	assert.Contains(t, activation, "validate_webhook.cjs")
 	assert.NotContains(t, activation, "run: node")

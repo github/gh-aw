@@ -23,10 +23,10 @@ func cloudHypervisorEnclaveWorkflowData(script, agent bool) *WorkflowData {
 
 func TestHasCloudHypervisorEnclaves(t *testing.T) {
 	assert.False(t, hasCloudHypervisorEnclaves(nil))
-	assert.False(t, hasCloudHypervisorEnclaves(&WorkflowData{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{nil}}}))
-	assert.False(t, hasCloudHypervisorEnclaves(enclaveWorkflowData(true, true, 30, 120)))
-	assert.True(t, hasCloudHypervisorEnclaves(cloudHypervisorEnclaveWorkflowData(true, false)))
-	assert.True(t, hasCloudHypervisorEnclaves(cloudHypervisorEnclaveWorkflowData(false, true)))
+	assert.False(t, hasCloudHypervisorEnclaves(workflowEngineSettings(&WorkflowData{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{nil}}})))
+	assert.False(t, hasCloudHypervisorEnclaves(workflowEngineSettings(enclaveWorkflowData(true, true, 30, 120))))
+	assert.True(t, hasCloudHypervisorEnclaves(workflowEngineSettings(cloudHypervisorEnclaveWorkflowData(true, false))))
+	assert.True(t, hasCloudHypervisorEnclaves(workflowEngineSettings(cloudHypervisorEnclaveWorkflowData(false, true))))
 }
 
 func TestValidateCloudHypervisorEnclaveVersion(t *testing.T) {
@@ -114,9 +114,9 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 		{"ARC DinD", func(data *WorkflowData) { data.Runner = runner.Config{Topology: runner.TopologyArcDind} }, "runner.topology: arc-dind"},
 		{"self-hosted with supported primary pin", func(data *WorkflowData) {
 			data.Network.Firewall.Version = string(constants.AWFSelfHostedMicroVMMinVersion)
-			data.RunsOn = "runs-on: self-hosted"
+			data.RunsOn = "self-hosted"
 		}, "GitHub-hosted"},
-		{"container job", func(data *WorkflowData) { data.Container = "container: ubuntu:24.04" }, "without container"},
+		{"container job", func(data *WorkflowData) { data.Container = "ubuntu:24.04" }, "without container"},
 		{"primary sbx", func(data *WorkflowData) { data.Sandbox.Agent.Runtime = "sbx" }, "sandbox.agent.runtime: sbx"},
 		{"primary VM", func(data *WorkflowData) {
 			data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor

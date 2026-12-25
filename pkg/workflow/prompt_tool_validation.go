@@ -61,7 +61,7 @@ func (check promptToolCheck) validatePromptTools(engines engineBinding, data *Wo
 	}
 	contents = append(contents, collectRuntimePrompt(check.reads, check.runtimePath, data.Prompt))
 	var capabilities EngineCapabilities
-	if engine, err := engines.getAgenticEngine(ResolveEngineID(data)); err == nil {
+	if engine, err := engines.getAgenticEngine(runEngineID(workflowEngineSettings(data))); err == nil {
 		capabilities = engine.GetCapabilities()
 	}
 	seen := make(map[promptToolRequirement]bool)
@@ -399,7 +399,7 @@ func splitPromptShellCommands(script string) ([]string, bool) {
 }
 
 func promptToolTransportUnavailable(data *WorkflowData, requirement promptToolRequirement) bool {
-	return requirement.nativeMCP && slices.Contains(getMCPCLIExcludeFromAgentConfig(data), requirement.server)
+	return requirement.nativeMCP && slices.Contains(getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), requirement.server)
 }
 
 func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, capabilities EngineCapabilities, useSamples ...bool) bool {
@@ -412,7 +412,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	// Framework-generated servers are not necessarily present in the tools map.
 	switch requirement.server {
 	case "native-read":
-		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
+		return runEngineID(workflowEngineSettings(data)) != "codex" || NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(data)) != LLMProviderGitHub
 	case "safeoutputs":
 		return slices.Contains(collectSafeOutputsManifestTools(data, useSamples...), requirement.tool)
 	case "mcpscripts":
@@ -422,7 +422,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 		tool, present := data.MCPScripts.Tools[requirement.tool]
 		return present && tool != nil
 	case "work-queue":
-		if isWorkQueueEnabled(data) {
+		if data.EffectiveTools().WorkQueue.Enabled() {
 			return slices.Contains(workQueueMCPToolNames(data), requirement.tool)
 		}
 	case "agenticworkflows":
@@ -459,6 +459,7 @@ func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool 
 }
 
 func promptShellAvailable(data *WorkflowData, command, fullCommand string, capabilities EngineCapabilities) bool {
+	run := workflowEngineSettings(data)
 	if data.EffectiveTools().BashDisabled || data.Tools.BashRefused() {
 		return !capabilities.BashDisable && !capabilities.BashCommandAllowlist
 	}
@@ -466,8 +467,8 @@ func promptShellAvailable(data *WorkflowData, command, fullCommand string, capab
 	if !capabilities.BashCommandAllowlist {
 		return true
 	}
-	engine := ResolveEngineID(data)
-	tools := withMountedCLIShellCommandsInRestrictedBash(data)
+	engine := runEngineID(workflowEngineSettings(data))
+	tools := withMountedCLIShellCommandsInRestrictedBash(run)
 	value, present := tools["bash"]
 	if !present || isToolExplicitlyFalse(value) {
 		return false
@@ -497,7 +498,7 @@ func promptShellAvailable(data *WorkflowData, command, fullCommand string, capab
 		}
 		// Match canonical engine rules, not the spelling before wildcard normalization.
 		exactOnly := engine == "claude" && !colonWildcard
-		if engine == "copilot" && isCopilotSDKMode(data) {
+		if engine == "copilot" && isCopilotSDKMode(run) {
 			exactOnly = strings.Contains(prefix, " ") && !colonWildcard
 			if exactOnly && fullCommand != "" {
 				if fullCommand == prefix {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
@@ -19,7 +20,7 @@ var workflowBuilderLog = logger.New("workflow:workflow_builder")
 // buildInitialWorkflowData creates the initial WorkflowData struct with basic fields populated.
 //
 //nolint:largefunc // Keep the existing workflow-data assembly together when adding metadata inputs.
-func (c *resolver) buildInitialWorkflowData(
+func buildInitialWorkflowData(
 	result *parser.FrontmatterResult,
 	r *resolutionResults,
 ) (*WorkflowData, error) {
@@ -62,11 +63,11 @@ func (c *resolver) buildInitialWorkflowData(
 
 	var timeoutMinutes, concurrency string
 	if timeout := parsedFrontmatter.TimeoutMinutes; timeout != nil && *timeout != "" {
-		timeoutMinutes = "timeout-minutes: " + timeout.String()
+		timeoutMinutes = timeout.String()
 	}
 	if !hasExplicitConcurrencyGroup(result.Frontmatter) {
 		if importedConcurrency := resolveImportedConcurrencyGroup(importsResult.Frontmatters); importedConcurrency != nil {
-			concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
+			concurrency = extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
 		}
 	}
 	// The external capability hook must see the authored tools and sandbox,
@@ -74,20 +75,26 @@ func (c *resolver) buildInitialWorkflowData(
 	resolvedSandbox.DockerImagePullPolicy = r.pullPolicy
 	subAgents := append(toolsResult.subAgents, importsResult.SubAgents...)
 	versions := sourceActionPinVersions(result, importsResult.ActionPinSourceVersions)
-	fallback := engineSetup.agenticEngine.UsesWebFetchFallback(workflowEngineSettings(&WorkflowData{
-		DisplayName: toolsResult.workflowName, Model: engineSetup.model, Engine: engineSetup.engineConfig,
-		Tools: tools, Sandbox: resolvedSandbox, Network: engineSetup.networkSlice, Triggers: summary,
-		WorkflowPolicy: r.policy, ModelPolicy: engineSetup.modelPolicy, TimeoutMinutes: timeoutMinutes,
-		Runner: runnerCfg, Enclaves: enclavesCfg, Runtimes: toolsResult.runtimes, Budgets: engineSetup.budgetsSlice,
-		SubAgents: subAgents, Document: WorkflowDocument{ActionPinSourceVersions: versions},
-	}))
+	var fallback bool
+	switch engine := engineSetup.agenticEngine.(type) {
+	case *ClaudeEngine, *CodexEngine, *GeminiEngine, *CopilotEngine, *PiEngine, *AgyEngine, *BehaviorDefinedEngine:
+		fallback = engine.UsesWebFetchFallback(agentrun.WebFetchSettings(engineSetup.engineConfig, engineSetup.model, resolvedSandbox, engineSetup.networkSlice))
+	default:
+		fallback = engine.UsesWebFetchFallback(workflowEngineSettings(&WorkflowData{
+			DisplayName: toolsResult.workflowName, Model: engineSetup.model, Engine: engineSetup.engineConfig,
+			Tools: tools, Sandbox: resolvedSandbox, Network: engineSetup.networkSlice, Triggers: summary,
+			WorkflowPolicy: r.policy, ModelPolicy: engineSetup.modelPolicy, TimeoutMinutes: timeoutMinutes,
+			Runner: runnerCfg, Enclaves: enclavesCfg, Runtimes: toolsResult.runtimes, Budgets: engineSetup.budgetsSlice,
+			SubAgents: subAgents, Document: WorkflowDocument{ActionPinSourceVersions: versions},
+		}))
+	}
 	tools.Memory = r.memory
 	sandbox := resolvedSandbox.WithAllowWritePaths(memoryWritePaths(r.memory.Cache, r.memory.Repo)...)
 	decision, err := resolveSkipIfDecision(result.Frontmatter, isFirewallEnabled(sandbox, engineSetup.networkSlice), engineSetup.agenticEngine)
 	if err != nil {
 		return nil, err
 	}
-	concurrency, discriminator, runName := c.extractYAMLSections(result.Frontmatter, concurrency)
+	concurrency, discriminator, runName := extractYAMLSections(result.Frontmatter, concurrency)
 	source := &WorkflowData{
 		WebFetchFallback: fallback, ConcurrencyJobDiscriminator: discriminator, RunName: runName,
 		WorkflowPolicy: r.policy,

@@ -13,6 +13,7 @@ func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) [
 }
 
 func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = newLaunchValues(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
@@ -22,6 +23,7 @@ func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pi
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
 	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled, pins)
 	return engineExecution{
+		values:  pins.launch,
 		header:  executionHeader(workflowData, "Execute experimental Agy CLI", ""),
 		command: wrapAgentExecutionCommand(command),
 		env:     e.executionBindings(workflowData, pins),
@@ -34,6 +36,7 @@ func (e *AgyEngine) executionBindings(data *EngineRun, _ actionPinServices) map[
 
 func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engineCommand string, firewallEnabled bool, pins actionPinServices) string {
 	if !firewallEnabled {
+		engineCommand = simpleLaunchArgs(engineCommand, pins.launch.bind)
 		return fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\nprintf '%%s' \"$(date +%%s%%3N)\" > %s\ntouch %s\n%s 2>&1 | tee -a %s",
 			AgentCLIStartMsPath, AgentStepSummaryPath, engineCommand, logFile)
 	}
@@ -41,7 +44,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engi
 	if cliPath := GetMicroVMNpmCLIPathSetup(workflowData); cliPath != "" {
 		engineCommand = fmt.Sprintf("%s && %s", cliPath, engineCommand)
 	}
-	if cliPath := GetMCPCLIPathSetup(workflowData); cliPath != "" {
+	if cliPath := mcpCLIPathSetup(workflowData, false); cliPath != "" {
 		engineCommand = fmt.Sprintf("%s && %s", cliPath, engineCommand)
 	}
 	allowedDomains := e.allowedDomains(workflowData)
@@ -53,7 +56,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engi
 		UsesTTY:            false,
 		PathSetup:          "touch " + AgentStepSummaryPath,
 		AllowedDomains:     allowedDomains,
-		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetRequiredSecretNames(workflowData)),
+		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, e.GetRequiredSecretNames(workflowData)),
 		actionPins:         pins,
 	})
 }
@@ -68,7 +71,7 @@ func (e *AgyEngine) buildExecutionEnv(workflowData *EngineRun, firewallEnabled b
 		"GH_AW_PROMPT":          constants.AwPromptsFile,
 		"GITHUB_WORKSPACE":      "${{ github.workspace }}",
 		"GITHUB_STEP_SUMMARY":   AgentStepSummaryPath,
-		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"NO_PROXY":              constants.AWFNoProxyHosts,
 		"RUNNER_TEMP":           "${{ runner.temp }}",
 		"GH_AW_AGY_MODEL":       constants.AgyDefaultModel,
@@ -78,7 +81,7 @@ func (e *AgyEngine) buildExecutionEnv(workflowData *EngineRun, firewallEnabled b
 	if firewallEnabled {
 		env["AWF_REFLECT_ENABLED"] = "1"
 	}
-	if HasMCPServers(workflowData) {
+	if hasRunMCPServers(workflowData) {
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/.agents/mcp_config.json"
 	}
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)

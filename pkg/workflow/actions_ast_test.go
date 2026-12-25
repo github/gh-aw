@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func TestActionsASTMixedAgentReaders(t *testing.T) {
@@ -22,9 +23,9 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 	result := agentResult{insertions: []agentInsertion{{name: "checkout", offset: len(first), steps: jobsteps.Generated(input, &jobsteps.GeneratedOptions{Checkout: true})}}}
 	legacy := jobsteps.LegacyText([]string{first, middle, last}, &jobsteps.Legacy{Checkouts: []jobsteps.CheckoutStart{{Fragment: 1}}})
 	require.Equal(t, legacy.Secrets(), result.secrets(first+last))
-	var capture strings.Builder
-	generateProtectedSessionCaptureEnv(&capture, &WorkflowData{}, &result)
-	require.Contains(t, capture.String(), "SECRET_DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}")
+	capture := actions.ActionStep{Uses: "actions/github-script@v1"}
+	setProtectedSessionCaptureEnv(&capture, result.secrets("").Static)
+	require.Contains(t, renderedSharedStep(capture), "SECRET_DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}")
 	mixed := jobsteps.LegacyText([]string{first, last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
 	require.NoError(t, result.fillSteps(&mixed))
 	for _, list := range []jobsteps.List{legacy, mixed} {
@@ -35,7 +36,7 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 		require.Equal(t, 1, a)
 		require.Equal(t, 2, b)
 		jm := NewJobManager()
-		require.NoError(t, jm.AddJob(&Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", steps: list}))
+		require.NoError(t, jm.AddJob(&Job{Name: "agent", RunsOn: "ubuntu-latest", steps: list}))
 		require.NoError(t, jm.resolveActions())
 		job, _ := jm.GetJob("agent")
 		var out strings.Builder
@@ -111,7 +112,7 @@ func TestActionsASTMixedTokenReaders(t *testing.T) {
 			list.Append(legacy)
 		}
 		jm := NewJobManager()
-		require.NoError(t, jm.AddJob(&Job{Name: "build", RunsOn: "runs-on: ubuntu-latest", steps: list}))
+		require.NoError(t, jm.AddJob(&Job{Name: "build", RunsOn: "ubuntu-latest", steps: list}))
 		require.NoError(t, jm.resolveActions())
 		require.NoError(t, jm.wireCreateTokenJobs(nil))
 		job, _ := jm.GetJob("build")
@@ -222,7 +223,7 @@ func TestActionsASTGitHubScript(t *testing.T) {
 func TestActionsASTDerivesAndLowers(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{
-		Name: "setup", RunsOn: "runs-on: ubuntu-latest",
+		Name: "setup", RunsOn: "ubuntu-latest",
 		steps: jobsteps.LegacyText([]string{"      - name: Existing step\n        run: echo unchanged # keep comment\n"}, nil),
 		Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{
 			StepOptions: actions.StepOptions{ID: "produce", Outputs: []actions.OutputDecl{{Name: "value"}}},
@@ -230,7 +231,7 @@ func TestActionsASTDerivesAndLowers(t *testing.T) {
 		}}},
 	}))
 	require.NoError(t, jm.AddJob(&Job{
-		Name: "agent", RunsOn: "runs-on: ubuntu-latest",
+		Name: "agent", RunsOn: "ubuntu-latest",
 		Actions: &actions.Job{Steps: []actions.Step{actions.ActionStep{
 			StepOptions: actions.StepOptions{
 				Name: "Consume",
@@ -257,7 +258,7 @@ func TestActionsASTDerivesAndLowers(t *testing.T) {
 func TestActionsASTOrderedStepSlots(t *testing.T) {
 	jm := NewJobManager()
 	job := &Job{
-		Name: "build", RunsOn: "runs-on: ubuntu-latest",
+		Name: "build", RunsOn: "ubuntu-latest",
 		steps: jobsteps.LegacyText([]string{"      - name: Legacy\n", "        run: echo one # keep\n", "      - run: echo two\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{
 			{Name: "start", Steps: []actions.Step{actions.RunStep{Run: "echo first"}}},
 			{Name: "middle", Before: 2, Steps: []actions.Step{actions.RunStep{Run: "echo a"}, actions.RunStep{Run: "echo b"}}},
@@ -287,7 +288,7 @@ func TestActionsASTSlotsPreserveLegacyAliases(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			jm := NewJobManager()
 			require.NoError(t, jm.AddJob(&Job{
-				Name: "build", RunsOn: "runs-on: ubuntu-latest",
+				Name: "build", RunsOn: "ubuntu-latest",
 				steps:   jobsteps.LegacyText([]string{"      - run: &script echo ready\n", "      - run: *script\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "middle", Before: 1, Steps: tc.steps}}}),
 				Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
 			}))
@@ -301,7 +302,7 @@ func TestActionsASTSlotsPreserveLegacyAliases(t *testing.T) {
 func TestActionsASTRejectsSlotInsideLegacyStep(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{
-		Name: "build", RunsOn: "runs-on: ubuntu-latest",
+		Name: "build", RunsOn: "ubuntu-latest",
 		steps: jobsteps.LegacyText([]string{"      - name: Legacy\n", "        run: echo one\n      - run: echo two\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "middle", Before: 1, Steps: []actions.Step{actions.RunStep{Run: "echo middle"}}}}}),
 	}))
 	require.ErrorContains(t, jm.resolveActions(), `invalid legacy steps after the last slot`)
@@ -316,7 +317,7 @@ func TestActionsASTStepSlotRejectsForwardReference(t *testing.T) {
 		ID: "producer", Outputs: []actions.OutputDecl{{Name: "value"}},
 	}}
 	require.NoError(t, jm.AddJob(&Job{
-		Name: "build", RunsOn: "runs-on: ubuntu-latest", steps: jobsteps.LegacyText([]string{"      - run: echo legacy\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{
+		Name: "build", RunsOn: "ubuntu-latest", steps: jobsteps.LegacyText([]string{"      - run: echo legacy\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{
 			{Name: "before", Steps: []actions.Step{consumer}},
 			{Name: "after", Before: 1, Steps: []actions.Step{producer}},
 		}}),
@@ -411,7 +412,7 @@ func TestActionsASTFailureIsAtomic(t *testing.T) {
 func TestActionsASTPreservesLegacyYAML(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{
-		Name: "build", RunsOn: "runs-on: ubuntu-latest",
+		Name: "build", RunsOn: "ubuntu-latest",
 		steps:   jobsteps.LegacyText([]string{"      - run: echo test # comment\n"}, nil),
 		Outputs: map[string]string{"value": "${{ steps.build.outputs.value }}"},
 	}))
@@ -422,7 +423,7 @@ func TestActionsASTPreservesLegacyYAML(t *testing.T) {
 
 func TestActionsASTQuotesValuesAndCollectsSecrets(t *testing.T) {
 	jm := NewJobManager()
-	require.NoError(t, jm.AddJob(&Job{Name: "build", RunsOn: "runs-on: ubuntu-latest", Actions: &actions.Job{
+	require.NoError(t, jm.AddJob(&Job{Name: "build", RunsOn: "ubuntu-latest", Actions: &actions.Job{
 		Env: map[string]actions.Expression{
 			"MULTILINE": actions.Literal("one\ntwo\n"),
 			"BOOLEAN":   actions.Literal("true"),
@@ -478,7 +479,7 @@ func TestActionsASTRejectsConflictingContributions(t *testing.T) {
 		{"runner missing runs-on", &Job{Name: "build", Actions: &actions.Job{
 			Steps: []actions.Step{actions.RunStep{Run: "echo test"}},
 		}}, "runner job requires runs-on"},
-		{"reusable with runs-on", &Job{Name: "build", Uses: "./worker.yml", RunsOn: "runs-on: ubuntu-latest",
+		{"reusable with runs-on", &Job{Name: "build", Uses: "./worker.yml", RunsOn: "ubuntu-latest",
 			Actions: &actions.Job{If: actions.Boolean(true)}}, "reusable workflow job cannot declare runner properties"},
 	}
 	for _, tt := range tests {

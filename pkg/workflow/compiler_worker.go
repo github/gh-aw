@@ -17,8 +17,6 @@ import (
 func (c *Compiler) PrepareWorkerBatch() {
 	c.GetSharedActionCache().FreezePinView()
 	c.ensureEngineReleaseCache()
-	// loadRepoConfig reports and caches failures as well as successful loads.
-	_, _ = c.loadRepoConfig()
 	c.configureGHESCompatibility()
 }
 
@@ -33,14 +31,14 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	out := &deferredWorkflowOutput{}
 	w := &Compiler{
-		worker: out, resolver: resolver{engineBinding: c.newEngineBinding(), operation: operation{
+		worker: out, resolver: resolver{engineBinding: c.engineCatalog.newEngineBinding(c.buildSettings), operation: operation{
 			buildSettings:    c.buildSettings,
 			compilerServices: c.compilerServices,
 
-			stringInput:    c.stringInput,
-			repositorySlug: c.repositorySlug,
-			report:         diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
-			pinWarning:     out.emitPinWarning,
+			stringInput: c.stringInput,
+			fileContext: fileContext{repositorySlug: c.repositorySlug},
+			report:      diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
+			pinWarning:  out.emitPinWarning,
 		}},
 	}
 	w.initLocalState(c.priorManifests)
@@ -58,7 +56,7 @@ func (c *Compiler) CloneForWorker() *Compiler {
 // completion, post-lint report and candidate lock.
 type deferredWorkflowOutput struct {
 	lockFile, yaml, markdownPath string
-	beforeLint                   []func(*Compiler) error
+	beforeLint                   []workerEffect
 	finishLint                   func(*diagnostics.Reporter) error
 	postLint                     *postLintReport
 	actionUsage                  actioncache.ActionPinUsage
@@ -66,24 +64,28 @@ type deferredWorkflowOutput struct {
 	includes                     workflowReadRecorder
 }
 
+// Keep host and reporter effects in one queue so replay preserves emission order.
+type workerEffect struct {
+	host   func(*Compiler)
+	report func(*diagnostics.Reporter) error
+}
+
 func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
-	out.beforeLint = append(out.beforeLint, func(parent *Compiler) error {
-		effect(parent)
-		return nil
-	})
+	out.beforeLint = append(out.beforeLint, workerEffect{host: effect})
 }
 
 func (out *deferredWorkflowOutput) deferReport(effect func(*diagnostics.Reporter) error) {
-	out.beforeLint = append(out.beforeLint, func(parent *Compiler) error { return effect(&parent.report) })
+	out.beforeLint = append(out.beforeLint, workerEffect{report: effect})
 }
 
 // Write copies one formatted diagnostic before the formatter reuses its buffer.
 func (out *deferredWorkflowOutput) Write(p []byte) (int, error) {
 	text := string(p)
-	out.enqueue(func(parent *Compiler) {
-		if _, err := fmt.Fprint(parent.report.Destination(), text); err != nil {
+	out.deferReport(func(parent *diagnostics.Reporter) error {
+		if _, err := fmt.Fprint(parent.Destination(), text); err != nil {
 			workflowLog.Printf("Failed to replay compiler diagnostic: %v", err)
 		}
+		return nil
 	})
 	return len(p), nil
 }
@@ -106,24 +108,9 @@ func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 		warnings := parent.GetSharedActionPinWarnings()
 		if !warnings[key] {
 			warnings[key] = true
-			parent.emitDiagnostic(message)
+			parent.report.Notice(message)
 		}
 	})
-}
-
-// Keep diagnostics in order relative to release warnings, whose attribution,
-// diagnostic and count are decided together on the parent.
-func (c *operation) recordDiagnostic(d CompilerDiagnostic) {
-	if c.report.Defer != nil {
-		c.report.Defer(func(parent *diagnostics.Reporter) error {
-			report := parent.Totals()
-			report.Diagnostics = append(report.Diagnostics, d)
-			return nil
-		})
-		return
-	}
-	report := c.report.Totals()
-	report.Diagnostics = append(report.Diagnostics, d)
 }
 
 // WorkerOutcome retains one attempted file's effects independently of its
@@ -184,7 +171,9 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	c.report.AddFileContribution(result.contribution)
 	c.actionResolver.MergeActionUsage(&out.actionUsage)
 	for _, replay := range out.beforeLint {
-		if err := replay(c); err != nil {
+		if replay.host != nil {
+			replay.host(c)
+		} else if err := replay.report(&c.report); err != nil {
 			return false, err
 		}
 	}

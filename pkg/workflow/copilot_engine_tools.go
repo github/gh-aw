@@ -78,7 +78,7 @@ func (c *resolver) warnCopilotCLIBashWildcardPatterns(commands []string) {
 		if len(words) <= 1 || (len(words) == 2 && constants.CopilotStemCommands[words[0]] && !strings.HasPrefix(words[1], "-")) {
 			continue
 		}
-		c.emitCountedWarning(formatCompilerMessage(c.markdownPath, "warning", fmt.Sprintf(
+		c.report.Warning(formatCompilerMessage(c.markdownPath, "warning", fmt.Sprintf(
 			"tools.bash pattern %q may not match in Copilot CLI: ':*' is supported after a command and may work after a recognized first-level subcommand (for example, 'git status:*' or 'npm test:*'). The compiler does not verify subcommand recognition. Use an explicit command entry without ':*' for a narrow grant.", command)))
 	}
 }
@@ -258,7 +258,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 		// Claim outcome natively unless cli-proxy removes the native server; the
 		// grant authorizes neither an assignment nor publication.
 		if toolName == "work-queue" {
-			if isWorkQueueWorker(workflowData) && !slices.Contains(getMCPCLIExcludeFromAgentConfig(workflowData), toolName) {
+			if workflowData.WorkQueue().IsWorker() && !slices.Contains(getMCPCLIExcludeFromAgentConfig(workflowData), toolName) {
 				args = append(args, "--allow-tool", "work-queue(work_queue_claim_finish)")
 			}
 			continue

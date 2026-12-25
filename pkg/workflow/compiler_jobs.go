@@ -20,22 +20,12 @@ var compilerJobsLog = logger.New("workflow:compiler_jobs")
 // These functions are responsible for constructing the various jobs that make up
 // a compiled agentic workflow, including activation, main, safe outputs, and custom jobs.
 
-func (c *compilation) isActivationJobNeeded() bool {
-	// Activation job is always needed to perform the timestamp check
-	// It also handles:
-	// 1. Command is configured (for team member checking)
-	// 2. Text output is needed (for compute-text action)
-	// 3. If condition is specified (to handle runtime conditions)
-	// 4. Permission checks are needed (consolidated team member validation)
-	return true
-}
-
 type storageRequirements struct {
 	drive          PermissionLevel
 	durableRestore bool
 }
 
-func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowData) error {
+func ensureStoragePermissions(warn func(string), jm *JobManager, data *WorkflowData) error {
 	agentSteps, err := data.AgentJobSteps()
 	if err != nil {
 		return err
@@ -43,7 +33,7 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 	authored := authoredDriveAccess(agentSteps, data.Triggers.ActivationHooks.Steps, data.Jobs, data.SafeOutputs, isWorkQueueParticipant(data))
 	for name, job := range jm.ordered {
 		if job.hasSecretMaskingSteps {
-			for _, step := range secretMaskingSteps(data) {
+			for _, step := range data.SecretMasking.Steps {
 				authored.check(name, step)
 			}
 		}
@@ -62,7 +52,7 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 			job.ensurePermissions().Set(PermissionActions, PermissionRead)
 		}
 		if needed != "" {
-			warnAuthoredDrivePermissions(job, needed, c.settings.emitCountedWarning)
+			warnAuthoredDrivePermissions(job, needed, warn)
 		}
 	}
 	return nil
@@ -71,7 +61,7 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 // referencesCustomJobOutputs checks if a condition string references custom jobs.
 // Returns true if the condition contains "needs.<customJobName>." patterns, which includes
 // both outputs (needs.job.outputs.*) and results (needs.job.result).
-func (c *compilation) referencesCustomJobOutputs(condition string, customJobs map[string]any) bool {
+func referencesCustomJobOutputs(condition string, customJobs map[string]any) bool {
 	compilerJobsLog.Printf("Checking if condition references custom job outputs: custom_job_count=%d", len(customJobs))
 	if condition == "" || customJobs == nil {
 		return false
@@ -151,7 +141,7 @@ func getJobsDependingOnAgent(jobs map[string]any) map[string]struct{} {
 // getCustomJobsDependingOnPreActivation returns custom job names that explicitly depend on pre_activation
 // but NOT on activation. These jobs run after pre_activation but before activation, and activation
 // should depend on them. Jobs that also depend on activation cannot run before activation.
-func (c *compilation) getCustomJobsDependingOnPreActivation(customJobs map[string]any) []string {
+func getCustomJobsDependingOnPreActivation(customJobs map[string]any) []string {
 	compilerJobsLog.Printf("Finding custom jobs depending on pre_activation: total_custom_jobs=%d", len(customJobs))
 	deps := sliceutil.FilterMapKeys(customJobs, func(jobName string, jobConfig any) bool {
 		if configMap, ok := jobConfig.(map[string]any); ok {
@@ -194,13 +184,13 @@ func getReferencedCustomJobs(content string, customJobs map[string]any) []string
 //
 // Only jobs with NO explicit needs are returned - jobs that explicitly depend on activation/pre_activation/etc.
 // are excluded because they either already run before activation or cannot run before it.
-func (c *compilation) getCustomJobsReferencedInPromptWithNoActivationDep(markdownPath string, data *WorkflowData) []string {
+func getCustomJobsReferencedInPromptWithNoActivationDep(reads *workflowReadRecorder, markdownPath string, data *WorkflowData) []string {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
 
 	promptContent := data.Prompt.MarkdownContent
-	if runtimeImportMarkdown := collectRuntimePrompt(&c.settings.workflowReads, markdownPath, data.Prompt); runtimeImportMarkdown != "" {
+	if runtimeImportMarkdown := collectRuntimePrompt(reads, markdownPath, data.Prompt); runtimeImportMarkdown != "" {
 		promptContent += "\n" + runtimeImportMarkdown
 	}
 
@@ -312,12 +302,12 @@ func readWorkflowEnv(env WorkflowEnv) *workflowEnvView {
 	return &workflowEnvView{names: sliceutil.MapKeys(values), values: values}
 }
 
-func (c *compilation) workflowEnvForJobs(data *WorkflowData) *workflowEnvView {
+func (c *compilation) workflowEnvForJobs(env WorkflowEnv) *workflowEnvView {
 	if c.compileState.jobEnv != nil {
 		return c.compileState.jobEnv
 	}
 	// Standalone builders have no shared lifetime across calls.
-	return readWorkflowEnv(data.Env)
+	return readWorkflowEnv(env)
 }
 
 type jobInputs struct {
@@ -410,7 +400,7 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData, ro
 		return fmt.Errorf("built-in job needs augmentations could not be applied: %w. Check that jobs referenced in needs actually exist in the workflow", err)
 	}
 
-	if err := jobs.ensureConclusionIsLastJob(usesExperimentsBroker(data)); err != nil {
+	if err := jobs.ensureConclusionIsLastJob(usesExperimentsBroker(data.Experiments)); err != nil {
 		return err
 	}
 	if err := c.addCommandFailureStatusJob(jobs, data); err != nil {
@@ -418,8 +408,8 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData, ro
 	}
 
 	jobs.ensureOTLPOIDCJobPermissions()
-	c.ensureConnectorOIDCJobPermissions(jobs, routes, usesConnectorInferenceOIDC(data), artifactPrefixExprForDownstreamJob(data))
-	if err := c.ensureStoragePermissions(jobs, data); err != nil {
+	c.ensureConnectorOIDCJobPermissions(jobs, routes, usesConnectorInferenceOIDC(data), artifactPrefixExprForDownstreamJob(data.Triggers.YAML))
+	if err := ensureStoragePermissions(c.settings.report.Warning, jobs, data); err != nil {
 		return err
 	}
 	if err := routes.validateConnectorAzureBrokerRunners(jobs); err != nil {
@@ -428,7 +418,7 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData, ro
 	if err := c.isolateConnectorWriterEnvironment(jobs, data, routes["safe-output"]); err != nil {
 		return err
 	}
-	jobs.annotateGeneratedJobs(data)
+	jobs.annotateGeneratedJobs(data.Triggers)
 	if err := jobs.finalizeConclusionJobInventory(); err != nil {
 		return err
 	}
@@ -462,9 +452,9 @@ type activationResult struct {
 // buildPreActivationAndActivationJobs returns the same prompt bindings to the agent and detection.
 func (c *compilation) buildPreActivationAndActivationJobs(in jobInputs, data *WorkflowData, jobs *JobManager) (activationResult, error) {
 	// Determine if permission checks or stop-time checks are needed
-	needsPermissionCheck := c.needsRoleCheck(data)
+	needsPermissionCheck := needsRoleCheck(c.settings.dryRun, data)
 	hasStopTime := data.Triggers.RunGating.HasStopTime()
-	hasSkipConditions := skipConditionsRequirePreActivationJob(data)
+	hasSkipConditions := skipConditionsRequirePreActivationJob(data.Triggers.SkipConditions)
 	hasCommandTrigger := data.Triggers.Commands.Slash.Enabled()
 	hasRateLimit := data.Triggers.TriggerAccess.RateLimit != nil
 	hasCooldown := data.Triggers.RunGating.HasCooldown()
@@ -485,14 +475,11 @@ func (c *compilation) buildPreActivationAndActivationJobs(in jobInputs, data *Wo
 			return activationResult{}, err
 		}
 	}
-	if !c.isActivationJobNeeded() {
-		return activationResult{}, nil
-	}
 
 	// Determine if we need to add workflow_run repository safety check
 	var workflowRunRepoSafety string
 	if data.Triggers.WorkflowRun {
-		workflowRunRepoSafety = c.buildWorkflowRunRepoSafetyCondition()
+		workflowRunRepoSafety = buildWorkflowRunRepoSafetyCondition()
 		compilerJobsLog.Print("Adding workflow_run repository safety check")
 	}
 
@@ -690,7 +677,7 @@ func (c *compilation) buildUpdateDriveMemoryJobWrapper(jobs *JobManager, data *W
 		return "", nil
 	}
 	setup := c.prepareStateSetup(data, updateDriveMemoryJobName)
-	job := buildUpdateDriveMemoryJob(c.references().generated, setup.setupResult, data.EffectiveTools().Memory.Drive.Drives, artifactPrefixExprForAgentDownstreamJob(data))
+	job := buildUpdateDriveMemoryJob(c.references().generated, setup.setupResult, data.EffectiveTools().Memory.Drive.Drives, artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML))
 	if job == nil {
 		return "", nil
 	}
@@ -796,7 +783,7 @@ func (jm *JobManager) ensureConclusionIsLastJob(hasBrokerReporter bool) error {
 
 // extractJobsFromFrontmatter extracts job configuration from frontmatter
 // This now uses the structured extraction helper for consistency
-func (c *resolver) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
+func extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
 	return ExtractMapField(frontmatter, "jobs")
 }
 
@@ -812,7 +799,7 @@ func (c *resolver) extractJobsFromFrontmatter(frontmatter map[string]any) map[st
 //     such as a target-repo checkout are still generated)
 //
 // Otherwise, checkout is always added to ensure the agent has access to the repository.
-func (c *compilation) shouldAddCheckoutStep(data *WorkflowData) bool {
+func shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If checkout was explicitly disabled via checkout: false, skip it
 	if data.Checkout.Disabled {
 		workflowLog.Print("Skipping checkout step: checkout disabled via checkout: false")

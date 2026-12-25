@@ -24,13 +24,13 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 		t.Run(map[bool]string{false: "normal", true: "dry-run"}[dryRun], func(t *testing.T) {
 			c := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: dryRun}))
 
-			c.settings.repoConfigLoaded = true
+			c.settings.repoConfig = &RepoConfig{}
 			producer := &Job{
 				Name: "prepare", Uses: "owner/repo/.github/workflows/prepare.yml@main",
 				SecretsInherit: true,
 			}
 			consumer := &Job{
-				Name: "consumer", RunsOn: "runs-on: ubuntu-latest", Needs: []string{"prepare"},
+				Name: "consumer", RunsOn: "ubuntu-latest", Needs: []string{"prepare"},
 				If:    "needs.prepare.outputs.ready == 'true'",
 				steps: jobsteps.LegacyText([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}, nil),
 				Env: map[string]string{
@@ -136,7 +136,6 @@ func TestDryRunPlaceholderBuiltinConditionOutputContract(t *testing.T) {
 		t.Run(condition, func(t *testing.T) {
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 			c.dryRun = true
-			c.repoConfigLoaded = true
 			c.repoConfig = &RepoConfig{}
 			source := `---
 on: workflow_dispatch
@@ -172,17 +171,18 @@ Analyze the repository.
 
 func TestDryRunPlaceholderStaticRunner(t *testing.T) {
 	for _, test := range []struct {
-		name, runner, workflowRunner, slimRunner, safeRunner, want string
+		name                                                 string
+		runner, workflowRunner, slimRunner, safeRunner, want any
 	}{
-		{"static", "runs-on: [self-hosted, linux]", "", "", "", "runs-on: [self-hosted, linux]"},
-		{"matrix", "runs-on: ${{ matrix.runner }}", "runs-on: [self-hosted, linux]", "", "", "runs-on: [self-hosted, linux]"},
-		{"slim", "runs-on: [self-hosted, '${{ matrix.os }}']", "", "runs-on: self-hosted", "", "runs-on: self-hosted"},
-		{"safe-output", "", "", "", "runs-on:\n  group: custom-pool", "runs-on:\n      group: custom-pool"},
-		{"default", "runs-on: ${{ matrix.runner }}", "", "", "", "runs-on: ubuntu-slim"},
+		{"static", []any{"self-hosted", "linux"}, "", "", "", []any{"self-hosted", "linux"}},
+		{"matrix", "${{ matrix.runner }}", []any{"self-hosted", "linux"}, "", "", []any{"self-hosted", "linux"}},
+		{"slim", []any{"self-hosted", "${{ matrix.os }}"}, "", "self-hosted", "", "self-hosted"},
+		{"safe-output", "", "", "", map[string]any{"group": "custom-pool"}, map[string]any{"group": "custom-pool"}},
+		{"default", "${{ matrix.runner }}", "", "", "", "ubuntu-slim"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := NewCompiler()
-			c.repoConfigLoaded = true
+			c.repoConfig = &RepoConfig{}
 			t.Setenv(compilerenv.RequireSelfHostedRunners, "")
 			data := &WorkflowData{RunsOn: test.workflowRunner, RunsOnSlim: test.slimRunner}
 			if test.safeRunner != "" {
@@ -199,7 +199,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			t.Setenv(compilerenv.RequireSelfHostedRunners, strconv.FormatBool(policy == "env"))
 			c := withTestJobs(NewFileCompiler(CompilerOptions{DryRun: true}))
 
-			c.settings.repoConfigLoaded = true
+			c.settings.repoConfig = &RepoConfig{}
 			switch policy {
 			case "flag":
 				c.settings.requireSelfHosted = true
@@ -216,7 +216,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 					Workflows: []string{"worker"},
 				}},
 			}
-			custom := &Job{Name: "prepare", RunsOn: "runs-on: ${{ matrix.runner }}", Strategy: "strategy:\n  matrix:\n    runner: [self-hosted]"}
+			custom := &Job{Name: "prepare", RunsOn: "${{ matrix.runner }}", Strategy: map[string]any{"matrix": map[string]any{"runner": []any{"self-hosted"}}}}
 			require.NoError(t, c.jobManager.AddJob(custom))
 			managed, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", "")
 			require.NoError(t, err)
@@ -226,14 +226,13 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			for _, name := range []string{"prepare", "call-worker"} {
 				job, ok := c.jobManager.GetJob(name)
 				require.True(t, ok)
-				assert.Equal(t, "runs-on: self-hosted", job.RunsOn)
+				assert.Equal(t, "self-hosted", job.RunsOn)
 				assert.Empty(t, job.Strategy)
 				assert.Empty(t, job.Uses)
 				assert.Empty(t, job.Secrets)
 				assert.False(t, job.SecretsInherit)
 				assert.Equal(t, []string{"safe_outputs"}, managed.Needs)
-				var runner map[string]any
-				require.NoError(t, yaml.Unmarshal([]byte(job.RunsOn), &runner))
+				runner := map[string]any{"runs-on": job.RunsOn}
 				require.NoError(t, validateSelfHostedRunners(map[string]any{
 					"jobs": map[string]any{name: runner},
 				}))
@@ -270,7 +269,6 @@ Analyze the repository using ${{ needs.prepare.outputs.value }}.
 			t.Setenv(compilerenv.RequireSelfHostedRunners, strconv.FormatBool(policy == "env"))
 			c := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 			c.dryRun = true
-			c.repoConfigLoaded = true
 			c.repoConfig = &RepoConfig{}
 			switch policy {
 			case "flag":

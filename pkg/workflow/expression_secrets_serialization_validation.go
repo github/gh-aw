@@ -28,6 +28,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 var expressionSecretsSerializationLog = logger.New("workflow:expression_secrets_serialization_validation")
@@ -165,7 +166,7 @@ func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string 
 		}
 		return found
 	}
-	return findFrontmatterSecretsSerializationExpressions(parseRunsOnSnippetValue(workflowData.RunsOn))
+	return findFrontmatterSecretsSerializationExpressions(workflowData.RunsOn)
 }
 
 // validateSecretsSerializationExpressions scans markdown content and frontmatter
@@ -178,11 +179,10 @@ func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string 
 //
 // In strict mode this returns an error; in non-strict mode it emits a warning to
 // stderr and increments the compiler warning count.
-func (c *compilation) validateSecretsSerializationExpressions(workflowData *WorkflowData) error {
-	effectiveStrict := c.settings.workflowStrict(workflowData)
+func validateSecretsSerializationExpressions(report *diagnostics.Reporter, strict, effectiveStrict bool, workflowData *WorkflowData) error {
 	expressionSecretsSerializationLog.Printf(
 		"Validating secrets serialization expressions (strictMode=%t, effectiveStrictMode=%t)",
-		c.settings.effectiveStrictMode(),
+		strict,
 		effectiveStrict,
 	)
 
@@ -193,7 +193,7 @@ func (c *compilation) validateSecretsSerializationExpressions(workflowData *Work
 	allFound := findSecretsSerializationExpressions(workflowData.Prompt.MarkdownContent + "\n" + workflowData.Prompt.PromptMarkdown)
 	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(frontmatter)...)
 	allFound = append(allFound, runsOnSecretsSerializationExpressions(workflowData)...)
-	allFound = append(allFound, observabilitySecretsSerializationExpressions(workflowData)...)
+	allFound = append(allFound, observabilitySecretsSerializationExpressions(workflowData.Observability)...)
 
 	if len(allFound) == 0 {
 		expressionSecretsSerializationLog.Printf("No secrets serialization expressions found")
@@ -216,6 +216,6 @@ func (c *compilation) validateSecretsSerializationExpressions(workflowData *Work
 		return fmt.Errorf("strict mode: %s", msg)
 	}
 
-	c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
+	report.Warning(console.FormatWarningMessage(msg))
 	return nil
 }

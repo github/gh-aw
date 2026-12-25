@@ -3,8 +3,7 @@ package workflow
 import "strconv"
 
 // resolveEngineCooldownDays applies the compiler-managed engine installation policy.
-func resolveEngineCooldownDays(input engineInput) int {
-	data := engineSettings(input)
+func resolveEngineCooldownDays(data *EngineRun) int {
 	if data == nil {
 		return npmDefaultCooldownDays
 	}

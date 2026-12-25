@@ -56,16 +56,14 @@ const (
 
 // isModelRoutingDynamic reports whether the activation job chooses routing and
 // its mode from the main agent's model expression.
-func isModelRoutingDynamic(input engineInput) bool {
-	data := engineSettings(input)
+func isModelRoutingDynamic(data *EngineRun) bool {
 	return isModelRoutingEnabled(data) && data.EngineConfig().ModelRouting.Selector != ""
 }
 
-func (c *resolver) dynamicModelChoice(ctx *workflowBuildContext, choice modelChoice) modelChoice {
+func (c *resolver) dynamicModelChoice(ctx *workflowBuildContext, data *WorkflowData, choice modelChoice) modelChoice {
 	if !conditions.ContainsExpression(choice.model) {
 		return choice
 	}
-	data := ctx.workflowData
 	trial := choice
 	trial.routing = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: defaultModelRoutingMode, Selector: choice.model}
 	reason := dynamicModelRoutingIneligibility(data)
@@ -83,7 +81,7 @@ func (c *resolver) dynamicModelChoice(ctx *workflowBuildContext, choice modelCho
 // activationModelExpression returns the main agent's model expression as the
 // activation job evaluates it, since a job cannot read its own outputs via needs.
 func activationModelExpression(data *WorkflowData) string {
-	if isModelRoutingDynamic(data) {
+	if isModelRoutingDynamic(workflowEngineSettings(data)) {
 		return "${{ " + modelSelectorInActivation + " }}"
 	}
 	return RewriteActivationOutputsToLocalStepOutputs(data.Model, data.Experiments.Variants())

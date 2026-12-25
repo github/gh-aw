@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -40,16 +41,18 @@ type engineSetupResult struct {
 }
 
 type engineResolution struct {
-	*resolver
+	buildSettings
 	engines engineBinding
+	report  *diagnostics.Reporter
+	pins    actionPinServices
 }
 
 func (c *resolver) newEngineResolution() engineResolution {
-	return engineResolution{resolver: c, engines: c.newEngineBinding()}
+	return c.engineResolutionFor(c.engineCatalog.newEngineBinding(c.buildSettings))
 }
 
-func (c engineResolution) enginePins() actionPinServices {
-	return c.pinServicesFor(c.engines)
+func (c *resolver) engineResolutionFor(engines engineBinding) engineResolution {
+	return engineResolution{buildSettings: c.buildSettings, engines: engines, report: &c.report, pins: c.pinServicesFor(engines)}
 }
 
 // setupEngineAndImports configures the AI engine, processes imports, and validates network/sandbox settings.
@@ -60,18 +63,19 @@ func (c engineResolution) enginePins() actionPinServices {
 // - Sandbox configuration
 // - Strict mode validations
 func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, cleanPath string, content []byte, markdownDir string) (*engineSetupResult, error) {
-	return c.newEngineResolution().setupEngineAndImportsWithConnectors(result, cleanPath, content, markdownDir, nil)
+	return c.setupEngineAndImportsWithConnectors(result, cleanPath, content, markdownDir, nil)
 }
 
-func (c engineResolution) setupEngineAndImportsWithConnectors(
+func (r *resolver) setupEngineAndImportsWithConnectors(
 	result *parser.FrontmatterResult,
 	cleanPath string,
 	content []byte,
 	markdownDir string,
 	connectorConfigs map[string]*WorkflowConnector,
 ) (*engineSetupResult, error) {
+	c := r.newEngineResolution()
 	orchestratorEngineLog.Printf("Setting up engine and processing imports")
-	mainStrict, mainFeatures := c.resolveEngineStagePolicy(result.Frontmatter)
+	mainStrict, mainFeatures := r.resolveEngineStagePolicy(result.Frontmatter)
 	mainModelPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
 	mainBudgets, err := decodeMainBudgets(result.Frontmatter)
 	if err != nil {
@@ -90,21 +94,23 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if err := c.runStrictFrontmatterValidations(result.Frontmatter, &preMergeNetwork, mainEngine, mainStrict, mainFeatures); err != nil {
 		return nil, err
 	}
-	engineSetting, engineConfig = c.applyEngineOverride(engineSetting, engineConfig)
+	engineSetting, engineConfig = applyEngineOverride(c.report, c.engineOverride, engineSetting, engineConfig)
 	engineSetting, engineConfig, selectsEngine := c.injectBuiltinEngineImportIfNeeded(result.Frontmatter, mainEngine.IsStringForm, mainEngine.SelectsEngine, engineSetting, engineConfig)
 	if err := c.validateEarlyEngineSetting(result.Frontmatter, engineSetting, engineConfig); err != nil {
-		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
+		return nil, formatUnknownEngineError(result, cleanPath, content, err)
 	}
-	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, engineSetting, mainNetwork, mainStrict)
+	cache := r.getSharedImportCache()
+	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, cache, mainNetwork, mainStrict)
 	if err != nil {
 		return nil, err
 	}
-	sandboxSlice, err := c.resolveSandbox(result.Frontmatter, importsResult)
+	sandboxSlice, err := resolveSandbox(result.Frontmatter, importsResult)
 	if err != nil {
 		return nil, err
 	}
 	importedSummary := extractImportedEngineSummary(importsResult.Frontmatters)
 	engineSetting, engineConfig, model, importedEngineDefinitions, err := c.resolveEngineFromIncludesAndImports(
+		cache,
 		result,
 		markdownDir,
 		importedSummary.engines,
@@ -127,8 +133,8 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if engineConfig != nil {
 		engineMaxTurns = engineConfig.DeprecatedMaxTurns
 	}
-	budgetsSlice := c.resolveBudgets(mainBudgets, importsResult, engineMaxTurns)
-	engineConfig, model = c.applyEngineImportDefaults(engineImportDefaultsOptions{
+	budgetsSlice := resolveBudgets(mainBudgets, importsResult, engineMaxTurns)
+	engineConfig, model = applyEngineImportDefaults(engineImportDefaultsOptions{
 		engineConfig:              engineConfig,
 		model:                     model,
 		engineSetting:             engineSetting,
@@ -143,7 +149,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	}
 	agenticEngine, err := c.resolveEngineRuntimeConfig(engineSetting, engineConfig, budgetsSlice)
 	if err != nil {
-		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
+		return nil, formatUnknownEngineError(result, cleanPath, content, err)
 	}
 	if agenticEngine.GetCapabilities().MaxTurns {
 		budgetsSlice = budgetsSlice.WithDefaultMaxTurns(compilerenv.ResolveDefaultMaxTurns(""))
@@ -154,11 +160,11 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	networkSlice, sandboxSlice, err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
+	networkSlice, sandboxSlice, err := runPostEngineValidations(c.report, result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
 	if err != nil {
 		return nil, err
 	}
-	c.emitGeminiDeprecationNotice(agenticEngine)
+	emitGeminiDeprecationNotice(c.report, c.batchMode, c.quiet, agenticEngine)
 	return &engineSetupResult{
 		engines:             c.engines,
 		engineSetting:       engineSetting,
@@ -181,7 +187,7 @@ func (c engineResolution) decodeAndValidateMainEngine(
 	mainModelPolicy modelpolicy.Config,
 	connectorConfigs map[string]*WorkflowConnector,
 ) (engineconfig.Declaration, error) {
-	decoded := c.decodeMainEngine(frontmatter, mainModelPolicy.Model)
+	decoded := decodeMainEngine(frontmatter, mainModelPolicy.Model)
 	if err := applyWorkflowConnectorInference(&decoded, frontmatter["env"], mainModelPolicy, connectorConfigs); err != nil {
 		return engineconfig.Declaration{}, err
 	}
@@ -194,7 +200,7 @@ func (c engineResolution) decodeAndValidateMainEngine(
 	return decoded, nil
 }
 
-func (c *resolver) formatUnknownEngineError(result *parser.FrontmatterResult, cleanPath string, content []byte, err error) error {
+func formatUnknownEngineError(result *parser.FrontmatterResult, cleanPath string, content []byte, err error) error {
 	var unknownErr *unknownEngineError
 	if !errors.As(err, &unknownErr) {
 		return err
@@ -207,14 +213,14 @@ func (c *resolver) formatUnknownEngineError(result *parser.FrontmatterResult, cl
 	return formatCompilerErrorWithContext(cleanPath, line, column, "error", err.Error(), err, readSourceContextLines(content, line))
 }
 
-func (c *resolver) emitGeminiDeprecationNotice(engine CodingAgentEngine) {
+func emitGeminiDeprecationNotice(report *diagnostics.Reporter, batchMode, quiet bool, engine CodingAgentEngine) {
 	if engine.GetID() != string(constants.GeminiEngine) {
 		return
 	}
-	if c.batchMode {
-		c.report.FeatureUsage["gemini deprecation"]++
-	} else if !c.quiet {
-		c.emitDiagnostic(console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
+	if batchMode {
+		report.FeatureUsage["gemini deprecation"]++
+	} else if !quiet {
+		report.Notice(console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
 	}
 }
 
@@ -267,24 +273,24 @@ func (c engineBinding) validateAndRegisterInlineEngineConfig(engineConfig *Engin
 
 func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine engineconfig.Declaration, strict bool, features map[string]any) error {
 	orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", strict)
-	if err := c.validateStrictMode(strict, frontmatter, networkPermissions, features); err != nil {
+	if err := validateStrictMode(c.failFast, strict, frontmatter, networkPermissions, features); err != nil {
 		orchestratorEngineLog.Printf("Strict mode validation failed: %v", err)
 		return err
 	}
 	return c.validateEarlyEnvSecretsForEngine(strict, frontmatter, mainEngine)
 }
 
-func (c *resolver) applyEngineOverride(engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig) {
-	if c.engineOverride == "" {
+func applyEngineOverride(report *diagnostics.Reporter, engineOverride string, engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig) {
+	if engineOverride == "" {
 		return engineSetting, engineConfig
 	}
-	if engineSetting != "" && engineSetting != c.engineOverride {
-		c.emitCountedWarning(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
+	if engineSetting != "" && engineSetting != engineOverride {
+		report.Warning(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", engineOverride, engineSetting)))
 	}
 	if engineConfig != nil {
-		engineConfig.ID = c.engineOverride
+		engineConfig.ID = engineOverride
 	}
-	return c.engineOverride, engineConfig
+	return engineOverride, engineConfig
 }
 
 func (c engineResolution) injectBuiltinEngineImportIfNeeded(frontmatter map[string]any, isStringForm, selectsEngine bool, engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig, bool) {
@@ -304,17 +310,16 @@ func (c engineResolution) injectBuiltinEngineImportIfNeeded(frontmatter map[stri
 	return "", nil, false
 }
 
-func (c *resolver) processEngineImportsAndMerge(
+func (c engineResolution) processEngineImportsAndMerge(
 	result *parser.FrontmatterResult,
 	cleanPath string,
 	content []byte,
 	markdownDir string,
-	engineSetting string,
+	importCache *parser.ImportCache,
 	mainNetwork network.Config,
 	strict bool,
 ) (*parser.ImportsResult, network.Config, error) {
 	orchestratorEngineLog.Printf("Processing imports from frontmatter")
-	importCache := c.getSharedImportCache()
 	importsResult, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, markdownDir, importCache, cleanPath, string(content))
 	if err != nil {
 		orchestratorEngineLog.Printf("Import processing failed: %v", err)
@@ -324,19 +329,19 @@ func (c *resolver) processEngineImportsAndMerge(
 		}
 		return nil, network.Config{}, err
 	}
-	if err := scanImportedMarkdownFiles(c.sink(), importsResult.ImportedFiles, markdownDir, importCache); err != nil {
+	if err := scanImportedMarkdownFiles(diagnosticSink(c.report.Sink), importsResult.ImportedFiles, markdownDir, importCache); err != nil {
 		return nil, network.Config{}, err
 	}
-	resolvedNetwork, err := c.resolveNetwork(strict, mainNetwork, importsResult)
+	resolvedNetwork, err := resolveNetwork(c.failFast, strict, mainNetwork, importsResult)
 	if err != nil {
 		orchestratorEngineLog.Printf("Network permissions resolution failed: %v", err)
 		return nil, network.Config{}, err
 	}
-	if err := c.validateImportedPermissions(result.Frontmatter, importsResult.Frontmatters); err != nil {
+	if err := validateImportedPermissions(result.Frontmatter, importsResult.Frontmatters); err != nil {
 		orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
 		return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
 	}
-	if err := c.validateAgentSteps(strict, result.Frontmatter, importsResult); err != nil {
+	if err := validateAgentSteps(c.report, strict, result.Frontmatter, importsResult); err != nil {
 		return nil, network.Config{}, err
 	}
 	return importsResult, resolvedNetwork, nil
@@ -375,6 +380,7 @@ func scanImportedMarkdownFiles(sink diagnosticSink, importedFiles []string, mark
 }
 
 func (c engineResolution) resolveEngineFromIncludesAndImports(
+	cache *parser.ImportCache,
 	result *parser.FrontmatterResult,
 	markdownDir string,
 	importedEngines []string,
@@ -385,7 +391,7 @@ func (c engineResolution) resolveEngineFromIncludesAndImports(
 	model string,
 ) (string, *EngineConfig, string, []string, error) {
 	orchestratorEngineLog.Printf("Expanding includes for engine configurations")
-	includedEngines, err := parser.ExpandIncludesForEngines(result.Markdown, markdownDir, c.getSharedImportCache())
+	includedEngines, err := parser.ExpandIncludesForEngines(result.Markdown, markdownDir, cache)
 	if err != nil {
 		orchestratorEngineLog.Printf("Failed to expand includes for engines: %v", err)
 		return "", nil, "", nil, fmt.Errorf("failed to expand includes for engines: %w", err)
@@ -409,7 +415,7 @@ func (c engineResolution) resolveEngineFromIncludesAndImports(
 	if err != nil {
 		return "", nil, "", nil, err
 	}
-	engineConfig = c.mergeImportedModelRoutingConfigs(engineConfig, allEngines, mainDisablesModelRouting)
+	engineConfig = mergeImportedModelRoutingConfigs(engineConfig, allEngines, mainDisablesModelRouting)
 	if engineSetting == "" {
 		defaultEngine := c.engines.engineRegistry.GetDefaultEngine()
 		engineSetting = defaultEngine.GetID()
@@ -429,7 +435,7 @@ func (c engineResolution) resolveEngineFromIncludesAndImports(
 // wins over imported routing; an imported `false` applies only when no routing
 // object is configured, and is preserved as ModelRoutingDisabled rather than
 // collapsing into an absent setting.
-func (c *resolver) mergeImportedModelRoutingConfigs(engineConfig *EngineConfig, importedEngines []string, mainDisabled bool) *EngineConfig {
+func mergeImportedModelRoutingConfigs(engineConfig *EngineConfig, importedEngines []string, mainDisabled bool) *EngineConfig {
 	if engineConfig == nil {
 		return nil
 	}
@@ -446,7 +452,7 @@ func (c *resolver) mergeImportedModelRoutingConfigs(engineConfig *EngineConfig, 
 		}
 	}()
 	for _, engineJSON := range importedEngines {
-		importedConfig, _, err := c.extractEngineConfigFromJSON(engineJSON)
+		importedConfig, _, err := extractEngineConfigFromJSON(engineJSON)
 		if err != nil {
 			continue
 		}
@@ -507,7 +513,7 @@ func (c engineResolution) mergeImportedEngineConfig(
 		// the model from the imported engine config when the main workflow does not
 		// pin one, so that an engine.model pin in an import is not silently dropped.
 		if model == "" {
-			if _, extractedModel, extractErr := c.extractEngineConfigFromJSON(allEngines[0]); extractErr == nil && extractedModel != "" {
+			if _, extractedModel, extractErr := extractEngineConfigFromJSON(allEngines[0]); extractErr == nil && extractedModel != "" {
 				model = extractedModel
 				orchestratorEngineLog.Printf("Applied model from imported engine config: %s", model)
 			}
@@ -519,7 +525,7 @@ func (c engineResolution) mergeImportedEngineConfig(
 		allEngines = allEngines[:1]
 	}
 	for _, spec := range allEngines {
-		importedConfig, extractedModel, err := c.extractEngineConfigFromJSON(spec)
+		importedConfig, extractedModel, err := extractEngineConfigFromJSON(spec)
 		if err != nil {
 			return nil, "", fmt.Errorf("failed to extract engine config from included file: %w", err)
 		}
@@ -574,7 +580,7 @@ type engineImportDefaultsOptions struct {
 // It mutates the provided config when non-nil and returns the effective pointer.
 // Callers must always use the returned value because a new config may be allocated
 // when the input engineConfig is nil.
-func (c *resolver) applyEngineImportDefaults(opts engineImportDefaultsOptions) (*EngineConfig, string) {
+func applyEngineImportDefaults(opts engineImportDefaultsOptions) (*EngineConfig, string) {
 	engineConfig := opts.engineConfig
 	model := opts.model
 	if engineConfig == nil {
@@ -632,15 +638,16 @@ func (c engineResolution) resolveEngineRuntimeConfig(engineSetting string, engin
 	}
 	workflowLog.Printf("AI engine: %s (%s)", agenticEngine.GetDisplayName(), engineSetting)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
-		c.emitDiagnostic(console.FormatInfoMessageStderr("Using experimental engine: " + agenticEngine.GetDisplayName() + " (Gemini API key only; retain engine: gemini for WIF)"))
+		c.report.Notice(console.FormatInfoMessageStderr("Using experimental engine: " + agenticEngine.GetDisplayName() + " (Gemini API key only; retain engine: gemini for WIF)"))
 	} else if agenticEngine.IsExperimental() && c.verbose {
-		c.emitDiagnostic(console.FormatWarningMessage("Using experimental engine: " + agenticEngine.GetDisplayName()))
-		c.IncrementExperimentalWarningCount()
+		c.report.Notice(console.FormatWarningMessage("Using experimental engine: " + agenticEngine.GetDisplayName()))
+		c.report.IncrementExperimentalWarningCount()
 	}
 	return agenticEngine, nil
 }
 
-func (c *resolver) runPostEngineValidations(
+func runPostEngineValidations(
+	report *diagnostics.Reporter,
 	frontmatter map[string]any,
 	engineSetting string,
 	engineConfig *EngineConfig,
@@ -678,7 +685,7 @@ func (c *resolver) runPostEngineValidations(
 		return networkSlice, sandboxSlice, err
 	}
 	orchestratorEngineLog.Printf("Validating strict firewall (strict=%v)", strict)
-	if err := c.validateStrictFirewall(strict, engineSetting, &networkSlice, sandboxConfig); err != nil {
+	if err := validateStrictFirewall(strict, engineSetting, &networkSlice, sandboxConfig); err != nil {
 		orchestratorEngineLog.Printf("Strict firewall validation failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}
@@ -689,17 +696,12 @@ func (c *resolver) runPostEngineValidations(
 		return networkSlice, sandboxSlice, err
 	}
 	sandboxSlice = resolvedSandbox
-	if err := c.checkNetworkSupport(strict, agenticEngine, &networkSlice); err != nil {
+	if err := checkNetworkSupport(report, strict, agenticEngine, &networkSlice); err != nil {
 		orchestratorEngineLog.Printf("Network support check failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}
-	orchestratorEngineLog.Printf("Validating imported steps for agentic secrets (strict=%v)", strict)
-	if err := c.validateImportedStepsNoAgenticSecrets(engineConfig, engineSetting); err != nil {
-		orchestratorEngineLog.Printf("Imported steps validation failed: %v", err)
-		return networkSlice, sandboxSlice, err
-	}
 	orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", strict)
-	if err := c.validateCheckoutPersistCredentials(strict, frontmatter, importsResult); err != nil {
+	if err := validateCheckoutPersistCredentials(report, strict, frontmatter["steps"], importsResult); err != nil {
 		orchestratorEngineLog.Printf("Checkout persist-credentials validation failed: %v", err)
 		return networkSlice, sandboxSlice, err
 	}
@@ -714,8 +716,11 @@ func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, cfg Sandbo
 	return validateSessionCaptureRuntime(cfg, net)
 }
 
-func validateNativeSessionCapture(input engineInput) error {
-	return validateSessionCaptureRuntime(firewallSettings(input))
+func validateNativeSessionCapture(run *EngineRun) error {
+	if run == nil {
+		return validateSessionCaptureRuntime(SandboxConfig{}, network.Config{})
+	}
+	return validateSessionCaptureRuntime(run.Sandbox(), run.Network())
 }
 
 func validateSessionCaptureRuntime(cfg SandboxConfig, net network.Config) error {

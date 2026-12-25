@@ -30,12 +30,12 @@ func generateCloudHypervisorHostPreflightStep(data *EngineRun) actions.RunStep {
 }
 
 // Labels and runner groups do not always identify the actual runner at compile time.
-func generateMicroVMRunnerGuard(data engineInput) actions.Step {
+func generateMicroVMRunnerGuard(data *EngineRun) actions.Step {
 	var reason string
 	switch {
 	case hasCloudHypervisorEnclaves(data) && !canAttemptSelfHostedEnclaves(data):
 		reason = selfHostedEnclaveRequirement
-	case !isCloudHypervisorRuntime(data) && !isNVXRuntime(data):
+	case !isCloudHypervisorRuntime(getAgentConfig(data)) && !isNVXRuntime(getAgentConfig(data)):
 		return nil
 	case getAgentConfig(data).Command != "":
 		reason = "Remove sandbox.agent.command to use the verified AWF release on a self-hosted microVM runner."
@@ -68,13 +68,13 @@ func generateCloudHypervisorEnclaveArtifactsStep() actions.RunStep {
 }
 
 func appendCloudHypervisorSetupSteps(steps installation, workflowData *EngineRun) installation {
-	if !isCloudHypervisorRuntime(workflowData) && !hasCloudHypervisorEnclaves(workflowData) {
+	if !isCloudHypervisorRuntime(getAgentConfig(workflowData)) && !hasCloudHypervisorEnclaves(workflowData) {
 		return steps
 	}
 
 	steps = append(steps, installStep{typed: generateCloudHypervisorKVMAccessStep()})
 	steps = append(steps, installStep{typed: generateCloudHypervisorHostPreflightStep(workflowData)})
-	steps = append(steps, installStep{typed: generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData))})
+	steps = append(steps, installStep{typed: generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(getFirewallConfig(workflowData)))})
 	// Server VMs use the primary bundle and the pinned OCI image, not repository executor rootfs images.
 	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Enclaves().Server() == nil {
 		steps = append(steps, installStep{typed: generateCloudHypervisorEnclaveArtifactsStep()})
@@ -91,16 +91,14 @@ func generateAWFInstallationStepForWorkflow(version string, workflowData *Engine
 		privileged := *agentConfig
 		privileged.Runtime = AgentRuntimeCloudHypervisor
 		agentConfig = &privileged
-	} else if enclavesEnabled(workflowData) && !hasCloudHypervisorEnclaves(workflowData) && !isCloudHypervisorRuntime(workflowData) &&
+	} else if enclavesEnabled(workflowData) && !hasCloudHypervisorEnclaves(workflowData) && !isCloudHypervisorRuntime(getAgentConfig(workflowData)) &&
 		awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFDockerEnclaveSetupMinVersion) {
 		if helper := generateDockerEnclaveStorageHelperInstallStep(version, agentConfig); helper != nil {
 			steps = append(steps, installStep{kind: installAWF, typed: helper})
 		}
 	}
 	if binary := generateAWFInstallationStep(version, agentConfig); binary != nil {
-		step := engineScriptStep(binary)
-		step.kind = installAWF
-		steps = append(steps, step)
+		steps = append(steps, installStep{typed: binary, kind: installAWF})
 	}
 	return steps
 }

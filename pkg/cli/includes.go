@@ -166,19 +166,7 @@ func fetchAndSaveRemoteFrontmatterImportsWithOptions(ctx context.Context, conten
 		return nil
 	}
 	owner, repo := parts[0], parts[1]
-	ref := spec.Version
-	if ref == "" {
-		// Resolve the actual default branch of the source repo rather than assuming "main"
-		defaultBranch, err := getRepoDefaultBranch(ctx, spec.RepoSlug)
-		if err != nil {
-			remoteWorkflowLog.Printf("Failed to resolve default branch for %s, falling back to 'main': %v", spec.RepoSlug, err)
-			ref = "main"
-		} else {
-			ref = defaultBranch
-		}
-		// Persist the resolved default ref so other callers do not need to re-resolve it
-		spec.Version = ref
-	}
+	ref := resolveRemoteWorkflowRef(ctx, spec)
 
 	// workflowBaseDir is the directory of the top-level workflow in the source repo
 	// (e.g. ".github/workflows"). It serves as both the starting point for resolving

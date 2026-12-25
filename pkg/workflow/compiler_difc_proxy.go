@@ -74,12 +74,7 @@ var difcProxyLog = logger.New("workflow:difc_proxy")
 // (min-integrity is set) AND the DIFC proxy has not been explicitly disabled via
 // tools.github.integrity-proxy: false.
 // This is the base condition for DIFC proxy injection.
-func hasDIFCGuardsConfigured(data engineInput) bool {
-	run := engineSettings(data)
-	if run == nil {
-		return false
-	}
-	github := run.EffectiveTools().GitHub
+func hasDIFCGuardsConfigured(github *GitHubToolConfig) bool {
 	if github != nil && github.IntegrityProxy != nil && !*github.IntegrityProxy {
 		difcProxyLog.Print("integrity-proxy disabled via tools.github.integrity-proxy: false, skipping DIFC proxy injection")
 		return false
@@ -94,8 +89,8 @@ func hasDIFCGuardsConfigured(data engineInput) bool {
 //  2. There are pre-agent steps that may call the gh CLI (identified by GH_TOKEN use
 //     in custom steps, or by the presence of repo-memory configuration whose clone
 //     steps always set GH_TOKEN).
-func hasDIFCProxyNeeded(data engineInput, customSteps stepList) bool {
-	if !hasDIFCGuardsConfigured(data) {
+func hasDIFCProxyNeeded(github *GitHubToolConfig, customSteps stepList) bool {
+	if !hasDIFCGuardsConfigured(github) {
 		difcProxyLog.Print("No explicit guard policies configured, skipping DIFC proxy injection")
 		return false
 	}
@@ -136,7 +131,7 @@ func hasPreAgentStepsWithGHToken(customSteps stepList) bool {
 // endorser-min-integrity) are also included in the proxy policy.
 //
 // Returns an empty string if no guard policy fields are found.
-func getDIFCProxyPolicyJSON(githubTool map[string]any, data engineInput, gatewayConfig *sandbox.MCPConfig) string {
+func getDIFCProxyPolicyJSON(githubTool map[string]any, features map[string]any, gatewayConfig *sandbox.MCPConfig) string {
 	policy := make(map[string]any)
 
 	repos, hasRepos := githubGuardRepositoryScope(githubTool)
@@ -158,7 +153,7 @@ func getDIFCProxyPolicyJSON(githubTool map[string]any, data engineInput, gateway
 	}
 
 	// Inject reaction fields when the feature flag is enabled and MCPG supports it.
-	injectIntegrityReactionFields(policy, githubTool, data, gatewayConfig)
+	injectIntegrityReactionFields(policy, githubTool, features, gatewayConfig)
 
 	guardPolicy := map[string]any{
 		"allow-only": policy,
@@ -175,27 +170,26 @@ func getDIFCProxyPolicyJSON(githubTool map[string]any, data engineInput, gateway
 
 // resolveProxyContainerImage returns the pinned container image reference for the
 // DIFC/CLI proxy, using the same version fallback and pins as the MCP gateway.
-func resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data engineInput) string {
-	return resolveProxyContainerImageWithPins(gatewayConfig, data, actionPinServices{})
+func resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data *WorkflowData) string {
+	return resolveProxyContainerImageWithPins(gatewayConfig, workflowEngineSettings(data), actionPinServices{})
 }
 
-func resolveProxyContainerImageWithPins(gatewayConfig *sandbox.MCPConfig, data engineInput, pins actionPinServices) string {
+func resolveProxyContainerImageWithPins(gatewayConfig *sandbox.MCPConfig, data *EngineRun, pins actionPinServices) string {
 	version := gatewayConfig.Version
 	if version == "" {
-		version = effectiveMCPGatewayVersion(data)
+		version = runMCPGatewayVersion(data)
 	}
 	return resolveContainerImageWithPins(gatewayConfig.Container+":"+version, data, pins)
 }
 
-func startProxyStep(pins actionPinServices, data engineInput, kind string, appToken bool) actions.RunStep {
-	run := pins.settings(data)
+func startProxyStep(pins actionPinServices, run *EngineRun, kind string, appToken bool) actions.RunStep {
 	github := run.EffectiveTools().GitHub.ToMap()
 	gateway := sandboxWithGatewayDefaults(run).MCP
 	policy := getDIFCProxyPolicyJSON
 	if kind == "CLI" {
 		policy = buildCLIProxyPolicyJSON
 	}
-	value := policy(github, run, gateway)
+	value := policy(github, run.Features(), gateway)
 	if value == "" {
 		return actions.RunStep{}
 	}
@@ -219,8 +213,8 @@ func startProxyStep(pins actionPinServices, data engineInput, kind string, appTo
 	return step
 }
 
-func startDIFCProxySteps(pins actionPinServices, data engineInput, customSteps stepList) []actions.Step {
-	if !hasDIFCProxyNeeded(data, customSteps) {
+func startDIFCProxySteps(pins actionPinServices, data *EngineRun, customSteps stepList) []actions.Step {
+	if !hasDIFCProxyNeeded(data.EffectiveTools().GitHub, customSteps) {
 		return nil
 	}
 	step := startProxyStep(pins, data, "DIFC", false)
@@ -310,10 +304,12 @@ func stopProxyStep(kind string) actions.RunStep {
 //
 // The cli-proxy feature is implicitly enabled when integrity-reactions is enabled,
 // because reaction-based integrity decisions require the proxy to identify reaction authors.
-func isCliProxyNeeded(input engineInput) bool {
-	data := engineSettings(input)
-	cliProxyEnabled := isGitHubCLIModeEnabled(data)
-	integrityReactionsEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data)
+func isCliProxyNeeded(data *EngineRun) bool {
+	if data == nil {
+		return false
+	}
+	cliProxyEnabled := isGitHubCLIModeEnabled(data.EffectiveTools())
+	integrityReactionsEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data.Features())
 
 	if !cliProxyEnabled && !integrityReactionsEnabled {
 		return false
@@ -349,8 +345,8 @@ const defaultMinIntegrityStepOutputTemplate = "${{ steps.determine-automatic-loc
 
 // buildCLIProxyPolicyJSON applies runtime defaults for any guard-policy fields omitted
 // in workflow frontmatter while preserving explicitly configured fields.
-func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data engineInput, gatewayConfig *sandbox.MCPConfig) string {
-	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, gatewayConfig)
+func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, features map[string]any, gatewayConfig *sandbox.MCPConfig) string {
+	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, features, gatewayConfig)
 	if policyJSON == "" {
 		return defaultCliProxyPolicyJSONTemplate
 	}
@@ -387,10 +383,10 @@ func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data engineInput, 
 
 // difcProxyLogPaths returns the artifact paths for DIFC proxy logs.
 // Returns an empty slice when no DIFC proxy is needed or configured.
-func difcProxyLogPaths(data engineInput) []string {
+func difcProxyLogPaths(github *GitHubToolConfig) []string {
 	// Return proxy-logs path if proxy is needed in either the main job or the indexing job.
 	// hasDIFCGuardsConfigured covers the indexing job case (guard policies alone are sufficient).
-	if !hasDIFCGuardsConfigured(data) {
+	if !hasDIFCGuardsConfigured(github) {
 		return nil
 	}
 	// proxy-logs/ contains TLS certs and container stderr from the proxy.

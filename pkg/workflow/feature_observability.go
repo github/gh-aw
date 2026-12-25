@@ -67,21 +67,12 @@ func decodeImportedObservability(section any) (observability.Config, error) {
 	return observability.Decode(obs)
 }
 
-// resolvedObservability returns the resolved observability slice, or the zero
-// value when workflowData is nil or observability has not been resolved.
-func resolvedObservability(data *WorkflowData) observability.Resolved {
-	if data == nil {
-		return observability.Resolved{}
-	}
-	return data.Observability
+func requiresOTLPUserIDTokenPermission(telemetry observability.Resolved) bool {
+	return telemetry.RequiresUserIDTokenPermission()
 }
 
-func requiresOTLPUserIDTokenPermission(data *WorkflowData) bool {
-	return resolvedObservability(data).RequiresUserIDTokenPermission()
-}
-
-func observabilitySecretsSerializationExpressions(workflowData *WorkflowData) []string {
-	resolved := resolvedObservability(workflowData)
+func observabilitySecretsSerializationExpressions(telemetry observability.Resolved) []string {
+	resolved := telemetry
 	if resolved.IsSuppressed() || resolved.IsDisabled() {
 		return nil
 	}
@@ -203,7 +194,7 @@ func isOTLPLocalTelemetryEnabled(data *WorkflowData) bool {
 	if data == nil || data.Observability.IsSuppressed() {
 		return false
 	}
-	return isOTLPEnabled(data) || resolvedObservability(data).IsDisabled()
+	return isOTLPEnabled(data) || data.Observability.IsDisabled()
 }
 
 func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndpoint {
@@ -283,16 +274,16 @@ func generateOTLPAttributesMaskStep() actions.RunStep {
 	return actions.RunStep{StepOptions: actions.StepOptions{Name: "Mask OTLP custom attribute values"}, Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/mask_otlp_attributes.sh\""}
 }
 
-func validateOTLPResourceAttributes(workflowData *WorkflowData) error {
-	return resolvedObservability(workflowData).ValidateResourceAttributes()
+func validateOTLPResourceAttributes(telemetry observability.Resolved) error {
+	return telemetry.ValidateResourceAttributes()
 }
 
-func validateOTLPWorkloadIdentity(workflowData *WorkflowData) error {
-	return resolvedObservability(workflowData).ValidateWorkloadIdentity()
+func validateOTLPWorkloadIdentity(telemetry observability.Resolved) error {
+	return telemetry.ValidateWorkloadIdentity()
 }
 
-func validateOTLPMetricsURLs(data *WorkflowData) error {
-	return resolvedObservability(data).ValidateMetricsURLs()
+func validateOTLPMetricsURLs(telemetry observability.Resolved) error {
+	return telemetry.ValidateMetricsURLs()
 }
 
 func observabilityNetwork(network NetworkPermissions, resolved observability.Resolved) NetworkPermissions {
@@ -307,8 +298,8 @@ func observabilityNetwork(network NetworkPermissions, resolved observability.Res
 }
 
 func resolveOTLPConfig(data *WorkflowData) (model.WorkflowEnv, NetworkPermissions) {
-	resolved := resolvedObservability(data)
-	defaults := otlpEnvDefaults(data.WorkflowID, data.DisplayName, ResolveEngineID(data), resolved)
+	resolved := data.Observability
+	defaults := otlpEnvDefaults(data.WorkflowID, data.DisplayName, engineConfigID(data.Engine), resolved)
 	if len(defaults) == 0 {
 		return data.Env, data.Network
 	}

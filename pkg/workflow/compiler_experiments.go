@@ -295,7 +295,7 @@ func experimentArtifactUploadName(prefix, sanitizedID string) string {
 // An empty sanitizedID falls back to the base name for defensive compatibility; in practice
 // the compiler always sets a non-empty WorkflowID before this function is called.
 func experimentArtifactDownloadName(data *WorkflowData) string {
-	return experimentArtifactUploadName(artifactPrefixExprForDownstreamJob(data), SanitizeWorkflowIDForCacheKey(data.WorkflowID))
+	return experimentArtifactUploadName(artifactPrefixExprForDownstreamJob(data.Triggers.YAML), SanitizeWorkflowIDForCacheKey(data.WorkflowID))
 }
 
 // usageExperimentArtifactName returns the experiment artifact name the conclusion job downloads
@@ -338,7 +338,7 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 	return buildPushExperimentsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), experimentArtifactDownloadName(data), experimentsBranchName(data.WorkflowID)), nil
 }
 
-func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, artifact, branch string) *Job {
+func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn any, artifact, branch string) *Job {
 	setup.slots = append(setup.slots, generatedAt(0, mergedArtifactDownload("Download experiment artifact", artifact, experimentsCacheDir, refs.StrictPin("actions/download-artifact"))))
 	setup.slots = append(setup.slots, generatedAt(0, buildPushExperimentsStateScriptStep(refs, branch)))
 	job := &Job{

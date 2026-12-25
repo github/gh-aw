@@ -487,7 +487,7 @@ func workQueueEnterpriseSnapshot(t *testing.T, resource protocol.Resource) ([]by
 
 func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}}
-	if !strings.Contains(strings.Join(gatewaySetupServers(data).names, ","), "work-queue") {
+	if !strings.Contains(strings.Join(gatewaySetupServers(workflowEngineSettings(data)).names, ","), "work-queue") {
 		t.Fatal("expected the enabled queue tool to register an MCP server")
 	}
 
@@ -535,7 +535,7 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 }
 
 func TestRenderSafeOutputsMCP_JSON_Copilot(t *testing.T) {
-	pinnedGhAwNodeImage := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, nil)
+	pinnedGhAwNodeImage := resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{})
 	renderer := NewMCPConfigRenderer(MCPRendererOptions{
 		IncludeCopilotFields: true,
 		InlineArgs:           true,
@@ -603,7 +603,7 @@ func TestRenderSafeOutputsMCP_JSON_Copilot(t *testing.T) {
 }
 
 func TestRenderSafeOutputsMCP_JSON_Claude(t *testing.T) {
-	pinnedGhAwNodeImage := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, nil)
+	pinnedGhAwNodeImage := resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{})
 	renderer := NewMCPConfigRenderer(MCPRendererOptions{
 		IncludeCopilotFields: false,
 		InlineArgs:           false,
@@ -646,7 +646,7 @@ func TestRenderSafeOutputsMCP_JSON_Claude(t *testing.T) {
 }
 
 func TestRenderSafeOutputsMCP_TOML(t *testing.T) {
-	pinnedGhAwNodeImage := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, nil)
+	pinnedGhAwNodeImage := resolveContainerImageWithPins(constants.DefaultGhAwNodeImage, nil, actionPinServices{})
 	renderer := NewMCPConfigRenderer(MCPRendererOptions{
 		IncludeCopilotFields: false,
 		InlineArgs:           false,

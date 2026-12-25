@@ -57,34 +57,34 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 			data := &WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}}
 			for _, pin := range []string{"v0.29.25", "latest", "v0.29.26-rc.1"} {
 				data.Sandbox.Agent.Version = pin
-				step := renderedSharedStep(generateMicroVMRunnerGuard(data))
+				step := renderedSharedStep(generateMicroVMRunnerGuard(workflowEngineSettings(data)))
 				assert.Contains(t, step, "if: runner.environment != 'github-hosted'", pin)
 				assert.Contains(t, step, "v0.29.26 or newer", pin)
 				assert.Contains(t, step, "exit 1", pin)
 			}
 			data.Sandbox.Agent.Version = "v0.29.26"
-			assert.Empty(t, generateMicroVMRunnerGuard(data))
+			assert.Empty(t, generateMicroVMRunnerGuard(workflowEngineSettings(data)))
 		})
 	}
 	enclave := cloudHypervisorEnclaveWorkflowData(true, false)
 	enclave.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
-	enclave.RunsOn = "runs-on: self-hosted"
+	enclave.RunsOn = "self-hosted"
 	for _, pin := range []string{"v0.29.26", "v0.29.29", "v0.29.30", "latest", "v0.30.0-rc.1"} {
 		enclave.Sandbox.Agent.Version = pin
 		err := validateCloudHypervisorEnclaves(enclave)
 		require.ErrorContains(t, err, "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor")
 		require.ErrorContains(t, err, "newer than v0.29.30")
-		guard := renderedSharedStep(generateMicroVMRunnerGuard(enclave))
+		guard := renderedSharedStep(generateMicroVMRunnerGuard(workflowEngineSettings(enclave)))
 		assert.Contains(t, guard, "if: runner.environment != 'github-hosted'")
 		assert.Contains(t, guard, "exit 1")
 		assert.Contains(t, guard, selfHostedEnclaveRequirement)
 	}
 	enclave.Sandbox.Agent.Version = "v0.30.0"
 	require.NoError(t, validateCloudHypervisorEnclaves(enclave))
-	assert.Empty(t, generateMicroVMRunnerGuard(enclave))
+	assert.Empty(t, generateMicroVMRunnerGuard(workflowEngineSettings(enclave)))
 	enclave.Sandbox.Agent.Command = "custom-awf"
 	require.ErrorContains(t, validateCloudHypervisorEnclaves(enclave), "sandbox.agent.command")
-	assert.Contains(t, renderedSharedStep(generateMicroVMRunnerGuard(enclave)), "exit 1")
+	assert.Contains(t, renderedSharedStep(generateMicroVMRunnerGuard(workflowEngineSettings(enclave))), "exit 1")
 }
 
 func TestCloudHypervisorEnclaveInstallerPreservesChecksums(t *testing.T) {
@@ -574,7 +574,7 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 		AllowedDomains: "github.com",
 		Run: NewMainEngineRun(&WorkflowData{
 			Engine:         &EngineConfig{ID: "copilot"},
-			TimeoutMinutes: "timeout-minutes: 60",
+			TimeoutMinutes: "60",
 			Tools:          NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
@@ -797,8 +797,8 @@ sandbox:
 
 func TestIsCloudHypervisorRuntime(t *testing.T) {
 	assert.False(t, isCloudHypervisorRuntime(nil))
-	assert.False(t, isCloudHypervisorRuntime(&WorkflowData{}))
-	assert.True(t, isCloudHypervisorRuntime(&WorkflowData{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}}}))
+	assert.False(t, isCloudHypervisorRuntime(&AgentSandboxConfig{}))
+	assert.True(t, isCloudHypervisorRuntime(&AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}))
 }
 
 func TestCloudHypervisorShellScriptContent(t *testing.T) {

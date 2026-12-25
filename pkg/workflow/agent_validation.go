@@ -143,15 +143,15 @@ func validateMaxTurnsConfig(budgetsCfg budgets.Config, engine CodingAgentEngine)
 
 // emitContextWindowSupportWarning warns when the resolved engine configuration,
 // including imported engine settings, sets context-window for an unsupported engine.
-func emitContextWindowSupportWarning(report *diagnostics.Reporter, engines engineBinding, workflowData *WorkflowData) {
-	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.ContextWindow == 0 {
+func emitContextWindowSupportWarning(report *diagnostics.Reporter, engines engineBinding, config *EngineConfig) {
+	if config == nil || config.ContextWindow == 0 {
 		return
 	}
-	engine, err := engines.getAgenticEngine(ResolveEngineID(workflowData))
+	engine, err := engines.getAgenticEngine(config.ID)
 	if err != nil {
 		return
 	}
-	validateContextWindowSupport(report, workflowData.Engine, engine)
+	validateContextWindowSupport(report, config, engine)
 }
 
 // validateContextWindowSupport warns when context-window is used with an engine that cannot consume it.
@@ -295,7 +295,7 @@ func (c *resolver) validateWebSearchSupport(tools *Tools, engine CodingAgentEngi
 	// web-search is specified, check if the engine supports it
 	if !engine.GetCapabilities().WebSearch {
 		agentValidationLog.Printf("Engine %s does not natively support web-search tool, emitting warning", engine.GetID())
-		c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support the web-search tool. See https://github.github.com/gh-aw/guides/web-search/ for alternatives.", engine.GetID())))
+		c.report.Warning(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support the web-search tool. See https://github.github.com/gh-aw/guides/web-search/ for alternatives.", engine.GetID())))
 	}
 }
 
@@ -311,7 +311,7 @@ func (c *resolver) validateBareModeSupport(engineConfig *EngineConfig, engine Co
 
 	if !engine.GetCapabilities().BareMode {
 		agentValidationLog.Printf("Engine %s does not support bare mode, emitting warning", engine.GetID())
-		c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support bare mode (engine.bare: true). Bare mode is only supported for the 'copilot' and 'claude' engines. The setting will be ignored.", engine.GetID())))
+		c.report.Warning(console.FormatWarningMessageStderr(fmt.Sprintf("Engine '%s' does not support bare mode (engine.bare: true). Bare mode is only supported for the 'copilot' and 'claude' engines. The setting will be ignored.", engine.GetID())))
 	}
 }
 

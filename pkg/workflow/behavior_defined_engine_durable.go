@@ -12,40 +12,47 @@ func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logF
 	return publicDurablePlan(e.getDurableExecutionPlan(NewMainEngineRun(data), logFile, actionPinServices{}, nil))
 }
 
-func (e *BehaviorDefinedEngine) getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
+func (e *BehaviorDefinedEngine) durableInputs(run *EngineRun, pins actionPinServices) (*BehaviorDefinedEngine, *preparedDurablePlan, error) {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Durable == nil {
-		_, err := e.BaseEngine.GetDurableExecutionPlan(nil, logFile)
-		return nil, err
+		_, err := e.BaseEngine.GetDurableExecutionPlan(nil, "")
+		return nil, nil, err
 	}
 	engine, durable, err := e.durableExecutionEngine(run)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	files, err := resolveDurableFilePaths(durable.Files, engine.definition.Behaviors.Execution.Env["GH_AW_DURABLE_CHECKPOINT"])
 	if err != nil {
-		return nil, fmt.Errorf("engine %q behaviors.durable.files: %w", e.GetID(), err)
+		return nil, nil, fmt.Errorf("engine %q behaviors.durable.files: %w", e.GetID(), err)
 	}
 	plan := &preparedDurablePlan{DurableExecutionPlan: &DurableExecutionPlan{Files: files}}
-	launch := engine.prepareExecution(run, logFile, pins)
 	for _, dependency := range durable.Installation {
 		if dependency.PackageManager != "npm" || !durableDependencyVersion.MatchString(dependency.Version) ||
 			dependency.PackageName == "" || dependency.VerifyCommand == "" {
-			return nil, fmt.Errorf("engine %q behaviors.durable.installation requires npm dependencies with a literal pinned version, package-name and verify-command", e.GetID())
+			return nil, nil, fmt.Errorf("engine %q behaviors.durable.installation requires npm dependencies with a literal pinned version, package-name and verify-command", e.GetID())
 		}
 		if err := validateNpmPackageName(dependency.PackageName); err != nil {
-			return nil, fmt.Errorf("engine %q durable dependency: %w", e.GetID(), err)
+			return nil, nil, fmt.Errorf("engine %q durable dependency: %w", e.GetID(), err)
 		}
 		depData := run.WithVersion(dependency.Version)
 		depDefinition := deepCopyEngineDefinition(*engine.definition)
 		depDefinition.Behaviors.Installation = &dependency
 		depEngine, err := NewBehaviorDefinedEngine(&depDefinition)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		plan.installation = append(plan.installation, depEngine.getInstallationSteps(depData, pins)...)
 	}
-	plan.setup, plan.ExecutionSteps = launch.prepared(main)
+	return engine, plan, nil
+}
+
+func (e *BehaviorDefinedEngine) getDurableExecutionPlan(run *EngineRun, logFile string, pins actionPinServices, main *mainLaunch) (*preparedDurablePlan, error) {
+	engine, plan, err := e.durableInputs(run, pins)
+	if err != nil {
+		return nil, err
+	}
+	plan.setExecution(engine.prepareExecution(run, logFile, pins), main)
 	return plan, nil
 }
 

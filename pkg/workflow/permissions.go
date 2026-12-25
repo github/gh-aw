@@ -81,7 +81,6 @@ const (
 // hasCopilotRequestsWritePermission returns true when workflow permissions include
 // copilot-requests: write. This controls whether engines should use ${{ github.token }}
 // for Copilot authentication instead of requiring COPILOT_GITHUB_TOKEN.
-func hasCopilotRequestsWritePermission(input engineInput) bool {
-	workflowData := engineSettings(input)
+func hasCopilotRequestsWritePermission(workflowData *EngineRun) bool {
 	return workflowData != nil && workflowData.CopilotRequestsWrite()
 }

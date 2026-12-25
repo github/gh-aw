@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
 // Unit and integration fixtures exercise defaults from YAML-shaped inputs.
@@ -26,10 +26,10 @@ func (c *Compiler) applyDefaultTools(input map[string]any, outputs *SafeOutputsC
 func resolveTestDefaults(t *testing.T, data *WorkflowData) {
 	t.Helper()
 	d, err := applyDefaults(&workflowBuildContext{
-		workflowData: data,
-		frontmatter:  &parser.FrontmatterResult{},
-		engineSetup:  &engineSetupResult{importsResult: &parser.ImportsResult{}},
-	}, &triggerResult{summary: data.Triggers}, data.SafeOutputs)
+
+		frontmatter: &parser.FrontmatterResult{},
+		engineSetup: &engineSetupResult{importsResult: &parser.ImportsResult{}},
+	}, data, &triggerResult{summary: data.Triggers}, data.SafeOutputs)
 	require.NoError(t, err)
 	*data = *assembleWorkflow(*data, authoredChoice(data), &resolvedSections{steps: &resolvedAgentSteps{}, triggers: &triggerResult{summary: data.Triggers, condition: data.If}, defaults: d, env: data.Env, network: data.Network})
 }
@@ -84,9 +84,9 @@ func TestEffectiveToolProjections(t *testing.T) {
 	}
 	visible := data.EngineVisibleTools()
 	require.Equal(t, []string{"bash", "docs", "github", "web-fetch"}, slices.Sorted(maps.Keys(visible)))
-	require.Equal(t, []string{"docs", "github"}, getMCPCLIExcludeFromAgentConfig(data))
-	require.Equal(t, []any{"echo", "docs:*", "github:*"}, withMountedCLIShellCommandsInRestrictedBash(data)["bash"])
-	require.Equal(t, []string{"docs", "github"}, gatewaySetupServers(data).names)
+	require.Equal(t, []string{"docs", "github"}, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)))
+	require.Equal(t, []any{"echo", "docs:*", "github:*"}, withMountedCLIShellCommandsInRestrictedBash(workflowEngineSettings(data))["bash"])
+	require.Equal(t, []string{"docs", "github"}, gatewaySetupServers(workflowEngineSettings(data)).names)
 	require.Equal(t, []lockmanifest.MCPServer{
 		{Name: "docs", Tools: []string{"search"}},
 		{Name: "github", Tools: []string{"issue_read"}, ToolsSource: "allowed"},
@@ -117,7 +117,7 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 			if tc.dryRun {
 				data = compiler.standaloneSteps().dryRunWorkflowData(data)
 			}
-			setup := gatewaySetupServers(data)
+			setup := gatewaySetupServers(workflowEngineSettings(data))
 			inventory := manifestInventory(data)
 			declarations, _ := ManifestMCPDeclarations(data)
 			for _, tools := range []map[string]any{data.EngineVisibleTools(), setup.tools, declarations} {
@@ -163,8 +163,8 @@ func TestEffectiveGitHubGuardSettings(t *testing.T) {
 		want  string
 	}{
 		{"omitted", nil, ""},
-		{"scalar", githubRepositoryExpression, `'${{ github.repository }}'`},
-		{"list", []any{githubRepositoryExpression}, `'["${{ github.repository }}"]'`},
+		{"scalar", githubRepositoryExpression, githubRepositoryExpression},
+		{"list", []any{githubRepositoryExpression}, `["${{ github.repository }}"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			github := map[string]any{"min-integrity": "approved", "features": "", "version": "v1.7.0"}
@@ -177,11 +177,12 @@ func TestEffectiveGitHubGuardSettings(t *testing.T) {
 			data := &WorkflowData{Tools: tools}
 			require.Empty(t, getGitHubFeatures(data.Tools.ToMap()["github"].(map[string]any)))
 			var yaml strings.Builder
-			require.NoError(t, newJobBuilderCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data))
+			require.NoError(t, newJobBuilderCompiler().testLockdown(&yaml, data))
+			env := renderedStepEnvByID(t, yaml.String(), "determine-automatic-lockdown")
 			if tc.want == "" {
-				require.NotContains(t, yaml.String(), "GH_AW_GITHUB_REPOS:")
+				require.NotContains(t, env, "GH_AW_GITHUB_REPOS")
 			} else {
-				require.Contains(t, yaml.String(), "GH_AW_GITHUB_REPOS: "+tc.want+"\n")
+				require.Equal(t, tc.want, env["GH_AW_GITHUB_REPOS"])
 			}
 		})
 	}
@@ -252,8 +253,8 @@ Check tools.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowString(source, "servers.md")
 	require.NoError(t, err)
-	require.Contains(t, gatewaySetupServers(data).names, "edit")
-	require.Contains(t, gatewaySetupServers(data).names, "playwright")
+	require.Contains(t, gatewaySetupServers(workflowEngineSettings(data)).names, "edit")
+	require.Contains(t, gatewaySetupServers(workflowEngineSettings(data)).names, "playwright")
 	lock, err := compiler.CompileToYAML(data, "servers.md")
 	require.NoError(t, err)
 	require.Contains(t, lock, "custom-edit")
@@ -270,7 +271,7 @@ Check tools.
 	withProxy := strings.Replace(source, "cli-proxy: false", "cli-proxy: true", 1)
 	data, err = compiler.ParseWorkflowString(withProxy, "servers.md")
 	require.NoError(t, err)
-	names := getMCPCLIServerNames(data)
+	names := getMCPCLIServerNames(workflowEngineSettings(data))
 	require.Contains(t, names, "edit")
 	require.Contains(t, names, "playwright")
 
@@ -325,5 +326,5 @@ func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {
 	}
 
 	resolveTestDefaults(t, data)
-	assert.Equal(t, "timeout-minutes: ${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}", data.TimeoutMinutes)
+	assert.Equal(t, "${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}", data.TimeoutMinutes)
 }

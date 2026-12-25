@@ -74,7 +74,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
@@ -151,7 +151,7 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{},
@@ -192,7 +192,7 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Permissions: permissions.NewContentsRead(),
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
@@ -266,7 +266,7 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 		DisplayName: "Test Workflow",
 		WorkflowID:  "daily-repo-status",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -318,7 +318,7 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -366,7 +366,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -411,7 +411,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -457,7 +457,7 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},

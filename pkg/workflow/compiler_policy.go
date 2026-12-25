@@ -30,7 +30,7 @@ func actionModeOverride(features map[string]any) ActionMode {
 // Routing must be bound before computing the generation hash, not just before
 // job assembly. Explicit choices already passed declaration validation.
 func (c *Compiler) bindAdaptiveRouting(data *WorkflowData) modelpolicy.AdaptiveSetting {
-	repo, err := c.loadRepoConfig()
+	repo, err := c.loadRepoConfig(c.gitRoot, &c.report)
 	adaptive := modelpolicy.Bind(data.ModelPolicy, err == nil && repo != nil && repo.AdaptiveRouting)
 	if adaptive.Enabled && !adaptive.Explicit {
 		if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
@@ -64,32 +64,30 @@ type dryRunEffects struct {
 // fixedOptions contains only values selected before reading a workflow.
 type fixedOptions struct {
 	compilerBuild
-	defaultGHHost          string
-	verbose                bool
-	quiet                  bool // If true, suppress success messages (for interactive mode)
-	batchMode              bool // If true, aggregate repetitive notices across workflows
-	engineOverride         string
-	customOutput           string // If set, output will be written to this path instead of default location
-	skipValidation         bool   // If true, skip schema validation
-	lint                   bool   // Enable in-memory Actions/AW AST linting for CLI compilation
-	noEmit                 bool   // If true, validate without generating lock files
-	readOnly               bool   // If true, prevent compilation from populating caches or pulling images
-	verifyAuthorization    bool   // Requires offline, reproducible compiler inputs
-	allowActionRefs        bool   // If true, unresolved action refs are warnings instead of errors
-	approve                bool   // If true, approve safe update changes (skip safe update enforcement)
-	refreshStopTime        bool   // If true, regenerate stop-after times instead of preserving existing ones
-	forceRefreshActionPins bool   // If true, clear action cache and resolve all actions from GitHub API
-	failFast               bool   // If true, stop at first validation error instead of collecting all errors
-	actionTag              string // Override action SHA or tag for actions/setup (when set, overrides actionMode to release)
-	actionsRepo            string // Override the external actions repository (default: github/gh-aw-actions)
-	repositorySlugLocked   bool   // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
-	gitRoot                string // Git repository root directory (if set, used for action cache path)
-	noLogo                 bool   // If true, omit only the ASCII logo from generated headers
-	splitSet               bool   // Explicit mode overrides the existing lock
-	inlinePrompt           bool   // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
-	requireDocker          bool   // If true, fail validation when Docker is not available instead of silently skipping
-	requireSelfHosted      bool   // If true, validate that every generated job selects a self-hosted runner
-	ghesCompatFromCLI      bool   // If true, GHES compat was requested via --ghes CLI flag (takes precedence over aw.json)
+	defaultGHHost        string
+	verbose              bool
+	quiet                bool // If true, suppress success messages (for interactive mode)
+	batchMode            bool // If true, aggregate repetitive notices across workflows
+	engineOverride       string
+	customOutput         string // If set, output will be written to this path instead of default location
+	skipValidation       bool   // If true, skip schema validation
+	lint                 bool   // Enable in-memory Actions/AW AST linting for CLI compilation
+	noEmit               bool   // If true, validate without generating lock files
+	readOnly             bool   // If true, prevent compilation from populating caches or pulling images
+	verifyAuthorization  bool   // Requires offline, reproducible compiler inputs
+	allowActionRefs      bool   // If true, unresolved action refs are warnings instead of errors
+	approve              bool   // If true, approve safe update changes (skip safe update enforcement)
+	refreshStopTime      bool   // If true, regenerate stop-after times instead of preserving existing ones
+	failFast             bool   // If true, stop at first validation error instead of collecting all errors
+	actionTag            string // Override action SHA or tag for actions/setup (when set, overrides actionMode to release)
+	actionsRepo          string // Override the external actions repository (default: github/gh-aw-actions)
+	repositorySlugLocked bool   // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
+	gitRoot              string // Git repository root directory (if set, used for action cache path)
+	noLogo               bool   // If true, omit only the ASCII logo from generated headers
+	splitSet             bool   // Explicit mode overrides the existing lock
+	inlinePrompt         bool   // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
+	requireDocker        bool   // If true, fail validation when Docker is not available instead of silently skipping
+	requireSelfHosted    bool   // If true, validate that every generated job selects a self-hosted runner
 }
 
 // buildSettings is copied from the host and bound once for each workflow.
@@ -119,7 +117,7 @@ func (c *Compiler) bindBuildSettings(data *WorkflowData, file fileInputs) buildS
 	} else if data.Document.Source != nil {
 		settings.split = data.WorkflowPolicy.Split
 	}
-	settings.workflowStrictMode = c.workflowStrict(data)
+	settings.workflowStrictMode = c.workflowStrict(data.WorkflowPolicy)
 	settings.useSamples = c.effectiveUseSamples(data)
 	settings.bound = true
 	return settings
@@ -144,7 +142,7 @@ func (c *operation) hostStrictForced() bool {
 	if c.effectiveStrictMode() {
 		return true
 	}
-	repoConfig, err := c.loadRepoConfig()
+	repoConfig, err := c.loadRepoConfig(c.gitRoot, &c.report)
 	return err == nil && repoConfig != nil && repoConfig.Strict
 }
 
@@ -190,7 +188,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		data = new(*authored)
 	}
 	if scope != policyBinding {
-		settings, bound, err := c.workQueueDefaults(data, scope != queueDeclaration)
+		settings, bound, err := c.settings.workQueueDefaults(data.EffectiveTools().WorkQueue, c.settings.gitRoot, &c.settings.report, scope != queueDeclaration)
 		if err != nil {
 			return nil, err
 		}
@@ -221,7 +219,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			data.SafeOutputs = &outputs
 		}
 
-		if queue.Enabled() && queue.IsParticipant(hasWorkQueueDispatchTargets(data)) {
+		if queue.Enabled() && queue.IsParticipant(hasWorkQueueDispatchTargets(data.SafeOutputs)) {
 			if err := validateWorkQueueSafeOutputs(data); err != nil {
 				return nil, err
 			}
@@ -229,7 +227,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if scope == queueDeclaration {
 			return data, nil
 		}
-		c.compileState.features.queue, err = c.finishWorkQueuePolicy(data, path, settings, bound)
+		c.compileState.features.queue, err = c.settings.finishWorkQueuePolicy(c.engines, data, path, settings, bound)
 		if err != nil {
 			return nil, err
 		}
@@ -248,25 +246,26 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			}
 		}
 		if data.Document.Source == nil {
-			data.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(data.RunsOn))
+			data.AgentImageRunner = formatAgentImageRunnerIdentifier(data.RunsOn)
 		}
 
 		if data.EngineDefinitions.ByID == nil && c.engines.engineCatalog != nil {
 			data.EngineDefinitions.ByID = c.engines.engineCatalog.definitions
 		}
-		if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
+		if err := validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &data.Sandbox); err != nil {
 			return nil, formatCompilerError(path, "error", err.Error(), err)
 		}
 		if err := c.prepareWorkflow(data, path); err != nil {
 			return nil, err
 		}
-		data.Skills = c.resolveFrontmatterSkillRefs(data.Skills, path)
-		data.Plugins, err = c.resolveFrontmatterPluginRefs(data.Plugins, ResolveEngineID(data))
+		request := c.settings.requestContext(c.settings.ctx)
+		data.Skills = resolveFrontmatterSkillRefs(request, c.settings.actionResolver, &c.settings.report, data.Skills, path)
+		data.Plugins, err = c.engines.resolveFrontmatterPluginRefs(request, c.settings.actionResolver, data.Plugins, engineConfigID(data.Engine))
 		if err != nil {
 			return nil, err
 		}
 		// Samples suppress detection, but dry-run must still reject authored detector steps.
-		if err := c.validateDryRunEffects(data); err != nil {
+		if err := validateDryRunEffects(c.settings.dryRun, data); err != nil {
 			return nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 		}
 	}
@@ -305,11 +304,20 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 		if features.queue.Issues != nil {
 			data.Tools.WorkQueue.Config.Issues = features.queue.Issues
 		}
-		repo, err := c.settings.loadRepoConfig()
+		repo, err := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
 		if err != nil {
 			return nil, err
 		}
 		data.SafeOutputs = withArtifactRetention(data.SafeOutputs, repo)
+		if data.SandboxedAgentStepCount > 0 {
+			settings := c.pinServicesFor(c.engines).settings(data)
+			for _, section := range []*stepList{&data.Steps, &data.PreSteps, &data.PreAgentSteps, &data.PostSteps} {
+				*section, err = bindSandboxedSteps(*section, settings, c.settings.actionCache)
+				if err != nil {
+					return nil, formatCompilerError(path, "error", err.Error(), err)
+				}
+			}
+		}
 	}
 	var err error
 	if c.settings.dryRun {
@@ -380,7 +388,7 @@ func bindWorkflow(c *compilation, authored *WorkflowData, path string, scope bin
 			return nil, err
 		}
 		data.Triggers.ActivationChecks.StaleCheck = activationchecks.StaleCheckDisabled
-		c.settings.warnSplitPortability(data, path)
+		warnSplitPortability(c.settings.report.Warning, data, path)
 	}
 	// Dynamic tools need action input schemas before the first job is built.
 	actions, err := c.resolveAllActions(data, path)

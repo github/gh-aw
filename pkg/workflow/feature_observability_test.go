@@ -8,13 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCompileObservability_AuthoredEnvOverridesTelemetryKeys(t *testing.T) {
@@ -314,11 +315,11 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 		}},
 	}})
 
-	resolved := resolvedObservability(data)
+	resolved := data.Observability
 	assert.False(t, resolved.IsResolved())
 	assert.Empty(t, resolved.Endpoints)
-	assert.False(t, resolvedObservability(data).HasGitHubOIDCAuth())
-	assert.False(t, requiresOTLPUserIDTokenPermission(data))
+	assert.False(t, data.Observability.HasGitHubOIDCAuth())
+	assert.False(t, requiresOTLPUserIDTokenPermission(data.Observability))
 	assert.Nil(t, resolved.ResourceAttributes)
 	assert.Empty(t, compiler.standaloneSteps().generateOTLPOIDCMintStep(data))
 

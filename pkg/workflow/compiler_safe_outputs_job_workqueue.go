@@ -12,7 +12,7 @@ import (
 
 func (c *compilation) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []actions.Step {
 	steps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
+		ArtifactName: artifactPrefixExprForActivationJob(data.Triggers.YAML) + constants.ActivationArtifactName.String(),
 		DownloadPath: constants.TmpGhAwDirSlash,
 		SetupEnvStep: false,
 		StepName:     "Download activation artifact for work queue",
@@ -58,7 +58,7 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 	}
 	env := workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON)
 	if workQueueProjectsIssues(data, c.settings.trialMode) {
-		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
+		env = append(env, workQueueProjectorEnv(workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
 	env = append(env,
 		workQueueEnv{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
@@ -101,7 +101,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) (a
 	}
 	env := workQueuePolicyEnvironment(data.EffectiveTools().WorkQueue, data.SafeOutputs, c.compileState.features.queue.PolicyJSON)
 	if workQueueProjectsIssues(data, c.settings.trialMode) {
-		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
+		env = append(env, workQueueProjectorEnv(workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
 	env = append(env, workQueueEnv{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"})
 	env = append(env, workQueueStagedEnv(c.settings.trialMode, data.SafeOutputs)...)
@@ -119,7 +119,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) (a
 		Env:   env,
 		Step:  "controls",
 	}
-	if isWorkQueueWorker(data) {
+	if data.EffectiveTools().WorkQueue.IsWorker() {
 		step.Options = "{ requireAssignment: true }"
 	}
 	return step.Action(), nil

@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 func TestHasGitHubOIDCAuthInTools(t *testing.T) {
@@ -135,10 +136,11 @@ func TestOIDCEnvVarsInDockerCommand(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	mixed := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr,
 		"generateMCPSetup should succeed")
-	output := yaml.String()
+	output := renderAgentSteps(t, mixed, yaml.String())
 
 	assert.Contains(t, output, "-e ACTIONS_ID_TOKEN_REQUEST_URL",
 		"Docker command should include -e ACTIONS_ID_TOKEN_REQUEST_URL when github-oidc auth is configured")
@@ -168,10 +170,11 @@ func TestOIDCEnvVarsNotInDockerCommandWithoutOIDCAuth(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+	mixed := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
 	require.NoError(t, setupErr,
 		"generateMCPSetup should succeed")
-	output := yaml.String()
+	output := renderAgentSteps(t, mixed, yaml.String())
 
 	assert.NotContains(t, output, "-e ACTIONS_ID_TOKEN_REQUEST_URL",
 		"Docker command should NOT include OIDC env vars without github-oidc auth")
@@ -239,16 +242,17 @@ func TestTrialTargetRepoReachesSafeOutputsMCPServer(t *testing.T) {
 	}
 	compiler := withTestJobs(&Compiler{resolver: resolver{operation: operation{buildSettings: buildSettings{trialMode: true, trialLogicalRepoSlug: "owner/side-repo"}}}})
 
-	assert.Equal(t, `""`, compiler.buildMainJobEnv(workflowData)["GH_AW_TARGET_REPO_SLUG"])
+	assert.Equal(t, `""`, buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), workflowData)["GH_AW_TARGET_REPO_SLUG"])
 
 	envVars := collectMCPEnvironmentVariables(tools, []string{"safe-outputs"}, workflowData, false, compiler.settings.effectiveTrial())
 	assert.Equal(t, "owner/side-repo", envVars["GH_AW_TARGET_REPO_SLUG"])
 
 	var yaml strings.Builder
-	_, setupErr := compiler.generateMCPSetup(new(agentResult), compiler.builderInputs(), &yaml, NewClaudeEngine(), workflowData, nil)
+	mixed := new(agentResult)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, NewClaudeEngine(), workflowData, nil)
 	require.NoError(t, setupErr)
-	output := yaml.String()
-	assert.Contains(t, output, "GH_AW_TARGET_REPO_SLUG: owner/side-repo")
+	output := renderAgentSteps(t, mixed, yaml.String())
+	assert.Contains(t, output, `GH_AW_TARGET_REPO_SLUG: "owner/side-repo"`)
 	assert.Contains(t, output, "-e GH_AW_TARGET_REPO_SLUG")
 	assert.Contains(t, output, `"GH_AW_TARGET_REPO_SLUG": "\${GH_AW_TARGET_REPO_SLUG}"`)
 	assert.Contains(t, output, `export GH_AW_TARGET_REPO_SLUG="${GH_AW_TARGET_REPO_SLUG:-}"`)

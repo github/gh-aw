@@ -771,15 +771,15 @@ func TestBuildConsolidatedSafeOutputsJobConcurrencyGroup(t *testing.T) {
 
 			if tt.expectConcurrency {
 				assert.NotEmpty(t, job.Concurrency, "Job should have concurrency set")
-				assert.Contains(t, job.Concurrency, tt.concurrencyGroup, "Concurrency should contain the group value")
-				assert.Contains(t, job.Concurrency, "cancel-in-progress: false", "Concurrency should have cancel-in-progress: false")
+				assert.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), tt.concurrencyGroup, "Concurrency should contain the group value")
+				assert.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), "cancel-in-progress: false", "Concurrency should have cancel-in-progress: false")
 				if tt.commentMemory != nil {
-					assert.Contains(t, job.Concurrency, `group: "gh-aw-comment-memory"`)
+					assert.Contains(t, renderedSetting(t, "concurrency", job.Concurrency), `group: "gh-aw-comment-memory"`)
 				}
 			} else {
 				assert.Empty(t, job.Concurrency, "Job should have no concurrency set")
 			}
-			assert.Equal(t, tt.expectQueue, strings.Contains(job.Concurrency, "queue: max"))
+			assert.Equal(t, tt.expectQueue, strings.Contains(renderedSetting(t, "concurrency", job.Concurrency), "queue: max"))
 		})
 	}
 }
@@ -1443,7 +1443,6 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 
 func TestBuildJobLevelSafeOutputEnvVarsIncludesCompiledProjectUTC(t *testing.T) {
 	compiler := NewCompiler()
-	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{UTC: "-07:00"}
 
 	workflowData := &WorkflowData{
@@ -1460,7 +1459,6 @@ func TestCompiledIssueLabelEnvironments(t *testing.T) {
 	for _, label := range []string{"", "area:agentic-workflows", `area: team's "workflows"`} {
 		t.Run(label, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
-			compiler.settings.repoConfigLoaded = true
 			compiler.settings.repoConfig = &RepoConfig{IssueLabel: label}
 			data := &WorkflowData{DisplayName: "Test", SafeOutputs: &SafeOutputsConfig{}}
 			safeOutputsEnv := compiler.buildJobLevelSafeOutputEnvVars(data, "test")

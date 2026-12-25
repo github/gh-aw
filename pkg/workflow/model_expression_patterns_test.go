@@ -29,12 +29,12 @@ func TestExperimentalSubagentModelPatterns(t *testing.T) {
 		"${{ experiments.model }}?effort=high",
 	} {
 		t.Run(request, func(t *testing.T) {
-			require.Equal(t, patterns, expandSubagentModelPatterns(request, data, "github-copilot"))
+			require.Equal(t, patterns, expandSubagentModelPatterns(request, workflowEngineSettings(data), "github-copilot"))
 		})
 	}
-	require.Nil(t, expandSubagentModelPatterns("${{ experiments.unknown }}", data, "github-copilot"))
-	require.Nil(t, expandSubagentModelPatterns("${{ inputs.model }}", data, "github-copilot"))
-	require.Equal(t, []string{"openai/gpt-5.4"}, expandSubagentModelPatterns("gpt-5.4", data, "openai"))
+	require.Nil(t, expandSubagentModelPatterns("${{ experiments.unknown }}", workflowEngineSettings(data), "github-copilot"))
+	require.Nil(t, expandSubagentModelPatterns("${{ inputs.model }}", workflowEngineSettings(data), "github-copilot"))
+	require.Equal(t, []string{"openai/gpt-5.4"}, expandSubagentModelPatterns("gpt-5.4", workflowEngineSettings(data), "openai"))
 }
 
 func TestValidateExperimentalSubagentModels(t *testing.T) {
@@ -64,8 +64,9 @@ func TestExperimentalSubagentRoutingPolicy(t *testing.T) {
 		},
 		SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: "${{ experiments.model }}"}},
 	}
-	routing := bindInlineRouting(engineSettings(data), "", nil)
-	require.Empty(t, routing.subAgentModelPolicyWarnings(data, nil, []string{"gpt-5.4"}))
-	require.Empty(t, routing.subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "gpt-5-mini"}, nil))
-	require.Len(t, routing.subAgentModelPolicyWarnings(data, []string{"gpt-6-sol"}, nil), 1, "excluded experiment alternatives must warn that AWF will reject them")
+	models := routingModels{workflowEngineSettings(data), data.SubAgentModels}
+	routing := bindInlineRouting(models.run, "", nil)
+	require.Empty(t, routing.subAgentModelPolicyWarnings(models, nil, []string{"gpt-5.4"}))
+	require.Empty(t, routing.subAgentModelPolicyWarnings(models, []string{"gpt-6-sol", "gpt-5-mini"}, nil))
+	require.Len(t, routing.subAgentModelPolicyWarnings(models, []string{"gpt-6-sol"}, nil), 1, "excluded experiment alternatives must warn that AWF will reject them")
 }

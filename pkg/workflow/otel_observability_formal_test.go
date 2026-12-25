@@ -3,10 +3,11 @@ package workflow
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 func resolveTestObservability(t *testing.T, data *WorkflowData, frontmatter map[string]any) *WorkflowData {
@@ -76,7 +77,7 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 // workflow data without error.
 func TestFormal_SecretRefResourceAttributeRejected(t *testing.T) {
 	// Nil workflow data is safe — no attributes to reject.
-	require.NoError(t, validateOTLPResourceAttributes(nil))
+	require.NoError(t, validateOTLPResourceAttributes(observability.Resolved{}))
 
 	// Literal string values are accepted.
 	literalData := resolveTestObservability(t, nil, map[string]any{
@@ -89,7 +90,7 @@ func TestFormal_SecretRefResourceAttributeRejected(t *testing.T) {
 			},
 		},
 	})
-	require.NoError(t, validateOTLPResourceAttributes(literalData))
+	require.NoError(t, validateOTLPResourceAttributes(literalData.Observability))
 
 	// References to secrets.* must be rejected.
 	secretsData := resolveTestObservability(t, nil, map[string]any{
@@ -101,7 +102,7 @@ func TestFormal_SecretRefResourceAttributeRejected(t *testing.T) {
 			},
 		},
 	})
-	require.Error(t, validateOTLPResourceAttributes(secretsData))
+	require.Error(t, validateOTLPResourceAttributes(secretsData.Observability))
 
 	// References to vars.* must also be rejected.
 	varsData := resolveTestObservability(t, nil, map[string]any{
@@ -113,7 +114,7 @@ func TestFormal_SecretRefResourceAttributeRejected(t *testing.T) {
 			},
 		},
 	})
-	require.Error(t, validateOTLPResourceAttributes(varsData))
+	require.Error(t, validateOTLPResourceAttributes(varsData.Observability))
 }
 
 // P20 — MetricResourceCardinalityBound

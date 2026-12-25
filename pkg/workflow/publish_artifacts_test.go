@@ -55,7 +55,7 @@ func TestGenerateSafeOutputsArtifactStagingUpload(t *testing.T) {
 		assert.Contains(t, result, artifactStagingDirExpr, "should reference staging directory")
 		assert.Contains(t, result, "if: always()", "should have always() condition")
 		assert.Contains(t, result, "steps.collect_output.outputs.staging_requested == 'true'")
-		require.NoError(t, newJobBuilderCompiler().generateOutputCollectionStep(&b, data, false))
+		require.NoError(t, newJobBuilderCompiler().testOutputCollectionStep(&b, data, false))
 		assert.Contains(t, b.String(), `await main(["upload_artifact"])`)
 		assert.Contains(t, b.String(), "typeof requested !== 'boolean'")
 	})

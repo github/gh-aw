@@ -29,15 +29,14 @@ func isTokenBrokerEnabled(data *EngineRun) bool {
 	).Enabled()
 }
 
-func usesTokenBrokerInference(input engineInput) bool {
-	data := engineSettings(input)
+func usesTokenBrokerInference(data *EngineRun) bool {
 	if !tokenBrokerRequestEnabled(data) {
 		return false
 	}
 	if slices.Contains(fallbackModelProviders(data), LLMProviderGitHub) {
 		return true
 	}
-	engineID := ResolveEngineID(data)
+	engineID := runEngineID(data)
 	if engineID == "copilot" && isCopilotBYOKMode(data, runFirewallEnabled(data)) {
 		return false
 	}
@@ -50,37 +49,34 @@ func usesTokenBrokerInference(input engineInput) bool {
 	return false
 }
 
-func tokenBrokerRequestEnabled(input engineInput) bool {
-	data := engineSettings(input)
+func tokenBrokerRequestEnabled(data *EngineRun) bool {
 	return data != nil && data.TokenBroker().CopilotRequest
 }
 
-func usesTokenBrokerTasks(data *WorkflowData) bool {
-	if data == nil || !data.TokenBroker.CopilotTask || data.SafeOutputs == nil {
+func usesTokenBrokerTasks(enabled bool, outputs *SafeOutputsConfig) bool {
+	if !enabled || outputs == nil {
 		return false
 	}
-	outputs := data.SafeOutputs
 	return outputs.AssignToAgent != nil || outputs.CreateAgentSessions != nil ||
 		(outputs.CreateIssues != nil && hasCopilotAssignee(outputs.CreateIssues.Assignees)) ||
 		(outputs.CreatePullRequests != nil && hasCopilotAssignee(outputs.CreatePullRequests.Assignees))
 }
 
-func usesTokenBrokerGitHubTool(input engineInput) bool {
-	data := engineSettings(input)
+func usesTokenBrokerGitHubTool(data *EngineRun) bool {
 	return data != nil && data.EffectiveTools().GitHub != nil && data.EffectiveTools().GitHub.TokenBroker
 }
 
-func usesTokenBrokerSafeOutputs(data *WorkflowData) bool {
-	return data != nil && data.SafeOutputs != nil && data.SafeOutputs.TokenBroker
+func usesTokenBrokerSafeOutputs(outputs *SafeOutputsConfig) bool {
+	return outputs != nil && outputs.TokenBroker
 }
 
 func validateTokenBrokerGitHubConfig(data *WorkflowData) error {
-	if usesTokenBrokerGitHubTool(data) {
+	if usesTokenBrokerGitHubTool(workflowEngineSettings(data)) {
 		config := data.Tools.GitHub
 		if config.GitHubApp != nil || config.GitHubToken != "" {
 			return errors.New("tools.github.token-broker: true is mutually exclusive with github-app and github-token; choose one credential source")
 		}
-		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(getFirewallConfig(data)) {
+		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(effectiveFirewallConfig(data.Sandbox, data.Network)) {
 			return fmt.Errorf("tools.github.token-broker: true requires an enabled AWF sandbox at version %s or newer to keep Actions OIDC credentials out of the agent; enable sandbox.agent and update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
 		}
 	}
@@ -157,18 +153,15 @@ func renderGitHubBrokerTokenStep(pin, stepID string) []actions.Step {
 			"core.setOutput('token', await getBrokerToken('github-app', { mask: token => core.setSecret(token) }));\n")
 }
 
-func (c *compilation) validateTokenBrokerInference(data *WorkflowData) error {
-	if !tokenBrokerRequestEnabled(data) {
-		return nil
-	}
-	if usesTokenBrokerInference(data) {
+func validateTokenBrokerInference(run *EngineRun) error {
+	if usesTokenBrokerInference(run) {
 		return errTokenBrokerInferenceRequiresRenewal
 	}
 	return nil
 }
 
-func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Permissions) error {
-	if !tokenBrokerRequestEnabled(data) || permissions == nil {
+func validateTokenBrokerRequestPermissions(enabled bool, permissions *Permissions) error {
+	if !enabled || permissions == nil {
 		return nil
 	}
 	if level, exists := permissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionWrite {
@@ -177,8 +170,7 @@ func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Perm
 	return nil
 }
 
-func (refs jobActionRefs) buildTokenBrokerRequestStep(input engineInput, condition string) []actions.Step {
-	data := engineSettings(input)
+func (refs jobActionRefs) buildTokenBrokerRequestStep(data *EngineRun, condition string) []actions.Step {
 	if !usesTokenBrokerInference(data) {
 		return nil
 	}
@@ -191,16 +183,14 @@ func renderTokenBrokerRequestStep(scriptPin, condition string) []actions.Step {
 			"core.setOutput('token', await getBrokerToken('copilot-request', { mask: token => core.setSecret(token) }, 'github'));\n")
 }
 
-func (refs jobActionRefs) buildTokenBrokerInvalidationStep(input engineInput) []actions.Step {
-	data := engineSettings(input)
+func (refs jobActionRefs) buildTokenBrokerInvalidationStep(data *EngineRun) []actions.Step {
 	if data == nil || (!usesTokenBrokerInference(data) && !data.BrokerTasks()) {
 		return nil
 	}
 	return refs.buildBrokerInvalidationStep(data)
 }
 
-func (refs jobActionRefs) buildBrokerInvalidationStep(input engineInput) []actions.Step {
-	data := engineSettings(input)
+func (refs jobActionRefs) buildBrokerInvalidationStep(data *EngineRun) []actions.Step {
 	return renderBrokerInvalidationStep(refs.Pin("actions/github-script"), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())
 }
 

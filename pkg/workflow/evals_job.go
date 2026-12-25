@@ -50,12 +50,11 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	downloads = append(downloads, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 	setup.slots = append(setup.slots, generatedAt(0, downloads...))
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
-	runsOn := "runs-on: ubuntu-latest"
-	if rendered := renderRunsOnSnippet(data.Evals.RunsOn); rendered != "" {
-		runsOn = normalizeRunsOnSnippet(rendered)
+	runsOn := data.Evals.RunsOn
+	if isEmptyRunsOnValue(runsOn) {
+		runsOn = "ubuntu-latest"
 	}
-
-	placement := stateJobPlacement{runsOn: c.indentYAMLLines(runsOn, "    "), environment: c.indentYAMLLines(data.Environment, "    ")}
+	placement := stateJobPlacement{runsOn: runsOn, environment: data.Environment}
 	return buildEvalsJob(c.references().generated, setup, placement, decisionsData, evidence, IsDetectionJobEnabled(data.SafeOutputs)), nil
 }
 
@@ -138,10 +137,10 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	evalsJobLog.Printf("Building push_evals_state job (branch=%s)", evalsBranchName(data.WorkflowID))
 
 	setup := c.prepareStateCheckout(data, pushEvalsStateJobName)
-	return buildPushEvalsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), artifactPrefixExprForDownstreamJob(data), evalsBranchName(data.WorkflowID), c.adaptiveRoutingActive(data)), nil
+	return buildPushEvalsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), artifactPrefixExprForDownstreamJob(data.Triggers.YAML), evalsBranchName(data.WorkflowID), c.adaptiveRoutingActive(data)), nil
 }
 
-func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, prefix, branch string, adaptive bool) *Job {
+func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn any, prefix, branch string, adaptive bool) *Job {
 	evalsArtifactName := prefix + constants.EvalsArtifactName.String()
 	setup.slots = append(setup.slots, generatedAt(0, mergedArtifactDownload("Download evals artifact", evalsArtifactName, evalsStateDir, refs.StrictPin("actions/download-artifact"))))
 	setup.slots = append(setup.slots, generatedAt(0, buildPushEvalsStateScript(refs, branch)))

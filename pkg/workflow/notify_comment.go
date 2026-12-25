@@ -60,18 +60,19 @@ func (c *compilation) assembleConclusionJob(in outputJobInputs, data *WorkflowDa
 	}
 	notifyCommentLog.Printf("Job built successfully: dependencies_count=%d", len(needs))
 	conclusionPerms := computeConclusionJobPermissions(data)
-	if usesTokenBrokerSafeOutputs(data) {
+	if usesTokenBrokerSafeOutputs(data.SafeOutputs) {
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
-		job.steps.Append(generatedSteps(c.jobRefs().buildBrokerInvalidationStep(data)))
+		job.steps.Append(generatedSteps(c.jobRefs().buildBrokerInvalidationStep(workflowEngineSettings(data))))
 	}
 	job.Name = "conclusion"
 	job.If = RenderCondition(in.buildConclusionJobCondition(data, mainJobName, safeOutputJobNames))
 	job.RunsOn = c.formatFrameworkJobRunsOn(data)
-	job.Environment = c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    ")
+	job.Environment = resolveSafeOutputsEnvironment(data)
 	job.Permissions = conclusionPerms
 	job.Concurrency = c.buildConclusionJobConcurrency(data)
 	job.Needs = needs
-	job.Env = c.addIssueLabelEnv(job.Env)
+	config, configErr := c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)
+	job.Env = addIssueLabelEnv(job.Env, config, configErr)
 	return job, nil
 }
 
@@ -83,24 +84,24 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 	if !conclusionIssueReportingDisabled(data.SafeOutputs) {
 		return nil
 	}
-	if isSteeringIssueEnabled(data) {
+	if isSteeringIssueEnabled(data.SafeOutputs) {
 		return errors.New("safe-outputs.report-issues: false is incompatible with safe-outputs.steer; disable steering or enable issue reporting")
 	}
 	if workQueueRequiresAssignment(data) && workQueueIssuesConfig(data) != nil {
 		return errors.New("safe-outputs.report-issues: false is incompatible with issue-backed work queue workers; disable work-queue.issues or enable issue reporting")
 	}
-	if reactionCleanupEnabled(data) {
+	if reactionCleanupEnabled(data.Triggers) {
 		perms := tokenperms.New()
-		addReactionCleanupPermissions(data, perms)
+		addReactionCleanupPermissions(data.Triggers, perms)
 		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 			return errors.New("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
 		}
 	}
 	if data.Triggers.ActivationFeedback.StatusComment.Started() {
-		ctx := newActivationBuildContext(data, false, "", "")
+		ctx := newActivationBuildContext(data.Triggers, false, "", "")
 		ctx.hasReaction = false
 		perms := tokenperms.New()
-		addActivationAppInteractionPermissions(perms, ctx)
+		addActivationAppInteractionPermissions(data.Triggers, perms, ctx)
 		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 			return errors.New("safe-outputs.report-issues: false is incompatible with status comments requiring issues: write; disable status comments or enable issue reporting")
 		}
@@ -157,13 +158,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		job.steps.Append(generatedSteps(projector))
 		job.steps.Append(jobsteps.Generated(termination, nil))
 	}
-	downloads, summary := c.buildConclusionWorkQueueSummaryStep(data)
-	for _, step := range downloads {
-		job.steps.Append(jobsteps.Generated(step, nil))
-	}
-	if summary != nil {
-		job.steps.Append(jobsteps.LegacyText(summary, nil))
-	}
+	job.steps.Append(generatedSteps(c.buildConclusionWorkQueueSummaryStep(data)))
 	addReport := func(report conclusionReport, condition string) {
 		if report.step == nil {
 			return
@@ -181,7 +176,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	detection := detectionConclusion(IsDetectionJobEnabled(so), conclusionDetectionMayCreateIssue(data.SafeOutputs), workflowEnv)
 	participant := isWorkQueueParticipant(data)
 	hasAddCommentJob := slices.Contains(safeOutputJobNames, "add_comment")
-	steeringTokenSteps, steeringToken := c.buildConclusionSteeringIssueTokenSteps(&job.appTokens, data)
+	steeringTokenSteps, steeringToken := c.jobRefs().buildConclusionSteeringIssueTokenSteps(&job.appTokens, data.SafeOutputs)
 	if participant {
 		// Queue outputs and failure reports are settled only in their trusted Claim pass.
 		addReport(detection, "always()")
@@ -191,11 +186,11 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		addReport(continuationConclusion(so.RequestContinuation), condition)
 		noop := noopConclusion(so.NoOp, noopConclusionFacts{
 			mainJob: mainJobName, workflowID: data.WorkflowID, metadata: metadata,
-			detection: IsDetectionJobEnabled(so), evals: c.hasEvalsJob(data), steering: isSteeringIssueEnabled(data),
+			detection: IsDetectionJobEnabled(so), evals: c.hasEvalsJob(data), steering: isSteeringIssueEnabled(data.SafeOutputs),
 		})
 		addReport(noop, condition)
 		detectionCondition := ""
-		if isSteeringIssueEnabled(data) && hasAddCommentJob {
+		if isSteeringIssueEnabled(data.SafeOutputs) && hasAddCommentJob {
 			detectionCondition = RenderCondition(BuildAnd(BuildFunctionCall("success"), buildConclusionCommentCondition(data.SafeOutputs)))
 		}
 		addReport(detection, detectionCondition)
@@ -238,16 +233,16 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	}
 	job.steps.Append(generatedSteps(usage))
 	if c.compileState.features.admission {
-		if err := validateAdmissionWorkflowHashes(data); err != nil {
+		if err := validateAdmissionWorkflowHashes(data.Document); err != nil {
 			return nil, err
 		}
 		step := conclusionAdmissionStep(c.getCachedActionPin("actions/github-script"), c.settings.executingWorkflowContext(data.Triggers.YAML), data.Document.FrontmatterHash+":"+data.Document.BodyHash)
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
 	if c.settings.GetActionMode().IsScript() {
-		job.steps.Append(jobsteps.Generated(c.generateScriptModeCleanupStep(data), nil))
+		job.steps.Append(jobsteps.Generated(generateScriptModeCleanupStep(data), nil))
 	}
-	for _, step := range c.jobRefs().buildReactionCleanupSteps(&job.appTokens, data) {
+	for _, step := range c.jobRefs().buildReactionCleanupSteps(&job.appTokens, data.Triggers) {
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
 	return job, nil
@@ -302,23 +297,23 @@ func (c *compilation) buildConclusionUsageSteps(data *WorkflowData, mainJobName 
 	}
 	usageEnv = append(usageEnv, buildUsageDetectionEnv(IsDetectionJobEnabled(data.SafeOutputs))...)
 	usageEnv = append(usageEnv, buildUsageRuntimeInvocationEnv(mainJobName))
-	if systemPromptMode(data) != "" {
+	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		usageEnv.add("GH_AW_RESOLVED_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
 	}
-	prefix := artifactPrefixExprForDownstreamJob(data)
+	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 	if !c.settings.ghesArtifactCompat {
 		usageEnv.add("GH_AW_UAS_FILE_NAME", prefix+string(constants.UnifiedSessionArtifactName))
 	}
 	activity := buildUsageActivityGenerationStep(c.getActionPin, usageActivity{
 		env:                  usageEnv,
 		admission:            c.compileState.features.admission,
-		daily:                hasMaxDailyAICGuardrail(data),
+		daily:                data.DailyAICredits.GuardrailEnabled(),
 		reuseJobDurations:    !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data.SafeOutputs),
 		structuralDiffs:      data.EffectiveTools().LSP.StructuralDiffs,
 		crossRunFingerprints: data.StructuralDiffCrossRunFingerprints(),
 	})
 	steps := []actions.Step{buildUsageArtifactCollectionStep(mainJobName), activity}
-	steps = append(steps, buildUsageArtifactUploadStepsForRun(prefix, usesExperimentsBroker(data), c.getActionPin)...)
+	steps = append(steps, buildUsageArtifactUploadStepsForRun(prefix, usesExperimentsBroker(data.Experiments), c.getActionPin)...)
 	if !c.settings.ghesArtifactCompat {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin))
 	}
@@ -347,7 +342,7 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 	conclusionPerms := safeoutputs.ComputePermissionsForSafeOutputs(conclusionOutputs(data.SafeOutputs))
 	if reaction {
-		addReactionCleanupJobPermissions(data, conclusionPerms)
+		addReactionCleanupJobPermissions(data.Triggers, conclusionPerms)
 	}
 	// Session job-duration collection is always enabled, independently of failure
 	// reporting, and reads the current run attempt's Actions jobs.
@@ -367,18 +362,18 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 		if conclusionDetectionMayCreateIssue(data.SafeOutputs) {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
-		if isSteeringIssueEnabled(data) {
+		if isSteeringIssueEnabled(data.SafeOutputs) {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
 		conclusionPerms.Set(PermissionIdToken, PermissionWrite)
 		if reaction {
-			addReactionCleanupJobPermissions(data, conclusionPerms)
+			addReactionCleanupJobPermissions(data.Triggers, conclusionPerms)
 		}
 		limitConclusionIssuePermissions(data, conclusionPerms)
 		return conclusionPerms
 	}
 	conclusionPerms.Set(PermissionIdToken, PermissionWrite)
-	if isWorkQueueEnabled(data) {
+	if data.EffectiveTools().WorkQueue.Enabled() {
 		if level, ok := conclusionPerms.Get(PermissionContents); !ok || level == PermissionNone {
 			conclusionPerms.Set(PermissionContents, PermissionRead)
 		}
@@ -400,7 +395,7 @@ func conclusionPermissions(data *WorkflowData, reaction bool) *Permissions {
 		if level, ok := conclusionPerms.Get(PermissionIssues); !ok || level != PermissionWrite {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
-		if isSteeringIssueEnabled(data) {
+		if isSteeringIssueEnabled(data.SafeOutputs) {
 			conclusionPerms.Set(PermissionIssues, PermissionWrite)
 		}
 	}

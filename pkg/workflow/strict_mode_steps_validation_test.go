@@ -46,11 +46,11 @@ func TestImportedAgentStepYAML(t *testing.T) {
 	}}
 	c := NewCompiler()
 	c.strictMode = true
-	require.ErrorContains(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports), "copilot-setup-steps.yml: steps")
+	require.ErrorContains(t, validateAgentSteps(&c.report, c.effectiveStrictMode(), nil, imports), "copilot-setup-steps.yml: steps")
 
 	c.strictMode = false
 	var err error
-	output := captureStderr(func() { err = c.validateAgentSteps(c.effectiveStrictMode(), nil, imports) })
+	output := captureStderr(func() { err = validateAgentSteps(&c.report, c.effectiveStrictMode(), nil, imports) })
 	require.NoError(t, err)
 	require.Contains(t, output, "copilot-setup-steps.yml: steps")
 	require.NotContains(t, output, "custom.yml")
@@ -71,11 +71,11 @@ func TestImportedAgentStepRules(t *testing.T) {
 		}}}
 		c := NewCompiler()
 		c.strictMode = true
-		err := c.validateAgentSteps(c.effectiveStrictMode(), nil, imports)
+		err := validateAgentSteps(&c.report, c.effectiveStrictMode(), nil, imports)
 		require.ErrorContains(t, err, tc.want)
 		require.ErrorContains(t, err, "shared.md: jobs.agent.pre-steps")
 		c.strictMode = false
-		require.NoError(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports))
+		require.NoError(t, validateAgentSteps(&c.report, c.effectiveStrictMode(), nil, imports))
 		require.Equal(t, 1, c.BatchReport().WarningCount)
 	}
 }
@@ -102,9 +102,9 @@ func TestImportedParallelAgentStepRules(t *testing.T) {
 			} {
 				c := NewCompiler()
 				c.strictMode = true
-				require.ErrorContains(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports), tc.want)
+				require.ErrorContains(t, validateAgentSteps(&c.report, c.effectiveStrictMode(), nil, imports), tc.want)
 				c.strictMode = false
-				require.NoError(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports))
+				require.NoError(t, validateAgentSteps(&c.report, c.effectiveStrictMode(), nil, imports))
 				require.Equal(t, 1, c.BatchReport().WarningCount)
 			}
 		})
@@ -125,7 +125,7 @@ func TestImportedAgentStepBindings(t *testing.T) {
 	}}}
 	c := NewCompiler()
 	c.strictMode = true
-	require.NoError(t, c.validateAgentSteps(c.effectiveStrictMode(), main, imports))
+	require.NoError(t, validateAgentSteps(&c.report, c.effectiveStrictMode(), main, imports))
 }
 
 func TestImportedAgentStepWorkflowToken(t *testing.T) {
@@ -138,7 +138,7 @@ func TestImportedAgentStepWorkflowToken(t *testing.T) {
 	for _, strict := range []bool{true, false} {
 		c := NewCompiler()
 		c.strictMode = strict
-		require.NoError(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports))
+		require.NoError(t, validateAgentSteps(&c.report, c.effectiveStrictMode(), nil, imports))
 		require.Zero(t, c.BatchReport().WarningCount)
 	}
 }
@@ -560,7 +560,7 @@ func TestValidateStepsSecrets(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateAgentSteps(compiler.effectiveStrictMode(), tt.frontmatter, nil)
+			err := validateAgentSteps(&compiler.report, compiler.effectiveStrictMode(), tt.frontmatter, nil)
 
 			if tt.expectError {
 				require.Error(t, err, "expected an error but got none")

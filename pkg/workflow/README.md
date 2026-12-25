@@ -681,7 +681,8 @@ The [triggers package](./triggers) parses shorthand and returns event maps and c
 | `WrapCommandInShell` | `func(string) string` | Wraps a command in a shell `run:` block |
 | `GetCopilotAPITarget` | `func(*WorkflowData) string` | Returns the Copilot API target URL |
 | `GetGeminiAPITarget` | `func(*WorkflowData, string) string` | Returns the Gemini API target hostname |
-| `ComputeAWFExcludeEnvVarNames` | `func(*WorkflowData, []string) []string` | Computes secret-backed env var names to exclude from AWF |
+| `ComputeAWFExcludeEnvVarNames` | Accepts `*WorkflowData` or `*EngineRun` and `[]string`, returns `[]string` | Compatibility entry point for existing extensions |
+| `ComputeAWFExcludeEnvVarNamesForRun` | `func(*EngineRun, []string) []string` | Use this in engine hooks to exclude secrets for the selected agent or detector run |
 
 ### Versioning
 
@@ -1450,7 +1451,7 @@ declarations.
 | `engine.go` | `(*EngineConfig).GetMaxAICredits` | `func (*EngineConfig).GetMaxAICredits() int64` | GetMaxAICredits returns the configured engine AI credits budget, falling back to the default. |
 | `engine.go` | `(*EngineConfig).GetMaxRuns` | `func (*EngineConfig).GetMaxRuns() int` | GetMaxRuns returns the configured AWF max-runs value, falling back to the default. |
 | `engine.go` | `(*EngineConfig).GetMaxTurnCacheMisses` | `func (*EngineConfig).GetMaxTurnCacheMisses() int` | GetMaxTurnCacheMisses returns the configured AWF max-turn-cache-misses value, falling back to the enterprise override or built-in default. |
-| `engine_api_targets.go` | `GetCopilotAllowlistTargets` | `func GetCopilotAllowlistTargets(workflowData *WorkflowData) []string` | GetCopilotAllowlistTargets returns the Copilot-specific hosts that must be present in the firewall allow-list for execution to succeed. |
+| `engine_api_targets.go` | `GetCopilotAllowlistTargets` | Accepts `*WorkflowData` or `*EngineRun`, returns `[]string` | Pass the selected run to get its Copilot inference hosts. |
 | `engine_config_dir.go` | `GetEngineSkillDir` | `func GetEngineSkillDir(engineID string) string` | GetEngineSkillDir returns the relative directory (from repo root / tmp base) used to store inline skill files for a given engine. |
 | `engine_config_dir.go` | `GetEngineSubAgentDir` | `func GetEngineSubAgentDir(engineID string) string` | GetEngineSubAgentDir returns the relative directory (from repo root / tmp base) used to store inline sub-agent files for a given engine. |
 | `engine_definition.go` | `(*AuthDefinition).RequiredSecretNames` | `func (*AuthDefinition).RequiredSecretNames() []string` | RequiredSecretNames returns the env-var names that must be provided at runtime for this AuthDefinition. |
@@ -1460,7 +1461,7 @@ declarations.
 | `engine_helpers.go` | `FilterEnvForSecrets` | `func FilterEnvForSecrets(env map[string]string, allowedNamesAndKeys []string) map[string]string` | FilterEnvForSecrets filters environment variables to only include allowed secrets. |
 | `engine_helpers.go` | `FormatStepWithCommandAndEnv` | `func FormatStepWithCommandAndEnv(stepLines []string, command string, env map[string]string) []string` | RenderCustomMCPToolConfigHandler is a function type that engines must provide to render their specific MCP config FormatStepWithCommandAndEnv formats a GitHub Actions step with command and environment variables. |
 | `engine_helpers.go` | `GenerateMultiSecretValidationStep` | `func GenerateMultiSecretValidationStep(secretNames []string, engineName, docsURL string, envOverrides map[string]string) GitHubActionStep` | GenerateMultiSecretValidationStep creates a GitHub Actions step that validates at least one of multiple secrets is available. |
-| `engine_helpers.go` | `ResolveEngineID` | `func ResolveEngineID(workflowData *WorkflowData) string` | ResolveEngineID returns the workflow engine ID, preferring engine. |
+| `engine_helpers.go` | `ResolveEngineID` | Accepts `*WorkflowData` or `*EngineRun`, returns `string` | Pass the run in engine hooks. A workflow selects the main agent, not the detector. |
 | `engine_validation.go` | `EngineHasValidateSecretStep` | `func EngineHasValidateSecretStep(engine CodingAgentEngine, data *WorkflowData) bool` | EngineHasValidateSecretStep checks if the engine provides a validate-secret step. |
 | `error_recovery.go` | `(ErrorSeverity).Heading` | `func (ErrorSeverity).Heading() string` | Heading returns a human-friendly severity heading for terminal output. |
 | `error_recovery.go` | `(ErrorSeverity).Icon` | `func (ErrorSeverity).Icon() string` | Icon returns a terminal-friendly severity icon. |

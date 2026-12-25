@@ -22,7 +22,7 @@ const workQueueScheduleJobName = string(constants.WorkQueueScheduleJobName)
 // isScheduledWorkQueueWorker reports whether a queue worker declares on.schedule.
 // Its scheduled runs submit Work for the worker instead of running the agent.
 func isScheduledWorkQueueWorker(data *WorkflowData) bool {
-	return isWorkQueueWorker(data) && hasWorkQueueScheduleTrigger(data)
+	return data.EffectiveTools().WorkQueue.IsWorker() && hasWorkQueueScheduleTrigger(data.Triggers.Names)
 }
 
 // workQueueSchedulePool returns the pool a scheduled worker run submits to:
@@ -68,13 +68,13 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	}.Action()
 	steps = append(steps, step)
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(data))
+		steps = append(steps, generateScriptModeCleanupStep(data))
 	}
 
 	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }
 
-func buildWorkQueueScheduleJob(runsOn string, setup setupRequirements, steps []actions.Step) *Job {
+func buildWorkQueueScheduleJob(runsOn any, setup setupRequirements, steps []actions.Step) *Job {
 	permissions := tokenperms.New()
 	permissions.Set(PermissionContents, PermissionWrite)
 	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.

@@ -73,7 +73,7 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 			assert.Contains(t, step, "--exclude-env COPILOT_GITHUB_TOKEN")
 			assert.Contains(t, step, "--exclude-env ANTHROPIC_API_KEY")
 			assert.NotContains(t, step, "secrets.ANTHROPIC_API_KEY")
-			assert.Contains(t, getEngineAPIHosts(data, engine), "api.githubcopilot.com")
+			assert.Contains(t, getEngineAPIHosts(workflowEngineSettings(data), engine), "api.githubcopilot.com")
 		})
 	}
 }

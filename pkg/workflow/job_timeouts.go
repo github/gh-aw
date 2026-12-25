@@ -1,13 +1,13 @@
 package workflow
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/goccy/go-yaml"
 )
 
 var jobTimeoutsLog = logger.New("workflow:job_timeouts")
@@ -33,9 +33,9 @@ const (
 	githubHostedRunnerMaxJobTimeoutMinutes = 360
 )
 
-func safeOutputsJobTimeoutMinutes(data *WorkflowData) int {
-	if data.SafeOutputs.TimeoutMinutes > 0 {
-		return data.SafeOutputs.TimeoutMinutes
+func safeOutputsJobTimeoutMinutes(config *SafeOutputsConfig) int {
+	if config.TimeoutMinutes > 0 {
+		return config.TimeoutMinutes
 	}
 	return 45
 }
@@ -52,22 +52,22 @@ func safeOutputsJobTimeoutMinutes(data *WorkflowData) int {
 // AWF enforces a literal agentTimeout, the implicit default reserves setup and
 // artifact-upload headroom above the padded execution step within runner limits.
 func resolveAgentJobTimeoutValue(data *WorkflowData, useSamples ...bool) string {
-	if override, ok := builtinJobTimeoutOverride(data, string(constants.AgentJobName)); ok {
+	if override, ok := builtinJobTimeoutOverride(data.Jobs, string(constants.AgentJobName)); ok {
 		return override
 	}
 	requiredJob := int(constants.DefaultAgentJobTimeout / time.Minute)
 	agentTimeout := 0
 	if !effectiveSamplesFlag(data, useSamples...) {
-		agentTimeout = awfEnforcedAgentTimeoutMinutes(data)
+		agentTimeout = awfEnforcedAgentTimeoutMinutes(workflowEngineSettings(data))
 	}
 	if agentTimeout > 0 {
-		runnerMax := agentRunnerMaxTimeoutMinutes(data)
+		runnerMax := agentRunnerMaxTimeoutMinutes(data.RunsOn)
 		paddedStep := addHeadroomWithinCap(agentTimeout, awfStepTimeoutHeadroomMinutes, minPositive(runnerMax, githubActionsMaxStepTimeoutMinutes))
 		if candidate := addHeadroomWithinCap(paddedStep, awfAgentJobHeadroomMinutes, runnerMax); candidate > requiredJob {
 			jobTimeoutsLog.Printf("Raising agent job default timeout to %d minutes to cover padded AWF step timeout (%d minutes) and teardown", candidate, paddedStep)
 			requiredJob = candidate
 		}
-	} else if stepMinutes, ok := literalStepTimeoutMinutes(data); ok && stepMinutes > requiredJob {
+	} else if stepMinutes, ok := literalStepTimeoutMinutes(data.TimeoutMinutes); ok && stepMinutes > requiredJob {
 		jobTimeoutsLog.Printf("Raising agent job default timeout to %d minutes to cover the configured step timeout", stepMinutes)
 		requiredJob = stepMinutes
 	}
@@ -82,7 +82,7 @@ func resolveAgentJobTimeoutValue(data *WorkflowData, useSamples ...bool) string 
 func resolveExecutionStepTimeoutValue(data *EngineRun) string {
 	agentTimeout := awfEnforcedAgentTimeoutMinutes(data)
 	if agentTimeout <= 0 {
-		return resolveStepTimeoutValue(data)
+		return resolveStepTimeoutValue(data.TimeoutMinutes())
 	}
 	capMinutes := agentStepHeadroomCapMinutes(data)
 	padded := addHeadroomWithinCap(agentTimeout, awfStepTimeoutHeadroomMinutes, capMinutes)
@@ -94,8 +94,7 @@ func resolveExecutionStepTimeoutValue(data *EngineRun) string {
 // AWF is disabled, the run is a detection or samples-replay step, the AWF
 // version does not accept agentTimeout, or the configured timeout is an
 // expression.
-func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
-	data := engineSettings(input)
+func awfEnforcedAgentTimeoutMinutes(data *EngineRun) int {
 	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.SkipTimeoutHeadroom() || !runFirewallEnabled(data) {
 		return 0
 	}
@@ -103,27 +102,18 @@ func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
 }
 
 func agentStepHeadroomCapMinutes(data *EngineRun) int {
-	capMinutes := minPositive(agentRunnerMaxTimeoutMinutes(data), githubActionsMaxStepTimeoutMinutes)
+	capMinutes := minPositive(agentRunnerMaxTimeoutMinutes(data.RunsOn()), githubActionsMaxStepTimeoutMinutes)
 	return minPositive(capMinutes, data.AgentJobCapMinutes())
 }
 
 // agentRunnerMaxTimeoutMinutes returns the known GitHub Actions job timeout cap
 // for the agent job's runner, or 0 when the runner is self-hosted, custom, or
 // expression-based.
-func agentRunnerMaxTimeoutMinutes(input engineInput) int {
-	data := engineSettings(input)
-	if data == nil || strings.TrimSpace(data.RunsOn()) == "" {
+func agentRunnerMaxTimeoutMinutes(runsOn any) int {
+	if isEmptyRunsOnValue(runsOn) {
 		return githubHostedRunnerMaxJobTimeoutMinutes
 	}
-	if strings.Contains(data.RunsOn(), "${{") {
-		return 0
-	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(data.RunsOn()), &parsed); err != nil {
-		return 0
-	}
-	runsOn, exists := parsed["runs-on"]
-	if !exists || runsOn == nil {
+	if strings.Contains(fmt.Sprint(runsOn), "${{") {
 		return 0
 	}
 	if usesUbuntuSlim(runsOn) {
@@ -181,8 +171,8 @@ func addHeadroomWithinCap(base, headroom, cap int) int {
 // the generated detection job and on its agentic execution step:
 //  1. jobs.detection.timeout-minutes
 //  2. constants.DefaultDetectionJobTimeout (10 minutes)
-func resolveDetectionJobTimeoutValue(data *WorkflowData) string {
-	if override, ok := builtinJobTimeoutOverride(data, string(constants.DetectionJobName)); ok {
+func resolveDetectionJobTimeoutValue(jobs map[string]any) string {
+	if override, ok := builtinJobTimeoutOverride(jobs, string(constants.DetectionJobName)); ok {
 		return override
 	}
 	return strconv.Itoa(int(constants.DefaultDetectionJobTimeout / time.Minute))
@@ -190,19 +180,16 @@ func resolveDetectionJobTimeoutValue(data *WorkflowData) string {
 
 // builtinJobTimeoutOverride returns the jobs.<name>.timeout-minutes value
 // configured in frontmatter, if any.
-func builtinJobTimeoutOverride(data *WorkflowData, jobName string) (string, bool) {
-	minutes, ok := builtinJobTimeoutOverrideMinutes(data, jobName)
+func builtinJobTimeoutOverride(jobs map[string]any, jobName string) (string, bool) {
+	minutes, ok := builtinJobTimeoutOverrideMinutes(jobs, jobName)
 	if !ok {
 		return "", false
 	}
 	return strconv.Itoa(minutes), true
 }
 
-func builtinJobTimeoutOverrideMinutes(data *WorkflowData, jobName string) (int, bool) {
-	if data == nil {
-		return 0, false
-	}
-	jobConfig, ok := data.Jobs[jobName].(map[string]any)
+func builtinJobTimeoutOverrideMinutes(jobs map[string]any, jobName string) (int, bool) {
+	jobConfig, ok := jobs[jobName].(map[string]any)
 	if !ok {
 		return 0, false
 	}
@@ -221,9 +208,8 @@ func builtinJobTimeoutOverrideMinutes(data *WorkflowData, jobName string) (int, 
 // literalStepTimeoutMinutes returns the agentic execution step timeout when it
 // resolves to a compile-time integer. Expressions cannot be compared at compile
 // time and report false.
-func literalStepTimeoutMinutes(input engineInput) (int, bool) {
-	data := engineSettings(input)
-	raw := strings.TrimSpace(resolveStepTimeoutValue(data))
+func literalStepTimeoutMinutes(timeout string) (int, bool) {
+	raw := strings.TrimSpace(resolveStepTimeoutValue(timeout))
 	minutes, err := strconv.Atoi(raw)
 	if err != nil || minutes <= 0 {
 		return 0, false

@@ -154,7 +154,7 @@ Test workflow body.
 	assert.Equal(t, "3.12", data.Runtimes.Main["python"].Version)
 	assert.NotContains(t, data.Runtimes.Main, "node")
 
-	assert.Equal(t, "22", resolveNodeSetupVersion(data))
+	assert.Equal(t, "22", resolveNodeSetupVersion(workflowEngineSettings(data)))
 }
 
 func TestParseWorkflowFile_RuntimesRelaxedExternalMarkdownImport(t *testing.T) {

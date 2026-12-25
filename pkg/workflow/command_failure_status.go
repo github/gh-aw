@@ -108,7 +108,7 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 		return err
 	}
 	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: commandFailureStatusJob})
-	var environment string
+	var environment any
 	if activation, ok := jobs.GetJob(string(constants.ActivationJobName)); ok {
 		environment = activation.Environment
 	}
@@ -159,7 +159,7 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 	if cmds.Slash.Centralized {
 		step.SetEnv("GH_AW_FAILURE_STATUS_MATCHED_COMMAND", actions.Context("needs.pre_activation.outputs.matched_command"))
 	}
-	step.SetWith("github-token", actions.Literal(resolveActivationToken(data)))
+	step.SetWith("github-token", actions.Literal(resolveActivationToken(data.Triggers.ActivationCredentials)))
 	step.SetWith("script", actions.Literal(generateCommandFailureStatusScript()))
 	return &Job{
 		appTokens:        origins,

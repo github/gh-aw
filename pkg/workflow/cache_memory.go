@@ -316,7 +316,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 	if data.Tools != nil {
 		githubConfig = data.Tools.GitHub
 	}
-	steps := cacheSaveSteps(c.references().generated, data.EffectiveTools().Memory.Cache.Caches, githubConfig, artifactPrefixExprForAgentDownstreamJob(data))
+	steps := cacheSaveSteps(c.references().generated, data.EffectiveTools().Memory.Cache.Caches, githubConfig, artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML))
 	if len(steps) == 0 {
 		return nil, nil
 	}
@@ -361,7 +361,7 @@ fi
 	return steps
 }
 
-func buildUpdateCacheMemoryJob(steps []actions.Step, setup stateJobSetup, runsOn, workflowID string, writeOnly bool) *Job {
+func buildUpdateCacheMemoryJob(steps []actions.Step, setup stateJobSetup, runsOn any, workflowID string, writeOnly bool) *Job {
 	setup.stepSlots = append(setup.stepSlots, generatedAt(0, steps...))
 	agentSucceeded := BuildEquals(
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)),

@@ -487,7 +487,7 @@ func TestPromptToolCustomCLITransport(t *testing.T) {
 	}
 
 	require.NoError(t, data.Tools.ParseError())
-	require.Contains(t, getMCPCLIExcludeFromAgentConfig(data), "inventory")
+	require.Contains(t, getMCPCLIExcludeFromAgentConfig(workflowEngineSettings(data)), "inventory")
 	compiler := NewCompiler()
 	output := testutil.CaptureStderr(t, func() {
 		testPromptToolCheck(compiler, data).validatePromptTools(compiler.engineBinding, data, "test.md")

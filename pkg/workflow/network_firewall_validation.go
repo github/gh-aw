@@ -37,7 +37,7 @@ func validateNetworkFirewallConfig(networkPermissions *NetworkPermissions) error
 }
 
 // validateNetworkAllowedDomains validates the allowed domains in network configuration
-func (c *compilation) validateNetworkAllowedDomains(networkPermissions *NetworkPermissions) error {
+func validateNetworkAllowedDomains(failFast bool, networkPermissions *NetworkPermissions) error {
 	if networkPermissions == nil || len(networkPermissions.Allowed) == 0 {
 		return nil
 	}
@@ -46,7 +46,7 @@ func (c *compilation) validateNetworkAllowedDomains(networkPermissions *NetworkP
 		networkFirewallValidationLog.Printf("Validating %d network allowed domains", len(networkPermissions.Allowed))
 	}
 
-	if err := network.ValidateAllowedDomains(networkPermissions, isKnownEcosystemIdentifier, getValidEcosystemIdentifiers, c.settings.failFast); err != nil {
+	if err := network.ValidateAllowedDomains(networkPermissions, isKnownEcosystemIdentifier, getValidEcosystemIdentifiers, failFast); err != nil {
 		if networkFirewallValidationLog.Enabled() {
 			networkFirewallValidationLog.Printf("Network allowed domains validation failed: %v", err)
 		}
@@ -70,7 +70,7 @@ func (c engineBinding) validateHostedWebPolicy(workflowData *WorkflowData) error
 	if capabilityProvider == nil && policy == nil {
 		return nil
 	}
-	firewallConfig := getFirewallConfig(workflowData)
+	firewallConfig := effectiveFirewallConfig(workflowData.Sandbox, workflowData.Network)
 	if !awfSupportsHostedWeb(firewallConfig) {
 		awfTag := getAWFImageTag(firewallConfig)
 		networkFirewallValidationLog.Printf("Rejecting network.hosted-web: AWF tag %q predates %s", awfTag, constants.AWFHostedWebMinVersion)

@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/goccy/go-yaml"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 // ========================================
@@ -19,7 +20,6 @@ import (
 
 // TestExtractJobsFromFrontmatter tests the extractJobsFromFrontmatter method
 func TestExtractJobsFromFrontmatter(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name        string
@@ -59,7 +59,7 @@ func TestExtractJobsFromFrontmatter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.extractJobsFromFrontmatter(tt.frontmatter)
+			result := extractJobsFromFrontmatter(tt.frontmatter)
 			if len(result) != tt.expectedLen {
 				t.Errorf("extractJobsFromFrontmatter() returned %d jobs, want %d", len(result), tt.expectedLen)
 			}
@@ -73,7 +73,6 @@ func TestExtractJobsFromFrontmatter(t *testing.T) {
 
 // TestReferencesCustomJobOutputsAdditional tests additional edge cases for referencesCustomJobOutputs method
 func TestReferencesCustomJobOutputsAdditional(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name       string
@@ -103,7 +102,7 @@ func TestReferencesCustomJobOutputsAdditional(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.standaloneSteps().referencesCustomJobOutputs(tt.condition, tt.customJobs)
+			result := referencesCustomJobOutputs(tt.condition, tt.customJobs)
 			if result != tt.expected {
 				t.Errorf("referencesCustomJobOutputs() = %v, want %v", result, tt.expected)
 			}
@@ -146,7 +145,6 @@ func TestJobDependsOnPreActivationEdgeCases(t *testing.T) {
 
 // TestGetCustomJobsDependingOnPreActivationEdgeCases tests edge cases for getCustomJobsDependingOnPreActivation method
 func TestGetCustomJobsDependingOnPreActivationEdgeCases(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name           string
@@ -167,7 +165,7 @@ func TestGetCustomJobsDependingOnPreActivationEdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.standaloneSteps().getCustomJobsDependingOnPreActivation(tt.customJobs)
+			result := getCustomJobsDependingOnPreActivation(tt.customJobs)
 			if len(result) != tt.expectedCount {
 				t.Errorf("getCustomJobsDependingOnPreActivation() returned %d jobs, want %d", len(result), tt.expectedCount)
 			}
@@ -252,7 +250,6 @@ func TestJobDependsOnActivation(t *testing.T) {
 // This prevents the compiler from adding such jobs to activation's needs (which would
 // create a circular dependency: activation → job → activation).
 func TestGetCustomJobsDependingOnPreActivationExcludesActivationDependents(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name         string
@@ -316,7 +313,7 @@ func TestGetCustomJobsDependingOnPreActivationExcludesActivationDependents(t *te
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.standaloneSteps().getCustomJobsDependingOnPreActivation(tt.customJobs)
+			result := getCustomJobsDependingOnPreActivation(tt.customJobs)
 			resultSet := make(map[string]struct{}, len(result))
 			for _, j := range result {
 				resultSet[j] = struct{}{}
@@ -352,7 +349,7 @@ func TestBuildCustomJobsDoesNotAutoAddActivationToOutputReferencedJobs(t *testin
 
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
-		RunsOn:      "runs-on: ubuntu-latest",
+		RunsOn:      "ubuntu-latest",
 		Prompt:      PromptConfig{MarkdownContent: "Action: ${{ needs.precompute.outputs.action }}"},
 		Jobs: map[string]any{
 			"precompute": map[string]any{
@@ -624,7 +621,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.actionMode = tt.actionMode
-			result := compiler.standaloneSteps().shouldAddCheckoutStep(tt.data)
+			result := shouldAddCheckoutStep(tt.data)
 			if result != tt.expected {
 				t.Errorf("shouldAddCheckoutStep() = %v, want %v (actionMode=%v)", result, tt.expected, tt.actionMode)
 			}

@@ -46,12 +46,12 @@ func (c *compilation) addGatewayAdmissionJob(jobs *JobManager, data *WorkflowDat
 	step.SetWith("script", actions.Literal(scriptMain("check_gateway_admission.cjs")))
 	steps := append(setup.generatedSteps(), step)
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(nil))
+		steps = append(steps, generateScriptModeCleanupStep(nil))
 	}
 	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), setup.requirements, steps))
 }
 
-func buildGatewayAdmissionJob(runsOn string, setup setupRequirements, steps []actions.Step) *Job {
+func buildGatewayAdmissionJob(runsOn any, setup setupRequirements, steps []actions.Step) *Job {
 	permissions := tokenperms.NewContentsRead()
 	permissions.Set(PermissionIdToken, PermissionWrite)
 	return &Job{

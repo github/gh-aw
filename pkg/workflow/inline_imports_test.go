@@ -255,7 +255,6 @@ Do something.
 // TestInlinedImports_AgentFileCleared verifies that buildInitialWorkflowData clears the AgentFile
 // field when inlined-imports is true. Note: ParseWorkflowFile will error before this state is used.
 func TestInlinedImports_AgentFileCleared(t *testing.T) {
-	compiler := NewCompiler()
 
 	frontmatterResult := &parser.FrontmatterResult{
 		Frontmatter: map[string]any{
@@ -290,7 +289,7 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 	}
 
 	engineSetup.importsResult = importsResult
-	wd, err := compiler.buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{InlinedImports: true}})
+	wd, err := buildInitialWorkflowData(frontmatterResult, &resolutionResults{tools: toolsResult, engine: engineSetup, features: &settingsFeatures{}, prompt: PromptConfig{InlinedImports: true}})
 	require.NoError(t, err)
 
 	assert.True(t, wd.Prompt.InlinedImports)

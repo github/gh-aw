@@ -141,7 +141,7 @@ func threatDetectionAllowedDomains(engineID string) string {
 //
 // Detector overrides win. Provider setup may add bindings, so never alias either input.
 func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectionEnv map[string]string) map[string]string {
-	mainEnv := getEngineEnvOverrides(data)
+	mainEnv := getEngineEnvOverrides(workflowEngineSettings(data))
 	if len(mainEnv) == 0 || !sameThreatDetectionEngine(data, engineID) {
 		return maps.Clone(detectionEnv)
 	}
@@ -150,8 +150,7 @@ func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectio
 	return merged
 }
 
-func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvider, bool) {
-	data := engineSettings(input)
+func resolveWorkflowEngineProvider(data *EngineRun, engineID string) (LLMProvider, bool) {
 	if data == nil {
 		return "", false
 	}
@@ -165,21 +164,11 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 // Detector setup inherits container redirects without consulting the live pin
 // cache. Mapping notices still belong to the worker.
 func (c *compilation) detectorSetupPins() actionPinServices {
-	pins := c.settings.pinWarningServices()
+	pins := pinWarningServices(&c.settings.report, c.settings.pinWarning)
 	pins.installedVersion = c.engines.installedVersion
-	pins.ctx = c.settings.requestContext()
+	pins.ctx = c.settings.requestContext(c.settings.ctx)
 	pins.containers = c.settings.repositoryPins.containers
 	return pins
-}
-
-// Installation and provider validation need the detector's setup settings,
-// without execution-only mounts or runtime model fallback expressions.
-func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
-	return bundledDetectorSetupWithPins(data, engineID, actionPinServices{})
-}
-
-func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
-	return agentrun.NewDetection(data, bundledDetectorOptions(data, engineID, pins))
 }
 
 func bundledDetectorOptions(data *WorkflowData, engineID string, pins actionPinServices) detectorSettings {
@@ -204,7 +193,7 @@ func (c *compilation) detectorAuthRun(data *WorkflowData, id string) *EngineRun 
 	if data.SafeOutputs.ThreatDetection.Model == "" {
 		opts.Model = inheritedDetectionModel(data, id)
 	}
-	return agentrun.NewDetection(data, opts)
+	return agentrun.DetectionSettings(data, opts)
 }
 
 func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
@@ -219,7 +208,7 @@ func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
 		d.Model = data.SafeOutputs.ThreatDetection.Model
-	} else if !isModelRoutingDynamic(data) {
+	} else if !isModelRoutingDynamic(workflowEngineSettings(data)) {
 		d.Model = inheritedDetectionModel(data, engineID)
 	}
 	if d.EngineConfig.Env == nil {
@@ -234,7 +223,7 @@ func configureBundledDetector(data *WorkflowData, d *detectorSettings) {
 		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
-	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.NewDetection(data, *d)) {
+	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(agentrun.DetectionSettings(data, *d)) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
 	}
 	explicitAPITarget := false
@@ -308,7 +297,7 @@ func resetDetectionEngineTaskSettings(config *EngineConfig) {
 	config.DeprecatedMaxTurns = ""
 	config.MaxContinuations = 0
 	config.Cwd = ""
-	config.Concurrency = ""
+	config.Concurrency = JobConcurrency{}
 	config.CopilotSDK = false
 	config.CopilotSDKPin = nil
 	config.ModelRouting = nil
@@ -391,7 +380,7 @@ func resolveThreatDetectionModel(data *WorkflowData, engineID string, engine Cod
 	if model == "" {
 		return defaultModel()
 	}
-	if !explicit && isModelRoutingDynamic(data) {
+	if !explicit && isModelRoutingDynamic(workflowEngineSettings(data)) {
 		return guardDynamicRoutingDetectionModel(model, defaultModel())
 	}
 	return model
@@ -404,9 +393,9 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	if data == nil {
 		return ""
 	}
-	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
+	engineID := normalizeThreatDetectionEngineID(data, engineConfigID(data.Engine))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
-	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(data) {
+	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(workflowEngineSettings(data)) {
 		return data.Engine.ModelRouting.SizeAlias
 	}
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.

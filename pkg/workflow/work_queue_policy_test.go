@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	"github.com/stretchr/testify/require"
 )
 
 func workQueueObserverSlice() workqueueslice.Resolved {
@@ -158,11 +159,11 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	require.Contains(t, strings.Join(testRenderedList(steps), ""), "echo ordinary")
 	require.Equal(t, "observer", compiler.testWorkQueuePolicyEnv(observer)["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.testWorkQueuePolicyEnv(observer), "GH_AW_WORK_QUEUE_POLICY")
-	for _, env := range []map[string]string{compiler.buildMainJobEnv(observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
+	for _, env := range []map[string]string{buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
 		require.Equal(t, `"observer"`, env["GH_AW_WORK_QUEUE_ROLE"])
 	}
 	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
-	require.Equal(t, `"worker"`, compiler.buildMainJobEnv(worker)["GH_AW_WORK_QUEUE_ROLE"])
+	require.Equal(t, `"worker"`, buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), worker)["GH_AW_WORK_QUEUE_ROLE"])
 	require.Equal(t, `"worker"`, compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engines, worker), "work_queue_origin")
 	for _, role := range []*WorkflowData{observer, worker} {
@@ -416,14 +417,14 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *tes
 
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.True(t, isWorkQueueEnabled(data))
+	require.True(t, data.EffectiveTools().WorkQueue.Enabled())
 	require.NotContains(t, data.Tools.ToMap(), "work-queue")
 
 	compiler.dryRun = true
 	dryData := compiler.standaloneSteps().dryRunWorkflowData(data)
-	require.False(t, isWorkQueueEnabled(dryData))
-	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
-	require.NotContains(t, gatewaySetupServers(dryData).names, "work-queue")
+	require.False(t, dryData.EffectiveTools().WorkQueue.Enabled())
+	require.True(t, data.EffectiveTools().WorkQueue.Enabled(), "dry-run must not mutate the source queue")
+	require.NotContains(t, gatewaySetupServers(workflowEngineSettings(dryData)).names, "work-queue")
 
 	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(NewMainEngineRun(dryData), "/tmp/claude.log")
 	require.NotContains(t, allowedTools, "mcp__work-queue")
@@ -489,11 +490,11 @@ func TestDurableValidationAllowsUnresolvedWorkQueueObserver(t *testing.T) {
 	}
 	// Should not fail with the work-queue worker rejection while policy is unresolved.
 	resolution := compiler.newEngineResolution()
-	err := resolution.validateEngineDurable(data)
+	err := validateEngineDurable(NewCopilotEngine(), resolution.pins.settings(data), resolution.pins, "", false)
 	if err != nil {
 		require.NotContains(t, err.Error(), "does not support workflow_call or work-queue workers")
 	}
 
 	data.Tools.WorkQueue.PolicyResolved = true
-	require.EqualError(t, resolution.validateEngineDurable(data), "engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
+	require.EqualError(t, validateEngineDurable(NewCopilotEngine(), resolution.pins.settings(data), resolution.pins, "", false), "engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 }

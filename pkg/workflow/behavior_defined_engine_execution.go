@@ -16,6 +16,7 @@ func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *EngineRun, logFi
 }
 
 func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	pins.launch = newLaunchValues(workflowData)
 	behavior := e.behavior()
 	if behavior == nil || behavior.Execution == nil {
 		return engineExecution{}
@@ -31,10 +32,14 @@ func (e *BehaviorDefinedEngine) prepareExecution(workflowData *EngineRun, logFil
 	if isSkipIfDecisionEnabled(workflowData) {
 		engineCommand = buildShellHarnessCommand(e.GetID(), engineCommand)
 	}
+	if !firewallEnabled {
+		engineCommand = simpleLaunchArgs(engineCommand, pins.launch.bind)
+	}
 	command := e.buildBehaviorDefinedExecutionCommand(exec, workflowData, logFile, engineCommand, firewallEnabled, backend, pins)
 	env := e.buildBehaviorDefinedExecutionEnv(exec, workflowData, firewallEnabled, backend)
 	launch := e.buildBehaviorDefinedExecutionStep(exec, workflowData, command, env, backend)
 	launch.setup = e.buildBehaviorDefinedSetupSteps()
+	launch.values = pins.launch
 	return launch
 }
 
@@ -44,7 +49,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() installation {
 		if step == nil {
 			continue
 		}
-		steps = append(steps, engineScriptStep(step))
+		steps = append(steps, installStep{typed: step})
 	}
 	return steps
 }
@@ -107,7 +112,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 	env := map[string]string{
 		"GH_AW_PROMPT":          constants.AwPromptsFile,
 		"GITHUB_WORKSPACE":      "${{ github.workspace }}",
-		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData),
+		"GH_AW_TIMEOUT_MINUTES": resolveStepTimeoutValue(workflowData.TimeoutMinutes()),
 		"NO_PROXY":              constants.AWFNoProxyHosts,
 		"RUNNER_TEMP":           "${{ runner.temp }}",
 	}
@@ -159,7 +164,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionEnv(exec *EngineExe
 }
 
 func (e *BehaviorDefinedEngine) applyBehaviorDefinedMCPEnv(exec *EngineExecutionDefinition, workflowData *EngineRun, env map[string]string) {
-	if exec.MCPConfigEnvVar == "" || !HasMCPServers(workflowData) {
+	if exec.MCPConfigEnvVar == "" || !hasRunMCPServers(workflowData) {
 		return
 	}
 	behavior := e.behavior()
@@ -189,7 +194,7 @@ func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecuti
 
 func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineExecutionDefinition, workflowData *EngineRun, command string, env map[string]string, backend UniversalLLMBackend) engineExecution {
 	return engineExecution{
-		header:  executionHeader(workflowData, exec.StepName, ""),
+		header:  actions.WithAuthorText(executionHeader(workflowData, exec.StepName, "")),
 		command: wrapAgentExecutionCommand(command),
 		env:     filteredExecutionEnv(workflowData, env, e.getRequiredSecretNamesForBackend(workflowData, backend)),
 	}
@@ -206,7 +211,7 @@ func (e *BehaviorDefinedEngine) modelFlagFragment(exec *EngineExecutionDefinitio
 }
 
 func (e *BehaviorDefinedEngine) mcpFlagFragment(exec *EngineExecutionDefinition, workflowData *EngineRun) string {
-	if exec.MCPConfigFlag == "" || !HasMCPServers(workflowData) {
+	if exec.MCPConfigFlag == "" || !hasRunMCPServers(workflowData) {
 		return ""
 	}
 	path := constants.McpServersJsonPathExpr
@@ -237,7 +242,7 @@ func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefini
 	if microVMCLIPath := GetMicroVMNpmCLIPathSetup(workflowData); microVMCLIPath != "" {
 		engineCommandWithPath = fmt.Sprintf("%s && %s", microVMCLIPath, engineCommandWithPath)
 	}
-	if mcpCLIPath := GetMCPCLIPathSetup(workflowData); mcpCLIPath != "" {
+	if mcpCLIPath := mcpCLIPathSetup(workflowData, false); mcpCLIPath != "" {
 		engineCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, engineCommandWithPath)
 	}
 
@@ -258,7 +263,7 @@ func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefini
 		Run:                workflowData,
 		UsesTTY:            false,
 		AllowedDomains:     allowedDomains,
-		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, excludedSecretNames),
+		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNamesForRun(workflowData, excludedSecretNames),
 		ProtectLogCapture:  exec.ProtectedSessionCapture,
 		actionPins:         activePins,
 	})
@@ -330,5 +335,5 @@ EOF
 chmod 600 "$GITHUB_WORKSPACE/%s"`, config.Path, config.Path, config.Content, config.Path)
 	}
 
-	return actions.RunStep{StepOptions: actions.StepOptions{Name: config.StepName}, Run: command + "\n"}
+	return actions.WithAuthorText(actions.RunStep{StepOptions: actions.StepOptions{Name: config.StepName}, Run: command + "\n"})
 }
