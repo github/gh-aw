@@ -204,6 +204,31 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	}
 }
 
+func TestPoutineDockerDefaultKeepsMountLiteral(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test scanner uses a POSIX shell")
+	}
+
+	dir := t.TempDir()
+	scanner := filepath.Join(dir, "poutine")
+	called := filepath.Join(dir, "called")
+	require.NoError(t, os.WriteFile(scanner, []byte("#!/bin/sh\nprintf called > \"$SCANNER_CALLED\"\n"), 0o755))
+	docker := installTestScanner(t, dir, "docker", "docker")
+	t.Setenv("PATH", dir)
+	t.Setenv("SCANNER_CALLED", called)
+	t.Setenv(localScannerTrustEnv, "")
+
+	root := filepath.Join(t.TempDir(), "repo ; touch unexpected")
+	require.NoError(t, os.Mkdir(root, 0o700))
+	cmd, _, err := buildPoutineCommand(root)
+	require.NoError(t, err)
+	require.Equal(t, root, cmd.Dir)
+	require.Equal(t, []string{docker, "run", "--rm", "-v", root + ":/workdir", "-w", "/workdir", PoutineImage, "analyze_local", ".", "--format", "json", "--quiet"}, cmd.Args)
+	if _, err := os.Stat(called); !os.IsNotExist(err) {
+		t.Fatalf("local scanner invoked without trust opt-in: %v", err)
+	}
+}
+
 func TestPoutineRejectsInvalidRootForLocalAndDocker(t *testing.T) {
 	for _, trustLocal := range []string{"true", "false"} {
 		t.Run(trustLocal, func(t *testing.T) {
