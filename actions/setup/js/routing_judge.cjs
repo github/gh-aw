@@ -2,6 +2,8 @@
 /// <reference types="@actions/github-script" />
 "use strict";
 
+// @safe-outputs-exempt USE-001 — routing judge evaluator, not a safe-output handler; it only reads safe-output evidence and reports through its own evals reason codes.
+
 const fs = require("node:fs");
 const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { canonicalProviderName } = require("./awf_reflect.cjs");
