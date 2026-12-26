@@ -4,6 +4,7 @@ package parser_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -912,6 +913,6 @@ func TestSpec_PublicAPI_ImportCacheReadFile(t *testing.T) {
 	_, err := cache.Set("owner", "repo", "entry.md", sha, []byte("cached"))
 	require.NoError(t, err, "a writable cache should create its directory")
 
-	_, err = cache.ReadFile(cache.GetCacheDir())
-	assert.Error(t, err, "cache reads should reject directories because they are not regular files")
+	_, err = cache.ReadFile(filepath.Join(cache.GetCacheDir(), "owner"))
+	assert.ErrorContains(t, err, "not a regular file", "cache reads should reject directories because they are not regular files")
 }
