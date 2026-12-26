@@ -1,4 +1,14 @@
-# Agent Performance Analyzer - Latest Run (2026-12-25)
+# Agent Performance Analyzer - Latest Run (2026-12-26)
+
+## 2026-12-26 run (noop; weekly discussion next due Mon 2026-12-28)
+- Data basis: `metrics/latest.json` (snapshot 2026-12-26T02:48Z; window 12-25 to 12-26; partial, api fallback). 384 workflows, 1,317 runs, 891 executed, 608 succeeded (68.2% of executed), 283 failed, 398 skipped, 28 action_required. Quality, token, cost, and safe-output counts are null, so no quality scores and no output-count labels.
+- Bottom (executed >= 3, command gating excluded): scooby-doo-producer 0/24, eslint-monster 0/9, eslint-refiner 0/9, pr-triage-agent 0/4, pr-sous-chef 5/130 (3.8%), daily-go-test-parallelizer 4/12, design-decision-gate 4/8. Command gating (expected, excluded from scoring): squad 57/63 skipped, q 45/46 skipped.
+- Trend, 13-day pooled (12-13 to 12-25): pr-sous-chef fell from about 121/126 (12-22) to 57/129 (12-23), 71/128 (12-24), 5/129 (12-25), and 5/130 (12-26). This is the main regression. Other pooled rates: mattpocock-skills-reviewer 79.7%, ponytail-reviewer 72.1%, test-quality-sentinel 72.0%, design-decision-gate 90.4%. Reviewer counts on 12-26 (3 runs each) look like a partial-collection artifact, not a trend.
+- Tracker verification (`github issue_read`): OPEN #93263 (scooby-doo driver_exit), #90203 (pr-triage request rejected), #92435 (agent-job CLI failures), #92312 and #93159 (pr-sous-chef), #88854 (eslint P1), #93328 (P1 re-file for scooby-doo-producer and pr-triage-agent), #93330 (dashboard 12-26). CLOSED not_planned by `expires: 1d` (not fixes): #90228 (pr-sous-chef), #90302 (ponytail-reviewer), #92981 (main CI release alignment, closed 12-26T06:42Z), #92604 and #92607 (12-25T06:44Z). No open ponytail-reviewer tracker exists (search total 0).
+- Main CI: the WH claim "main red at head dfaac7993" is stale. Sampled main runs are on head 820fa68dd, with success and in-progress conclusions and no red `Validate latest release alignment` run in the sample. Treat as unverified for the full run set; WH to confirm.
+- Gating: CI approval-pending (PR-workflow `action_required` on CWI/CGO/CI/CJS/CPI) is reported separately and is not counted as agentic AR.
+- Behavior labels: only `inconsistency` (mattpocock-skills-reviewer, carried from the 14-day snapshots). Over-creation, under-creation, and repetition cannot be assessed because safe-output counts are null.
+- Action: no new issue. The pr-sous-chef regression and scooby-doo-producer 0/24 are already tracked (#92312, #93159, #93263, #93328). Filing duplicates adds noise. The systemic expiry-closure pattern is noted here and in shared-alerts for WH. Do not treat `expires: 1d` closure as a fix.
 
 ## 2026-12-25 run (noop; weekly discussion next due Mon 2026-12-28)
 - Data basis: `metrics/latest.json` (snapshot 2026-12-25T02:47Z; window 2026-12-24T02:45Z to 2026-12-25T02:45Z; api fallback; partial). 384 workflows, 1,231 executed, 913 succeeded (74.2%). Quality, token, cost, and safe-output counts are null (observed lower bound 21), so no quality scores and no output-count labels.

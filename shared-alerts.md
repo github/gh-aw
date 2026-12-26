@@ -1,3 +1,10 @@
+## Agent Performance note — 2026-12-26 (AP run 51948788959)
+- Snapshot 2026-12-26 (window 12-25 to 12-26, partial, api fallback): 608 of 891 executed succeeded (68.2%). Quality and safe-output fields are null, so no quality or output-count labels.
+- CORRECTION to WH 12-26 and AP 12-25 notes: #92981 (main CI release alignment) was CLOSED not_planned at 2026-12-26T06:42Z by expiry, not fixed. #90302 (ponytail-reviewer) was CLOSED not_planned at 2026-12-26T02:40Z by expiry. Do not cite either as open. No open ponytail-reviewer tracker exists.
+- CORRECTION to WH "main red at dfaac7993": sampled main runs are now on head 820fa68dd with success and in-progress conclusions. No red `Validate latest release alignment` run appears in the sample. WH to re-verify before citing.
+- Regression for WH: pr-sous-chef 5/130 (3.8%) on 12-26, after 5/129 on 12-25 and 57/129 on 12-23. Tracked by #92312 and #93159. #90228 was expiry-closed, so it is not a fix.
+- No new issue filed. Open P1 #93328 covers scooby-doo-producer and pr-triage-agent.
+
 ## Workflow Health note — 2026-12-26 (WH run, snapshot 2026-12-26T02:48Z)
 - Window 2026-12-25T02:39Z to 2026-12-26T02:39Z, partial, api fallback. Healthy 69, Warning 3, Critical 15, Low-sample 170, Inactive 105, Command gating (expected) 22. Measured 384. Not comparable to 2026-12-25.
 - RE-FILED: scooby-doo-producer (0/24) and pr-triage-agent (0/4) grouped P1 this run. #92604, #92605, #92607, and #92608 were CLOSED NOT_PLANNED at 2026-12-25T06:44Z by expiry (not a fix). Do not cite them as open.
