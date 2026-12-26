@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -38,6 +39,52 @@ func TestCLIHelpClarifiesToolsAndFilters(t *testing.T) {
 
 	for _, cmd := range []*cobra.Command{NewLogsCommand(), NewForecastCommand(), NewTrialCommand(validateEngineStub)} {
 		assert.Contains(t, cmd.UsageString(), "--timeout minutes|duration")
+	}
+}
+
+func TestCLIHelpDocumentsCommandContracts(t *testing.T) {
+	t.Parallel()
+
+	connector := NewConnectorCommand()
+	assert.Contains(t, connector.UsageString(), "--timeout duration")
+	assert.Contains(t, connector.Flags().Lookup("timeout").Usage, "greater than zero and at most 20s")
+
+	for _, cmd := range []*cobra.Command{NewAddCommand(validateEngineStub), NewAddWizardCommand(validateEngineStub)} {
+		assert.Contains(t, cmd.Long, "loads a package if aw.yml exists; otherwise looks in workflows/")
+		assert.Contains(t, cmd.Long, `Local wildcard: "./*.md"`)
+	}
+
+	work := NewWorkCommand()
+	assert.Contains(t, work.Short, "Experimental:")
+	assert.Contains(t, work.Long, "submit-work")
+	assert.Contains(t, work.Long, "submit-graph")
+	assert.Contains(t, work.Long, "write access to the queue branch")
+	assert.Contains(t, newEnvOTELCommand().Long, "visibility defaults to private")
+}
+
+func TestConnectorTimeoutDocumentedBounds(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		timeout time.Duration
+		valid   bool
+	}{
+		{0, false},
+		{time.Nanosecond, true},
+		{20 * time.Second, true},
+		{20*time.Second + time.Nanosecond, false},
+		{time.Minute, false},
+	} {
+		_, err := decodeDevelopmentConnectorArguments(&connectorDevelopmentOptions{
+			capability: "example",
+			arguments:  "{}",
+			timeout:    tc.timeout,
+		})
+		if tc.valid {
+			assert.NoError(t, err, tc.timeout)
+		} else {
+			assert.ErrorContains(t, err, "--timeout must be greater than zero and at most 20s", tc.timeout)
+		}
 	}
 }
 

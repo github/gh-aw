@@ -66,6 +66,7 @@ in command arguments. Noninteractive use requires --endpoint and --headers-stdin
 Repeat --repo, --org, and --enterprise to configure multiple targets. Without
 targets, use the current repository. --scope restricts targets to repo, org, or ent.
 Selected visibility requires --selected entries (owner/repo for org; org for ent).
+Unlike env update, org and enterprise visibility defaults to private for telemetry settings.
 Enterprise scope expands to its visible organizations, since GitHub has no enterprise
 Actions secrets API. Selected enterprises configure only the named organizations,
 with private repository visibility. Other enterprise visibility applies to each org.
