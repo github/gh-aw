@@ -40,12 +40,12 @@ producer represents a unique earlier executed job. This bounded model checks
 the decision rules, not GitHub artifact APIs, timestamp parsing, or the
 JavaScript implementation.
 
-With Java and TLA+ Tools installed:
+With Java installed and `TLA2TOOLS_JAR` set to the pinned TLA+ Tools JAR:
 
 ```sh
-java -cp /path/to/tla2tools.jar tlc2.TLC \
+java -cp "$TLA2TOOLS_JAR" tlc2.TLC \
   -config CancelledRerunAccounting.cfg \
-  -metadir /tmp/gh-aw-daily-aic-tlc \
+  -metadir "${TMPDIR:-/tmp}/gh-aw-daily-aic-tlc" \
   CancelledRerunAccounting.tla
 ```
 
@@ -86,6 +86,18 @@ producer takes precedence over any prior result.
 Missing accounting and ambiguous prior jobs fail closed; neither may be treated
 as evidence for carried-forward usage. These rejection paths are modeled in
 `CancelledRerunAccounting.tla`.
+
+Set `TLA2TOOLS_JAR` to the pinned TLA+ Tools JAR before running TLC. From this
+directory, run:
+
+```sh
+java -cp "$TLA2TOOLS_JAR" tlc2.TLC \
+  -config DailyAICGuardrail.cfg DailyAICGuardrail.tla
+```
+
+If `TLA2TOOLS_JAR` is unset or the JAR is unavailable, report the model check as
+**blocked** and do not claim a TLC result. Do not run TLC with an empty
+classpath.
 
 ## Norms
 
