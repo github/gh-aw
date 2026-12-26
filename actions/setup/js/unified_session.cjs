@@ -198,7 +198,6 @@ function mergeSessionSources(sources, engine) {
         const sourceEvent = legacyAgyCheckpoint ? { ...event, type: "agy.checkpoint" } : event;
         const normalized = normalizeUnifiedSessionEvent(fallbackShutdown ? withoutAccountingSnapshot(sourceEvent) : sourceEvent, source.phase, copilotSource);
         if (event.type === "eval.result" && (source.component !== "eval" || source.phase !== "evals")) {
-          delete normalized.data.observations;
           delete normalized.data.limitAnswer;
           delete normalized.data.recordedLimit;
         }
@@ -575,8 +574,8 @@ function collectUnifiedSession({
         if (String(runId) !== String(currentRunId)) continue;
         const attempt = type === "grader.result" ? record.run?.attempt : (record.runAttempt ?? record.run_attempt);
         if (currentRunAttempt && attempt !== undefined && String(attempt) !== String(currentRunAttempt)) continue;
-        // Legacy eval answers are run-scoped, but new observations require a matching attempt.
-        if (type === "eval.result" && (!currentRunAttempt || attempt === undefined)) data = { ...record, observations: undefined, limitAnswer: undefined, recordedLimit: undefined };
+        // Limit evidence requires a matching attempt even for run-scoped answers.
+        if (type === "eval.result" && (!currentRunAttempt || attempt === undefined)) data = { ...record, limitAnswer: undefined, recordedLimit: undefined };
         indices.push(line === undefined ? index : line - 1);
       }
       if (component === "otel") {

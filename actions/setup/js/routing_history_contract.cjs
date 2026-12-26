@@ -75,11 +75,6 @@ function hasValidScopeRecords(scopes) {
   return Object.values(scopes).every(scope => isRecord(scope) && isRecord(scope.pairs) && Number.isSafeInteger(scope.seq) && scope.seq >= 0);
 }
 
-/** @param {unknown} window */
-function hasRetiredUnexplainedUnverified(window) {
-  return isRecord(window) && Object.hasOwn(window, "unverified");
-}
-
 /**
  * @param {any} win
  * @param {number} resetAfterRun
@@ -88,7 +83,7 @@ function hasRetiredUnexplainedUnverified(window) {
 function isValidUnexplainedWindow(win, resetAfterRun) {
   const validAscUnique = (/** @type {unknown} */ list) => Array.isArray(list) && list.length <= UNEXPLAINED_WINDOW_READ_LIMIT && list.every((n, i) => Number.isSafeInteger(n) && n > resetAfterRun && (i === 0 || n > list[i - 1]));
   if (!Number.isSafeInteger(resetAfterRun) || resetAfterRun < 0) return false;
-  if (!isRecord(win) || hasRetiredUnexplainedUnverified(win)) return false;
+  if (!isRecord(win)) return false;
   if (!validAscUnique(win.runs) || !validAscUnique(win.charged)) return false;
   const runSet = new Set(win.runs);
   return win.charged.every((/** @type {number} */ n) => runSet.has(n));
@@ -115,7 +110,6 @@ function persistedStateValidationError(parsed, workflow) {
 
   const win = parsed.unexplained_window;
   const invalidState = routingStateReadGuidance(parsed.v, workflow);
-  if (hasRetiredUnexplainedUnverified(win)) return `retired unexplained_window.unverified; ${invalidState}`;
   if (!Number.isSafeInteger(parsed.reset_after_run) || parsed.reset_after_run < 0) return win === undefined ? invalidState : `invalid unexplained_window; ${invalidState}`;
   if (!Number.isSafeInteger(parsed.last_run) || parsed.last_run < 0) return invalidState;
   if (!Number.isSafeInteger(parsed.unexplained) || parsed.unexplained < 0) return invalidState;
@@ -137,7 +131,6 @@ module.exports = {
   isConcreteLevel,
   readRoutingIdentity,
   hasRoutingStateIdentity,
-  hasRetiredUnexplainedUnverified,
   isValidUnexplainedWindow,
   persistedStateValidationError,
   routingStateReadGuidance,

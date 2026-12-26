@@ -32,8 +32,12 @@ import (
 
 var routingLog = logger.New("cli:routing_command")
 
-var routingObservationNames = []string{"access", "prereq", "policy", "delivery", "recovered", "gap", "progress", "limit", "noop"}
-var routingObservationAnswers = []string{"YES", "NO", "UNKNOWN", "UNAVAILABLE"}
+var routingSelectionReasons = []string{
+	"summary_missing", "invalid_evidence", "selection_rejected", "router_fallback",
+	"incumbent_chosen", "incumbent_switched", "no_challenger", "explore_denied",
+	"attempt_not_first", "no_turn", "challenger_hopeful_clears_need",
+	"lower_effort", "go_down", "go_up", "next_model",
+}
 
 const (
 	routingStateVersion          = 3
@@ -42,7 +46,6 @@ const (
 	// v3 branches written before the window shrank hold up to 50 entries; status still reads them
 	// and evaluates only the newest routingUnexplainedWindowSize, matching the JS readers.
 	routingUnexplainedWindowReadLimit = 50
-	routingObserveOnlyNote            = "Last recorded run used legacy observe mode and did not change model selection. Set adaptive: true under model-routing to enable adaptive routing."
 
 	RoutingVerdictWin                = "win"
 	RoutingVerdictLoss               = "loss"
@@ -110,27 +113,26 @@ type routingSummary struct {
 
 // RoutingRunLine is one runs.jsonl line.
 type RoutingRunLine struct {
-	Run          string            `json:"run"`
-	Number       int64             `json:"number"`
-	Attempt      *int64            `json:"attempt,omitempty"`
-	At           string            `json:"at"`
-	Generation   *string           `json:"generation,omitempty"`
-	Scope        *string           `json:"scope"`
-	Mode         *string           `json:"mode"`
-	Role         *string           `json:"role"`
-	Pair         *string           `json:"pair"`
-	Outcome      *string           `json:"outcome"`
-	Credits      *float64          `json:"credits"`
-	Counted      bool              `json:"counted"`
-	Unexplained  *bool             `json:"unexplained,omitempty"`
-	Note         *string           `json:"note"`
-	Reason       *string           `json:"reason,omitempty"`
-	Capacity     *int64            `json:"capacity,omitempty"`
-	Quality      *string           `json:"quality,omitempty"`
-	Environment  *string           `json:"environment,omitempty"`
-	Limit        *string           `json:"limit,omitempty"`
-	Errors       []string          `json:"errors,omitempty"`
-	Observations map[string]string `json:"observations,omitempty"`
+	Run         string   `json:"run"`
+	Number      int64    `json:"number"`
+	Attempt     *int64   `json:"attempt,omitempty"`
+	At          string   `json:"at"`
+	Generation  *string  `json:"generation,omitempty"`
+	Scope       *string  `json:"scope"`
+	Mode        *string  `json:"mode"`
+	Role        *string  `json:"role"`
+	Pair        *string  `json:"pair"`
+	Outcome     *string  `json:"outcome"`
+	Credits     *float64 `json:"credits"`
+	Counted     bool     `json:"counted"`
+	Unexplained *bool    `json:"unexplained,omitempty"`
+	Note        *string  `json:"note"`
+	Reason      *string  `json:"reason,omitempty"`
+	Capacity    *int64   `json:"capacity,omitempty"`
+	Quality     *string  `json:"quality,omitempty"`
+	Environment *string  `json:"environment,omitempty"`
+	Limit       *string  `json:"limit,omitempty"`
+	Errors      []string `json:"errors,omitempty"`
 }
 
 // RoutingStatus is the JSON output of gh aw routing status <workflow>.
@@ -317,8 +319,7 @@ For each scope, status shows the incumbent. For each model and effort, it shows
 the runs, expected and hopeful success rates as of the last write, last outcome,
 average credits, and tests. It also
 counts recent runs that did not count, by reason. Without a workflow it lists
-every routing history in the repository. Historical observe-mode runs are still
-shown; they recorded evidence without changing model selection.
+every routing history in the repository.
 
 With --since <RFC3339>, status filters the structured window summary to runs in
 the current generation above reset_after_run whose recorded history timestamp is
@@ -413,14 +414,8 @@ func readRoutingState(ctx context.Context, api routingAPI, head, workflowID stri
 		json.Unmarshal(rawTop["workflow"], &rawWorkflow) != nil || rawWorkflow != workflowID {
 		return nil, fmt.Errorf("state.json is not a version %d routing history for %s; inspect the routing history branch or update gh aw", routingStateVersion, workflowID)
 	}
-	if rawWinData, ok := rawTop["unexplained_window"]; ok && !bytes.Equal(bytes.TrimSpace(rawWinData), []byte("null")) {
-		var rawWin map[string]json.RawMessage
-		if err := json.Unmarshal(rawWinData, &rawWin); err != nil {
-			return nil, fmt.Errorf("state.json contains invalid unexplained_window for %s: %w", workflowID, err)
-		}
-		if _, retired := rawWin["unverified"]; retired {
-			return nil, fmt.Errorf("state.json contains retired unexplained_window.unverified for %s; inspect the routing history branch or restore a known-good state", workflowID)
-		}
+	if raw := bytes.TrimSpace(rawTop["unexplained_window"]); len(raw) > 0 && raw[0] != '{' && !bytes.Equal(raw, []byte("null")) {
+		return nil, fmt.Errorf("state.json contains invalid unexplained_window for %s", workflowID)
 	}
 	var state routingHistoryState
 	if err := json.Unmarshal(data, &state); err != nil {
@@ -484,9 +479,12 @@ func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]Routin
 		if err := json.Unmarshal(raw, &line); err != nil {
 			return nil, fmt.Errorf("runs.jsonl has an invalid line: %w", err)
 		}
-		maps.DeleteFunc(line.Observations, func(name, answer string) bool {
-			return !slices.Contains(routingObservationNames, name) || !slices.Contains(routingObservationAnswers, answer)
-		})
+		if line.Role != nil && *line.Role != "serve" && *line.Role != "test" && *line.Role != "ordinary" {
+			line.Role = nil
+		}
+		if line.Reason != nil && !slices.Contains(routingSelectionReasons, *line.Reason) {
+			line.Reason = nil
+		}
 		lines = append(lines, line)
 	}
 	return lines, nil
@@ -494,14 +492,12 @@ func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]Routin
 
 // routingScopeNextAction derives the human-readable next intended action from post-run
 // state.json without reimplementing AWF's bandit math.
-func routingScopeNextAction(scope *routingHistoryScope, currentMode string, unexplained int64) string {
+func routingScopeNextAction(scope *routingHistoryScope, unexplained int64) string {
 	incumbent := ""
 	if scope.Incumbent != nil {
 		incumbent = *scope.Incumbent
 	}
 	switch {
-	case currentMode == "observe":
-		return "historical observe mode (ordinary pick ran)"
 	case unexplained >= 2:
 		return fmt.Sprintf("unexplained-run pause (2+ unexplained runs in the last %d; clears automatically once fewer than 2 remain; exploration also requires verified save coverage, or run gh aw routing reset)", routingUnexplainedWindowSize)
 	case incumbent != "":
@@ -544,12 +540,11 @@ func summarizeRoutingRunLines(lines []RoutingRunLine) (int, map[string]int, Rout
 	return noTurnSkips, noTurnCapacities, summary
 }
 
-func buildRoutingScopeStatus(name string, scope *routingHistoryScope, currentMode string, unexplained int64) RoutingScopeStatus {
+func buildRoutingScopeStatus(name string, scope *routingHistoryScope) RoutingScopeStatus {
 	view := RoutingScopeStatus{
-		Scope:      name,
-		Incumbent:  scope.Incumbent,
-		NextAction: routingScopeNextAction(scope, currentMode, unexplained),
-		Pairs:      make([]RoutingPairStatus, 0, len(scope.Pairs)),
+		Scope:     name,
+		Incumbent: scope.Incumbent,
+		Pairs:     make([]RoutingPairStatus, 0, len(scope.Pairs)),
 	}
 	if failure := scope.LastFailure; failure != nil && time.Since(failure.At) < 60*24*time.Hour {
 		view.LastFailure = &failure.RoutingFailure
@@ -711,8 +706,22 @@ func buildRoutingWindow(state *routingHistoryState, lines []RoutingRunLine, genS
 
 // buildRoutingStatus turns the history into the status view, pairs by most runs first.
 func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []RoutingRunLine, since *time.Time) (RoutingStatus, error) {
+	// Locate the opening save before filtering: even a retired row can fence an
+	// earlier generation. Reconciliation rows have no mode and still count.
+	openingSave := findCurrentGenerationStart(state.Generation, lines)
+	genStart := 0
+	visible := make([]RoutingRunLine, 0, len(lines))
+	for i, line := range lines {
+		if line.Mode != nil && *line.Mode != "live" {
+			continue
+		}
+		if i < openingSave {
+			genStart++
+		}
+		visible = append(visible, line)
+	}
+	lines = visible
 	noTurnSkips, noTurnCapacities, recent := summarizeRoutingRunLines(lines)
-	genStart := findCurrentGenerationStart(state.Generation, lines)
 	window, err := buildRoutingWindow(state, lines, genStart, since)
 	if err != nil {
 		return RoutingStatus{}, err
@@ -748,35 +757,29 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		Window:                window,
 		Recent:                recent,
 	}
-	hasLiveScope := false
-	var primaryRecommendation string
 	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
-		view := buildRoutingScopeStatus(name, state.Scopes[name], currentMode, state.Unexplained)
-		scopeLive := currentMode == "live" || (currentMode == "" && view.Incumbent != nil)
-		if scopeLive {
-			hasLiveScope = true
-			if primaryRecommendation == "" {
-				primaryRecommendation = fmt.Sprintf("%s: %s", name, view.NextAction)
-			}
+		scope := state.Scopes[name]
+		view := buildRoutingScopeStatus(name, scope)
+		if currentMode == "live" {
+			view.NextAction = routingScopeNextAction(scope, state.Unexplained)
 		}
 		status.Scopes = append(status.Scopes, view)
 	}
-	if currentMode == "live" || hasLiveScope {
-		if primaryRecommendation != "" {
-			status.Recommendation = &primaryRecommendation
+	if currentMode == "live" {
+		if len(status.Scopes) > 0 {
+			first := status.Scopes[0]
+			recommendation := fmt.Sprintf("%s: %s", first.Scope, first.NextAction)
+			status.Recommendation = &recommendation
 		}
 		status.Note = liveRoutingStatusNote(state.Unexplained)
-		if coveragePending {
-			status.Note += " Warning: save reconciliation is incomplete; clearing the unexplained-run pause does not clear this coverage guard."
-		}
-	} else if currentMode == "observe" {
-		status.Note = routingObserveOnlyNote
+	}
+	if coveragePending {
+		status.Note += " Warning: save reconciliation is incomplete; clearing the unexplained-run pause does not clear this coverage guard."
 	}
 	return status, nil
 }
 
 func latestRecordedModeAndReason(state *routingHistoryState, lines []RoutingRunLine, genStart int) (string, string) {
-	bestModeNum := int64(-1)
 	bestMode := ""
 	bestReasonNum := int64(-1)
 	bestReason := ""
@@ -784,9 +787,8 @@ func latestRecordedModeAndReason(state *routingHistoryState, lines []RoutingRunL
 		if !isLineInCurrentGeneration(state.Generation, line, idx, genStart) {
 			continue
 		}
-		if line.Mode != nil && *line.Mode != "" && line.Number >= bestModeNum {
-			bestModeNum = line.Number
-			bestMode = *line.Mode
+		if line.Mode != nil {
+			bestMode = "live"
 		}
 		if line.Number > state.ResetAfterRun && line.Reason != nil && *line.Reason != "" && line.Number >= bestReasonNum {
 			bestReasonNum = line.Number
@@ -895,7 +897,7 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 	}
 	for _, scope := range status.Scopes {
 		text.WriteString("\n")
-		text.WriteString(routingScopeTable(scope, status.Mode == "observe"))
+		text.WriteString(routingScopeTable(scope))
 		if failure := scope.LastFailure; failure != nil {
 			limit := "none"
 			if failure.Limit != nil {
@@ -995,36 +997,12 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 	if len(judged) > 0 {
 		summary += "; grades: " + strings.Join(judged, "; ")
 	}
-	var observations []string
-	for _, name := range routingObservationNames {
-		counts := map[string]int{}
-		for _, line := range recent.Lines {
-			if answer, ok := line.Observations[name]; ok {
-				counts[answer]++
-			}
-		}
-		var answers []string
-		for _, answer := range routingObservationAnswers {
-			if count := counts[answer]; count > 0 {
-				answers = append(answers, fmt.Sprintf("%s %d", answer, count))
-			}
-		}
-		if len(answers) > 0 {
-			observations = append(observations, name+" "+strings.Join(answers, ", "))
-		}
-	}
-	if len(observations) > 0 {
-		summary += "\nObservations (not graded): " + strings.Join(observations, "; ")
-	}
 	return summary
 }
 
-func routingScopeTable(scope RoutingScopeStatus, historicalObserve bool) string {
+func routingScopeTable(scope RoutingScopeStatus) string {
 	title := scope.Scope
-	switch {
-	case historicalObserve:
-		title += " (historical observe: ordinary pick)"
-	case scope.Incumbent != nil:
+	if scope.Incumbent != nil {
 		title += " (incumbent " + *scope.Incumbent + ")"
 	}
 	rows := make([][]string, 0, len(scope.Pairs))

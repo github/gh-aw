@@ -205,6 +205,8 @@ function sumAICFromUsageJSONLFiles(filePaths, options = {}) {
         }
 
         const usage = normalizeUsageRecord(parsed.usage);
+        // Sum every record, but require a complete observation for the requested purpose.
+        const countsAsEvidence = !options.requiredPurpose || parsed.purpose === options.requiredPurpose;
         if (options.strict) {
           validatePresentNumbers(parsed);
           if (usage) validatePresentNumbers(usage);
@@ -218,7 +220,7 @@ function sumAICFromUsageJSONLFiles(filePaths, options = {}) {
           }
           if (Object.hasOwn(parsed, "ai_credits_this_response")) {
             total += Number(parsed.ai_credits_this_response);
-            observations++;
+            if (countsAsEvidence) observations++;
             continue;
           }
         }
@@ -226,7 +228,7 @@ function sumAICFromUsageJSONLFiles(filePaths, options = {}) {
         if (options.strict && explicitValues.some(value => !Number.isFinite(Number(value)) || Number(value) < 0)) {
           throw new Error("Invalid explicit daily AIC value");
         }
-        if (explicitValues.length > 0) observations++;
+        if (countsAsEvidence && explicitValues.length > 0) observations++;
         const explicitAICredits = getNumericAliasField(usage, parsed, ["ai_credits", "aiCredits"]);
         if (explicitAICredits > 0) {
           total += explicitAICredits;
@@ -259,7 +261,7 @@ function sumAICFromUsageJSONLFiles(filePaths, options = {}) {
         }
         if (Number.isFinite(computed) && computed > 0) {
           total += computed;
-          observations++;
+          if (countsAsEvidence) observations++;
         }
       } catch (error) {
         const unpriced = error instanceof Error && "code" in error && error.code === "AIC_USAGE_UNPRICED";

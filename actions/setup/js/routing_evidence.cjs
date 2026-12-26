@@ -6,7 +6,6 @@ const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { attributeRequest, hasModelFallback, resolveDeclaredSubAgentModels, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS, isProtectedFirewallPath, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
 const { isRecord } = require("./routing_history_contract.cjs");
-const { routingJudgeObservations } = require("./routing_judge_observations.cjs");
 const { detectionVerdict } = require("./routing_observation.cjs");
 const { isAdaptiveRoutingReceiptType, normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 
@@ -99,18 +98,18 @@ function hasConfirmedThreat(events) {
 /** @param {unknown[]} events @param {number | null} credits @param {{id: string, attempt: number}} [run] */
 function routingJudgeAnswers(events, credits = null, run) {
   // The collector checks attempts before emitting eval.result. Only workflow.info retains
-  // the attempt, and a conflict must suppress diagnostics without changing the grade.
+  // the attempt, and a conflict must suppress limit evidence without changing the grade.
   const matchingSession =
     run &&
     events.every(event => {
       if (!isRecord(event) || event.type !== "workflow.info" || event.provenance?.component !== "workflow") return true;
       return String(event.data?.runId) === run.id && String(event.data?.runAttempt) === String(run.attempt);
     });
-  /** @type {Map<string, {answer: string, limit?: "credits" | "other", observations?: Record<string, string>}>} */
+  /** @type {Map<string, {answer: string, limit?: "credits" | "other"}>} */
   const answers = new Map();
   for (const event of events) {
     if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
-    const { id, answer, runId, observations } = event.data ?? {};
+    const { id, answer, runId } = event.data ?? {};
     if (!ROUTING_JUDGE_IDS.includes(id) || !["YES", "NO", "UNKNOWN"].includes(answer)) continue;
     const matched = matchingSession && String(runId) === run.id;
     let limit;
@@ -123,7 +122,7 @@ function routingJudgeAnswers(events, credits = null, run) {
         limit = Number.isSafeInteger(cap) && cap > 0 && credits !== null && credits * 5 >= cap * 4 ? "credits" : "other";
       }
     }
-    answers.set(id, { answer, limit, observations: matched ? routingJudgeObservations(id, observations) : undefined });
+    answers.set(id, { answer, limit });
   }
   return answers;
 }
@@ -237,7 +236,6 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
   } catch {
     warn("Ignoring invalid agent execution categories in the routing history");
   }
-  const observations = observation?.outcome === "success" ? quality?.observations : observation?.outcome === "failure" && environment?.observations;
   return {
     observation,
     pair,
@@ -253,7 +251,6 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
     ...(quality ? { quality: quality.answer } : {}),
     ...(environment ? { environment: environment.answer } : {}),
     ...(observation?.outcome === "failure" && environment?.limit ? { limit: environment.limit } : {}),
-    ...(observations ? { observations } : {}),
     ...(errors?.length ? { errors } : {}),
   };
 }

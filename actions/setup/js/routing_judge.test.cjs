@@ -602,7 +602,6 @@ it.each([
 it.each([
   [{ v: 2, workflow: "triage", scopes: {} }, "inspect the routing history branch or update gh aw"],
   [{ v: 3, scopes: {} }, "inspect the routing history branch or restore a known-good state"],
-  [{ v: 3, workflow: "triage", unexplained_window: { runs: [10], charged: [], unverified: [11] }, scopes: {} }, "inspect the routing history branch or restore a known-good state"],
 ])("warns and treats comparison history as empty when state.json is invalid (%j)", async (state, guidance) => {
   getContent.mockImplementation(async ({ path: filePath }) => {
     if (filePath === "state.json") {
@@ -618,9 +617,10 @@ it.each([
   expect(input().recent_runs).toEqual([]);
 });
 
-it("excludes before_reset rows so fenced runs after a reset cannot hide newer successes", async () => {
+it("keeps live comparisons when history includes fenced and retired rows", async () => {
   const runsWithFenced = [
-    { number: 122, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null },
+    { number: 122, generation: "current", mode: "live", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null },
+    { number: 123, generation: "current", mode: "observe", role: "observe", pair: "copilot/alpha.model@low", outcome: "failure", counted: true, note: null },
     ...Array.from({ length: 20 }, (_, i) => ({
       number: 102 + i,
       generation: "current",
@@ -631,7 +631,10 @@ it("excludes before_reset rows so fenced runs after a reset cannot hide newer su
     })),
   ];
   getContent.mockImplementation(async ({ path: filePath }) => {
-    const content = filePath === "state.json" ? JSON.stringify({ v: 3, workflow: "triage", reset_after_run: 121, scopes: {} }) : runsWithFenced.map(row => JSON.stringify(row)).join("\n");
+    const content =
+      filePath === "state.json"
+        ? JSON.stringify({ v: 3, workflow: "triage", reset_after_run: 121, unexplained_window: { runs: [122], charged: [], unverified: [123] }, scopes: {} })
+        : runsWithFenced.map(row => JSON.stringify(row)).join("\n");
     return { data: { content: Buffer.from(content).toString("base64"), encoding: "base64" } };
   });
 
@@ -968,13 +971,53 @@ it("falls back to bounded stdio when the session is empty and bounds labeled rep
   ]);
 });
 
-it("does not ask when workflow evals already marked the job not evaluated", async () => {
-  const evidence = writeEvalsExecutionEvidence("started");
-  writeNotEvaluatedStatus({ model, runID: evidence.run_id, runAttempt: evidence.run_attempt, ...classifyJudgeExecution("failure", evidence) });
-  const marker = read("evals_status.json");
+function markWorkflowEvalsFailed(state) {
+  const evidence = writeEvalsExecutionEvidence(state);
+  const outcome = state === "model_unavailable" ? "success" : "failure";
+  writeNotEvaluatedStatus({ model, runID: evidence.run_id, runAttempt: evidence.run_attempt, ...classifyJudgeExecution(outcome, evidence) });
+  return read("evals_status.json");
+}
+
+it.each([
+  ["started", "success", "quality", "NO"],
+  ["model_unavailable", "failure", "environment", "YES"],
+])("grades the run after workflow evals %s without publishing workflow answers", async (state, result, grade, answer) => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", result);
+  const marker = markWorkflowEvalsFailed(state);
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(rows()).toMatchObject([{ id: `routing_${grade}`, answer, model: systemOneModel }]);
+  const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
+  expect(require("./routing_evidence.cjs").sessionEvidence(events, { warn: core.warning })[grade]).toBe(answer);
+  expect(usageRows()).toMatchObject([{ purpose: "routing_judge", model: systemOneModel }]);
+  expect(cost()).toBeCloseTo((100 * 0.000002 + 3 * 0.000004) / 0.01, 12);
+  expect(read("evals_status.json")).toEqual(marker);
+  const { readEvalsResults, readEvalsStatus, buildEvalsBody } = require("./render_evals_summary.cjs");
+  expect(readEvalsResults()).toEqual([]);
+  expect(buildEvalsBody([], readEvalsStatus())).toContain(marker.reason);
+  vi.stubEnv("GH_AW_STATE_DIR", root);
+  const pushState = vi.fn();
+  await require("./push_evals_state.cjs").main({ pushState });
+  expect(pushState).not.toHaveBeenCalled();
+});
+
+it.each(["started", "model_unavailable"])("charges zero for a failure settled from records after workflow evals %s", async state => {
+  const marker = markWorkflowEvalsFailed(state);
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["max_ai_credits_exceeded"], errorTypes: [], errorCodes: [] } });
   await main();
   expect(fetch).not.toHaveBeenCalled();
-  expect(getContent).not.toHaveBeenCalled();
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", recordedLimit: "credits" }]);
+  expect(read("evals_status.json")).toEqual(marker);
+  expect(cost()).toBe(0);
+});
+
+it("keeps the original evals reason and no verdict when the routing judge also fails", async () => {
+  const marker = markWorkflowEvalsFailed("model_unavailable");
+  fetch.mockResolvedValueOnce({ ok: false, status: 429, json: async () => ({}) });
+  await main();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fs.existsSync(path.join(root, "evals.jsonl"))).toBe(false);
   expect(read("evals_status.json")).toEqual(marker);
   expect(cost()).toBe(0);
 });
@@ -1071,11 +1114,12 @@ it("calls /v1/decisions directly without System One when provider is openai", as
   expect(usageRows()).toMatchObject([{ provider: "openai", model, purpose: "routing_judge", input_tokens: 100, output_tokens: 3 }]);
 });
 
-it("still renders diagnostic answers from older runs", () => {
+it("renders the grade without diagnostic answers from older runs", () => {
   stage("evals.jsonl", JSON.stringify({ id: "routing_environment", answer: "NO", observations, model, runid: "123" }) + "\n");
   const { readEvalsResults, buildEvalsBody } = require("./render_evals_summary.cjs");
   const summary = buildEvalsBody(readEvalsResults());
-  for (const [name, answer] of Object.entries(observations)) expect(summary).toContain(`${name}: ${answer}`);
+  expect(summary).toContain("routing_environment");
+  for (const [name, answer] of Object.entries(observations)) expect(summary).not.toContain(`${name}: ${answer}`);
 });
 
 it("keeps workflow questions and usage separate without recording diagnostics", async () => {
