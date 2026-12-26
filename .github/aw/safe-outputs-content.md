@@ -288,7 +288,7 @@ outputs were applied.
 
   **Caution Review Credentials**: `review` accepts exactly one of `github-token` or `github-app` so a caution review can request changes without using the PR author identity. Reviewer failures warn and do not block PR creation.
 
-  **Inline PR Artifacts**: `max-artifacts` (1–5) lets `create_pull_request` publish that many `artifacts` entries (`name` plus `content` or `file`) on the created PR's Artifacts tab, without enabling `create-pull-request-artifact`. See [safe-outputs.md](safe-outputs.md) for report rules.
+  **Inline PR Artifacts**: `max-artifacts` (1–5) lets `create_pull_request` publish that many `artifacts` entries (`name` plus `content` or `file`) on the created PR's Artifacts tab, without enabling `create-pull-request-artifact`. Publication requires a successful threat-detection conclusion and a PR in the workflow repository; otherwise the PR is created without artifacts. See [safe-outputs.md](safe-outputs.md) for report rules.
 
   **Dynamic Base Branch**: When `allowed-base-branches` is set, the agent can provide a `base` field in its output to override the default base branch for a single run — but only if the value matches one of the configured glob patterns. Without `allowed-base-branches`, only the static `base-branch:` is used. Accepts a literal array or a GitHub Actions expression resolving to a comma-separated list (e.g. `${{ inputs.allowed-base-branches }}`).
 
