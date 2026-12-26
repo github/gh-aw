@@ -52,7 +52,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 	var chunks jobsteps.Slot
 	var env jobsteps.EnvEntry
 	if len(payload) <= activationMetadataChunkSize {
-		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA", Value: payload, LegacyValue: "'" + payload + "'"}
+		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA", Value: payload, LegacyValue: "'" + strings.ReplaceAll(payload, "'", "''") + "'"}
 	} else {
 		// Keep both run strings and environment entries below runner limits.
 		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA_FILE", Value: activationMetadataFile}
@@ -67,7 +67,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 			chunks.Steps = append(chunks.Steps, actions.RunStep{
 				StepOptions: actions.StepOptions{Name: fmt.Sprintf("Write activation metadata chunk %d", offset/activationMetadataChunkSize+1)},
 				Shell:       "bash",
-				Run:         fmt.Sprintf("printf '%%s' '%s' %s \"$RUNNER_TEMP/gh-aw-markdown-metadata.json\"\n", chunk, redirect),
+				Run:         fmt.Sprintf("printf '%%s' '%s' %s \"$RUNNER_TEMP/gh-aw-markdown-metadata.json\"\n", strings.ReplaceAll(chunk, "'", `'\''`), redirect),
 			})
 		}
 	}
