@@ -52,11 +52,17 @@ func runBootstrapCommitAndPushAction(ctx context.Context, repoDir string, action
 }
 
 func bootstrapRepoHasPendingChanges(ctx context.Context, repoDir string) (bool, error) {
-	output, err := runBootstrapGitCommand(ctx, repoDir, "status", "--porcelain")
+	bootstrapGitLog.Printf("Checking pending changes in %s: git status --porcelain", repoDir)
+	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain")
+	cmd.Dir = repoDir
+	// Read stdout separately: only the porcelain entries decide whether there is
+	// anything to commit, and git may print warnings on stderr even on a clean tree.
+	stdout, stderr, err := runCommandSeparateStreams(cmd)
 	if err != nil {
-		return false, err
+		diagnostics := strings.TrimSpace(string(combineDiagnostics(stdout, stderr)))
+		return false, fmt.Errorf("failed to run git status --porcelain in %s: %w\n%s", repoDir, err, diagnostics)
 	}
-	return strings.TrimSpace(string(output)) != "", nil
+	return strings.TrimSpace(string(stdout)) != "", nil
 }
 
 func runBootstrapGitCommand(ctx context.Context, repoDir string, args ...string) ([]byte, error) {
