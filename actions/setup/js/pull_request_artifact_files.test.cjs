@@ -12,6 +12,7 @@ import { simulateLinuxDescriptors } from "./test_linux_descriptors.mjs";
 
 const type = "create_pull_request_artifact";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+const { artifactLimits, validateArtifactAttachments } = createRequire(import.meta.url)("./pull_request_artifact_limits.cjs");
 
 describe("PR artifact MCP inputs", () => {
   let root;
@@ -111,7 +112,8 @@ describe("PR artifact MCP inputs", () => {
   it("checks the combined PNG budget before materialization", () => {
     for (const name of ["a.png", "b.png", "c.png", "d.png"]) fs.writeFileSync(local(name), png);
     const input = { content: "![a](a.png) ![b](b.png) ![c](c.png) ![d](d.png)", attachments: ["a.png", "b.png", "c.png", "d.png"] };
-    expect(resolvePullRequestArtifactFiles(input, root).attachments).toHaveLength(4);
+    expect(() => resolvePullRequestArtifactFiles(input, root)).toThrow("attachments must contain at most 3 PNG images");
+    expect(resolvePullRequestArtifactFiles({ ...input, attachments: input.attachments.slice(0, 3) }, root).attachments).toHaveLength(3);
     const pair = { content: "![a](a.png) ![b](b.png)", attachments: ["a.png", "b.png"] };
     const policy = { max_attachments_size: png.length * 2 - 1 };
     const expected = `PNG attachment b.png is ${png.length} bytes. Each image is limited to 524288 bytes; ${png.length - 1} bytes remain of the ${policy.max_attachments_size}-byte aggregate image limit. Resize or compress`;
@@ -120,15 +122,23 @@ describe("PR artifact MCP inputs", () => {
     expect(resolvePullRequestArtifactFiles(pair, root, { max_attachments_size: png.length * 2 }).attachments).toHaveLength(2);
   });
 
+  it("caps each report at three PNG attachments", () => {
+    const attachments = Array.from({ length: 4 }, (_, index) => ({ name: `${index}.png`, data: png }));
+    expect(() => validateArtifactAttachments(attachments, artifactLimits({ max_attachments_size: 1024 * 1024 }))).toThrow("at most 3 PNG attachments");
+  });
+
   it("accepts 512 KiB of PNG attachments but rejects larger inputs", () => {
     const bytes = Buffer.concat([png, Buffer.alloc(512 * 1024 - png.length)]);
     fs.writeFileSync(local("large.png"), bytes);
     const input = { content: "![large](large.png)", attachments: ["large.png"] };
     const result = resolve(input, { max_attachments_size: 512 * 1024 });
     expect(result.attachments[0].data).toEqual(bytes);
-    expect(resolve(input).attachments).toHaveLength(1);
+    const defaultBytes = Buffer.concat([png, Buffer.alloc(32 * 1024 - png.length)]);
+    fs.writeFileSync(local("default.png"), defaultBytes);
+    expect(resolve({ content: "![default](default.png)", attachments: ["default.png"] }).attachments[0].data).toEqual(defaultBytes);
+    expect(() => resolve(input)).toThrow("PNG attachment large.png is 524288 bytes");
     fs.appendFileSync(local("large.png"), Buffer.alloc(1));
-    expect(() => resolve(input)).toThrow("large.png is 524289 bytes. Each image is limited to 524288 bytes; 1048576 bytes remain of the 1048576-byte aggregate image limit. Resize or compress");
+    expect(() => resolve(input)).toThrow("large.png is 524289 bytes. Each image is limited to 524288 bytes; 32768 bytes remain of the 32768-byte aggregate image limit. Resize or compress");
   });
 
   it("allows 1 MiB of images and rejects one byte over the aggregate budget", () => {
@@ -137,9 +147,9 @@ describe("PR artifact MCP inputs", () => {
     fs.writeFileSync(local("b.png"), half);
     fs.writeFileSync(local("c.png"), png.subarray(0, 8));
     const pair = { content: "report", attachments: ["a.png", "b.png"] };
-    expect(resolve(pair).attachments).toHaveLength(2);
+    expect(resolve(pair, { max_attachments_size: 1024 * 1024 }).attachments).toHaveLength(2);
     fs.truncateSync(local("b.png"), half.length - 7);
-    expect(() => resolve({ ...pair, attachments: [...pair.attachments, "c.png"] })).toThrow("7 bytes remain of the 1048576-byte aggregate image limit");
+    expect(() => resolve({ ...pair, attachments: [...pair.attachments, "c.png"] }, { max_attachments_size: 1024 * 1024 })).toThrow("7 bytes remain of the 1048576-byte aggregate image limit");
   });
 
   it("does not mistake inaccessible PNGs for oversized images", () => {
@@ -214,7 +224,7 @@ describe("PR artifact MCP inputs", () => {
       fs.writeFileSync(local("two.png"), large);
       vi.stubEnv("GH_AW_PR_ARTIFACT_IMAGES_DIR", local("queue-images"));
       const queue = local("native-queue.jsonl");
-      const queuedHandlers = createLocalHandlers(createServer({ name: "safeoutputs", version: "1" }), createAppendFunction(queue), { [type]: { max: 3 } });
+      const queuedHandlers = createLocalHandlers(createServer({ name: "safeoutputs", version: "1" }), createAppendFunction(queue), { [type]: { max: 3, max_attachments_size: 1024 * 1024 } });
       const [queuedTool] = attachHandlers(
         definitions.filter(definition => definition.name === type),
         queuedHandlers

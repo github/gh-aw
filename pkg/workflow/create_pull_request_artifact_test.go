@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,12 +20,13 @@ import (
 func TestCreatePullRequestArtifactCompilation(t *testing.T) {
 	for _, tt := range []struct {
 		name, config, wantError string
+		maxAttachmentsSize      int
 		staged                  bool
 	}{
-		{name: "defaults"},
-		{name: "maximum attachment size", config: "    max-attachments-size: 1mb\n"},
-		{name: "maximum attachment size in bytes", config: "    max-attachments-size: 1048576\n"},
-		{name: "restricted preview", config: "    target: '*'\n    max: 5\n    allowed-types: [embedded_html]\n    max-size: 1.5kb\n    allowed-extensions: [.html]\n    max-attachments-size: 1024\n    staged: true\n", staged: true},
+		{name: "defaults", maxAttachmentsSize: 32 * 1024},
+		{name: "maximum attachment size", config: "    max-attachments-size: 1mb\n", maxAttachmentsSize: 1024 * 1024},
+		{name: "maximum attachment size in bytes", config: "    max-attachments-size: 1048576\n", maxAttachmentsSize: 1024 * 1024},
+		{name: "restricted preview", config: "    target: '*'\n    max: 5\n    allowed-types: [embedded_html]\n    max-size: 1.5kb\n    allowed-extensions: [.html]\n    max-attachments-size: 1024\n    staged: true\n", maxAttachmentsSize: 1024, staged: true},
 		{name: "oversized body", config: "    max-size: 33kb\n", wantError: "max-size"},
 		{name: "fractional byte", config: "    max-size: 0.1kb\n", wantError: "max-size"},
 		{name: "invalid attachment size", config: "    max-attachments-size: 0kb\n", wantError: "max-attachments-size"},
@@ -89,7 +91,7 @@ Attach a report to a pull request.
 				assert.NotContains(t, string(lock), "For Markdown PNG attachments")
 				assert.Contains(t, string(lock), "Allowed file extensions: .html.")
 			} else {
-				assert.Contains(t, string(lock), `\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"max_attachments_size\":1048576,\"max_size\":32768,\"target\":\"triggering\"`)
+				assert.Contains(t, string(lock), fmt.Sprintf(`\"create_pull_request_artifact\":{\"allowed_types\":[\"generic\",\"embedded_html\"],\"max\":1,\"max_attachments_size\":%d,\"max_size\":32768,\"target\":\"triggering\"`, tt.maxAttachmentsSize))
 				assert.Contains(t, string(lock), "For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png).")
 			}
 		})

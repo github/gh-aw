@@ -8,12 +8,13 @@ import (
 )
 
 const maxPRArtifactBytes = 32 * 1024
+const defaultPRArtifactAttachmentBytes = 32 * 1024
 const maxPRArtifactAttachmentBytes = 1024 * 1024
 
-func parsePRArtifactSize(config map[string]any, key string, maximum int) (int, error) {
+func parsePRArtifactSize(config map[string]any, key string, defaultValue, maximum int) (int, error) {
 	value, configured := config[key]
 	if !configured {
-		return maximum, nil
+		return defaultValue, nil
 	}
 	var size int
 	if text, ok := value.(string); ok {
@@ -36,7 +37,7 @@ func defaultCreatePullRequestArtifactConfig() *model.CreatePullRequestArtifactCo
 		Target:             "triggering",
 		AllowedTypes:       []string{"generic", "embedded_html"},
 		MaxSize:            maxPRArtifactBytes,
-		MaxAttachmentsSize: maxPRArtifactAttachmentBytes,
+		MaxAttachmentsSize: defaultPRArtifactAttachmentBytes,
 	}
 }
 
@@ -55,9 +56,9 @@ func (c *safeOutputDecoder) parseCreatePullRequestArtifactConfig(outputMap map[s
 		cfg.AllowedTypes = ParseStringArrayFromConfig(configMap, "allowed-types", safeOutputsConfigLog)
 	}
 	cfg.AllowedExtensions = ParseStringArrayFromConfig(configMap, "allowed-extensions", safeOutputsConfigLog)
-	cfg.MaxSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-size", maxPRArtifactBytes)
+	cfg.MaxSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-size", maxPRArtifactBytes, maxPRArtifactBytes)
 	if _, configured := configMap["max-attachments-size"]; cfg.ArtifactSizeParseError == nil && configured {
-		cfg.MaxAttachmentsSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-attachments-size", maxPRArtifactAttachmentBytes)
+		cfg.MaxAttachmentsSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-attachments-size", defaultPRArtifactAttachmentBytes, maxPRArtifactAttachmentBytes)
 	}
 	return cfg
 }

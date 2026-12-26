@@ -4,8 +4,10 @@ const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { isWellFormedUnicodeString } = require("./service_correlation.cjs");
 
 const MAX_CONTENT_BYTES = 32 * 1024;
+const DEFAULT_MAX_AGGREGATE_ATTACHMENT_BYTES = 32 * 1024;
 const MAX_ATTACHMENT_BYTES = 512 * 1024;
 const MAX_AGGREGATE_ATTACHMENT_BYTES = 1024 * 1024;
+const MAX_ATTACHMENTS = 3;
 const MAX_MESSAGE_BYTES = 1024 * 1024;
 const DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS = 0;
 const PNG_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\.png$/i;
@@ -13,12 +15,12 @@ const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 
 /** @param {Record<string, any>} config */
 function artifactLimits(config) {
-  const { max_size: size = MAX_CONTENT_BYTES, max_attachments_size: bytes = MAX_AGGREGATE_ATTACHMENT_BYTES, allowed_extensions: extensions } = config;
+  const { max_size: size = MAX_CONTENT_BYTES, max_attachments_size: bytes = DEFAULT_MAX_AGGREGATE_ATTACHMENT_BYTES, allowed_extensions: extensions } = config;
   if (!Number.isSafeInteger(size) || size < 1 || size > MAX_CONTENT_BYTES || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > MAX_AGGREGATE_ATTACHMENT_BYTES)
     throw new Error(`${ERR_VALIDATION}: invalid PR artifact size or attachment limits`);
   if (extensions !== undefined && (!Array.isArray(extensions) || !extensions.length || extensions.some(ext => typeof ext !== "string" || !/^\.[a-z0-9][a-z0-9_-]{0,126}$/.test(ext))))
     throw new Error(`${ERR_VALIDATION}: invalid PR artifact allowed-extensions`);
-  return { size, bytes, extensions };
+  return { size, bytes, extensions, count: MAX_ATTACHMENTS };
 }
 
 /**
@@ -50,6 +52,7 @@ function validateArtifactContent(content, size) {
  */
 function validateArtifactAttachments(attachments, limits) {
   if (!Array.isArray(attachments)) throw new Error(`${ERR_VALIDATION}: expected PNG attachments as an array`);
+  if (attachments.length > limits.count) throw new Error(`${ERR_VALIDATION}: expected at most ${limits.count} PNG attachments`);
   if (attachments.length > 0 && limits.extensions && !limits.extensions.includes(".png")) {
     throw new Error(`${ERR_VALIDATION}: PNG attachments are not permitted by allowed-extensions`);
   }
@@ -94,7 +97,7 @@ function projectArtifactImages(items) {
           throw new Error(`${ERR_VALIDATION}: PNG attachment ${item.name} is ${bytes} bytes; ${remaining} bytes remain of the ${MAX_AGGREGATE_ATTACHMENT_BYTES}-byte aggregate budget. Resize or compress images and retry`);
         }
         total += bytes;
-        if (validReference && Object.keys(item).length !== 4) return item;
+        if (validReference) return item;
         return { name: item.name, _issue_pr_image_ref: `aw_pr_image_${"0".repeat(24)}`, _issue_pr_image_sha256: "0".repeat(64), _issue_pr_image_bytes: bytes };
       }),
     };

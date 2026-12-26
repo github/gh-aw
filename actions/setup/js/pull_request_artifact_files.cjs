@@ -26,6 +26,7 @@ function resolvePullRequestArtifactFiles(entry, root = "/tmp/gh-aw/agent", confi
   const { file, content, attachments = [], ...fields } = entry;
   if (Object.hasOwn(entry, "file") === Object.hasOwn(entry, "content")) throw invalid("provide exactly one of content or file");
   if (!Array.isArray(attachments)) throw invalid("attachments must be a PNG basename array");
+  if (attachments.length > limits.count) throw invalid(`attachments must contain at most ${limits.count} PNG images`);
   if (attachments.length && fields.artifact_type === "embedded_html") throw invalid("attachments require a generic Markdown report");
 
   /**

@@ -178,9 +178,11 @@ it("collects and stages a full 1 MiB image budget without placing image bytes in
       { name: "second.png", data: second },
     ],
   };
-  fs.writeFileSync(config, JSON.stringify({ create_pull_request_artifact: { max: 1 } }));
+  fs.writeFileSync(config, JSON.stringify({ create_pull_request_artifact: { max: 1, max_attachments_size: 1024 * 1024 } }));
   fs.writeFileSync(validation, JSON.stringify({ create_pull_request_artifact: { defaultMax: 1, fields: { name: { required: true, type: "string" }, content: { type: "string" }, attachments: { type: "array" } } } }));
   require("./pull_request_artifact_image_staging.cjs").stagePullRequestArtifactImages([item], stage);
+  const stagedAttachments = structuredClone(item.attachments);
+  expect(require("./pull_request_artifact_limits.cjs").projectArtifactImages([item])[0].attachments).toEqual(stagedAttachments);
   require("./safe_outputs_append.cjs").createAppendFunction(raw)(item);
   for (const [key, value] of Object.entries({
     ...executionEnv,
