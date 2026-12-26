@@ -318,7 +318,7 @@ test("LSP steps reuse private state and reject shared directories and links", t 
   });
   const base = path.join(parent, "state");
   process.env.GH_AW_LSP_INTEGRATION_STATE = base;
-  fs.writeFileSync(path.join(stateDir("fixtures"), "cached"), "ok");
+  fs.writeFileSync(path.join(stateDir("fixtures"), "cached"), "ok", { flag: "wx", mode: 0o600 });
   assert.equal(fs.statSync(base).mode & 0o077, 0);
   fs.symlinkSync(parent, path.join(parent, "alias"));
   process.env.GH_AW_LSP_INTEGRATION_STATE = path.join(parent, "alias", "state");
