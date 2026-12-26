@@ -295,7 +295,7 @@ describe("copilot_sdk_session runtime configuration", () => {
       let sessionConfig;
       const sendAndWait = vi.fn(async () => {
         const reply = replies[sendAndWait.mock.calls.length - 1];
-        if (typeof reply === "function") return reply(sessionConfig);
+        if (typeof reply === "function") return reply(sessionConfig, handler);
         const context = reply.agentId ? { agentId: reply.agentId } : {};
         handler({ type: "assistant.turn_start", data: { turnId: "1" }, ...context });
         handler({ type: "assistant.usage", ephemeral: true, data: reply.usage, ...context });
@@ -362,6 +362,29 @@ describe("copilot_sdk_session runtime configuration", () => {
       expect(result.exitCode).toBe(0);
       expect(sendAndWait).toHaveBeenCalledTimes(2);
       expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: failed"]);
+    });
+
+    it("still fails when the provider rejects the follow-up as a policy violation", async () => {
+      const message = "422 This content was flagged for possible cybersecurity risk. Request blocked.";
+      const { result } = await runReplies([
+        truncated,
+        () => {
+          throw new Error(message);
+        },
+      ]);
+      expect(result).toMatchObject({ exitCode: 1, output: message });
+    });
+
+    it("sends no follow-up when the reply text arrives only as the sendAndWait result", async () => {
+      const { sendAndWait } = await runReplies([
+        (_config, emit) => {
+          emit({ type: "assistant.turn_start", data: { turnId: "1" } });
+          emit({ type: "assistant.usage", ephemeral: true, data: truncated.usage });
+          return { type: "assistant.message", data: { content: "I submitted the review.", toolRequests: [] } };
+        },
+        answered,
+      ]);
+      expect(sendAndWait).toHaveBeenCalledTimes(1);
     });
 
     it("still fails when the follow-up reaches the tool-denial limit", async () => {

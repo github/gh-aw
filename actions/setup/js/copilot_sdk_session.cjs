@@ -44,6 +44,7 @@ const { COPILOT_MODEL_VERIFICATION_EXIT_CODE, createCopilotSDKModelObserver, cop
 const { WORKFLOW_TOOL_PERMISSION_DENIED_EXIT_CODE } = require("./permission_denied_helpers.cjs");
 const { isOutputTokenTruncatedTurn, isTaskInteraction } = require("./output_token_exhaustion.cjs");
 const { hasTerminalSafeOutput } = require("./safeoutputs_cli.cjs");
+const { hasCybersecurityPolicyRejectionPrefix } = require("./github_provider_policy_rejection.cjs");
 
 const CAPTURED_EPHEMERAL_EVENTS = new Set([
   ...COPILOT_WORKFLOW_EVENT_TYPES,
@@ -394,6 +395,12 @@ async function runCopilotSDKSession({
     log(`warning: final assistant response hit the output-token limit (output_token_exhaustion outputTokens=${outputTokens} finishReason=${finishReason}); the final response was truncated`);
   }
 
+  /** @param {any} data - `assistant.message` data of the top-level reply. */
+  function addMessageToFinalTurn(data) {
+    if (typeof data.content === "string") finalTurn.content += data.content;
+    if (Array.isArray(data.toolRequests)) finalTurn.toolCalls += data.toolRequests.length;
+  }
+
   function needsOutputTokenRecovery() {
     const emptyReply = !finalTurn.content.trim() && finalTurn.toolCalls === 0;
     const safeOutputsPath = process.env.GH_AW_SAFE_OUTPUTS;
@@ -671,10 +678,7 @@ async function runCopilotSDKSession({
         case "assistant.message": {
           assistantEvents.push(event);
           const content = data.content;
-          if (topLevel) {
-            if (typeof content === "string") finalTurn.content += content;
-            if (Array.isArray(data.toolRequests)) finalTurn.toolCalls += data.toolRequests.length;
-          }
+          if (topLevel) addMessageToFinalTurn(data);
           if (getCopilotMessageRefusal(data)?.reason === "content_filter") {
             if (context.agentId === undefined && !context.parentToolUseId) contentFiltered = true;
             break;
@@ -763,6 +767,11 @@ async function runCopilotSDKSession({
       }
       if (contentFiltered) throw contentFilterError();
 
+      // A reply the on() handler missed still counts as the final reply.
+      if (result?.data && resultContext.agentId === undefined && !resultContext.parentToolUseId && !assistantEvents.some(event => isDeepStrictEqual(event, result))) {
+        addMessageToFinalTurn(result.data);
+      }
+
       // sendAndWait returns the last assistant.message event; capture its content
       // as a fallback in case the on() handler missed it.
       if (result && !hasOutput) {
@@ -807,7 +816,7 @@ async function runCopilotSDKSession({
         await recordOutputTokenRecovery(isOutputTokenTruncatedTurn(finalTurn) ? "truncated" : "completed");
       } catch (err) {
         await recordOutputTokenRecovery("failed");
-        if (catastrophicToolDenialsError || modelSubstitutionError || contentFiltered) throw err;
+        if (catastrophicToolDenialsError || modelSubstitutionError || contentFiltered || hasCybersecurityPolicyRejectionPrefix(getErrorMessage(err))) throw err;
         // Keep the original result. A nonzero exit would let the harness restart the run and recover again.
         log(`warning: output-token recovery failed: ${getErrorMessage(err)}`);
       }
