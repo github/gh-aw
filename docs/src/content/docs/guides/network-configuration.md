@@ -5,7 +5,7 @@ sidebar:
   order: 450
 ---
 
-This guide provides practical examples for configuring network access in GitHub Agentic Workflows while maintaining security.
+Practical examples for configuring network access in GitHub Agentic Workflows while maintaining security.
 
 ## Quick Start
 
@@ -23,34 +23,15 @@ network:
 
 ## Available Ecosystems
 
-For the full list of ecosystem identifiers and the domains they include, see the [Ecosystem Identifiers reference](/gh-aw/reference/network/#ecosystem-identifiers).
+See the [Ecosystem Identifiers reference](/gh-aw/reference/network/#ecosystem-identifiers) for each identifier's domains. The source is [`ecosystem_domains.json`](https://github.com/github/gh-aw/blob/main/pkg/workflow/data/ecosystem_domains.json).
 
 ## Common Configuration Patterns
 
-```yaml
-# Python project with containers
-network:
-  allowed:
-    - defaults
-    - python
-    - containers
-
-# Full-stack web development
-network:
-  allowed:
-    - defaults
-    - node
-    - playwright
-    - github
-
-# DevOps automation
-network:
-  allowed:
-    - defaults
-    - terraform
-    - containers
-    - github
-```
+| Project type | `network.allowed` |
+|---|---|
+| Python with containers | `defaults`, `python`, `containers` |
+| Full-stack web development | `defaults`, `node`, `playwright`, `github` |
+| DevOps automation | `defaults`, `terraform`, `containers`, `github` |
 
 ## Custom Domains
 
@@ -65,13 +46,10 @@ network:
     - "*.cdn.example.com"      # Wildcard: matches any subdomain of cdn.example.com
 ```
 
-**Wildcard pattern behavior:**
-
-- `*.example.com` matches `sub.example.com`, `deep.nested.example.com`, and `example.com`
-- Only single wildcards at the start are supported (e.g., `*.*.example.com` is invalid)
+**Wildcards:** `*.example.com` matches `sub.example.com`, `deep.nested.example.com`, and `example.com`. Only one leading wildcard is supported, so `*.*.example.com` is invalid.
 
 > [!TIP]
-> Both `example.com` and `*.example.com` match subdomains. Use wildcards when you want to explicitly document that subdomain access is expected.
+> A bare `example.com` already matches subdomains. Use a wildcard only to document that subdomain access is intended.
 
 ## Protocol-Specific Filtering
 
@@ -95,27 +73,14 @@ See [Network Permissions - Protocol-Specific Filtering](/gh-aw/reference/network
 
 ## Strict Mode and Ecosystem Identifiers
 
-Workflows use [strict mode](/gh-aw/reference/frontmatter/#strict-mode-strict) by default. Individual domains, including ecosystem member domains such as `pypi.org`, and custom hostnames are allowed. An ecosystem identifier such as `python` may grant access to additional hosts. Only the catch-all wildcard `*` is rejected; supported wildcard domain patterns are described in [Wildcard Domain Patterns](/gh-aw/reference/network/#wildcard-domain-patterns).
-
-See [Strict Mode Validation](/gh-aw/reference/network/#strict-mode-validation) for details.
-
-````yaml wrap
-strict: true
-network:
-  allowed:
-    - defaults
-    - python
-    - "api.internal.example.com"  # Custom hostname
-````
+[Strict mode](/gh-aw/reference/frontmatter/#strict-mode-strict) is on by default. Individual domains (including ecosystem members such as `pypi.org`) and custom hostnames are allowed. An ecosystem identifier such as `python` can grant access to more hosts. Only the catch-all `*` is rejected. See [Wildcard Domain Patterns](/gh-aw/reference/network/#wildcard-domain-patterns) and [Strict Mode Validation](/gh-aw/reference/network/#strict-mode-validation).
 
 **Security Note:** Custom domains bypass ecosystem validation, so review each hostname before adding it to `network.allowed`.
 
 ## Security Best Practices
 
-1. **Start minimal** - Only add domains or ecosystems you actually use
+1. **Start minimal and add incrementally** - Begin with `defaults` and add only the domains or ecosystems you use, as firewall denials require
 2. **Review ecosystem identifiers** - They can allow more hosts than individual domains
-3. **Keep strict mode enabled** - Provides enhanced security validation (enabled by default)
-4. **Add incrementally** - Start with `defaults`, add domains or ecosystems as needed based on firewall denials
 
 ## Troubleshooting Firewall Blocking
 
@@ -137,8 +102,6 @@ Disable all external network access (engine communication still allowed):
 ```yaml
 network: {}
 ```
-
-View complete ecosystem domain lists in the [ecosystem domains source](https://github.com/github/gh-aw/blob/main/pkg/workflow/data/ecosystem_domains.json).
 
 ## Learn More
 
