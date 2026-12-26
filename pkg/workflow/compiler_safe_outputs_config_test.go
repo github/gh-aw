@@ -1227,6 +1227,19 @@ func TestAddHandlerManagerConfigEnvVar(t *testing.T) {
 			expectedSteps: 1,
 		},
 		{
+			name: "report issues disabled config",
+			safeOutputs: &SafeOutputsConfig{
+				ReportIssues: new(false),
+				NoOp: &NoOpConfig{
+					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
+				},
+			},
+			checkContains: []string{"GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"},
+			checkJSON:     true,
+			expectedKeys:  []string{"noop"},
+			absentKeys:    []string{"report_issues"},
+		},
+		{
 			name: "environment config",
 			safeOutputs: &SafeOutputsConfig{
 				Environment: "safe-output-test",
