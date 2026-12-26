@@ -1,0 +1,38 @@
+<svg width="720" height="220" viewBox="0 0 720 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="aw-safe-output-title aw-safe-output-desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+  <title id="aw-safe-output-title">Agent requests and separate safe-output jobs apply writes</title>
+  <desc id="aw-safe-output-desc">The AI agent runs with read-only permissions and writes a structured safe-output request. A threat detection step reviews the request. If it passes, a separate safe-output job with scoped permissions applies the write to GitHub. The agent never writes to the repository directly.</desc>
+
+  <rect x="0" y="0" width="720" height="220" fill="#ffffff"/>
+
+  <!-- Step 1: agent -->
+  <rect x="16" y="70" width="150" height="80" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="91" y="100" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">AI agent</text>
+  <text x="91" y="122" text-anchor="middle" font-size="12" fill="#59636e">read-only</text>
+
+  <!-- Step 2: request -->
+  <rect x="206" y="70" width="150" height="80" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="281" y="100" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">Safe-output</text>
+  <text x="281" y="122" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">request</text>
+
+  <!-- Step 3: threat detection -->
+  <rect x="396" y="70" width="150" height="80" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <text x="471" y="100" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">Threat detection</text>
+  <text x="471" y="122" text-anchor="middle" font-size="12" fill="#59636e">hard block or review</text>
+
+  <!-- Step 4: focal write -->
+  <rect x="586" y="70" width="118" height="80" fill="#ffffff" stroke="#0969da" stroke-width="1"/>
+  <text x="645" y="100" text-anchor="middle" font-size="14" font-weight="600" fill="#0969da">Scoped job</text>
+  <text x="645" y="122" text-anchor="middle" font-size="12" fill="#59636e">applies write</text>
+
+  <!-- Arrows -->
+  <line x1="166" y1="110" x2="206" y2="110" stroke="#59636e" stroke-width="1"/>
+  <polygon points="206,110 200,106 200,114" fill="#59636e"/>
+  <line x1="356" y1="110" x2="396" y2="110" stroke="#59636e" stroke-width="1"/>
+  <polygon points="396,110 390,106 390,114" fill="#59636e"/>
+  <line x1="546" y1="110" x2="586" y2="110" stroke="#0969da" stroke-width="1.5"/>
+  <polygon points="586,110 580,106 580,114" fill="#0969da"/>
+
+  <!-- Caption -->
+  <text x="16" y="190" font-size="12" fill="#59636e">The agent proposes; a separate job with scoped permissions performs the write.</text>
+  <text x="16" y="208" font-size="12" fill="#59636e">Human review is still required for consequential writes.</text>
+</svg>
