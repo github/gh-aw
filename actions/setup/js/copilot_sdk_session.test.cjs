@@ -279,13 +279,18 @@ describe("copilot_sdk_session runtime configuration", () => {
     const truncated = { usage: { outputTokens: 16000, numToolCalls: 0, interactionType: "conversation-agent" }, content: "" };
     const answered = { usage: { outputTokens: 244, numToolCalls: 0, interactionType: "conversation-agent" }, content: "I submitted the review." };
 
-    async function runReplies(replies, { safeOutputs = "", ...options } = {}) {
+    async function runReplies(replies, { safeOutputs = "", logDelayMs = 0, ...options } = {}) {
       vi.spyOn(process.stderr, "write").mockImplementation(() => true);
       const outputsPath = path.join(base, "outputs.jsonl");
       if (safeOutputs !== null) fs.writeFileSync(outputsPath, safeOutputs);
       vi.stubEnv("GH_AW_SAFE_OUTPUTS", safeOutputs === null ? "" : outputsPath);
       const logger = vi.fn();
-      const sessionLog = vi.fn().mockResolvedValue(undefined);
+      const realNow = Date.now;
+      let clockOffset = 0;
+      vi.spyOn(Date, "now").mockImplementation(() => realNow() + clockOffset);
+      const sessionLog = vi.fn(async () => {
+        clockOffset += logDelayMs;
+      });
       let handler;
       let sessionConfig;
       const sendAndWait = vi.fn(async () => {
@@ -322,13 +327,21 @@ describe("copilot_sdk_session runtime configuration", () => {
 
     it("sends one follow-up in the same session within the original time budget", async () => {
       vi.stubEnv("COPILOT_SDK_SEND_TIMEOUT_MS", "60000");
-      const { result, sendAndWait, warnings, recorded } = await runReplies([truncated, answered]);
+      const { result, sendAndWait, warnings, recorded } = await runReplies([truncated, answered], { logDelayMs: 50000 });
       expect(result).toMatchObject({ exitCode: 0, hasOutput: true, output: "I submitted the review." });
       expect(sendAndWait).toHaveBeenCalledTimes(2);
       expect(sendAndWait.mock.calls[1][0].prompt).toContain("output-token limit");
-      expect(sendAndWait.mock.calls[1][1]).toBeLessThanOrEqual(60000);
+      expect(sendAndWait.mock.calls[1][1]).toBeLessThanOrEqual(10000);
       expect(warnings).toHaveLength(1);
       expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: completed"]);
+    });
+
+    it("sends nothing once the original time budget is spent", async () => {
+      vi.stubEnv("COPILOT_SDK_SEND_TIMEOUT_MS", "60000");
+      const { result, sendAndWait, recorded } = await runReplies([truncated, answered], { logDelayMs: 60000 });
+      expect(result.exitCode).toBe(0);
+      expect(sendAndWait).toHaveBeenCalledTimes(1);
+      expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: failed"]);
     });
 
     it("stops after one follow-up when that reply is truncated too", async () => {

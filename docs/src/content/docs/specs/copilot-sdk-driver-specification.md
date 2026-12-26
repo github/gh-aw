@@ -488,7 +488,9 @@ original send timeout. Inline review comments alone are not terminal. The driver
 MUST NOT send a follow-up for a nested-agent response or after a second truncated
 response. It MUST record the attempt through the SDK session log as
 `output_token_recovery: attempted`, and then `completed`, `truncated`, or `failed`,
-so that the persisted native session carries it into the unified session. If the
+so that the persisted native session carries it into the unified session. An
+`attempted` record without an outcome means the session was disconnected first,
+for example by the tool-denial guard. If the
 follow-up request fails, the driver MUST keep exit code 0 so the harness does not
 restart the run, except that tool-denial, model-verification, and content-filter
 failures keep their own results.

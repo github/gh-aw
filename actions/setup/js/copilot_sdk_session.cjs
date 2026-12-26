@@ -780,13 +780,18 @@ async function runCopilotSDKSession({
     // session.log() persists to the CLI's own event log, which the unified session is
     // built from. It replaces this driver's events.jsonl, so writeDriverEvent is not enough.
     /** @param {"attempted" | "completed" | "truncated" | "failed"} status */
-    const recordOutputTokenRecovery = status => withCleanupTimeout(Promise.resolve().then(() => session.log(`output_token_recovery: ${status}`)));
+    const recordOutputTokenRecovery = status =>
+      withCleanupTimeout(
+        Promise.resolve()
+          .then(() => session.log(`output_token_recovery: ${status}`))
+          .catch(err => log(`warning: could not record output-token recovery "${status}": ${getErrorMessage(err)}`))
+      );
 
     /**
      * Ask the same session once for the reply that the output-token cap cut off.
-     * @param {number} timeoutMs
+     * @param {number} deadline - Epoch milliseconds when the original send budget ends.
      */
-    const recoverTruncatedReply = async timeoutMs => {
+    const recoverTruncatedReply = async deadline => {
       log("sending one follow-up in the same session to recover the truncated final response");
       await recordOutputTokenRecovery("attempted");
       // Output from earlier turns arms the watchdog, which would disconnect the session being reused.
@@ -796,7 +801,9 @@ async function runCopilotSDKSession({
       }
       finalTurn = { content: "", toolCalls: 0 };
       try {
-        await sendPrompt(OUTPUT_TOKEN_RECOVERY_PROMPT, timeoutMs);
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) throw new Error("no time left in the original send budget");
+        await sendPrompt(OUTPUT_TOKEN_RECOVERY_PROMPT, remainingMs);
         await recordOutputTokenRecovery(isOutputTokenTruncatedTurn(finalTurn) ? "truncated" : "completed");
       } catch (err) {
         await recordOutputTokenRecovery("failed");
@@ -808,11 +815,11 @@ async function runCopilotSDKSession({
 
     log("sending prompt...");
     const sendTimeoutMs = getEnvPositiveIntOrDefault("COPILOT_SDK_SEND_TIMEOUT_MS", SDK_SEND_TIMEOUT_MS_DEFAULT);
-    const sentAt = Date.now();
+    const deadline = Date.now() + sendTimeoutMs;
     await sendPrompt(prompt, sendTimeoutMs);
     reportFinalTurnTruncation();
     if (needsOutputTokenRecovery()) {
-      await recoverTruncatedReply(Math.max(1, sendTimeoutMs - (Date.now() - sentAt)));
+      await recoverTruncatedReply(deadline);
       reportFinalTurnTruncation();
     }
 
