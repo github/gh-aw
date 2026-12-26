@@ -73,6 +73,21 @@ The planned trigger is a scheduled CI run on the default branch, so persistent d
 detected without a policy change. The check is expected to emit sync warnings and, upon
 escalation, a failing check and the tracking issue described above.
 
+## Governance implementation checklist
+
+Status snapshot checked on **2026-12-23**. This date records verification, not
+a delivery commitment. The target milestone for orchestrator wiring is the
+specification's [Phase 6: broader governance and execution evidence](intent-attribution-agent-governance.md#phase-6-broader-governance-and-execution-evidence).
+No approved calendar target is recorded in this implementation note; target
+dates below remain unassigned.
+
+| Work item | Status as of 2026-12-23 | Target or milestone |
+|---|---|---|
+| Orchestrator wiring for `Authorizer.AuthorizeTool` | [ ] Deferred. The method is implemented in `pkg/intent`, but no Go orchestrator call path enforces it; compiled policy remains advisory. | Proposed target—not an existing file or call path: the orchestrator's restricted-runtime tool-dispatch boundary, invoking `AuthorizeTool` immediately before each tool invocation, as described in the [Enforcement section](intent-attribution-agent-governance.md#enforcement). Milestone: Phase 6, after validating the policy model, enforcement boundary, and feature-flag behavior, and before claiming the initial governance release gates are met. Target date: unassigned. |
+| Three-consecutive-CI-run escalation norm | [ ] The norm remains specified, but CI enforcement is not implemented or verified. | The norm remains in force; enforcement target date is unassigned. |
+| `.github/workflows/intent-attribution-drift.yml` | [ ] Not present. The planned scheduled default-branch drift check and tracking-issue behavior are not implemented or verified. | No delivery milestone or target date is assigned. |
+| `.github/intent-policy.json` | [ ] Not present; it remains an illustrative future migration path. `.github/objective-mapping.json` is the checked-in attribution source. | No migration milestone or target date is assigned; do not treat the future policy file as active configuration. |
+
 ## Runtime enforcement map
 
 ### `Authorizer.AuthorizeTool` Implementation Audit

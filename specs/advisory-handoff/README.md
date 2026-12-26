@@ -11,6 +11,59 @@ This model describes the maintainer-driven handoff to a temporary private GitHub
 
 Recording requires an existing temporary private advisory fork unless `--create-fork` is supplied. If the fork is missing, the error hints to use `advisory record --create-fork` or create it in GitHub.
 
+## Operator procedures
+
+### Recover from base drift
+
+A transfer has a pre-push check and a post-push check, but the destination branch
+is protected only by a destination-only force-with-lease, not an atomic check
+that covers the base ref. The base can move during the transfer. Treat a
+post-push base-reconfirmation error as an ambiguous outcome:
+
+1. Stop and check the temporary advisory fork for the requested destination
+   branch before retrying or making another transfer.
+2. If the branch exists, do not transfer again or use the same `--approve`
+   digest as proof that the new base was tested. Keep the branch as the
+   record of what was written and inspect it from GitHub.
+3. If the branch must be replaced, first establish the intended new base,
+   rebase or regenerate the remediation against that exact commit, run tests,
+   and produce a new successful first-attempt run and artifact.
+4. Use `gh aw advisory record <GHSA-ID>` with the new base, run, and artifact
+   IDs and a new unused `--branch` destination; do not reuse a branch that
+   already exists. The destination-only lease cannot overwrite an existing
+   branch. Then inspect and approve the new digest before transferring.
+
+Do not retry a transfer merely because the command reports base drift. The old
+destination may already contain the reviewed patch at the old base, and the
+digest from the earlier inspection is not approval for a new base or patch.
+
+### Recover from a fork-creation stall
+
+The CLI persists a local fork-request marker before the POST request and later
+retries only by polling the advisory. It does not resend the POST while that
+marker exists. After a timeout or an uncertain POST result:
+
+1. Check the advisory in GitHub for its temporary private fork association.
+   If the fork is present and private, rerun the same
+   `gh aw advisory record` invocation with `--create-fork` to let the CLI verify
+   and clear its marker. A different invocation does not need `--create-fork`
+   once the fork exists.
+2. If the fork is absent, first determine whether GitHub rejected the request
+   or the result was ambiguous. For a definitive rejection, correct the rejection
+   in GitHub, then create the temporary private advisory fork through GitHub.
+   Preserve the local marker: rerun `record` to verify; do not issue another
+   fork-creation POST because this protocol exposes no operation to do so.
+   For an ambiguous result, reconcile the advisory in GitHub rather than
+   repeating the POST blindly.
+3. After creating or finding the fork, rerun `record` to verify it and save the
+   handoff.
+
+Do not automate retries against the POST endpoint. The marker intentionally
+prevents duplicate POST attempts, and a retry that polls only is not evidence
+that a fork was created. If the fork cannot be reconciled, stop the handoff;
+do not transfer by patch or branch without the verified private-fork
+association.
+
 ## Model boundary
 
 `sideReady` represents the verified side repository. Each GHSA has independent fork, record, review, transfer, and branch state. `ClaimFork` persists the local marker; `SendForkRequest` and `ProvisionFork` separate requesting the fork from its appearance. Retrying an identical record is a stuttering step.
