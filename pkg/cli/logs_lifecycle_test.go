@@ -125,9 +125,11 @@ func TestLifecycleLogsBudgetUsesTargetHostAndStopsBeforeRequest(t *testing.T) {
 	deadline, ok := networkCtx.Deadline()
 	require.True(t, ok)
 	assert.WithinDuration(t, time.Now().Add(time.Second), deadline, 100*time.Millisecond)
-	_, err := requestLifecycleAPI(ctx, "ghe.example.com/acme/repo", []string{"api", "repos/acme/repo/issues/42"})
-	require.ErrorIs(t, err, errLogsAPIRateLimitReached)
-	_, err = os.Stat(calls)
+	for _, request := range []func(context.Context, string, []string) ([]byte, error){requestLifecycleAPI, requestBoundedLifecycleAPI} {
+		_, err := request(ctx, "ghe.example.com/acme/repo", []string{"api", "repos/acme/repo/issues/42"})
+		require.ErrorIs(t, err, errLogsAPIRateLimitReached)
+	}
+	_, err := os.Stat(calls)
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
@@ -441,4 +443,83 @@ func TestLifecycleEpisodeBudgetCountsPagination(t *testing.T) {
 	_, err = ghAPIGet(ctx, "issues/42", "github.com/other/repo")
 	require.ErrorContains(t, err, "outside the episode")
 	assert.Len(t, outcomeAPICalls(t, calls), 1)
+}
+
+func TestLifecycleSessionAttemptEncodings(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		fields string
+		valid  bool
+	}{
+		{"camel number", `"runAttempt":1`, true},
+		{"camel string", `"runAttempt":"1"`, true},
+		{"snake number", `"run_attempt":1`, true},
+		{"snake string", `"run_attempt":"1"`, true},
+		{"matching aliases", `"runAttempt":"1","run_attempt":1`, true},
+		{"different attempt", `"runAttempt":"2"`, false},
+		{"conflicting aliases", `"runAttempt":1,"run_attempt":"2"`, false},
+		{"invalid string", `"runAttempt":"bad"`, false},
+		{"fraction", `"runAttempt":1.5`, false},
+		{"zero", `"runAttempt":0`, false},
+		{"negative", `"runAttempt":-1`, false},
+		{"null", `"runAttempt":null`, false},
+		{"missing", `"other":1`, false},
+		{"overflow", `"runAttempt":"99999999999999999999999"`, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			manifest := `{"type":"add_comment","status":"success","timestamp":"2026-11-01T00:00:00Z"}`
+			run := deliveredFixtureRun(t, manifest)
+			session := unifiedDetectionTestHeader +
+				`{"type":"workflow.info","provenance":{"component":"workflow"},"data":{"runId":42,` + tt.fields + `,"repository":"acme/repo","serverUrl":"https://github.com"}}` + "\n" +
+				`{"type":"safe_output.result","provenance":{"component":"safe_output","phase":"safe_outputs","path":"safe-output-items.jsonl"},"data":` + manifest + "}\n"
+			require.NoError(t, os.WriteFile(filepath.Join(run.Run.LogsPath, "aw_session.jsonl"), []byte(session), 0o600))
+			items, found, err := readLifecycleItems(t.Context(), run)
+			if !tt.valid {
+				require.Error(t, err)
+				assert.False(t, found)
+				assert.Empty(t, items)
+				return
+			}
+			require.NoError(t, err)
+			assert.True(t, found)
+			require.Len(t, items, 1)
+			assert.Equal(t, "add_comment", items[0].Type)
+		})
+	}
+}
+
+func TestLifecycleSessionRunIdentityEncodings(t *testing.T) {
+	for _, tt := range []struct {
+		fields string
+		valid  bool
+	}{
+		{`"runId":9007199254740993`, true},
+		{`"runId":"9007199254740993"`, true},
+		{`"run_id":9007199254740993`, true},
+		{`"run_id":"9007199254740993"`, true},
+		{`"runId":9007199254740993,"run_id":"9007199254740993"`, true},
+		{`"runId":9007199254740992`, false},
+		{`"runId":9007199254740992,"run_id":"9007199254740993"`, false},
+		{`"runId":9.5`, false},
+		{`"runId":null`, false},
+		{`"runId":"99999999999999999999999"`, false},
+	} {
+		t.Run(tt.fields, func(t *testing.T) {
+			run := deliveredFixtureRun(t, "")
+			run.Run.DatabaseID = 9007199254740993
+			session := unifiedDetectionTestHeader +
+				`{"type":"workflow.info","provenance":{"component":"workflow"},"data":{` + tt.fields + `,"runAttempt":1,"repository":"acme/repo","serverUrl":"https://github.com"}}` + "\n" +
+				`{"type":"workflow.job_result","provenance":{"component":"workflow"},"data":{"jobId":"safe_outputs","result":"skipped"}}` + "\n"
+			require.NoError(t, os.WriteFile(filepath.Join(run.Run.LogsPath, "aw_session.jsonl"), []byte(session), 0o600))
+			items, found, err := readLifecycleItems(t.Context(), run)
+			assert.Empty(t, items)
+			if !tt.valid {
+				require.Error(t, err)
+				assert.False(t, found)
+				return
+			}
+			require.NoError(t, err)
+			assert.True(t, found)
+		})
+	}
 }

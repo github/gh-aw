@@ -118,26 +118,37 @@ func readSessionLifecycleItems(ctx context.Context, run WorkflowRun) (items []Cr
 				incomplete = incomplete || strings.HasPrefix(filepath.Base(warning.Path), "safe-output")
 			} else if event.Type == "workflow.info" && event.Provenance.Component == "workflow" {
 				var identity struct {
-					RunID      any    `json:"run_id"`
-					RunIDCamel any    `json:"runId"`
-					RunAttempt int    `json:"runAttempt"`
-					Attempt    int    `json:"run_attempt"`
-					Repository string `json:"repository"`
-					ServerURL  string `json:"serverUrl"`
+					RunID      json.Number `json:"run_id"`
+					RunIDCamel json.Number `json:"runId"`
+					RunAttempt json.Number `json:"runAttempt"`
+					Attempt    json.Number `json:"run_attempt"`
+					Repository string      `json:"repository"`
+					ServerURL  string      `json:"serverUrl"`
 				}
 				if err := json.Unmarshal(event.Data, &identity); err != nil {
 					return nil, false, err
 				}
-				id := identity.RunID
-				if id == nil {
-					id = identity.RunIDCamel
+				idValue := identity.RunID
+				if idValue == "" {
+					idValue = identity.RunIDCamel
 				}
-				if fmt.Sprint(id) != strconv.FormatInt(run.DatabaseID, 10) {
+				id, err := idValue.Int64()
+				if err != nil || id <= 0 || id != run.DatabaseID {
 					return nil, false, errors.New("lifecycle session run identity does not match selected run")
 				}
-				attempt := identity.RunAttempt
-				if attempt == 0 {
-					attempt = identity.Attempt
+				if identity.RunID != "" && identity.RunIDCamel != "" && identity.RunID != identity.RunIDCamel {
+					return nil, false, errors.New("lifecycle session contains conflicting run identities")
+				}
+				attemptValue := identity.RunAttempt
+				if attemptValue == "" {
+					attemptValue = identity.Attempt
+				}
+				attempt, err := strconv.Atoi(string(attemptValue))
+				if err != nil || attempt <= 0 {
+					return nil, false, errors.New("lifecycle session attempt must be a positive integer")
+				}
+				if identity.RunAttempt != "" && identity.Attempt != "" && identity.RunAttempt != identity.Attempt {
+					return nil, false, errors.New("lifecycle session contains conflicting attempt identities")
 				}
 				if run.Attempt > 0 && attempt != run.Attempt {
 					return nil, false, errors.New("lifecycle session attempt does not match selected run")

@@ -85,6 +85,8 @@ type DeliveryData struct {
 	Coverage      string          `json:"coverage"`
 	Error         string          `json:"error,omitempty"`
 	RetentionDays int             `json:"retention_days"`
+	// Source is "jobs_api" when the selected attempt's complete job inventory established zero delivery.
+	Source string `json:"source,omitempty"`
 }
 
 func addLogsOutcomeFlags(cmd *cobra.Command) {
@@ -196,6 +198,11 @@ func collectRunLifecycle(ctx context.Context, run ProcessedRun, mapping *github.
 		found = len(items) > 0
 	}
 	if !found {
+		if report.Delivery.Coverage == "complete" && skippedDeliveryAttempt(ctx, run) {
+			report.Delivery.Source = deliverySourceJobsAPI
+			report.Summary = ComputeOutcomeSummary(report.Items, mapping)
+			return report, nil
+		}
 		report.EvalError = "safe-output execution evidence unavailable; delivery and adoption coverage are unknown"
 		report.Coverage = "unavailable"
 		report.Delivery.Coverage, report.Delivery.Error = "unavailable", report.EvalError

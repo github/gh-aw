@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -92,10 +93,50 @@ func TestIsFailureWithoutArtifacts(t *testing.T) {
 func TestHandleArtifactDownloadErrorRetainsFailureWithoutArtifacts(t *testing.T) {
 	result := &DownloadResult{RunAnalysis: RunAnalysis{Run: WorkflowRun{Conclusion: "failure"}}}
 
-	handleArtifactDownloadError(result, ErrNoArtifacts, false)
+	handleArtifactDownloadError(t.Context(), result, ErrNoArtifacts)
 
 	assert.False(t, result.Skipped)
 	assert.Empty(t, result.Metrics)
+}
+
+func TestLifecycleArtifactFreeRunFromCleanCache(t *testing.T) {
+	installOutcomeAPIFixture(t, `if [ "$2" = "--hostname" ]; then shift 2; fi
+case "$2" in
+repos/acme/repo/actions/runs/42) printf '%s' '{"id":42,"run_attempt":1,"status":"completed","conclusion":"success","repository":{"full_name":"acme/repo"}}' ;;
+repos/acme/repo/actions/runs/42/artifacts*) printf '%s' '{"total_count":0,"artifacts":[]}' ;;
+download) printf '%s\n' 'no valid artifacts found' >&2; exit 1 ;;
+*) exit 1 ;;
+esac
+`)
+	for _, tc := range []struct {
+		name      string
+		path      string
+		lifecycle bool
+		retained  bool
+	}{
+		{name: "lifecycle retains agentic run", path: ".github/workflows/test.lock.yml", lifecycle: true, retained: true},
+		{name: "ordinary logs skip artifact-free success", path: ".github/workflows/test.lock.yml"},
+		{name: "lifecycle still skips regular workflow", path: ".github/workflows/ci.yml", lifecycle: true},
+		{name: "lifecycle does not retain unverified workflow", lifecycle: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			if tc.lifecycle {
+				ctx, _ = lifecycleLogsContext(ctx, 0, 0, 0)
+			}
+			run := WorkflowRun{DatabaseID: 42, Attempt: 1, Status: "completed", Conclusion: "success", Repository: "acme/repo", WorkflowPath: tc.path}
+			params := concurrentRunDownloadParams{outputDir: t.TempDir(), dlOwner: "acme", dlRepo: "repo", dlHost: "github.com"}
+			result, err := processSingleRunDownload(ctx, run, params, new(atomic.Int64), nil)
+			require.NoError(t, err)
+			assert.Equal(t, !tc.retained, result.Skipped)
+			if tc.retained {
+				require.NoError(t, result.Error)
+				assert.FileExists(t, filepath.Join(result.LogsPath, runAPIResponseFileName))
+			} else if tc.path != ".github/workflows/ci.yml" {
+				assert.ErrorIs(t, result.Error, ErrNoArtifacts)
+			}
+		})
+	}
 }
 
 func TestApplyKnownWorkflowPathOverridesCachedPath(t *testing.T) {

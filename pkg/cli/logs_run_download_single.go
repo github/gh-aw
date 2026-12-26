@@ -15,16 +15,16 @@ import (
 )
 
 // handleArtifactDownloadError fills result based on the artifact download error.
-// Failure-conclusion runs are kept (with empty metrics) so they appear in reports;
-// all other runs without artifacts are marked as skipped.
-func handleArtifactDownloadError(result *DownloadResult, err error, verbose bool) {
+// Keep metadata-only runs for lifecycle reports, or for failure diagnostics.
+func handleArtifactDownloadError(ctx context.Context, result *DownloadResult, err error) {
 	run := result.Run
 	if errors.Is(err, errLogsStorageLimitReached) {
 		result.Skipped = true
 		result.Error = err
 	} else if errors.Is(err, ErrNoArtifacts) {
 		logsOrchestratorLog.Printf("No artifacts available for run %d (conclusion=%s)", run.DatabaseID, run.Conclusion)
-		if isFailureWithoutArtifacts(err, run.Conclusion) {
+		needsLifecycle, _ := ctx.Value(lifecycleLogsRequestedKey{}).(bool)
+		if (needsLifecycle && isAgenticWorkflowPath(run.WorkflowPath)) || isFailureConclusion(run.Conclusion) {
 			result.Metrics = LogMetrics{}
 			// ErrorCount will be populated by buildProcessedRun via fetchJobStatuses.
 		} else {
@@ -72,7 +72,7 @@ func processSingleRunDownload(
 	result.repoTarget = buildRepoFlag(perRunParams.dlOwner, perRunParams.dlRepo, perRunParams.dlHost)
 	applyKnownWorkflowPath(result, run)
 	if err != nil {
-		handleArtifactDownloadError(result, err, params.verbose)
+		handleArtifactDownloadError(ctx, result, err)
 		if !isFailureWithoutArtifacts(err, result.Run.Conclusion) {
 			skipUnverifiedWorkflowRun(result, params.verbose)
 		}
@@ -154,7 +154,7 @@ func downloadAndTimeRunArtifacts(
 	})
 
 	if err != nil {
-		handleArtifactDownloadError(result, err, params.verbose)
+		handleArtifactDownloadError(ctx, result, err)
 		return
 	}
 }
