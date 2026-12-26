@@ -1397,9 +1397,11 @@ function parseOTLPEndpoints() {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
       const ignoreMissingCredentials = getOTLPIfMissingMode(process.env.GH_AW_OTLP_IF_MISSING) === "ignore";
+      const googleWorkloadIdentity = process.env.GH_AW_OTLP_GOOGLE_WIF === "true";
       /** @type {OTLPEndpointEntry[]} */
       const valid = parsed
         .filter(e => e && typeof e.url === "string" && e.url.trim() !== "")
+        .filter(e => !googleWorkloadIdentity || hasApprovedGoogleDestinations(e))
         .filter(e => {
           const hasHeaders = typeof e.headers === "string" && e.headers !== "";
           if (hasHeaders && hasEmptyOTLPAuthorizationHeader(e.headers)) {
@@ -1450,6 +1452,33 @@ function isSafeOTLPMetricsURL(value) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Allow Google Cloud OTLP ingestion hosts and literal loopback for local testing.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function isSafeGoogleOTLPEndpoint(value) {
+  if (!isSafeOTLPMetricsURL(value)) return false;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol === "http:") return true;
+    const approvedHost = /^(?:telemetry\.googleapis\.com|telemetry\.[a-z0-9]+(?:-[a-z0-9]+)*\.rep\.googleapis\.com)$/.test(url.hostname);
+    return !url.port && approvedHost;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {{ url: string, metrics_url?: unknown }} endpoint
+ * @returns {boolean}
+ */
+function hasApprovedGoogleDestinations(endpoint) {
+  if (!isSafeGoogleOTLPEndpoint(endpoint.url)) return false;
+  if (!Object.prototype.hasOwnProperty.call(endpoint, "metrics_url")) return true;
+  return typeof endpoint.metrics_url === "string" && (endpoint.metrics_url.trim() === "" || isSafeGoogleOTLPEndpoint(endpoint.metrics_url));
 }
 
 /**

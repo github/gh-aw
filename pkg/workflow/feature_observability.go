@@ -323,6 +323,9 @@ func otlpEnvDefaults(id, name, engine string, resolved observability.Resolved) [
 		{"OTEL_SERVICE_NAME", otelServiceName(id, name)},
 		{"OTEL_RESOURCE_ATTRIBUTES", "'" + escapeYAMLSingleQuoted(otelResourceAttributes(name, engine, resolved.ResourceAttributes)) + "'"},
 	}
+	if workloadIdentity := resolved.ActiveWorkloadIdentity(); workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "google") {
+		defaults = append(defaults, workflowEnvDefault{"GH_AW_OTLP_GOOGLE_WIF", "true"})
+	}
 	if primary.Headers != "" {
 		defaults = append(defaults, workflowEnvDefault{"OTEL_EXPORTER_OTLP_HEADERS", primary.Headers})
 	}
