@@ -119,7 +119,10 @@ of SSDF outcomes that gh-aw does not fully cover. Highlights:
   explicit; runner telemetry is unverified, not attested. Product-release SBOMs
   remain the organization's responsibility.
 - Tests and human review of every agentic pull request depend on CI and rulesets you configure.
-- No organization-wide allowlist of engines, models, or MCP servers.
+- No organization-wide allowlist of engines or models. An optional compile-time
+  allowlist of custom MCP server names
+  ([`GHAW_POLICY_MCP_SERVERS_ALLOWED`](/gh-aw/reference/compiler-enterprise-environment-controls/))
+  is set in the compiling process, matches names only, and excludes built-in tools.
 - Run artifacts expire under your retention policy. Exporting evidence does not
   by itself protect it from tampering.
 - Training, management commitment, release archiving, and endpoint hardening stay with your organization.
