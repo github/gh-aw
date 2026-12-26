@@ -6,7 +6,7 @@
 //
 // This file validates NPM package availability on the npm registry for packages
 // used with npx (Node Package Execute). Validation ensures that Node.js packages
-// specified in workflows exist and can be installed at runtime.
+// specified in workflows can be verified against the configured registry.
 //
 // # Validation Functions
 //
@@ -16,7 +16,7 @@
 //
 // NPM package validation queries the npm registry using the npm CLI:
 //   - Uses `npm view <package> name` to check package existence
-//   - Returns hard errors if packages don't exist (unlike pip validation)
+//   - Returns hard errors if packages cannot be verified (unlike pip validation)
 //   - Returns ErrNpmNotAvailable (treated as a warning) when npm is not installed
 //
 // # When to Add Validation Here
@@ -93,7 +93,7 @@ func validateNpxPackages(sink diagnosticSink, verbose bool, packages []string) e
 
 		if err != nil {
 			npmValidationLog.Printf("Package validation failed for %s: %v", pkg, err)
-			errors = append(errors, fmt.Sprintf("npx package '%s' not found on npm registry: %s", pkg, strings.TrimSpace(string(output))))
+			errors = append(errors, fmt.Sprintf("npx package '%s' could not be verified on the npm registry: %s", pkg, strings.TrimSpace(string(output))))
 		} else {
 			npmValidationLog.Printf("Package validated successfully: %s", pkg)
 			if verbose {
@@ -106,9 +106,9 @@ func validateNpxPackages(sink diagnosticSink, verbose bool, packages []string) e
 		npmValidationLog.Printf("npx package validation failed with %d errors", len(errors))
 		return NewValidationError(
 			"npx.packages",
-			fmt.Sprintf("%d packages not found", len(errors)),
-			"npx packages not found on npm registry",
-			fmt.Sprintf("Fix package names or verify they exist on npm:\n\n%s\n\nCheck package availability:\n$ npm view <package-name>\n\nSearch for similar packages:\n$ npm search <keyword>", strings.Join(errors, "\n")),
+			fmt.Sprintf("%d npx package(s) could not be verified", len(errors)),
+			"npx packages could not be verified on the npm registry",
+			fmt.Sprintf("Check the package names. If they are correct, check network access and registry settings (npm config get registry):\n\n%s\n\nCheck package availability:\n$ npm view <package-name>\n\nSearch for similar packages:\n$ npm search <keyword>", strings.Join(errors, "\n")),
 		)
 	}
 
