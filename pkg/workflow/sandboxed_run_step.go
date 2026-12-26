@@ -276,7 +276,7 @@ func (pending pendingSandbox) lower(step map[string]any, workflowData *EngineRun
 	if err != nil {
 		return nil, err
 	}
-	expanded := make(map[string]any, len(step)+1)
+	expanded := make(map[string]any, len(step))
 	for k, v := range step {
 		if k != "network" && k != "sandbox" && k != "working-directory" {
 			expanded[k] = v
