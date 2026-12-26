@@ -274,6 +274,116 @@ describe("copilot_sdk_session runtime configuration", () => {
     expect(warned).toBe(expected);
   });
 
+  describe("truncated empty final reply recovery", () => {
+    // Event shape from run 51618045642: the cut-off call reports 16,000 output tokens, no finish reason and no text.
+    const truncated = { usage: { outputTokens: 16000, numToolCalls: 0, interactionType: "conversation-agent" }, content: "" };
+    const answered = { usage: { outputTokens: 244, numToolCalls: 0, interactionType: "conversation-agent" }, content: "I submitted the review." };
+
+    async function runReplies(replies, { safeOutputs = "", ...options } = {}) {
+      vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      const outputsPath = path.join(base, "outputs.jsonl");
+      if (safeOutputs !== null) fs.writeFileSync(outputsPath, safeOutputs);
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS", safeOutputs === null ? "" : outputsPath);
+      const logger = vi.fn();
+      const sessionLog = vi.fn().mockResolvedValue(undefined);
+      let handler;
+      let sessionConfig;
+      const sendAndWait = vi.fn(async () => {
+        const reply = replies[sendAndWait.mock.calls.length - 1];
+        if (typeof reply === "function") return reply(sessionConfig);
+        const context = reply.agentId ? { agentId: reply.agentId } : {};
+        handler({ type: "assistant.turn_start", data: { turnId: "1" }, ...context });
+        handler({ type: "assistant.usage", ephemeral: true, data: reply.usage, ...context });
+        const message = { type: "assistant.message", data: { content: reply.content, toolRequests: reply.toolRequests ?? [] }, ...context };
+        handler(message);
+        handler({ type: "assistant.turn_end", data: { turnId: "1" }, ...context });
+        return message;
+      });
+      class FakeCopilotClient {
+        start = async () => {};
+        stop = async () => {};
+        createSession = async config => {
+          sessionConfig = config;
+          return { sessionId: "truncated-reply", on: callback => (handler = callback), sendAndWait, log: sessionLog, disconnect: async () => {} };
+        };
+      }
+      const result = await runWithCopilotSDK({
+        sdkUri: "http://127.0.0.1:3002",
+        prompt: "test",
+        logger,
+        workingDirectory: base,
+        agentsBaseDir: base,
+        sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+        ...options,
+      });
+      const warnings = logger.mock.calls.flat().filter(message => message.includes("output_token_exhaustion"));
+      return { result, sendAndWait, warnings, recorded: sessionLog.mock.calls.map(([message]) => message) };
+    }
+
+    it("sends one follow-up in the same session within the original time budget", async () => {
+      vi.stubEnv("COPILOT_SDK_SEND_TIMEOUT_MS", "60000");
+      const { result, sendAndWait, warnings, recorded } = await runReplies([truncated, answered]);
+      expect(result).toMatchObject({ exitCode: 0, hasOutput: true, output: "I submitted the review." });
+      expect(sendAndWait).toHaveBeenCalledTimes(2);
+      expect(sendAndWait.mock.calls[1][0].prompt).toContain("output-token limit");
+      expect(sendAndWait.mock.calls[1][1]).toBeLessThanOrEqual(60000);
+      expect(warnings).toHaveLength(1);
+      expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: completed"]);
+    });
+
+    it("stops after one follow-up when that reply is truncated too", async () => {
+      const { result, sendAndWait, warnings, recorded } = await runReplies([truncated, truncated, answered]);
+      expect(result).toMatchObject({ exitCode: 0, hasOutput: false });
+      expect(sendAndWait).toHaveBeenCalledTimes(2);
+      expect(warnings).toHaveLength(2);
+      expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: truncated"]);
+    });
+
+    it("keeps exit code 0 when the follow-up errors, so the harness cannot restart and recover again", async () => {
+      const { result, sendAndWait, recorded } = await runReplies([
+        truncated,
+        () => {
+          throw new Error("CAPIError: 400 Bad Request");
+        },
+      ]);
+      expect(result.exitCode).toBe(0);
+      expect(sendAndWait).toHaveBeenCalledTimes(2);
+      expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: failed"]);
+    });
+
+    it("still fails when the follow-up reaches the tool-denial limit", async () => {
+      const { result } = await runReplies(
+        [
+          truncated,
+          async config => {
+            await config.permissions.onRequest({ kind: "shell", fullCommandText: "echo blocked" });
+            return { type: "assistant.message", data: { content: "" } };
+          },
+        ],
+        { permissionConfig: { allowedTools: ["read"] }, maxToolDenials: 1 }
+      );
+      expect(result.exitCode).toBe(WORKFLOW_TOOL_PERMISSION_DENIED_EXIT_CODE);
+    });
+
+    it("recovers when only inline review comments were recorded", async () => {
+      const { sendAndWait } = await runReplies([truncated, answered], { safeOutputs: '{"type":"create_pull_request_review_comment"}\n' });
+      expect(sendAndWait).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["a terminal safe output is already recorded", truncated, { safeOutputs: '{"type":"noop"}\n' }],
+      ["the run has no safe outputs", truncated, { safeOutputs: null }],
+      ["the truncated reply has text", { usage: { outputTokens: 16000, finishReason: "length" }, content: "Partial answer" }],
+      ["the truncated reply has a tool call", { usage: { outputTokens: 16000, finishReason: "length" }, content: "", toolRequests: [{ toolCallId: "call" }] }],
+      ["only a sub-agent reply was truncated", { ...truncated, agentId: "child" }],
+      ["the empty reply was not truncated", { usage: { outputTokens: 40, finishReason: "stop" }, content: "" }],
+    ])("sends no follow-up when %s", async (_name, reply, options) => {
+      const { sendAndWait, recorded } = await runReplies([reply, answered], options);
+      expect(sendAndWait).toHaveBeenCalledTimes(1);
+      expect(recorded).toEqual([]);
+    });
+  });
+
   it("resolves engine.cwd against the workspace rather than the driver process directory", async () => {
     vi.stubEnv("GITHUB_WORKSPACE", "/w");
     vi.stubEnv("GH_AW_ENGINE_CWD", "packages/app");
