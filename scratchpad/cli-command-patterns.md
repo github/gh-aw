@@ -279,7 +279,7 @@ RunE: func(cmd *cobra.Command, args []string) error {
 
 ### Flag Completion
 
-Register flag completions for better UX:
+Register flag completions to enable shell tab-completion of flag values:
 
 ```go
 // Directory completion
@@ -549,7 +549,7 @@ import (
 )
 
 func TestWorkflowCompilation(t *testing.T) {
-    // Use require for critical setup (stops test if fails)
+    // Use require for setup (stops test if it fails)
     tmpDir := t.TempDir()
     testFile := filepath.Join(tmpDir, "test.md")
     err := os.WriteFile(testFile, []byte(content), 0644)

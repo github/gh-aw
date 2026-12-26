@@ -1,4 +1,4 @@
-# mdflow Deep Research: Custom Engine Opportunities and Comparative Analysis
+# mdflow Research: Custom Engine Opportunities and Comparative Analysis
 
 **Date**: 2026-01-04  
 **Repository**: https://github.com/johnlindquist/mdflow  

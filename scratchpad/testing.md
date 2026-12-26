@@ -23,7 +23,7 @@ Tests are co-located with implementation files:
 
 Use **testify** assertions appropriately:
 
-- **`require.*`** - For critical setup steps that make the test invalid if they fail
+- **`require.*`** - For setup steps that make the test invalid if they fail
   - Stops test execution immediately on failure
   - Use for: creating test files, parsing input, setting up test data
   
@@ -43,7 +43,7 @@ func TestSafeOutputsAppConfiguration(t *testing.T) {
     err := os.WriteFile(testFile, []byte(markdown), 0644)
     require.NoError(t, err, "Failed to write test file")
     
-    // Parse file - use require (critical for test to continue)
+    // Parse file - use require (test cannot continue without it)
     workflowData, err := compiler.ParseWorkflowFile(testFile)
     require.NoError(t, err, "Failed to parse markdown content")
     require.NotNil(t, workflowData.SafeOutputs, "SafeOutputs should not be nil")

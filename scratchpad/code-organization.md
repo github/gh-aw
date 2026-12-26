@@ -30,7 +30,7 @@ The codebase follows several consistent patterns that should be emulated:
 
 **Why it works**:
 - Separation of concerns
-- Enables quick location of specific functionality
+- Enables locating specific functionality by file name
 - Prevents files from becoming too large
 - Facilitates parallel development
 - Simplifies test organization and coverage
