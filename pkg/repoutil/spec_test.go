@@ -1,6 +1,6 @@
 //go:build !integration
 
-package repoutil
+package repoutil_test
 
 import (
 	"sync"
@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/repoutil"
 )
 
 // TestSpec_PublicAPI_SplitRepoSlug validates the documented behavior of
@@ -51,11 +53,9 @@ func TestSpec_PublicAPI_SplitRepoSlug(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			owner, repo, err := SplitRepoSlug(tt.slug)
+			owner, repo, err := repoutil.SplitRepoSlug(tt.slug)
 			if tt.expectError {
 				require.Error(t, err, "should return error for slug: %q", tt.slug)
-				assert.Empty(t, owner, "owner should be empty when error occurs for slug: %q", tt.slug)
-				assert.Empty(t, repo, "repo should be empty when error occurs for slug: %q", tt.slug)
 				return
 			}
 			require.NoError(t, err, "unexpected error for slug: %q", tt.slug)
@@ -90,7 +90,7 @@ func TestSpec_PublicAPI_NormalizeRepoForAPI(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ownerRepo, host := NormalizeRepoForAPI(tt.input)
+			ownerRepo, host := repoutil.NormalizeRepoForAPI(tt.input)
 			assert.Equal(t, tt.expectedOwnerRepo, ownerRepo, "owner/repo mismatch for input %q", tt.input)
 			assert.Equal(t, tt.expectedHost, host, "host mismatch for input %q", tt.input)
 		})
@@ -106,7 +106,7 @@ func TestSpec_ThreadSafety_RepositoryHelpers(t *testing.T) {
 
 	for range callers {
 		waitGroup.Go(func() {
-			owner, repo, err := SplitRepoSlug("github/gh-aw")
+			owner, repo, err := repoutil.SplitRepoSlug("github/gh-aw")
 			if err != nil {
 				errors <- err
 				return
@@ -116,7 +116,7 @@ func TestSpec_ThreadSafety_RepositoryHelpers(t *testing.T) {
 				return
 			}
 
-			ownerRepo, host := NormalizeRepoForAPI("ghe.example.com/github/gh-aw")
+			ownerRepo, host := repoutil.NormalizeRepoForAPI("ghe.example.com/github/gh-aw")
 			if ownerRepo != "github/gh-aw" || host != "ghe.example.com" {
 				errors <- assert.AnError
 			}

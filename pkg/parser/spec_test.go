@@ -4,6 +4,7 @@ package parser_test
 
 import (
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -875,4 +876,42 @@ func TestSpec_PublicAPI_BuiltinFrontmatterCache(t *testing.T) {
 	require.NotNil(t, got, "the cached frontmatter result should exist")
 	assert.Equal(t, result.Frontmatter, got.Frontmatter, "the cache should retain parsed frontmatter")
 	assert.Equal(t, result.Markdown, got.Markdown, "the cache should retain the markdown body")
+}
+
+// TestSpec_PublicAPI_ImportCacheReadOnly derives from Import Processing:
+// read-only caches retain existing content and prevent new writes.
+func TestSpec_PublicAPI_ImportCacheReadOnly(t *testing.T) {
+	if runtime.GOOS == "plan9" || runtime.GOARCH == "wasm" {
+		t.Skip("the README says confined disk caching is unavailable on this platform")
+	}
+
+	cache := parser.NewImportCache(t.TempDir())
+	sha := strings.Repeat("a", 40)
+	path, err := cache.Set("owner", "repo", "existing.md", sha, []byte("original"))
+	require.NoError(t, err, "a writable cache should store an entry")
+
+	cache.SetReadOnly(true)
+	_, _ = cache.Set("owner", "repo", "existing.md", sha, []byte("replacement"))
+	_, _ = cache.Set("owner", "repo", "new.md", sha, []byte("new"))
+
+	content, err := cache.ReadFile(path)
+	require.NoError(t, err, "a read-only cache should read existing content")
+	assert.Equal(t, "original", string(content), "read-only mode should prevent replacing cached content")
+	_, found := cache.Get("owner", "repo", "new.md", sha)
+	assert.False(t, found, "read-only mode should prevent creating a cache entry")
+}
+
+// TestSpec_PublicAPI_ImportCacheReadFile rejects non-regular files as documented.
+func TestSpec_PublicAPI_ImportCacheReadFile(t *testing.T) {
+	if runtime.GOOS == "plan9" || runtime.GOARCH == "wasm" {
+		t.Skip("the README says confined disk caching is unavailable on this platform")
+	}
+
+	cache := parser.NewImportCache(t.TempDir())
+	sha := strings.Repeat("b", 40)
+	_, err := cache.Set("owner", "repo", "entry.md", sha, []byte("cached"))
+	require.NoError(t, err, "a writable cache should create its directory")
+
+	_, err = cache.ReadFile(cache.GetCacheDir())
+	assert.Error(t, err, "cache reads should reject directories because they are not regular files")
 }
