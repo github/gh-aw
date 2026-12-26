@@ -130,6 +130,8 @@ See the [setup-cli action README](https://github.com/github/gh-aw/blob/main/acti
 | `-v`, `--verbose` | Enable verbose output showing detailed information |
 | `--banner` | Display ASCII logo banner with purple GitHub color theme |
 | `--version` | Print the current version |
+| `--ignore-gh-aw-version` | Skip the `gh_aw_version` compatibility check in `aw.json` for this invocation |
+| `--update-gh-aw-version[=<range>]` | Set `gh_aw_version` in `aw.json` to the running version, or to a compatible range such as `'>=1.5.0 <2.0.0'` |
 
 For invalid nested command paths, `gh aw` now fails explicitly instead of falling back to parent help output. For example, `gh aw secrets gh --help` returns an unknown-command error rather than reprinting `gh aw secrets` help.
 
@@ -1527,7 +1529,7 @@ gh aw deploy githubnext/agentics/ci-doctor --org my-org --repos '*-service' --ye
 gh aw deploy ./my-workflow.md --org my-org --create-pull-request --auto-merge --yes  # Enable auto-merge per repository
 ```
 
-**Options:** `--repo/-r` (required unless `--org`), `--name/-n`, `--engine/-e`, `--force/-f`, `--append`, `--no-gitattributes`, `--dir/-d`, `--no-stop-after`, `--stop-after`, `--no-security-scanner`, `--cool-down`, `--org`, `--repos`, `--yes/-y`, `--create-pull-request` (compatibility flag; PR creation is always enabled), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
+**Options:** `--repo/-r` (required unless `--org`), `--name/-n`, `--engine/-e`, `--force/-f`, `--append`, `--no-gitattributes`, `--dir/-d`, `--no-stop-after`, `--stop-after`, `--no-security-scanner`, `--cool-down`, `--org`, `--repos`, `--yes/-y`, `--create-pull-request` (compatibility flag; PR creation is always enabled), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge)), `--split-ref` (see [split deployment](#split-deployment)), `--split-events` (see [split deployment](#split-deployment))
 
 Repeat `--repo` to target multiple repositories. Quote patterns such as `'team/service-*'` to match active repositories in an organization. Patterns apply to repository names, not owners; use `GH_HOST` to select a host for patterns. Overlapping matches are deduplicated. Deployment continues after a repository fails and exits nonzero if any failed.
 
