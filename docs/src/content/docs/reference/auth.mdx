@@ -136,7 +136,11 @@ When this permission is present, gh-aw automatically uses the GitHub Actions tok
 
 #### Check the run's model list
 
-The Actions job token can see fewer Copilot models than an organization member's token, even when the model is enabled in your organization's Copilot settings. Download the same run's `agent` artifact and open `sandbox/firewall/awf-reflect.json`. In `endpoints`, find the configured Copilot provider and check its `models` array for the exact model ID. If `models_fetch_complete` is `true` and the configured provider has a valid model array that omits the ID, that endpoint did not advertise the model in this run. If the flag is `false` or missing, discovery is incomplete; a missing file, provider, or model array also leaves availability unknown. See [Audit](/gh-aw/reference/audit/) for how ambiguous or contradictory evidence is handled.
+The Actions job token can see fewer Copilot models than an organization member's token, even when the model is enabled in your organization's Copilot settings. Download the same run's `agent` artifact and open `sandbox/firewall/awf-reflect.json`. In `endpoints`, find the configured Copilot provider and check its `models` array for the exact model ID. If `models_fetch_complete` is `true` and the configured provider has a valid model array that omits the ID, that endpoint did not advertise the model in this run.
+
+If `models_fetch_complete` is `false` or missing, discovery is incomplete and availability is unknown. If `models` is `null`, the model list was not obtained; this does not mean the model is absent. A missing file, provider, or model array also leaves availability unknown, even when the startup fetch has finished. For GHES, including `Error loading models: 400 Bad Request`, have the enterprise administrator confirm entitlement, policy, endpoint, and firewall connectivity using the [GHES prerequisites checklist](/gh-aw/troubleshooting/common-issues/#copilot-engine-prerequisites-on-ghes) before changing credentials. After addressing any findings, re-run and check the new run's model list.
+
+The snapshot does not record the HTTP status of a rejected model-list fetch. Check the same run's Actions agent job log for `Error loading models` or, if the harness fallback fetch was rejected, `awf-reflect: models fetch returned 400`. A missing log message does not establish that the fetch succeeded. See [Audit](/gh-aw/reference/audit/) for how ambiguous or contradictory evidence is handled.
 
 If the model was not advertised but is available to you, and your organization allows PAT-based inference, omit `copilot-requests: write`, set the [`COPILOT_GITHUB_TOKEN`](#copilot_github_token) secret to your fine-grained PAT, and recompile the workflow.
 
@@ -653,7 +657,7 @@ If the token is correctly configured but Copilot fails at the inference step, th
 
 **`Error loading models: 400 Bad Request` (Copilot on GHES)**
 
-Possible endpoint, account, model, or policy mismatch; this error alone does not prove a GitHub Connect issue. See [Copilot Engine Prerequisites on GHES](/gh-aw/troubleshooting/common-issues/#copilot-engine-prerequisites-on-ghes) for the full checklist.
+Possible endpoint, account, model, or policy mismatch; this error alone does not prove a GitHub Connect issue. [Check the run's model list](#check-the-runs-model-list) to distinguish an unadvertised model from unknown availability, and follow the GHES prerequisites checklist before changing credentials if the list was not obtained.
 
 ---
 
