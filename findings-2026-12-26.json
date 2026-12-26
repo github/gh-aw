@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-26",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/blog/2026-12-02-agent-of-the-day.md",
+      "docs/src/content/docs/blog/2026-08-25-agent-of-the-day.md"
+    ],
+    "cli": ["gh aw compile (help output)", "gh aw run (help output)"],
+    "messages": [
+      ".github/workflows/scooby-doo-producer.md",
+      ".github/workflows/smoke-service-ports.md"
+    ],
+    "validation": ["pkg/workflow/byok_provider_host_validation.go (error text pinned by byok_provider_host_validation_test.go)"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "byok_provider_host_validation.go:42-49: names the setting, the AWF version needed, three remedies, and says network.allowed entries alone do not bypass the check",
+    "2026-12-02 agent-of-the-day: figures verified against audit-workflows.md (max-ai-credits 1500, max-daily-ai-credits 10000, read-only contents/actions/issues/pull-requests)",
+    "compile help: action-mode section defines each value and its mutual-exclusion rule"
+  ],
+  "single_file_improvements": [
+    {
+      "file": ".github/workflows/smoke-service-ports.md",
+      "priority": "high",
+      "issue": "run-success (line 368) says 'passed!' whenever the agent concludes successfully, even when its comment reports FAIL (notify_comment_error.cjs:307-311 keys off agent conclusion only). run-failure (line 369) asserts 'could not reach Redis' for every failure and appends {status}, which resolves to failed / timed out / was cancelled (notify_comment_error.cjs:102-116). Filed as Task 1 in 2026-12-26 issue so_LyjQgFFBSDiI"
+    },
+    {
+      "file": ".github/workflows/scooby-doo-producer.md",
+      "priority": "medium",
+      "issue": "run-success (line 211) 'queued the Scooby Snacks!' fires on every successful agent run, including when the plan admits zero new issues (skipped live_work / attempts_exhausted / duplicate_topic, file lines 280-283; re-stage at line 284). Filed as Task 2 in 2026-12-26 issue so_LyjQgFFBSDiI"
+    }
+  ],
+  "other_observations": [
+    "2026-12-02 agent-of-the-day line 22 says permissions are read-only while the table lists 1 created discussion; writes go through safe outputs, which the post does not explain. Next-steps 'add the blocked domain' does not name it. Not tasked",
+    "2026-08-25 agent-of-the-day: line 74 H2 repeats the frontmatter title; line 93 chart alt text 'gh-aw workflow activity chart' describes no data. Not tasked",
+    "byok_provider_host_validation.go:42-49: three remedies in one paragraph; numbering would help. Substrings asserted by the test are listed in the issue. Not tasked",
+    "compile and run help: findings already covered by pending cmd/gh-aw/main.go items (2026-11-12, 2026-11-23, 2026-11-29, 2026-12-01, 2026-12-12, 2026-12-23); no new task",
+    "Corrected stale line reference: scooby-doo-producer run-failure is now line 212 (previously recorded as 317)"
+  ],
+  "issue_filed": "so_LyjQgFFBSDiI"
+}

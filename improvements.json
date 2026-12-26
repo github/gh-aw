@@ -1,6 +1,36 @@
 {
-  "last_updated": "2026-12-25",
+  "last_updated": "2026-12-26",
   "pending_tasks": [
+    {
+      "file": ".github/workflows/smoke-service-ports.md",
+      "created": "2026-12-26",
+      "status": "pending",
+      "issue": "Filed in 2026-12-26 issue (so_LyjQgFFBSDiI), Task 1. run-success (line 368) 'passed!' fires on agent success even when the comment reports FAIL; run-failure (line 369) asserts 'could not reach Redis: {status}' where status can be timed out or was cancelled. Rewrite all three messages (run-started ellipses too). Recompile after editing (derived lock)"
+    },
+    {
+      "file": ".github/workflows/scooby-doo-producer.md",
+      "created": "2026-12-26",
+      "status": "pending",
+      "issue": "Filed in 2026-12-26 issue (so_LyjQgFFBSDiI), Task 2. run-success (line 211) 'queued the Scooby Snacks!' fires when zero new issues are admitted; neutral wording, keep persona. Recompile after editing (derived lock)"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-12-02-agent-of-the-day.md",
+      "created": "2026-12-26",
+      "status": "pending",
+      "issue": "Not tasked. Line 22 'permissions are read-only' sits beside table row 'Created items: 1 discussion'; explain writes go through safe outputs. Next steps 'Add the blocked domain' never names it; name it if the audit recorded it. Figures verified against audit-workflows.md"
+    },
+    {
+      "file": "pkg/workflow/byok_provider_host_validation.go",
+      "created": "2026-12-26",
+      "status": "pending",
+      "issue": "Not tasked. Lines 42-49 put three remedies in one paragraph; number them. Keep substrings asserted by byok_provider_host_validation_test.go (COPILOT_PROVIDER_BASE_URL, minimum AWF version, sandbox.agent.version, sandbox.agent.checksums-sha256, 'network.allowed entries alone does not bypass', 'literal URL')"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-08-25-agent-of-the-day.md",
+      "created": "2026-12-26",
+      "status": "pending",
+      "issue": "Not tasked. Line 74 H2 repeats the frontmatter title; line 93 alt text 'gh-aw workflow activity chart' describes no data"
+    },
     {
       "file": "docs/src/content/docs/gallery/multi-repo/feature-sync.md",
       "created": "2026-12-25",
@@ -17,7 +47,7 @@
       "file": ".github/workflows/scooby-doo-producer.md",
       "created": "2026-12-25",
       "status": "pending",
-      "issue": "Not tasked. Line 317 run-failure has no next step; persona intentional. Recompile after editing"
+      "issue": "Not tasked. Line 212 run-failure has no next step; persona intentional. Run-success covered by the 2026-12-26 entry. Recompile after editing"
     },
     {
       "file": ".github/workflows/smoke-cursor.md",
