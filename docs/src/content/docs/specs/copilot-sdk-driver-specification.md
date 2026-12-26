@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 2.3.0<br />
+**Version**: 2.4.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -481,6 +481,20 @@ exit code 0, and MUST NOT copy response text into the log. When no terminal safe
 output follows, the conclusion MUST classify the run as
 `output_token_exhaustion` rather than `missing_terminal_safe_output`.
 
+When that truncated call has neither text nor a tool call, safe outputs are
+configured, and no terminal safe output is recorded, the built-in driver MUST send
+exactly one follow-up prompt in the same session, within the time left from the
+original send timeout. Inline review comments alone are not terminal. The driver
+MUST NOT send a follow-up for a nested-agent response or after a second truncated
+response. It MUST record the attempt through the SDK session log as
+`output_token_recovery: attempted`, and then `completed`, `truncated`, or `failed`,
+so that the persisted native session carries it into the unified session. An
+`attempted` record without an outcome means the session was disconnected first,
+for example by the tool-denial guard. If the
+follow-up request fails, the driver MUST keep exit code 0 so the harness does not
+restart the run, except that tool-denial, model-verification, and content-filter
+failures keep their own results.
+
 ### 7.3 Cleanup
 
 The implementation MUST perform best-effort cleanup of event streams, session handles, and client handles regardless of success or failure.
@@ -547,6 +561,8 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 
 - **T-CSD-306**: An empty, tool-less final main-session response at the output-token cap logs `output_token_exhaustion`; a final answer or tool call does not.
 - **T-CSD-307**: An absent terminal safe output after that response is classified as `output_token_exhaustion`.
+- **T-CSD-308**: An empty, tool-less truncated final response without a terminal safe output triggers exactly one same-session follow-up; a second truncated response or a failed follow-up triggers no other, and the attempt and outcome are recorded.
+- **T-CSD-309**: No follow-up is sent when a terminal safe output is recorded, safe outputs are not configured, the response has text or a tool call, or only a nested agent was truncated.
 
 ### 8.2 Compliance Checklist
 
@@ -569,6 +585,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Main-session content-filter evidence          | T-CSD-301..303       | 1     | Required    |
 | Content-filter retry and outcome behavior     | T-CSD-304..305       | 1     | Required    |
 | Output-token exhaustion detection and outcome | T-CSD-306..307       | 1     | Required    |
+| Output-token exhaustion recovery              | T-CSD-308..309       | 1     | Required    |
 | Lifecycle logging coverage                    | T-CSD-201            | 3     | Recommended |
 
 ---
@@ -651,6 +668,12 @@ This specification MUST be revalidated whenever any of the following occurs:
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 2.4.0 (Draft Specification) — 2026-12-26
+
+- Required one same-session follow-up when the final main-session response is empty at the output-token cap and no terminal safe output is recorded.
+- Required the attempt and its outcome to be recorded through the SDK session log.
+- Added conformance tests T-CSD-308..309 and a matching compliance checklist row.
 
 ### Version 2.3.0 (Draft Specification) — 2026-12-16
 

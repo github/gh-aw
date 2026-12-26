@@ -43,6 +43,8 @@ const { isRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
 const { COPILOT_MODEL_VERIFICATION_EXIT_CODE, createCopilotSDKModelObserver, copilotSessionStateDirectories } = require("./copilot_model_selection.cjs");
 const { WORKFLOW_TOOL_PERMISSION_DENIED_EXIT_CODE } = require("./permission_denied_helpers.cjs");
 const { isOutputTokenTruncatedTurn, isTaskInteraction } = require("./output_token_exhaustion.cjs");
+const { hasTerminalSafeOutput } = require("./safeoutputs_cli.cjs");
+const { hasCybersecurityPolicyRejectionPrefix } = require("./github_provider_policy_rejection.cjs");
 
 const CAPTURED_EPHEMERAL_EVENTS = new Set([
   ...COPILOT_WORKFLOW_EVENT_TYPES,
@@ -89,6 +91,10 @@ const DENIAL_GUARD_FORCE_EXIT_MS_DEFAULT = 15 * 1000;
 // no tool calls in flight, and no active inference turn).
 // Override via the GH_AW_SDK_IDLE_MS environment variable.
 const SDK_POST_COMPLETION_IDLE_MS_DEFAULT = 30 * 1000;
+
+const OUTPUT_TOKEN_RECOVERY_PROMPT =
+  "Your previous reply hit the output-token limit before it produced any text or tool call, so nothing from it was kept. " +
+  "Keep your reasoning brief. Take your next action now, or, if the work is done, emit the required terminal safe output.";
 
 function contentFilterError() {
   return Object.assign(new Error("Copilot model response blocked by content filtering; task completion could not be confirmed."), { code: "content_filter" });
@@ -389,6 +395,19 @@ async function runCopilotSDKSession({
     log(`warning: final assistant response hit the output-token limit (output_token_exhaustion outputTokens=${outputTokens} finishReason=${finishReason}); the final response was truncated`);
   }
 
+  /** @param {any} data - `assistant.message` data of the top-level reply. */
+  function addMessageToFinalTurn(data) {
+    if (typeof data.content === "string") finalTurn.content += data.content;
+    if (Array.isArray(data.toolRequests)) finalTurn.toolCalls += data.toolRequests.length;
+  }
+
+  function needsOutputTokenRecovery() {
+    const emptyReply = !finalTurn.content.trim() && finalTurn.toolCalls === 0;
+    const safeOutputsPath = process.env.GH_AW_SAFE_OUTPUTS;
+    if (!emptyReply || !safeOutputsPath || !isOutputTokenTruncatedTurn(finalTurn)) return false;
+    return !hasTerminalSafeOutput(safeOutputsPath, { excludePartialReviewComments: true, logger: log });
+  }
+
   /**
    * @param {string} reason
    */
@@ -424,6 +443,43 @@ async function runCopilotSDKSession({
       }
     }, denialGuardTimeoutMs);
   }
+
+  // Timeout budget for each cleanup operation.  Prevents the driver from
+  // hanging indefinitely when the server is unresponsive after sendAndWait
+  // times out or the watchdog force-disconnects the session.
+  // The helper resolves normally on success and also on timeout (signalling
+  // timeout via the returned boolean) so the caller can log a warning.
+  const CLEANUP_TIMEOUT_MS = 5_000;
+  /**
+   * Race a cleanup promise against a fixed deadline.
+   * Resolves to true when the promise settled in time, false on timeout.
+   * @param {Promise<unknown>} p
+   * @returns {Promise<boolean>}
+   */
+  const withCleanupTimeout = p => {
+    /** @type {any} */
+    let timeoutId = null;
+    const deadline = new Promise(resolve => {
+      timeoutId = setTimeout(() => {
+        timeoutId = null;
+        resolve(false);
+      }, CLEANUP_TIMEOUT_MS);
+      if (typeof timeoutId?.unref === "function") timeoutId.unref();
+    });
+    return Promise.race([
+      p.then(
+        () => true,
+        () => true
+      ),
+      deadline,
+    ]).then(settled => {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (!settled) {
+        log(`warning: cleanup operation timed out after ${CLEANUP_TIMEOUT_MS}ms`);
+      }
+      return settled;
+    });
+  };
 
   try {
     await client.start();
@@ -622,10 +678,7 @@ async function runCopilotSDKSession({
         case "assistant.message": {
           assistantEvents.push(event);
           const content = data.content;
-          if (topLevel) {
-            if (typeof content === "string") finalTurn.content += content;
-            if (Array.isArray(data.toolRequests)) finalTurn.toolCalls += data.toolRequests.length;
-          }
+          if (topLevel) addMessageToFinalTurn(data);
           if (getCopilotMessageRefusal(data)?.reason === "content_filter") {
             if (context.agentId === undefined && !context.parentToolUseId) contentFiltered = true;
             break;
@@ -689,42 +742,97 @@ async function runCopilotSDKSession({
       }
     });
 
+    /**
+     * Send one prompt, wait for its response, and throw on any stop condition observed meanwhile.
+     * @param {string} text
+     * @param {number} timeoutMs
+     */
+    const sendPrompt = async (text, timeoutMs) => {
+      // Race against denialGuardPromise so that if the tool-denial guard fires and
+      // session.disconnect()/sendAndWait then stall, the driver still settles with a
+      // nonzero exit within a bounded interval instead of hanging until the job's own
+      // timeout intervenes. denialGuardPromise never settles unless the guard fires.
+      const result = await Promise.race([session.sendAndWait({ prompt: text }, timeoutMs), denialGuardPromise]);
+
+      if (catastrophicToolDenialsError) {
+        throw catastrophicToolDenialsError;
+      }
+      if (result) modelObserver.observe(result);
+      if (modelSubstitutionError) throw modelSubstitutionError;
+
+      const resultContext = result ? copilotSessionContext(result) : {};
+      if (result && resultContext.agentId === undefined && !resultContext.parentToolUseId && getCopilotMessageRefusal(result.data)?.reason === "content_filter") {
+        contentFiltered = true;
+        if (!assistantEvents.some(event => isDeepStrictEqual(event, result))) writeEvent("assistant.message", result.data, result.timestamp, result);
+      }
+      if (contentFiltered) throw contentFilterError();
+
+      // A reply the on() handler missed still counts as the final reply.
+      if (result?.data && resultContext.agentId === undefined && !resultContext.parentToolUseId && !assistantEvents.some(event => isDeepStrictEqual(event, result))) {
+        addMessageToFinalTurn(result.data);
+      }
+
+      // sendAndWait returns the last assistant.message event; capture its content
+      // as a fallback in case the on() handler missed it.
+      if (result && !hasOutput) {
+        if (!assistantEvents.some(event => isDeepStrictEqual(event, result))) writeEvent("assistant.message", result.data, result.timestamp, result);
+        const context = copilotSessionContext(result);
+        const content = result.data?.content;
+        if (typeof content === "string" && content && context.agentId === undefined && !context.parentToolUseId) {
+          output = content;
+          hasOutput = true;
+          assistantTurnCount++;
+        }
+      }
+    };
+
+    // session.log() persists to the CLI's own event log, which the unified session is
+    // built from. It replaces this driver's events.jsonl, so writeDriverEvent is not enough.
+    /** @param {"attempted" | "completed" | "truncated" | "failed"} status */
+    const recordOutputTokenRecovery = status =>
+      withCleanupTimeout(
+        Promise.resolve()
+          .then(() => session.log(`output_token_recovery: ${status}`))
+          .catch(err => log(`warning: could not record output-token recovery "${status}": ${getErrorMessage(err)}`))
+      );
+
+    /**
+     * Ask the same session once for the reply that the output-token cap cut off.
+     * @param {number} deadline - Epoch milliseconds when the original send budget ends.
+     */
+    const recoverTruncatedReply = async deadline => {
+      log("sending one follow-up in the same session to recover the truncated final response");
+      await recordOutputTokenRecovery("attempted");
+      // Output from earlier turns arms the watchdog, which would disconnect the session being reused.
+      if (postCompletionWatchdog) {
+        clearTimeout(postCompletionWatchdog);
+        postCompletionWatchdog = null;
+      }
+      finalTurn = { content: "", toolCalls: 0 };
+      try {
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) throw new Error("no time left in the original send budget");
+        await sendPrompt(OUTPUT_TOKEN_RECOVERY_PROMPT, remainingMs);
+        await recordOutputTokenRecovery(isOutputTokenTruncatedTurn(finalTurn) ? "truncated" : "completed");
+      } catch (err) {
+        await recordOutputTokenRecovery("failed");
+        if (catastrophicToolDenialsError || modelSubstitutionError || contentFiltered || hasCybersecurityPolicyRejectionPrefix(getErrorMessage(err))) throw err;
+        // Keep the original result. A nonzero exit would let the harness restart the run and recover again.
+        log(`warning: output-token recovery failed: ${getErrorMessage(err)}`);
+      }
+    };
+
     log("sending prompt...");
     const sendTimeoutMs = getEnvPositiveIntOrDefault("COPILOT_SDK_SEND_TIMEOUT_MS", SDK_SEND_TIMEOUT_MS_DEFAULT);
-    // Race against denialGuardPromise so that if the tool-denial guard fires and
-    // session.disconnect()/sendAndWait then stall, the driver still settles with a
-    // nonzero exit within a bounded interval instead of hanging until the job's own
-    // timeout intervenes. denialGuardPromise never settles unless the guard fires.
-    const result = await Promise.race([session.sendAndWait({ prompt }, sendTimeoutMs), denialGuardPromise]);
-
-    if (catastrophicToolDenialsError) {
-      throw catastrophicToolDenialsError;
-    }
-    if (result) modelObserver.observe(result);
-    if (modelSubstitutionError) throw modelSubstitutionError;
-
-    const resultContext = result ? copilotSessionContext(result) : {};
-    if (result && resultContext.agentId === undefined && !resultContext.parentToolUseId && getCopilotMessageRefusal(result.data)?.reason === "content_filter") {
-      contentFiltered = true;
-      if (!assistantEvents.some(event => isDeepStrictEqual(event, result))) writeEvent("assistant.message", result.data, result.timestamp, result);
-    }
-    if (contentFiltered) throw contentFilterError();
-
-    // sendAndWait returns the last assistant.message event; capture its content
-    // as a fallback in case the on() handler missed it.
-    if (result && !hasOutput) {
-      if (!assistantEvents.some(event => isDeepStrictEqual(event, result))) writeEvent("assistant.message", result.data, result.timestamp, result);
-      const context = copilotSessionContext(result);
-      const content = result.data?.content;
-      if (typeof content === "string" && content && context.agentId === undefined && !context.parentToolUseId) {
-        output = content;
-        hasOutput = true;
-        assistantTurnCount++;
-      }
+    const deadline = Date.now() + sendTimeoutMs;
+    await sendPrompt(prompt, sendTimeoutMs);
+    reportFinalTurnTruncation();
+    if (needsOutputTokenRecovery()) {
+      await recoverTruncatedReply(deadline);
+      reportFinalTurnTruncation();
     }
 
     const durationMs = Date.now() - startTime;
-    reportFinalTurnTruncation();
     log(`session completed: hasOutput=${hasOutput} assistantTurns=${assistantTurnCount} durationMs=${durationMs}`);
 
     return { exitCode: 0, output, hasOutput, durationMs };
@@ -780,42 +888,6 @@ async function runCopilotSDKSession({
     if (stream) {
       await new Promise(resolve => stream.end(resolve));
     }
-    // Timeout budget for each cleanup operation.  Prevents the driver from
-    // hanging indefinitely when the server is unresponsive after sendAndWait
-    // times out or the watchdog force-disconnects the session.
-    // The helper resolves normally on success and also on timeout (signalling
-    // timeout via the returned boolean) so the caller can log a warning.
-    const CLEANUP_TIMEOUT_MS = 5_000;
-    /**
-     * Race a cleanup promise against a fixed deadline.
-     * Resolves to true when the promise settled in time, false on timeout.
-     * @param {Promise<unknown>} p
-     * @returns {Promise<boolean>}
-     */
-    const withCleanupTimeout = p => {
-      /** @type {any} */
-      let timeoutId = null;
-      const deadline = new Promise(resolve => {
-        timeoutId = setTimeout(() => {
-          timeoutId = null;
-          resolve(false);
-        }, CLEANUP_TIMEOUT_MS);
-        if (typeof timeoutId?.unref === "function") timeoutId.unref();
-      });
-      return Promise.race([
-        p.then(
-          () => true,
-          () => true
-        ),
-        deadline,
-      ]).then(settled => {
-        if (timeoutId) clearTimeout(timeoutId);
-        if (!settled) {
-          log(`warning: cleanup operation timed out after ${CLEANUP_TIMEOUT_MS}ms`);
-        }
-        return settled;
-      });
-    };
     if (session) {
       try {
         await withCleanupTimeout(session.disconnect());
