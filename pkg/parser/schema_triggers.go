@@ -92,49 +92,6 @@ func validateUnsupportedJobInputs(frontmatter map[string]any) error {
 	return nil
 }
 
-// IsLabelOnlyEvent checks if an event configuration only contains labeled/unlabeled types
-// This is exported for use in the compiler to validate command trigger combinations
-func IsLabelOnlyEvent(eventValue any) bool {
-	// Event can be a map with types field
-	eventMap, isMap := eventValue.(map[string]any)
-	if !isMap {
-		schemaTriggersLog.Print("IsLabelOnlyEvent: event value is not a map, returning false")
-		return false
-	}
-
-	// Get the types field
-	typesValue, hasTypes := eventMap["types"]
-	if !hasTypes {
-		schemaTriggersLog.Print("IsLabelOnlyEvent: no types field found, returning false")
-		return false
-	}
-
-	// Types should be an array
-	typesArray, isArray := typesValue.([]any)
-	if !isArray {
-		return false
-	}
-
-	// Check if all types are labeled or unlabeled
-	if len(typesArray) == 0 {
-		return false
-	}
-
-	for _, typeValue := range typesArray {
-		typeStr, isString := typeValue.(string)
-		if !isString {
-			return false
-		}
-		if typeStr != "labeled" && typeStr != "unlabeled" {
-			schemaTriggersLog.Printf("IsLabelOnlyEvent: type %q is not labeled/unlabeled, returning false", typeStr)
-			return false
-		}
-	}
-
-	schemaTriggersLog.Print("IsLabelOnlyEvent: all types are labeled/unlabeled, returning true")
-	return true
-}
-
 // IsNonConflictingCommandEvent checks if a pull_request/issues event configuration
 // only contains types that do not conflict with command (slash_command/command) triggers.
 // Allowed types: labeled, unlabeled, ready_for_review
