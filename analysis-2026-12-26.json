@@ -1,0 +1,189 @@
+{
+  "date": "2026-12-26",
+  "run": "52005386147",
+  "summary": {
+    "total": 595,
+    "merged": 447,
+    "closed": 118,
+    "open": 30,
+    "merge_rate": 0.791
+  },
+  "categories": {
+    "other": {
+      "total": 48,
+      "merged": 38,
+      "closed": 6,
+      "open": 4,
+      "rate": 0.864
+    },
+    "bug_fix": {
+      "total": 159,
+      "merged": 130,
+      "closed": 25,
+      "open": 4,
+      "rate": 0.839
+    },
+    "feature": {
+      "total": 95,
+      "merged": 86,
+      "closed": 5,
+      "open": 4,
+      "rate": 0.945
+    },
+    "triage_verify": {
+      "total": 5,
+      "merged": 2,
+      "closed": 3,
+      "open": 0,
+      "rate": 0.4
+    },
+    "docs": {
+      "total": 72,
+      "merged": 50,
+      "closed": 13,
+      "open": 9,
+      "rate": 0.794
+    },
+    "testing": {
+      "total": 34,
+      "merged": 24,
+      "closed": 6,
+      "open": 4,
+      "rate": 0.8
+    },
+    "security": {
+      "total": 88,
+      "merged": 69,
+      "closed": 16,
+      "open": 3,
+      "rate": 0.812
+    },
+    "dependency": {
+      "total": 32,
+      "merged": 25,
+      "closed": 6,
+      "open": 1,
+      "rate": 0.806
+    },
+    "refactor": {
+      "total": 30,
+      "merged": 20,
+      "closed": 9,
+      "open": 1,
+      "rate": 0.69
+    },
+    "investigate_only": {
+      "total": 32,
+      "merged": 3,
+      "closed": 29,
+      "open": 0,
+      "rate": 0.094
+    }
+  },
+  "keywords_merged": [
+    "coverage (46.5%)",
+    "regression (33.1%)",
+    "workflow (31.8%)",
+    "github (22.4%)",
+    "unchanged (21.7%)",
+    "validation (21%)",
+    "check (20.6%)",
+    "behavior (19.9%)",
+    "document (19.9%)",
+    "preserve (19.9%)",
+    "yaml (17%)",
+    "rule (16.3%)"
+  ],
+  "keywords_closed": [
+    "workflow (36.4%)",
+    "coverage (28.8%)",
+    "reported (26.3%)",
+    "investigate (24.6%)",
+    "repository (22.9%)",
+    "regression (21.2%)",
+    "runs (20.3%)",
+    "none (20.3%)",
+    "remains (20.3%)",
+    "failure (19.5%)",
+    "evidence (18.6%)",
+    "failures (18.6%)"
+  ],
+  "length_buckets_excluding_investigate_and_nochange": {
+    "0-100": {
+      "total": 364,
+      "merged": 300,
+      "closed": 64,
+      "rate": 0.824
+    },
+    "101-150": {
+      "total": 115,
+      "merged": 106,
+      "closed": 9,
+      "rate": 0.922
+    },
+    "151-250": {
+      "total": 32,
+      "merged": 26,
+      "closed": 6,
+      "rate": 0.813
+    },
+    "251+": {
+      "total": 15,
+      "merged": 12,
+      "closed": 3,
+      "rate": 0.8
+    }
+  },
+  "examples_merged": [
+    {
+      "number": 92561,
+      "title": "Bump Firewall to v0.30.3 and MCP Gateway to v0.6.1",
+      "cat": "security",
+      "out": "merged",
+      "words": 103,
+      "snippet": "Updates the default Firewall and MCP Gateway releases, incorporating upstream fixes for model routin"
+    },
+    {
+      "number": 92529,
+      "title": "Add multidimensional UAS trace alignment to Audit Diff",
+      "cat": "bug_fix",
+      "out": "merged",
+      "words": 713,
+      "snippet": "## What changes `gh aw audit <base> <compare...>` now **always** compares ordered UAS evidence along"
+    },
+    {
+      "number": 92357,
+      "title": "Restore conclusion reporting when GitHub App token minting fails",
+      "cat": "bug_fix",
+      "out": "merged",
+      "words": 234,
+      "snippet": "When App token minting fails, the conclusion job can’t create or update the tracking issue because i"
+    }
+  ],
+  "examples_closed": [
+    {
+      "number": 93162,
+      "title": "Triage four code-scanning alerts",
+      "cat": "triage_verify",
+      "out": "closed",
+      "words": 45,
+      "snippet": "Four code-scanning alerts require reconciliation with the authorized scanner and an accountable owne"
+    },
+    {
+      "number": 91897,
+      "title": "Let workflows omit incomplete reasons from failure issues",
+      "cat": "bug_fix",
+      "out": "closed",
+      "words": 99,
+      "snippet": "Automatic failure reports can copy an agent’s `report_incomplete` reason into public issues and foll"
+    },
+    {
+      "number": 91817,
+      "title": "Sync daily SPDD specification follow-ups",
+      "cat": "bug_fix",
+      "out": "closed",
+      "words": 106,
+      "snippet": "The SPDD review found stale security-job counts, overdue unverified mappings, and missing sync track"
+    }
+  ]
+}
