@@ -277,8 +277,10 @@ func injectProxyEnvIntoCustomSteps(steps stepList) stepList {
 	for i, step := range steps {
 		result[i] = maps.Clone(step)
 		env, _ := step["env"].(map[string]any)
-		merged := make(map[string]any, len(env)+len(proxy))
-		maps.Copy(merged, env)
+		merged := maps.Clone(env)
+		if merged == nil {
+			merged = make(map[string]any, len(proxy))
+		}
 		for k, v := range proxy {
 			merged[k] = v
 		}
