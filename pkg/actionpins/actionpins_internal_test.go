@@ -334,7 +334,7 @@ func TestPinContextEmitOnce_InitializesAndDeduplicates(t *testing.T) {
 		})
 	})
 
-	assert.Equal(t, map[string]bool{"new": true}, ctx.Warnings)
+	assert.Equal(t, map[string]struct{}{"new": {}}, ctx.Warnings)
 	assert.Equal(t, "formatted: first\n", stderrOutput)
 }
 
@@ -792,7 +792,7 @@ func TestResolveActionPinFromHardcodedPins_StrictModeNoFallback(t *testing.T) {
 	t.Parallel()
 	t.Run("strict mode does not fall back when no exact match", func(t *testing.T) {
 		t.Parallel()
-		ctx := &PinContext{StrictMode: true, Warnings: make(map[string]bool)}
+		ctx := &PinContext{StrictMode: true, Warnings: make(map[string]struct{})}
 
 		result, ok := resolveActionPinFromHardcodedPins("actions/checkout", "v999", false, ctx)
 
@@ -805,7 +805,7 @@ func TestResolveActionPinFromHardcodedPins_StrictModeNoFallback(t *testing.T) {
 		latestPin, ok := GetLatestActionPinByRepo("actions/checkout")
 		require.True(t, ok, "prerequisite: embedded pin must exist for actions/checkout")
 
-		ctx := &PinContext{StrictMode: true, Warnings: make(map[string]bool)}
+		ctx := &PinContext{StrictMode: true, Warnings: make(map[string]struct{})}
 
 		result, resolved := resolveActionPinFromHardcodedPins("actions/checkout", latestPin.Version, false, ctx)
 
@@ -898,7 +898,7 @@ func TestResolveNonStrictHardcodedPin_SelectsHighestCompatible(t *testing.T) {
 	}
 
 	t.Run("uses semver-compatible pin when available", func(t *testing.T) {
-		ctx := &PinContext{Warnings: make(map[string]bool)}
+		ctx := &PinContext{Warnings: make(map[string]struct{})}
 		var result string
 
 		stderrOutput := testutil.CaptureStderr(t, func() {
@@ -906,13 +906,13 @@ func TestResolveNonStrictHardcodedPin_SelectsHighestCompatible(t *testing.T) {
 		})
 
 		assert.Contains(t, result, "sha-v5-2", "Expected highest semver-compatible pin to be selected")
-		assert.True(t, ctx.Warnings["actions/checkout@v5"], "Expected warning cache key to be recorded")
+		assert.Contains(t, ctx.Warnings, "actions/checkout@v5", "Expected warning cache key to be recorded")
 		// Assert on the stable unstyled message fragment to avoid ANSI-code fragility.
 		assert.Contains(t, stderrOutput, "using hardcoded pin for actions/checkout@v5.2.0", "Expected warning to be emitted for compatible fallback")
 	})
 
 	t.Run("deduplicates warning on compatible path", func(t *testing.T) {
-		ctx := &PinContext{Warnings: make(map[string]bool)}
+		ctx := &PinContext{Warnings: make(map[string]struct{})}
 
 		stderrOutput := testutil.CaptureStderr(t, func() {
 			resolveNonStrictHardcodedPin("actions/checkout", "v5", pins, ctx)
@@ -932,7 +932,7 @@ func TestResolveNonStrictHardcodedPin_FallsBackToHighestWhenNoCompatible(t *test
 		{Repo: "actions/checkout", Version: "v4.9.9", SHA: "sha-v4-9"},
 	}
 
-	ctx := &PinContext{Warnings: make(map[string]bool)}
+	ctx := &PinContext{Warnings: make(map[string]struct{})}
 	var first, second string
 
 	stderrOutput := testutil.CaptureStderr(t, func() {
@@ -942,7 +942,7 @@ func TestResolveNonStrictHardcodedPin_FallsBackToHighestWhenNoCompatible(t *test
 
 	assert.Contains(t, first, "sha-v5-2", "Expected fallback to highest available pin when no compatible version exists")
 	assert.Contains(t, second, "sha-v5-2", "Expected consistent fallback result on repeated calls")
-	assert.True(t, ctx.Warnings["actions/checkout@v9"], "Expected warning cache key to be recorded")
+	assert.Contains(t, ctx.Warnings, "actions/checkout@v9", "Expected warning cache key to be recorded")
 	assert.Len(t, ctx.Warnings, 1, "Expected warning deduplication for repeated resolution attempts")
 	// Assert on the stable unstyled message fragment to avoid ANSI-code fragility.
 	assert.Equal(t, 1, strings.Count(stderrOutput, "using hardcoded pin for actions/checkout@v5.2.0"), "Expected warning to be emitted exactly once for repeated fallback resolution")
@@ -952,7 +952,7 @@ func TestResolveActionPinFromHardcodedPins_SkipHardcodedFallback(t *testing.T) {
 	t.Parallel()
 	t.Run("returns false immediately when SkipHardcodedFallback is set and version is a tag", func(t *testing.T) {
 		t.Parallel()
-		ctx := &PinContext{SkipHardcodedFallback: true, Warnings: make(map[string]bool)}
+		ctx := &PinContext{SkipHardcodedFallback: true, Warnings: make(map[string]struct{})}
 
 		// actions/checkout has hardcoded pins, but SkipHardcodedFallback should prevent version→SHA lookup
 		result, ok := resolveActionPinFromHardcodedPins("actions/checkout", "v4", false, ctx)
@@ -972,7 +972,7 @@ func TestResolveActionPinFromHardcodedPins_SkipHardcodedFallback(t *testing.T) {
 		latestPin, ok := GetLatestActionPinByRepo("actions/checkout")
 		require.True(t, ok, "expected embedded pin for actions/checkout")
 
-		ctx := &PinContext{SkipHardcodedFallback: true, Warnings: make(map[string]bool)}
+		ctx := &PinContext{SkipHardcodedFallback: true, Warnings: make(map[string]struct{})}
 
 		result, found := resolveActionPinFromHardcodedPins("actions/checkout", latestPin.SHA, true, ctx)
 
@@ -983,7 +983,7 @@ func TestResolveActionPinFromHardcodedPins_SkipHardcodedFallback(t *testing.T) {
 
 	t.Run("allows hardcoded pins when SkipHardcodedFallback is not set", func(t *testing.T) {
 		t.Parallel()
-		ctx := &PinContext{SkipHardcodedFallback: false, Warnings: make(map[string]bool)}
+		ctx := &PinContext{SkipHardcodedFallback: false, Warnings: make(map[string]struct{})}
 
 		// actions/checkout has hardcoded pins and should resolve
 		result, ok := resolveActionPinFromHardcodedPins("actions/checkout", "v4", false, ctx)
@@ -1082,7 +1082,7 @@ func TestApplyActionPinMapping(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			ctx := &PinContext{
-				Warnings: make(map[string]bool),
+				Warnings: make(map[string]struct{}),
 				Mappings: tt.mappings,
 			}
 			repeat := max(tt.repeat, 1)
@@ -1096,7 +1096,8 @@ func TestApplyActionPinMapping(t *testing.T) {
 			assert.Equal(t, tt.wantVersion, gotVersion, "version should match expected mapping outcome")
 
 			notifyKey := "map:" + FormatCacheKey(tt.actionRepo, tt.version)
-			assert.Equal(t, tt.wantMappingNotification, ctx.Warnings[notifyKey], "mapping notification flag should match expected state")
+			_, gotNotification := ctx.Warnings[notifyKey]
+			assert.Equal(t, tt.wantMappingNotification, gotNotification, "mapping notification presence should match expected state")
 
 			mapNotifications := 0
 			for k := range ctx.Warnings {
@@ -1217,7 +1218,7 @@ func TestApplyContainerPinMapping(t *testing.T) {
 				ctx = nil
 			} else {
 				ctx = &PinContext{
-					Warnings:          make(map[string]bool),
+					Warnings:          make(map[string]struct{}),
 					ContainerMappings: tt.mappings,
 				}
 			}
@@ -1232,8 +1233,9 @@ func TestApplyContainerPinMapping(t *testing.T) {
 
 			if ctx != nil {
 				notifyKey := "container-map:" + tt.image
-				assert.Equal(t, tt.wantMappingNotification, ctx.Warnings[notifyKey],
-					"mapping notification flag in Warnings should match")
+				_, gotNotification := ctx.Warnings[notifyKey]
+				assert.Equal(t, tt.wantMappingNotification, gotNotification,
+					"mapping notification presence in Warnings should match")
 
 				mapNotifications := 0
 				for k := range ctx.Warnings {
@@ -1265,5 +1267,5 @@ func TestApplyContainerPinMapping_DeduplicatesInvalidWarnings(t *testing.T) {
 	})
 
 	assert.Equal(t, 1, strings.Count(stderrOutput, "invalid replacement value"))
-	assert.True(t, ctx.Warnings["container-invalid:ghcr.io/owner/image:latest"])
+	assert.Contains(t, ctx.Warnings, "container-invalid:ghcr.io/owner/image:latest")
 }

@@ -76,7 +76,7 @@ type PinContext struct {
 	GHES bool
 	// Warnings is a shared map for deduplicating warning messages.
 	// Keys are cache keys in the form "repo@version".
-	Warnings map[string]bool
+	Warnings map[string]struct{}
 	// EmitWarning receives the key and formatted line instead of writing to stderr.
 	EmitWarning func(key, line string)
 	// SourceVersions holds inline version comments for already-pinned steps, keyed by repo@SHA.

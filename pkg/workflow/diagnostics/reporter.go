@@ -118,7 +118,7 @@ func (s Sink) Notice(line string) {
 type Reporter struct {
 	Sink
 	*Batch
-	ActionPinWarnings      map[string]bool
+	ActionPinWarnings      map[string]struct{}
 	PermissionWarningShown map[string]string
 	// Workers enqueue conditional effects alongside lint and output events.
 	Defer func(func(*Reporter) error)

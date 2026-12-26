@@ -14,14 +14,14 @@ func (c *PinContext) WarnOnce(key, msg string) {
 
 func (c *PinContext) emitOnce(key, msg string, format func(string) string) {
 	if c.Warnings == nil {
-		c.Warnings = make(map[string]bool)
+		c.Warnings = make(map[string]struct{})
 	}
-	if c.Warnings[key] {
+	if _, exists := c.Warnings[key]; exists {
 		actionPinsLog.Printf("Suppressing duplicate message for key=%s", key)
 		return
 	}
 	actionPinsLog.Printf("Emitting message for key=%s", key)
-	c.Warnings[key] = true
+	c.Warnings[key] = struct{}{}
 	if c.EmitWarning != nil {
 		c.EmitWarning(key, format(msg))
 		return

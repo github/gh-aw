@@ -20,7 +20,7 @@ type GenerateMaintenanceWorkflowOptions struct {
 	RepoConfig        *RepoConfig
 	RepoSlug          string
 	Resolver          SHAResolver
-	PinWarnings       map[string]bool
+	PinWarnings       map[string]struct{}
 	NoLogo            bool
 }
 

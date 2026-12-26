@@ -145,7 +145,7 @@ func auditedAttemptEvalsResultFiles(run WorkflowRun, files map[string]string) (m
 	files = assignRootEvalsResultFile(run.LogsPath, files, logPrefixes)
 	selected := make(map[string]string, len(files))
 	for prefix, path := range files {
-		if logPrefixes[prefix] {
+		if _, belongsToAttempt := logPrefixes[prefix]; belongsToAttempt {
 			selected[prefix] = path
 			continue
 		}
@@ -189,8 +189,8 @@ func auditedAttemptEvalsResultFiles(run WorkflowRun, files map[string]string) (m
 // when at least one evals job is listed and every listed evals job logged its prefix
 // in its own log location; a location shared by several evals jobs (such as one
 // base-name log matched by two callers) leaves the other jobs' prefixes unknown.
-func evalsUploadPrefixesFromJobLogs(logsPath string) (map[string]bool, bool) {
-	prefixes := map[string]bool{}
+func evalsUploadPrefixesFromJobLogs(logsPath string) (map[string]struct{}, bool) {
+	prefixes := map[string]struct{}{}
 	if logsPath == "" {
 		return prefixes, false
 	}
@@ -214,7 +214,7 @@ func evalsUploadPrefixesFromJobLogs(logsPath string) (map[string]bool, bool) {
 			complete = false
 			continue
 		}
-		prefixes[prefix] = true
+		prefixes[prefix] = struct{}{}
 	}
 	return prefixes, complete && len(prefixes) > 0
 }
@@ -224,11 +224,12 @@ func evalsUploadPrefixesFromJobLogs(logsPath string) (map[string]bool, bool) {
 // the root file belongs to the only logged prefix whose evals artifact directory is
 // absent. When it cannot be assigned but prefixed copies exist, those copies are used
 // and the root file is not counted as another invocation.
-func assignRootEvalsResultFile(runDir string, files map[string]string, logPrefixes map[string]bool) map[string]string {
+func assignRootEvalsResultFile(runDir string, files map[string]string, logPrefixes map[string]struct{}) map[string]string {
 	resultName := constants.EvalsResultFilename.String()
 	evalsName := constants.EvalsArtifactName.String()
 	rootPath := filepath.Join(runDir, resultName)
-	if files[""] != rootPath || logPrefixes[""] ||
+	_, hasUnprefixedLog := logPrefixes[""]
+	if files[""] != rootPath || hasUnprefixedLog ||
 		fileutil.FileExists(filepath.Join(runDir, constants.UsageArtifactName.String(), resultName)) ||
 		fileutil.FileExists(filepath.Join(runDir, evalsName, resultName)) {
 		return files

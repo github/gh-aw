@@ -145,17 +145,18 @@ func PlanDispatchWithObservations(state Projection, parameters DispatchParameter
 	if err != nil {
 		return nil, err
 	}
-	granted := map[string]bool{}
+	granted := map[string]struct{}{}
 	for _, claim := range decision.Operations {
 		if work := state.Works[claim.WorkID]; work != nil {
 			if gate := ApprovalGate(work.WorkDefinition); gate != nil {
-				granted[GateKey(*gate.Resource, gate.Condition)] = true
+				granted[GateKey(*gate.Resource, gate.Condition)] = struct{}{}
 			}
 		}
 	}
 	fresh := []ObservationOperation{}
 	for _, observation := range changed {
-		if observation.Condition != "approved" || observation.State != "ready" || granted[GateKey(observation.Resource, observation.Condition)] {
+		_, isGranted := granted[GateKey(observation.Resource, observation.Condition)]
+		if observation.Condition != "approved" || observation.State != "ready" || isGranted {
 			fresh = append(fresh, observation)
 		}
 	}

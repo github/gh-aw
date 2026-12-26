@@ -62,7 +62,7 @@ type GenerateCentralSlashCommandWorkflowOptions struct {
 	WorkflowDir string
 	RepoConfig  *RepoConfig
 	Resolver    SHAResolver
-	PinWarnings map[string]bool
+	PinWarnings map[string]struct{}
 	NoLogo      bool
 }
 
@@ -123,7 +123,7 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 	if repoConfig != nil {
 		pinWarnings := opts.PinWarnings
 		if pinWarnings == nil {
-			pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
+			pinWarnings = make(map[string]struct{})
 		}
 		content, err = mapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, pinWarnings, resolver)
 		if err != nil {

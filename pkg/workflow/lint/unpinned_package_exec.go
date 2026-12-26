@@ -80,21 +80,22 @@ func checkUnpinnedPackageExec(ctx context.Context, input Input) ([]Diagnostic, e
 			diagnostics = append(diagnostics, Diagnostic{Source: source, Path: path, Line: line, Message: message})
 		}
 	}
-	checkScript := func(script packageScript, source ASTTargets, installed map[string]bool) {
+	checkScript := func(script packageScript, source ASTTargets, installed map[string]struct{}) {
 		directory := script.workingDirectory
 		for _, command := range script.commands {
 			if nextDirectory, isChange := packageCommandDirectory(command.args, directory); isChange {
 				directory = nextDirectory
 				continue
 			}
-			report(unpinnedPackageMessages(command.args, directory != "" && installed[directory]), script.path, command.line, source)
+			_, isInstalled := installed[directory]
+			report(unpinnedPackageMessages(command.args, directory != "" && isInstalled), script.path, command.line, source)
 			if directory != "" && projectInstallCommand(command.args) {
-				installed[directory] = true
+				installed[directory] = struct{}{}
 			}
 		}
 	}
 	for _, block := range blocks {
-		installed := make(map[string]bool)
+		installed := make(map[string]struct{})
 		for _, step := range block.Steps {
 			if err := ctx.Err(); err != nil {
 				return diagnostics, errors.Join(append(failures, err)...)
@@ -132,7 +133,7 @@ func checkUnpinnedPackageExec(ctx context.Context, input Input) ([]Diagnostic, e
 		path := "mcp-scripts." + name + ".run"
 		commands, err := packageCommands(ctx, resolved[name], path)
 		failures = append(failures, err)
-		checkScript(packageScript{path: path, commands: commands, workingDirectory: "."}, AWAST, make(map[string]bool))
+		checkScript(packageScript{path: path, commands: commands, workingDirectory: "."}, AWAST, make(map[string]struct{}))
 	}
 
 	if input.Document == nil {
@@ -400,7 +401,7 @@ func packageCommands(ctx context.Context, script, diagnosticPath string) ([]pack
 // valueFlags consume the next argument unless written as --flag=value. With
 // stopAtFirst, parsing ends at the first operand, which is then followed by
 // arguments of the executed program.
-func packageOperands(args []string, valueFlags map[string]bool, attachedShort, stopAtFirst bool) ([]string, map[string][]string) {
+func packageOperands(args []string, valueFlags map[string]struct{}, attachedShort, stopAtFirst bool) ([]string, map[string][]string) {
 	var operands []string
 	flags := make(map[string][]string)
 	for index := 0; index < len(args); index++ {
@@ -414,7 +415,7 @@ func packageOperands(args []string, valueFlags map[string]bool, attachedShort, s
 			if stopAtFirst {
 				return operands, flags
 			}
-		case valueFlags[arg]:
+		case hasPackageValueFlag(valueFlags, arg):
 			value := ""
 			if index+1 < len(args) {
 				index++
@@ -427,7 +428,7 @@ func packageOperands(args []string, valueFlags map[string]bool, attachedShort, s
 		case attachedShort && arg[1] != '-' && len(arg) > 2:
 			for offset := 1; offset < len(arg); offset++ {
 				name := "-" + arg[offset:offset+1]
-				if valueFlags[name] {
+				if hasPackageValueFlag(valueFlags, name) {
 					value := arg[offset+1:]
 					if value == "" && index+1 < len(args) {
 						index++
@@ -445,12 +446,17 @@ func packageOperands(args []string, valueFlags map[string]bool, attachedShort, s
 	return operands, flags
 }
 
-func packageFlagSet(names ...string) map[string]bool {
-	set := make(map[string]bool, len(names))
+func packageFlagSet(names ...string) map[string]struct{} {
+	set := make(map[string]struct{}, len(names))
 	for _, name := range names {
-		set[name] = true
+		set[name] = struct{}{}
 	}
 	return set
+}
+
+func hasPackageValueFlag(flags map[string]struct{}, name string) bool {
+	_, ok := flags[name]
+	return ok
 }
 
 func hasPackageFlag(flags map[string][]string, names ...string) bool {

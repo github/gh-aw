@@ -34,7 +34,7 @@ func validateConstantAnchorScope(source string, options []FrontmatterOption) err
 	if err != nil {
 		return err
 	}
-	names := make(map[string]bool)
+	names := make(map[string]struct{})
 	for _, node := range nodes {
 		if constants := constantField(node, "constants"); constants != nil {
 			if err := checkConstantAnchors(constants, names); err != nil {
@@ -59,7 +59,7 @@ func parseFrontmatterWithConstants(source string, options []FrontmatterOption, p
 	var readers []io.Reader
 	var definitions strings.Builder
 	definitions.WriteString("__gh_aw_constants:\n")
-	names := make(map[string]bool)
+	names := make(map[string]struct{})
 	for _, node := range orderedNodes {
 		constants := constantField(node, "constants")
 		if constants == nil {
@@ -282,14 +282,14 @@ func resolveImportAlias(node ast.Node, anchors map[string]ast.Node) ast.Node {
 	}
 }
 
-func checkConstantAnchors(node ast.Node, names map[string]bool) error {
+func checkConstantAnchors(node ast.Node, names map[string]struct{}) error {
 	switch value := node.(type) {
 	case *ast.AnchorNode:
 		name := value.Name.GetToken().Value
-		if names[name] {
+		if _, exists := names[name]; exists {
 			return fmt.Errorf("duplicate constant anchor %q; use a unique anchor name across imports", name)
 		}
-		names[name] = true
+		names[name] = struct{}{}
 		return checkConstantAnchors(value.Value, names)
 	case *ast.MappingNode:
 		for _, field := range value.Values {

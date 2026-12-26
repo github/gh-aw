@@ -203,7 +203,7 @@ type nativeInvocationIndex struct {
 	keys        []string
 	starts      map[string]*nativeInvocationEntry
 	diagnostics nativeInvocationDiagnostics
-	paths       map[string]bool
+	paths       map[string]struct{}
 }
 
 // nativeInvocationAliases maps an alias to its unique start key; "" means ambiguous or unidentified.
@@ -237,7 +237,7 @@ func (session *nativeInvocationSession) native(eventType string) []*nativeInvoca
 // Coverage is of distinct, identifiable native starts only. Neither an MCP
 // response nor an orphan completion creates a start.
 func indexNativeInvocations(session *nativeInvocationSession, child bool) *nativeInvocationIndex {
-	index := &nativeInvocationIndex{starts: make(map[string]*nativeInvocationEntry), paths: make(map[string]bool)}
+	index := &nativeInvocationIndex{starts: make(map[string]*nativeInvocationEntry), paths: make(map[string]struct{})}
 	diagnostics := &index.diagnostics
 	targets, dispatches := nativeInvocationAliases{}, nativeInvocationAliases{}
 	fields, startFields, startType, terminalTypes := nativeInvocationToolIdentity, nativeInvocationToolStart, "tool.execution_start", []string{"tool.execution_complete"}
@@ -245,7 +245,7 @@ func indexNativeInvocations(session *nativeInvocationSession, child bool) *nativ
 		fields, startFields, startType, terminalTypes = nativeInvocationChildIdentity, nativeInvocationChildIdentity, "subagent.started", []string{"subagent.completed", "subagent.failed"}
 	}
 	for _, event := range session.native(startType) {
-		index.paths[event.pathKey()] = true
+		index.paths[event.pathKey()] = struct{}{}
 		ids := nativeInvocationIdentityOf(event, child)
 		if ids != nil {
 			dispatches.claim(ids.dispatch, ids.key)
@@ -293,7 +293,7 @@ func indexNativeInvocations(session *nativeInvocationSession, child bool) *nativ
 	}
 	for _, eventType := range terminalTypes {
 		for _, event := range session.native(eventType) {
-			index.paths[event.pathKey()] = true
+			index.paths[event.pathKey()] = struct{}{}
 			ids := nativeInvocationIdentityOf(event, child)
 			if ids == nil || ids.key == "" {
 				diagnostics.unidentifiedTerminals++
@@ -538,7 +538,7 @@ func nativeAgentSource(raw any) (map[string]any, bool) {
 
 // Compare the retained native source records to collector counts without assuming
 // source indexes are dense or globally unique across attempt scopes.
-func nativeInvocationInventoryMismatches(session *nativeInvocationSession, collections []*nativeInvocationEvent, paths map[string]bool) int {
+func nativeInvocationInventoryMismatches(session *nativeInvocationSession, collections []*nativeInvocationEvent, paths map[string]struct{}) int {
 	mismatches := 0
 	for _, collection := range collections {
 		sources, ok := collection.data["sources"].([]any)
@@ -566,14 +566,15 @@ func nativeInvocationInventoryMismatches(session *nativeInvocationSession, colle
 			}
 			expected[path] = int64(count)
 			order = append(order, path)
-			paths["s"+path] = true
+			paths["s"+path] = struct{}{}
 		}
 		actual := make(map[string]map[string]bool, len(expected))
 		for _, path := range order {
 			actual[path] = map[string]bool{}
 		}
 		for _, event := range session.events {
-			if !event.native() || !paths[event.pathKey()] {
+			_, isNativePath := paths[event.pathKey()]
+			if !event.native() || !isNativePath {
 				continue
 			}
 			path, isString := event.provenance["path"].(string)
@@ -638,12 +639,12 @@ func decodeNativeInvocationSession(payload json.RawMessage) (*nativeInvocationSe
 
 func analyzeNativeInvocationEvidence(session *nativeInvocationSession) map[string]map[string]any {
 	tools, children := indexNativeInvocations(session, false), indexNativeInvocations(session, true)
-	nativePaths := make(map[string]bool)
+	nativePaths := make(map[string]struct{})
 	for path := range tools.paths {
-		nativePaths[path] = true
+		nativePaths[path] = struct{}{}
 	}
 	for path := range children.paths {
-		nativePaths[path] = true
+		nativePaths[path] = struct{}{}
 	}
 	var collections []*nativeInvocationEvent
 	for _, event := range session.byType["session.collection"] {
@@ -655,7 +656,7 @@ func analyzeNativeInvocationEvidence(session *nativeInvocationSession) map[strin
 		for _, raw := range sources {
 			if source, ok := nativeAgentSource(raw); ok {
 				if path, isString := source["path"].(string); isString {
-					nativePaths["s"+path] = true
+					nativePaths["s"+path] = struct{}{}
 				}
 			}
 		}
@@ -663,7 +664,8 @@ func analyzeNativeInvocationEvidence(session *nativeInvocationSession) map[strin
 	warnings := 0
 	for _, event := range session.byType["session.collection_warning"] {
 		path, present := event.data["path"]
-		if event.native() || (session.collectorConclusion(event) && nativePaths[jsSetKey(path, present, "w"+strconv.Itoa(event.position))]) {
+		_, hasNativePath := nativePaths[jsSetKey(path, present, "w"+strconv.Itoa(event.position))]
+		if event.native() || (session.collectorConclusion(event) && hasNativePath) {
 			warnings++
 		}
 	}
