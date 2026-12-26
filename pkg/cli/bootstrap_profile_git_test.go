@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -71,6 +72,44 @@ func TestRunBootstrapCommitAndPushAction_CommitsAndPushesChanges(t *testing.T) {
 	}
 	if got := strings.TrimSpace(string(remoteHeadOutput)); got != localHead {
 		t.Fatalf("expected remote head %q to match local head %q", got, localHead)
+	}
+}
+
+func TestBootstrapRepoHasPendingChanges_IgnoresStderrWarnings(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a POSIX shell stub for git")
+	}
+
+	// Stub git that reports a clean tree on stdout but prints a warning on stderr.
+	binDir := t.TempDir()
+	stub := "#!/bin/sh\necho 'warning: unable to access ignore file' >&2\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(binDir, "git"), []byte(stub), 0o755); err != nil {
+		t.Fatalf("write git stub: %v", err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	pending, err := bootstrapRepoHasPendingChanges(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatalf("bootstrapRepoHasPendingChanges returned error: %v", err)
+	}
+	if pending {
+		t.Fatal("expected clean checkout: stderr warnings must not count as pending changes")
+	}
+}
+
+func TestBootstrapRepoHasPendingChanges_DetectsUntrackedFile(t *testing.T) {
+	t.Parallel()
+	repoDir := initBootstrapGitRepo(t)
+	if err := os.WriteFile(filepath.Join(repoDir, "README.md"), []byte("new\n"), 0o644); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+
+	pending, err := bootstrapRepoHasPendingChanges(context.Background(), repoDir)
+	if err != nil {
+		t.Fatalf("bootstrapRepoHasPendingChanges returned error: %v", err)
+	}
+	if !pending {
+		t.Fatal("expected untracked file to be reported as pending change")
 	}
 }
 
