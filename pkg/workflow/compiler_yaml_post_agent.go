@@ -244,9 +244,12 @@ func (c *compilation) generateSummarySteps(data *WorkflowData, yaml *strings.Bui
 	}
 }
 
-func otlpConclusion() actions.RunStep {
+func otlpConclusion(googleWorkloadIdentity bool) actions.RunStep {
 	step := actions.RunStep{Run: `node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"`}
 	step.Name, step.If, step.ContinueOnError = "Emit OTLP job conclusion before artifacts", actions.Context("always() && env.GH_AW_OTEL_METRICS == 'true'"), actions.Boolean(true)
+	if googleWorkloadIdentity {
+		step.SetEnv("GH_AW_OTLP_GOOGLE_WIF", actions.Literal("true"))
+	}
 	step.SetEnv("INPUT_JOB_NAME", actions.Literal("${{ github.job }}"))
 	step.SetEnv("GH_AW_JOB_RESULT", actions.Literal("${{ job.status }}"))
 	step.SetEnv("GH_AW_OTEL_CONCLUSION_PREUPLOAD", actions.Literal("true"))
@@ -342,7 +345,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, o
 
 	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.
 	if isOTLPLocalTelemetryEnabled(data) {
-		result.insert(yaml, "otlp-conclusion", otlpConclusion())
+		result.insert(yaml, "otlp-conclusion", otlpConclusion(hasGoogleOTLPWorkloadIdentity(data.Observability)))
 	}
 
 	// For ARC/DinD, consolidate all artifact files under ${{ runner.temp }}/gh-aw/

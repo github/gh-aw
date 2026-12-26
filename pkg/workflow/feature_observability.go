@@ -286,6 +286,11 @@ func validateOTLPMetricsURLs(telemetry observability.Resolved) error {
 	return telemetry.ValidateMetricsURLs()
 }
 
+func hasGoogleOTLPWorkloadIdentity(resolved observability.Resolved) bool {
+	workloadIdentity := resolved.ActiveWorkloadIdentity()
+	return workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "google")
+}
+
 func observabilityNetwork(network NetworkPermissions, resolved observability.Resolved) NetworkPermissions {
 	domains := resolved.AllowedDomains()
 	if len(domains) == 0 {
@@ -322,9 +327,6 @@ func otlpEnvDefaults(id, name, engine string, resolved observability.Resolved) [
 		metrics,
 		{"OTEL_SERVICE_NAME", otelServiceName(id, name)},
 		{"OTEL_RESOURCE_ATTRIBUTES", "'" + escapeYAMLSingleQuoted(otelResourceAttributes(name, engine, resolved.ResourceAttributes)) + "'"},
-	}
-	if workloadIdentity := resolved.ActiveWorkloadIdentity(); workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "google") {
-		defaults = append(defaults, workflowEnvDefault{"GH_AW_OTLP_GOOGLE_WIF", "true"})
 	}
 	if primary.Headers != "" {
 		defaults = append(defaults, workflowEnvDefault{"OTEL_EXPORTER_OTLP_HEADERS", primary.Headers})

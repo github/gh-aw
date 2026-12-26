@@ -852,5 +852,61 @@ Verify imported OTLP auth is emitted in normal jobs and omitted in claim prepara
 				assert.Empty(t, prepJob.Permissions["id-token"], "claim prep must not receive OTLP id-token permission")
 			})
 		}
+
 	})
+}
+
+func TestCompileObservability_GoogleWIFMarkerIsStepScoped(t *testing.T) {
+	dir := t.TempDir()
+	workflowPath := filepath.Join(dir, "google-wif-marker.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+permissions:
+  contents: read
+  id-token: write
+env:
+  GH_AW_OTLP_GOOGLE_WIF: "false"
+observability:
+  otlp:
+    endpoint: https://traces.example.com/v1/traces
+    workload-identity:
+      provider: google
+      audience: projects/123/locations/global/workloadIdentityPools/pool/providers/github
+---
+
+Verify Google workload-identity destination validation cannot be disabled by workflow env.
+`), 0600))
+
+	require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+	lockBytes, err := os.ReadFile(filepath.Join(dir, "google-wif-marker.lock.yml"))
+	require.NoError(t, err)
+
+	var compiled struct {
+		Env  map[string]string         `yaml:"env"`
+		Jobs map[string]map[string]any `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(lockBytes, &compiled))
+	assert.Equal(t, "false", compiled.Env["GH_AW_OTLP_GOOGLE_WIF"])
+
+	setupMarker := false
+	conclusionMarker := false
+	for _, job := range compiled.Jobs {
+		steps, _ := job["steps"].([]any)
+		for _, rawStep := range steps {
+			step, _ := rawStep.(map[string]any)
+			env, _ := step["env"].(map[string]any)
+			if step["id"] == "setup" {
+				assert.Equal(t, "true", env["GH_AW_OTLP_GOOGLE_WIF"])
+				setupMarker = true
+			}
+			if step["run"] == `node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"` {
+				assert.Equal(t, "true", env["GH_AW_OTLP_GOOGLE_WIF"])
+				conclusionMarker = true
+			}
+		}
+	}
+	assert.True(t, setupMarker)
+	assert.True(t, conclusionMarker)
 }
