@@ -1,4 +1,21 @@
-# Workflow Health Manager — 2026-12-25 (metrics snapshot 2026-12-25T02:47Z)
+# Workflow Health Manager — 2026-12-26 (metrics snapshot 2026-12-26T02:48Z)
+
+## Run 2026-12-26 (current)
+
+- Window 2026-12-25T02:39:02Z to 2026-12-26T02:39:02Z (24h). `collection_status: partial`, github_api_fallback, logs_batches 0. Run logs HTTP 403 (integrity filter), so root causes are unverified.
+- Inventory 384 executable; 384 lock files present. Compile validation unavailable (install-only output).
+- Totals: 1,317 runs, 891 executed (608 successful, 283 failed), 398 skipped, 28 action-required. Success on executed 68.2%.
+- Tiers (sum 384 = measured, 0 unavailable): Healthy 69, Warning 3, Critical 15, Low-sample 170, Inactive 105, Command gating (expected) 22. Command/mention set 67.
+- Critical: pr-sous-chef 5/130 (command-activated), scooby-doo-producer 0/24, eslint-monster 0/9, eslint-refiner 0/9, pr-triage-agent 0/4, smoke-copilot-arm 0/2 of 6 executed, daily-go-test-parallelizer 4/12, design-decision-gate 4/8, and 1/2 to 1/3 for daily-security-observability, daily-squid-image-scan, issue-triage-agent, spec-extractor, squad-game-planner, daily-credit-limit-test, smoke-pi.
+- Warning: eslint-miner 2/3, jsweep 2/3, pr-specification-reviewer 7/10.
+- Trends: 7-day and 30-day unavailable. Daily snapshots 2026-12-13 to 2026-12-26 are all `partial` with different cohorts, so they are not comparable.
+- Main CI red: `Validate latest release alignment` (step `Compare latest releases`) on the latest 3 main runs at head dfaac7993 (51894849523 at 2026-12-26T04:10Z). Tracker #92981 (open, filed 12-25).
+- Expiry closures are NOT fixes: #92604 and #92607 (scooby-doo-producer and pr-triage-agent P1s) and #92605 and #92608 closed NOT_PLANNED at 2026-12-25T06:44Z by `expires: 1d`. Both workflows still fail. Grouped P1 re-filed this run for scooby-doo-producer and pr-triage-agent.
+- Root-cause trackers, verified open this run: #93263 (scooby-doo driver_exit), #90203 (pr-triage request rejected), #92435 (agent-job CLI failures). #90228 closed NOT_PLANNED 2026-12-25T20:08Z (not a fix). #92312 and #93159 open for pr-sous-chef.
+- Dashboard issue filed: "Workflow Health Dashboard - 2026-12-26".
+- Metric caveat: the collector counts `cancelled` as failed. Root causes are hypotheses until run logs are available.
+
+## Run 2026-12-25 (superseded)
 
 - Run 51724711496 (actor pelikhan). Window 2026-12-24T02:45:59Z–2026-12-25T02:45:59Z (24h). `collection_status: partial`, github_api_fallback. Run logs HTTP 403 (DIFC).
 - Inventory 384 executable; 384 lock files present. `compile-validate.txt` is install-only, so compile validation is unavailable.

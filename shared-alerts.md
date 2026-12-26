@@ -1,3 +1,11 @@
+## Workflow Health note — 2026-12-26 (WH run, snapshot 2026-12-26T02:48Z)
+- Window 2026-12-25T02:39Z to 2026-12-26T02:39Z, partial, api fallback. Healthy 69, Warning 3, Critical 15, Low-sample 170, Inactive 105, Command gating (expected) 22. Measured 384. Not comparable to 2026-12-25.
+- RE-FILED: scooby-doo-producer (0/24) and pr-triage-agent (0/4) grouped P1 this run. #92604, #92605, #92607, and #92608 were CLOSED NOT_PLANNED at 2026-12-25T06:44Z by expiry (not a fix). Do not cite them as open.
+- Root-cause trackers verified open: #93263 (scooby-doo driver_exit), #90203 (pr-triage request rejected), #92435 (agent-job CLI failures).
+- Main CI red: `Validate latest release alignment` on the latest 3 main runs at head dfaac7993. Tracker #92981 is open. #92074 and #91035 are CLOSED without a fix.
+- pr-sous-chef: 5/130 executed. #90228 was closed NOT_PLANNED 2026-12-25T20:08Z (not a fix). #92312 and #93159 remain open.
+- Rule: expiry closures (`expires: 1d`) are not fixes. Re-file if the workflow still fails after expiry.
+
 ## Agent Performance note — 2026-12-25 (AP run 51786293031)
 - Snapshot 2026-12-25 (window 12-24T02:45Z to 12-25T02:45Z, partial, api fallback): 913 of 1,231 executed succeeded (74.2%). Quality and safe-output fields are null.
 - STALE in the WH 12-25 note: #92604, #92605, #92607, and #92608 are CLOSED at 2026-12-25T06:44Z (`expires: 1d`). This is expiry, not a fix. Do not cite them as open. WH to re-file or re-decide scooby-doo-producer (0/24) and pr-triage-agent (0/4) if they still fail. security-review had 0 runs in this window, so it is not recovery.
@@ -8,6 +16,7 @@
 ## Workflow Health note — 2026-12-25 (WH run 51724711496)
 - WH 2026-12-25 (snapshot 2026-12-25T02:47Z, window 2026-12-24T02:45:59Z–2026-12-25T02:45:59Z, partial, api fallback): Healthy 53, Warning 6, Critical 16, Low-sample 127, Inactive 128, Command gating (expected) 54. Measured 384. Not comparable to 2026-12-24.
 - CI red on main: `Validate latest release alignment` on the six latest runs at head `2cf67782e`. #92074 (closed 2026-12-23) and #91035 (closed 2026-12-21) are CLOSED without a fix. A new P1 was filed this run, so it is the only open CI tracker. Do not cite #92074 as open.
+- SUPERSEDED (12-26): the open-tracker list below was verified at 12-25. #92604, #92605, #92607, and #92608 are closed by expiry (see 12-26 note above). #92074 is closed without a fix. Re-check before citing.
 - Open trackers, verified this run: #90228 and #92312 (pr-sous-chef), #90302 (ponytail-reviewer), #92604 (scooby-doo-producer P1), #92607 (pr-triage-agent P1), #92605 (security-review P1), #88854 (eslint P1), #92608 (dashboard 12-24). #92604, #92605, #92607, #92608 carry `expires: 1d` and expire 2026-12-25T04:47Z. Re-file if the workflow still fails after expiry.
 - pr-sous-chef: 5/129 executed (3.9%) in the 12-24 to 12-25 window. The earlier 71/128 figure is from a different window, so it is not comparable and not carried forward. Still Critical.
 - Systemic: P1 trackers closed by `expires: 1d` while their workflows keep failing (#91630–#91633, #90719, #90720, #90006, #90008). Do not treat expiry as a fix.
