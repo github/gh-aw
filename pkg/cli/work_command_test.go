@@ -24,6 +24,16 @@ func (f workAPIRoundTripper) RoundTrip(request *http.Request) (*http.Response, e
 	return f(request)
 }
 
+func TestWorkCommandExperimentalHelp(t *testing.T) {
+	command := NewWorkCommand()
+	require.True(t, strings.HasPrefix(command.Short, "Experimental:"))
+	var output bytes.Buffer
+	command.SetOut(&output)
+	command.SetArgs([]string{"--help"})
+	require.NoError(t, command.Execute())
+	require.Contains(t, output.String(), "Experimental: Inspect and operate the Git-backed work queue")
+}
+
 func TestWorkCommandClosedOperatorSurfaces(t *testing.T) {
 	t.Parallel()
 
