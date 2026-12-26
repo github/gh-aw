@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -108,18 +107,9 @@ func spawnMCPInspector(ctx context.Context, workflowFile string, serverFilter st
 	// If workflow file is specified, extract MCP configurations and start servers
 	if workflowFile != "" {
 		// Resolve the workflow file path (supports shared workflows)
-		workflowPath, err := ResolveWorkflowPath(workflowFile)
+		workflowPath, err := resolveAbsoluteWorkflowPath(workflowFile)
 		if err != nil {
 			return err
-		}
-
-		// Convert to absolute path if needed
-		if !filepath.IsAbs(workflowPath) {
-			cwd, err := os.Getwd()
-			if err != nil {
-				return fmt.Errorf("failed to get current directory: %w", err)
-			}
-			workflowPath = filepath.Join(cwd, workflowPath)
 		}
 
 		// Use the compiler to parse the workflow file

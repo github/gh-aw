@@ -136,3 +136,32 @@ func TestResolveWorkflowPath(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveAbsoluteWorkflowPath(t *testing.T) {
+	tempDir := t.TempDir()
+	t.Chdir(tempDir)
+
+	workflowsDir := filepath.Join(tempDir, constants.GetWorkflowDir())
+	if err := os.MkdirAll(workflowsDir, 0o755); err != nil {
+		t.Fatalf("Failed to create workflows dir: %v", err)
+	}
+	workflowFile := filepath.Join(workflowsDir, "demo.md")
+	if err := os.WriteFile(workflowFile, []byte("# demo"), 0o644); err != nil {
+		t.Fatalf("Failed to write workflow: %v", err)
+	}
+
+	got, err := resolveAbsoluteWorkflowPath("demo")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !filepath.IsAbs(got) {
+		t.Errorf("expected absolute path, got %q", got)
+	}
+	if filepath.Base(got) != "demo.md" {
+		t.Errorf("expected demo.md, got %q", got)
+	}
+
+	if _, err := resolveAbsoluteWorkflowPath("missing"); err == nil {
+		t.Error("expected error for missing workflow")
+	}
+}

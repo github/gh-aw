@@ -39,18 +39,9 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	}
 
 	// Resolve the workflow file path
-	workflowPath, err := ResolveWorkflowPath(workflowFile)
+	workflowPath, err := resolveAbsoluteWorkflowPath(workflowFile)
 	if err != nil {
 		return err
-	}
-
-	// Convert to absolute path if needed
-	if !filepath.IsAbs(workflowPath) {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return fmt.Errorf("failed to get current directory: %w", err)
-		}
-		workflowPath = filepath.Join(cwd, workflowPath)
 	}
 
 	if verbose {

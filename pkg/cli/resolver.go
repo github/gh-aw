@@ -15,6 +15,24 @@ import (
 
 var resolverLog = logger.New("cli:resolver")
 
+// resolveAbsoluteWorkflowPath resolves a workflow identifier via ResolveWorkflowPath
+// and converts the result to an absolute path relative to the current directory.
+func resolveAbsoluteWorkflowPath(workflowFile string) (string, error) {
+	workflowPath, err := ResolveWorkflowPath(workflowFile)
+	if err != nil {
+		return "", err
+	}
+
+	if !filepath.IsAbs(workflowPath) {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return "", fmt.Errorf("failed to get current directory: %w", err)
+		}
+		workflowPath = filepath.Join(cwd, workflowPath)
+	}
+	return workflowPath, nil
+}
+
 // ResolveWorkflowPath resolves a workflow file path from various formats:
 // - Absolute path to .md file
 // - Relative path to .md file
