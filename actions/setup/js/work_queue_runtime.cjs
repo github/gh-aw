@@ -1,6 +1,8 @@
 // @ts-check
 "use strict";
 
+// @safe-outputs-exempt USE-001 — work queue runtime module, not a safe-output handler; errors use queueError/plainError from work_queue_codec.cjs.
+
 // The job context of the work queue runtime under actions/github-script, and
 // the primitives every runtime module shares: bounded file reads, JSONL,
 // environment parsing and GitHub calls.

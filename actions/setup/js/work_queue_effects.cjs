@@ -1,6 +1,8 @@
 // @ts-check
 "use strict";
 
+// @safe-outputs-exempt USE-001 — work queue runtime module, not a safe-output handler; errors use queueError/plainError from work_queue_codec.cjs.
+
 // The effect gate of Claim executions: every REST and GraphQL write a Claim
 // handler makes is resolved to its native targets, re-authorized against the
 // ledger and recorded before it runs.
