@@ -57,9 +57,9 @@ safe-outputs:
       max: 2
     messages:
       footer: "> 🔌 *Service ports validation by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
-      run-started: "🔌 Starting service ports validation... [{workflow_name}]({run_url}) is testing Redis connectivity..."
-      run-success: "✅ Service ports validation passed! [{workflow_name}]({run_url}) confirms agent can reach Redis."
-      run-failure: "❌ Service ports validation failed! [{workflow_name}]({run_url}) could not reach Redis: {status}"
+      run-started: "🔌 [{workflow_name}]({run_url}) started on this {event_type}. Testing Redis connectivity."
+      run-success: "✅ [{workflow_name}]({run_url}) finished. The PASS or FAIL result for each Redis check is in its comment or run summary."
+      run-failure: "❌ Service ports validation {status}. [{workflow_name}]({run_url}) could not confirm Redis connectivity. Review the run logs for the failing Redis check."
 timeout-minutes: 5
 imports:
   - shared/otlp.md
