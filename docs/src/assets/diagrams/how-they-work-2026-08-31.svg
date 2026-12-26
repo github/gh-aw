@@ -1,0 +1,30 @@
+<svg width="720" height="260" viewBox="0 0 720 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="hw-title hw-desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+  <title id="hw-title">Structure of a workflow file</title>
+  <desc id="hw-desc">A workflow Markdown file contains YAML frontmatter that declares triggers, permissions, and tools, and a Markdown body of natural-language instructions. Frontmatter limits what the AI engine can do, while the instructions direct the engine's task.</desc>
+
+  <rect x="0" y="0" width="720" height="260" fill="#f6f8fa"/>
+
+  <rect x="20" y="20" width="270" height="220" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <text x="36" y="46" font-size="14" font-weight="600" fill="#1f2328">Workflow .md file</text>
+
+  <rect x="40" y="62" width="230" height="78" fill="#ffffff" stroke="#1f2328" stroke-width="1"/>
+  <text x="155" y="88" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">Frontmatter (YAML)</text>
+  <text x="155" y="112" text-anchor="middle" font-size="12" fill="#59636e">on · permissions · tools</text>
+
+  <rect x="40" y="160" width="230" height="58" fill="#ffffff" stroke="#1f2328" stroke-width="1"/>
+  <text x="155" y="186" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">Markdown instructions</text>
+  <text x="155" y="206" text-anchor="middle" font-size="12" fill="#59636e">natural-language task</text>
+
+  <rect x="430" y="80" width="260" height="100" fill="#ffffff" stroke="#1f2328" stroke-width="1"/>
+  <text x="560" y="114" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">AI engine</text>
+  <text x="560" y="138" text-anchor="middle" font-size="12" fill="#59636e">Runs only the configured</text>
+  <text x="560" y="156" text-anchor="middle" font-size="12" fill="#59636e">tools and permissions</text>
+
+  <line x1="270" y1="101" x2="420" y2="110" stroke="#59636e" stroke-width="1"/>
+  <polygon points="430,110 419,106 419,115" fill="#59636e"/>
+  <text x="345" y="92" text-anchor="middle" font-size="12" fill="#59636e">limits</text>
+
+  <line x1="270" y1="189" x2="420" y2="165" stroke="#0969da" stroke-width="2"/>
+  <polygon points="430,163 418,160 419,170" fill="#0969da"/>
+  <text x="345" y="210" text-anchor="middle" font-size="12" font-weight="600" fill="#0969da">directs</text>
+</svg>
