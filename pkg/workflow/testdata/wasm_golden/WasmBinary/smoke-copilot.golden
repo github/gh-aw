@@ -786,7 +786,7 @@ jobs:
         timeout-minutes: 10
         env:
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
-        run: npm install -g @playwright/cli@0.1.26
+        run: npm install -g @playwright/cli@0.1.27
       - name: Install Playwright browsers
         timeout-minutes: 10
         env:
