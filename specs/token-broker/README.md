@@ -111,3 +111,5 @@ daily-AIC configurations, which set `CHECK_DEADLOCK FALSE`, the token-broker
 The two forms express the same policy, not opposite behaviors. When invoking
 TLC directly on these configurations, retain `-deadlock` for parity with
 `check.sh`.
+The sandboxed-run-step wrapper uses the same `-deadlock` option and likewise
+does not enable deadlock checking in its configurations.

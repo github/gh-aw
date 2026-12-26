@@ -38,7 +38,22 @@ The revalidation refreshed the following evidence. A verified row does not imply
 
 ### Versioned RS-05a and Transport-Trust Validation Status
 
-The statuses below distinguish implementation/runtime evidence from a targeted formal proof. A passing runtime test does not establish a formal proof or live-host behavior. The current bounded authorization model is checked as one property set; version-specific rows remain unverified where a change is outside that abstraction. The previous 2026-11-30 deadlines were missed; the new 2026-12-17 target is pending owner confirmation (see Targeted §9/§11 Revalidation). The representative lock topology was separately rechecked on 2026-11-29; that check does not change these version-specific evidence statuses.
+**2026-12-24 triage:** The 2026-12-17 target below was missed, not completed.
+For every affected row, the tracking owner remains Security Architecture
+maintainers and the proposed new due date is **2027-01-07**, pending owner
+confirmation. This supersedes the earlier due-date references throughout this
+document without changing any verification status. The broader §9/§11 review
+shares that proposed target.
+
+| Affected rows | Fresh evidence or outstanding work (2026-12-24) |
+|---|---|
+| v1.1.4, TT-01 | `install_awf_binary_test.sh` passed; `install_gh_cli_test.sh` encountered a sandbox permission denial. Certificate validation and all installer paths remain unmapped. |
+| TT-02 | `release_integrity_test.sh` passed; remaining installer-specific clauses and overrides still require review. |
+| v1.1.10, TT-03 | `check-go-toolchain_test.sh` passed; release artifacts and embedded toolchains have not been inspected. |
+| TT-04 | `runtime_trust_inventory_test.sh` passed; container and proxy trust-store selection remains unverified. |
+| v1.1.9 | Appendix G's version-specific mapping remains to be reviewed against the cited formal tests; no new result is claimed. |
+
+The statuses below distinguish implementation/runtime evidence from a targeted formal proof. A passing runtime test does not establish a formal proof or live-host behavior. The current bounded authorization model is checked as one property set; version-specific rows remain unverified where a change is outside that abstraction. The previous 2026-11-30 and 2026-12-17 deadlines were missed (see Targeted §9/§11 Revalidation). The representative lock topology was separately rechecked on 2026-11-29; that check does not change these version-specific evidence statuses.
 
 | Version | Change | Revalidation status | Evidence |
 |---|---|---|---|
@@ -65,7 +80,7 @@ The statuses below distinguish implementation/runtime evidence from a targeted f
 
 ### Targeted §9/§11 Revalidation
 
-**Status (2026-12-10): NOT COMPLETED.** The 2026-09-01 deadline and the 2026-11-30 reschedule were missed. Tracking owner: Security Architecture maintainers; new target: **2026-12-17**, pending owner confirmation. Record the §9/§11 outcome here; the TT-01–04, v1.1.9, and v1.1.10 evidence reviews share this target. No revalidation result is claimed.
+**Status (2026-12-24): NOT COMPLETED.** The 2026-09-01 deadline and the 2026-11-30 and 2026-12-17 reschedules were missed. Tracking owner: Security Architecture maintainers; proposed target: **2027-01-07**, pending owner confirmation. Record the §9/§11 outcome here; the TT-01–04, v1.1.9, and v1.1.10 evidence reviews share this target. No revalidation result is claimed.
 
 ---
 

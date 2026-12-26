@@ -29,6 +29,15 @@ the broker's control and needs repository settings.
 | 4 | SV-37 SHOULD close and revoke on trusted job-completion evidence even without invalidation; this is recommended, not a MUST. SV-24 requires a bounded lifetime. | Unconditional job-scoped cleanup/invalidation is a MUST (Section 4.5), but may not run on runner loss. | Short token expiry is a SHOULD (Section 6.1), bounding residual exposure if cleanup and SV-37 revocation do not occur. |
 | 5 | SV-16 and SV-17 deny exchanges from pull-request runs. | None. | Require approval for bot-authored PR workflows, and protect target branches. |
 
+**Finding 4 decision (2026-12-24): MEDIUM, open residual risk.** Retain
+SV-37 as a SHOULD: trusted completion evidence may be unavailable or delayed,
+and mandatory revocation on receipt alone would not ensure prompt cleanup.
+The SV-24 bounded lifetime limits exposure; operators should use short expiry
+and implement completion-triggered revocation when reliable evidence is
+available. Neither client cleanup nor the optional server control guarantees
+revocation on runner loss. This decision matches SV-37 and TM-5; the modeled
+`CompletionRevokes` result below is conditional on enabling `server-close`.
+
 Rollout guidance for operators is in the Enterprise Configuration reference,
 under OIDC Token Broker.
 
