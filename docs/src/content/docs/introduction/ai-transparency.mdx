@@ -5,6 +5,9 @@ sidebar:
   order: 3
 ---
 
+import { Image } from 'astro:assets';
+import safeOutputFlow from '../../../assets/diagrams/ai-transparency-2026-08-31.svg';
+
 ## What is a transparency note?
 
 An AI system includes the technology, the people who use or are affected by it, and the environment in which it operates. This note describes the intended uses, behavior, limitations, and responsible deployment considerations for GitHub Agentic Workflows (`gh-aw`). It is about the framework, not a certification of any particular workflow, model, or third-party integration. Workflow authors and repository owners determine the instructions, inputs, tools, credentials, AI engine, and permitted actions for their deployments.
@@ -56,6 +59,8 @@ See the [GitHub Docs](https://docs.github.com/en/copilot/responsible-use/copilot
 Agentic Workflows uses compilation-time validation, sandboxing and network controls, tool restrictions, permission separation, and output sanitization. In the supported default agent path, the agent does not receive repository write permissions or repository secrets automatically.
 
 The Agent Workflow Firewall is the default sandbox, and built-in safe outputs apply configured writes in separate scoped jobs. When safe outputs are configured, threat detection runs by default before they are applied; a hard threat blocks the write, while a warning can allow an output to proceed and requires human review. Sanitization and protected-file rules provide additional constraints for applicable outputs.
+
+<Image src={safeOutputFlow} alt="Diagram showing an AI agent with read-only permissions writing a safe-output request, which threat detection reviews before a separate scoped job applies the write to GitHub" />
 
 These controls have limits and configuration exceptions. Authors can change or disable some controls, choose network destinations, enable tools or credentials, and add custom jobs that do not inherit all built-in safe-output protections. Integrity filtering can limit which GitHub content reaches the agent; for public repositories the runtime default is `min-integrity: approved`, which authors can relax when a use case requires external contributions. None of these mechanisms verifies that an output is factually correct, fair, or fit for a particular decision.
 
