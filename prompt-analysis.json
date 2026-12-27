@@ -1,24 +1,52 @@
 {
-  "date": "2026-09-27",
-  "total_prs": 598,
-  "merged": 473,
-  "closed": 122,
-  "open": 3,
-  "merge_rate": 0.795,
-  "categories": {
-    "bug_fix": {"total": 246, "merged": 166, "closed": 79, "open": 1, "rate": 0.678},
-    "feature": {"total": 104, "merged": 88, "closed": 15, "open": 1, "rate": 0.854},
-    "testing": {"total": 74, "merged": 68, "closed": 6, "open": 0, "rate": 0.919},
-    "documentation": {"total": 40, "merged": 35, "closed": 5, "open": 0, "rate": 0.875},
-    "refactor": {"total": 4, "merged": 3, "closed": 1, "open": 0, "rate": 0.75},
-    "other": {"total": 130, "merged": 113, "closed": 16, "open": 1, "rate": 0.876}
-  },
-  "structural": {
-    "code_block_merged_pct": 72.9,
-    "code_block_closed_pct": 61.5,
-    "bullet_list_merged_pct": 95.6,
-    "bullet_list_closed_pct": 96.7,
-    "avg_words_merged": 126.8,
-    "avg_words_closed": 302.2
-  }
+ "date": "2026-12-27",
+ "run": "52168101313",
+ "window": "2026-11-27..2026-12-27 (fetched 597 PRs from copilot/* branches)",
+ "category_rules": "copilot-analysis-v1-2026-12-27 (title keywords, body-first-sentence fallback)",
+ "total_prs": 597,
+ "merged": 446,
+ "closed": 119,
+ "open": 32,
+ "completed": 565,
+ "merge_rate": 0.789,
+ "investigative_or_nochange": {
+  "n": 60,
+  "merged": 11,
+  "closed": 49,
+  "open": 0,
+  "rate": 0.183
+ },
+ "other_completed": {
+  "n": 505,
+  "merged": 435,
+  "closed": 70,
+  "open": 0,
+  "rate": 0.861
+ },
+ "bot_non_investigative_rate": 0.797,
+ "human_non_investigative_rate": 0.92,
+ "category_counts_all": {
+  "testing": 57,
+  "feature": 79,
+  "documentation": 90,
+  "bug_fix": 94,
+  "security": 55,
+  "refactor": 50,
+  "maintenance": 49,
+  "other": 123
+ },
+ "category_rates_excl_investigative": {
+  "bug_fix": 0.847,
+  "feature": 0.887,
+  "security": 0.93,
+  "maintenance": 0.913,
+  "refactor": 0.761,
+  "documentation": 0.787,
+  "testing": 0.81,
+  "other": 0.928
+ },
+ "avg_words_merged": 106.2,
+ "avg_words_closed": 105.9,
+ "nochange_marker_closed": 26,
+ "wip_title_closed": 4
 }
