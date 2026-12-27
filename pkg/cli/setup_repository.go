@@ -119,12 +119,15 @@ func defaultSetupRepositoryRuntime() setupRepositoryRuntime {
 }
 
 func checkSetupRepositoryExists(ctx context.Context, repo string) (bool, error) {
-	output, err := ghcli.RunGHCombinedContext(ctx, "Checking repository...", "repo", "view", repo, "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+	// Read stdout only: gh may print notices to stderr on success, which would
+	// otherwise be spliced into the --jq result. On failure RunGHContext folds
+	// stderr into the returned error, so classify from the error text too.
+	output, err := ghcli.RunGHContext(ctx, "Checking repository...", "repo", "view", repo, "--json", "nameWithOwner", "--jq", ".nameWithOwner")
 	if err == nil {
 		return strings.TrimSpace(string(output)) != "", nil
 	}
 
-	outputStr := string(output)
+	outputStr := string(output) + "\n" + err.Error()
 	message := strings.ToLower(outputStr)
 	if strings.Contains(message, "could not resolve to a repository") || errorutil.IsNotFoundOutput(outputStr) {
 		return false, nil
