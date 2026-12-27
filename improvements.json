@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-26",
+  "last_updated": "2026-12-27",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/blog/2026-08-31-weekly-update.md",
+      "created": "2026-12-27",
+      "status": "pending",
+      "issue": "Proposed in the 2026-12-27 report (Task 1). Line 36 'caveman' is an undefined internal label; it appears to name the prompt-compression experiment variant (scratchpad/token-budget-guidelines.md:389). Line 38 'coffee break' joke obscures what was observed about AI Moderator failures. Line 25 'all-you-can-eat' could link to the pattern anchor used at docs/src/content/docs/patterns/feature-grower.md:114. Docs-only change; confirm with the post author before editing"
+    },
+    {
+      "file": "pkg/workflow/network_firewall_validation.go",
+      "created": "2026-12-27",
+      "status": "pending",
+      "issue": "Proposed in the 2026-12-27 report (Task 2). Lines 98, 101, 124 and 136 give no remedy (98 has no example). Line 104 says positive integer but the check at line 103 rejects only negatives, so max-uses 0 passes and is treated as unset (lines 88, 106). Message-only fix keeps the substring at network_firewall_validation_test.go:278 (max-uses line 107, untouched). No package test pins the four messages. Run make fmt"
+    },
     {
       "file": ".github/workflows/smoke-service-ports.md",
       "created": "2026-12-26",
@@ -641,7 +653,7 @@
       "file": "docs/src/content/docs/reference/adaptive-routing.md",
       "created": "2026-12-05",
       "status": "pending",
-      "issue": "Task 2 in the 2026-12-05 report. Line 50 eligibility rules are one ~200-word paragraph; split into bullets with text unchanged. AWF first used at line 44 with no expansion; use Agent Workflow Firewall (AWF) as in architecture.mdx:189. Docs-only change"
+      "issue": "Task 2 in the 2026-12-05 report. Corrected 2026-12-27: line 50 is now the 'Which workflows take part' heading; the ~200-word eligibility paragraph is line 58. Lines 74, 76 and 195 are also several-hundred-word paragraphs and should join this task when it is filed. Split into bullets with text unchanged. AWF first used at line 44 with no expansion; use Agent Workflow Firewall (AWF) as in architecture.mdx:189. Docs-only change"
     },
     {
       "file": ".github/workflows/refiner.md",

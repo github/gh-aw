@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-27",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/adaptive-routing.md",
+      "docs/src/content/docs/blog/2026-08-31-weekly-update.md"
+    ],
+    "cli": [
+      "gh aw (root help, help-output/main.txt)",
+      "gh aw compile (help output)",
+      "gh aw run (help output)"
+    ],
+    "messages": [
+      ".github/workflows/smoke-update-cross-repo-pr.md",
+      ".github/workflows/technical-doc-writer.md"
+    ],
+    "validation": [
+      "pkg/workflow/network_firewall_validation.go (substituted: the sampled pkg/workflow/prompt_validation_test.go is a Go test with no user-facing messages)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "network_firewall_validation.go:80-81: AWF version error names the setting, the required version and gives a YAML fix",
+    "network_firewall_validation.go:107: max-uses error names the unsupported case and the remedy (remove max-uses)",
+    "adaptive-routing.md:8-10: opens with a concrete triage example and test budget before the mechanics",
+    "compile help: action-mode section defines each value and its mutual-exclusion rule"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/blog/2026-08-31-weekly-update.md",
+      "priority": "medium",
+      "issue": "Line 36 'caveman' is an undefined internal label (prompt-compression experiment variant, scratchpad/token-budget-guidelines.md:389); line 38 coffee-break joke obscures what was observed about AI Moderator failures; line 25 'all-you-can-eat' is unlinked. Filed as Task 1 in the 2026-12-27 report"
+    },
+    {
+      "file": "pkg/workflow/network_firewall_validation.go",
+      "priority": "medium",
+      "issue": "Lines 98, 101, 124 and 136 give no remedy; line 104 says positive integer but the check at line 103 rejects only negatives, so max-uses 0 passes. Filed as Task 2 in the 2026-12-27 report; the max-uses behavior is a separate code decision"
+    }
+  ],
+  "other_observations": [
+    "AWF expansion split: 'Agent Workflow Firewall' in most docs; 'Agentic Workflow Firewall' at blog 2026-08-31 line 20, blog 2026-09-07 line 29 and self-hosted-runners.md line 41. Cross-file; not tasked",
+    "Root help 'graders  Run workflow graders' (help-output/main.txt line 57) does not say what a grader is; string location not checked. Not tasked",
+    "adaptive-routing.md pending entry (2026-12-05 Task 2) cited line 50, now a heading; eligibility paragraph is line 58; lines 74, 76 and 195 are also several-hundred-word paragraphs. Entry corrected; widen the task when filed",
+    "Validation sample prompt_validation_test.go is a test file with no user-facing messages; substituted network_firewall_validation.go"
+  ],
+  "issue_filed": "create_issue requested in run 52124485571 (issue ID not captured)"
+}
