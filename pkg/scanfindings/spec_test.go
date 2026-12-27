@@ -104,6 +104,7 @@ func TestSpec_Types_Finding(t *testing.T) {
 	assert.Equal(t, finding.File, err.Position.File, "compiler error should preserve the finding file")
 	assert.Equal(t, finding.Line, err.Position.Line, "compiler error should preserve the finding line")
 	assert.Equal(t, finding.Column, err.Position.Column, "compiler error should preserve the finding column")
+	assert.Equal(t, "error", err.Type, "high severity should produce an error")
 	assert.Equal(t, finding.Message, err.Message, "compiler error should preserve the finding message")
 	assert.Equal(t, finding.Context, err.Context, "compiler error should preserve the finding context")
 }
@@ -141,6 +142,7 @@ func TestSpec_PublicAPI_Render(t *testing.T) {
 	var buf bytes.Buffer
 	scanfindings.Render(&buf, findings)
 
+	assert.Contains(t, buf.String(), ".github/workflows/demo.lock.yml:12:24", "the supplied writer should receive the finding position")
 	assert.Contains(t, buf.String(), findings[0].Message, "the supplied writer should receive the finding message")
 }
 
@@ -165,59 +167,29 @@ func TestSpec_PublicAPI_Sort(t *testing.T) {
 	}, "findings at the same position should be sorted by descending severity")
 }
 
-// TestSpec_PublicAPI_SortKeys checks the documented grouping keys without
-// assuming a direction that the README does not specify.
+// TestSpec_PublicAPI_SortKeys checks the documented sort key precedence.
 func TestSpec_PublicAPI_SortKeys(t *testing.T) {
-	tests := []struct {
-		name      string
-		change    func([]scanfindings.Finding)
-		sameGroup func(scanfindings.Finding, scanfindings.Finding) bool
-	}{
-		{
-			name: "file",
-			change: func(findings []scanfindings.Finding) {
-				findings[1].File = "b.yml"
-			},
-			sameGroup: func(a, b scanfindings.Finding) bool { return a.File == b.File },
-		},
-		{
-			name: "line",
-			change: func(findings []scanfindings.Finding) {
-				findings[1].Line = 2
-			},
-			sameGroup: func(a, b scanfindings.Finding) bool { return a.Line == b.Line },
-		},
-		{
-			name: "column",
-			change: func(findings []scanfindings.Finding) {
-				findings[1].Column = 2
-			},
-			sameGroup: func(a, b scanfindings.Finding) bool { return a.Column == b.Column },
-		},
-		{
-			name: "rule ID",
-			change: func(findings []scanfindings.Finding) {
-				findings[0].Severity = scanfindings.SeverityHigh
-				findings[2].Severity = scanfindings.SeverityHigh
-				findings[1].RuleID = "b"
-			},
-			sameGroup: func(a, b scanfindings.Finding) bool { return a.RuleID == b.RuleID },
-		},
+	findings := []scanfindings.Finding{
+		{File: "b.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "a"},
+		{File: "a.yml", Line: 2, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "a"},
+		{File: "a.yml", Line: 1, Column: 2, Severity: scanfindings.SeverityCritical, RuleID: "a"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "b"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityLow, RuleID: "a"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "a"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "z"},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			findings := []scanfindings.Finding{
-				{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "a"},
-				{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "a"},
-				{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityLow, RuleID: "a"},
-			}
-			tt.change(findings)
-			scanfindings.Sort(findings)
-			assert.True(t, tt.sameGroup(findings[0], findings[1]) || tt.sameGroup(findings[1], findings[2]),
-				"findings with the same %s should be adjacent", tt.name)
-		})
-	}
+	scanfindings.Sort(findings)
+
+	assert.Equal(t, []scanfindings.Finding{
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "z"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "a"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "b"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityLow, RuleID: "a"},
+		{File: "a.yml", Line: 1, Column: 2, Severity: scanfindings.SeverityCritical, RuleID: "a"},
+		{File: "a.yml", Line: 2, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "a"},
+		{File: "b.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "a"},
+	}, findings, "findings should follow the documented sort key precedence")
 }
 
 // TestSpec_PublicAPI_CountAtLeast validates the documented severity threshold count.
