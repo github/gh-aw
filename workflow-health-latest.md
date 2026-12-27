@@ -1,6 +1,21 @@
 # Workflow Health Manager — 2026-12-26 (metrics snapshot 2026-12-26T02:48Z)
 
-## Run 2026-12-26 (current)
+## Run 2026-12-27 (current)
+
+- Snapshot 2026-12-27T02:39:37Z. Window 2026-12-26T02:39:37Z to 2026-12-27T02:39:37Z (24h). `collection_status: partial`, github_api_fallback, 23 API pages, logs_batches 0. Run logs HTTP 403 (DIFC), so root causes are unverified.
+- Inventory 384 executable; 384 lock files present (verified by file check). Compile validation unavailable (install-only output).
+- Totals: 1,355 runs, 858 executed (578 successful, 280 failed), 469 skipped, 28 action-required. Success on executed 67.4%.
+- Tiers (sum 384 = measured, 0 unavailable): Healthy 54, Warning 2, Critical 28, Low-sample 99, Inactive 165, Command gating (expected) 36. Command/mention set 68 (parsed from frontmatter `on:` as YAML boolean key). Command-activated tiers: Healthy 4, Warning 1, Critical 18, Low-sample 9.
+- Non-command Critical: changeset 0/3, daily-credit-limit-test 0/2, eslint-monster 0/9, eslint-refiner 0/9, firewall-escape 0/2, pr-triage-agent 0/4, scooby-doo-producer 2/24, daily-security-observability 1/3, daily-squid-image-scan 1/3, squad-game-planner 1/3.
+- Non-command Warning: spec-extractor 2/3.
+- Trends: 7-day and 30-day unavailable. All daily snapshots 2026-12-12 to 2026-12-27 are `partial`, cohorts 378 to 402, so they are not comparable.
+- Main CI RED (corrects the AP 12-26 note that main was green at 820fa68dd). Latest 8 main CI runs all failed. `Validate latest release alignment` failed on the latest 4 (heads 689209a7e and 0bb1901d0; run 52054960404 at 04:10Z). #92981 was closed NOT_PLANNED 2026-12-26T06:42Z by expiry. New P1 filed this run: #93601.
+- Expiry closures are NOT fixes: the create-issue `expires: 1d` setting closes P1 trackers within a day. #92981, #92604, #92607, #90302, #92074, #91035 were all closed this way. Recommendation: remove `expires` from P1 tracker creation in workflow-health-manager.md (source change, then make recompile). Not changed in this run.
+- Open trackers verified this run: #93328 (scooby-doo-producer and pr-triage-agent P1, re-filed 12-26), #93519 (novel daily clusters: security-observability and squid-image-scan), #88854 (eslint P1, open, basis 0/9 still current), #92312 and #93159 (pr-sous-chef), #93263 (scooby driver_exit), #90203 (pr-triage request rejected), #92435 (agent-job CLI failures), #93486 and #93544 (ponytail-reviewer reported incomplete).
+- Untracked as P1: squad-game-planner (1/3), changeset (0/3), firewall-escape (0/2), daily-credit-limit-test (0/2, #93438 is a report_incomplete notice only). Listed as follow-up in the dashboard.
+- Dashboard filed as a new issue for 12-27. Prior dashboard #93330 (12-26) referenced #92981 as open. That is stale.
+
+## Run 2026-12-26 (superseded)
 
 - Window 2026-12-25T02:39:02Z to 2026-12-26T02:39:02Z (24h). `collection_status: partial`, github_api_fallback, logs_batches 0. Run logs HTTP 403 (integrity filter), so root causes are unverified.
 - Inventory 384 executable; 384 lock files present. Compile validation unavailable (install-only output).
