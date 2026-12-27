@@ -80,6 +80,12 @@ only and do not establish local Complete Conformance. The status was verified
 on 2026-11-16 in Section 4.8 of the
 [specification](../../scratchpad/github-mcp-access-control-specification.md).
 
+## Norms
+
+| Norm | Local status | Enforcement evidence |
+|---|---|---|
+| `roles` and `private-repos` access-control filters | Deferred locally; these fields are rejected rather than silently treated as enforced. | `pkg/workflow/toolconfig/github.go:78` marks both fields unsupported; `TestValidateGitHubGuardPolicy/unsupported GitHub MCP roles and private-repos fields are both reported` in `pkg/workflow/tools_validation_test.go` verifies rejection. |
+
 ## Behavioral Coverage Map
 
 | Predicate / Invariant | Test Function | Description |

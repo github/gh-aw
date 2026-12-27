@@ -286,6 +286,11 @@ func validateOTLPMetricsURLs(telemetry observability.Resolved) error {
 	return telemetry.ValidateMetricsURLs()
 }
 
+func hasGoogleOTLPWorkloadIdentity(resolved observability.Resolved) bool {
+	workloadIdentity := resolved.ActiveWorkloadIdentity()
+	return workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "google")
+}
+
 func observabilityNetwork(network NetworkPermissions, resolved observability.Resolved) NetworkPermissions {
 	domains := resolved.AllowedDomains()
 	if len(domains) == 0 {

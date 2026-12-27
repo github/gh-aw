@@ -224,6 +224,9 @@ type setupStep struct {
 
 func (setup setupStep) generated(mode ActionMode, pin func(string) string) []actions.Step {
 	opts := actions.StepOptions{Name: "Setup Scripts", ID: "setup"}
+	if hasGoogleOTLPWorkloadIdentity(setup.telemetry) {
+		opts.SetEnv("GH_AW_OTLP_GOOGLE_WIF", actions.Literal("true"))
+	}
 	for _, key := range []string{"HOME", "TMPDIR", "TMP", "TEMP"} {
 		if v, ok := setup.stepEnv.Env[key]; ok {
 			opts.SetEnv(key, v)

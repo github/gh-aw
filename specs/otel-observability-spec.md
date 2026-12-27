@@ -375,13 +375,15 @@ from `specs/otel`. The `Control*.cfg` mutations must violate their named
 invariant; the `Witness*.cfg` configurations must violate `ProbeAbsent`,
 demonstrating reachable scenarios rather than proving liveness.
 
-**Known conformance gaps:** Google destinations are not currently restricted to
-approved Google hosts at runtime. Exchange failures currently fail generated
-steps rather than consistently applying `if-missing`, and downstream exporters
-must be prevented from sending without the exchanged credential. Child engines
-and the MCP gateway have independent exporter implementations, so the redirect,
-proxy, and destination guarantees have not been established for those paths.
-Do not treat the model as evidence that these gaps have been fixed.
+**Known conformance gaps:** The setup span exporter now rejects Google workload-
+identity trace and metrics destinations outside `telemetry.googleapis.com` and
+`telemetry.<region>.rep.googleapis.com` (with HTTP loopback reserved for local
+testing) before fan-out. This validation has not been established before provider
+exchange or for child engines and the MCP gateway, which have independent
+exporter implementations. Exchange failures still fail generated steps rather
+than consistently applying `if-missing`, and downstream exporters must be
+prevented from sending without the exchanged credential. Do not treat the model
+as evidence that these remaining gaps have been fixed.
 
 ---
 
@@ -1334,12 +1336,14 @@ The following items track coverage and possible future requirements; they do not
 |---|---|---|
 | **OTEL-SG-01 — Exporter failure tests** | Complete coverage for bounded-shutdown-flush failures in addition to the existing non-2xx, exhausted-retry, and mirror-write failure tests. | Partial; tracked by [T-OT-012](#1712-concrete-span-attribute-contract-cases). |
 | **OTEL-SG-02 — Identifier redaction** | If redaction of authorized §15.4 identifiers is adopted, add payload and mirror tests before claiming the guarantee. | Proposed; tracked by [T-OT-013](#1712-concrete-span-attribute-contract-cases). |
+| **OTEL-SG-03 — Google workload-identity destinations** | **Owner:** OTel runtime maintainers. Apply host validation before provider exchange and across child-engine and MCP gateway exporters. The setup span exporter fan-out filter is covered by the [§17.1.A Google workload-identity destinations tests](#1711a-required-coverage-map-current-tests). | Partial; exchange ordering and independent exporters remain unverified. |
+| **OTEL-SG-04 — Google exchange failure policy** | **Owner:** OTel workflow maintainers. Apply `if-missing: error`, `warn`, and `ignore` consistently, and prevent unauthenticated downstream export after exchange failure. | Open; follow-up required. |
 
 ### Sync Notes
 
 Sections 15.2 and 16.1/16.6 define the privacy and delivery contracts; §17.1.A maps existing implementation tests, while §17.1.2 distinguishes current coverage from tracked follow-ups. Changes to content capture, redaction, mirrors, exporter retries, fan-out, or shutdown behavior MUST update the corresponding test mapping. Revalidate the shipped compatibility contract with `make validate-otel-contract`. The 2026-12-06 v0.10.0 version-reference sync was checked with this target and passed.
 
-On 2026-12-12, §17.3 was synced to the current compiler source and the historical compatibility baseline was clarified. `make validate-otel-contract` was attempted but could not initialize its Go build cache because access to `/gh-aw-go-build` was denied; revalidation remains pending.
+On 2026-12-12, §17.3 was synced to the current compiler source and the historical compatibility baseline was clarified. On 2026-12-26, `make validate-otel-contract` failed before the contract tests: `specs/otel/generate_attributes.mjs` could not find the work-queue committed-operation names because it expects a literal `telemetryTransitions = []string{...}` declaration, while `pkg/workqueue/telemetry.go` derives the values from `runtimeEnums["TelemetryTransition"]`. Revalidation remains pending.
 
 ---
 
@@ -1370,6 +1374,7 @@ Level 1 and Level 2 compatibility validation MUST cover the following behaviors:
 | Privacy defaults | Raw prompts, model responses, system instructions, source content, tool arguments, and tool results are not captured by default. |
 | Non-fatal export | Telemetry export and mirror failures do not replace the workflow's functional result after valid setup. |
 | Azure workload-identity recovery | Azure tokens refresh within the five-minute expiry skew; refresh is single-flight; failed refreshes observe the 30-second cooldown; one forced refresh/retry is permitted after HTTP 401; managed-token hash matching leaves user `Authorization` headers unchanged; masking and fail-open behavior are preserved. |
+| Google workload-identity destinations | The setup span exporter rejects unapproved trace and metrics destinations before fan-out; HTTP is accepted only for literal loopback testing destinations. |
 
 ### 17.1.A Required Coverage Map (current tests)
 
@@ -1381,6 +1386,7 @@ current repository.
 | Frontmatter schema | `pkg/parser/schema_test.go`: `TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPGitHubAppImplicitOIDC`, `TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPCustomAttributes`, `TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPResourceAttributes`, `TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPGitHubAppPermissionsRejected` |
 | Compiler environment | `pkg/workflow/otel_observability_formal_test.go`: `TestFormal_ServiceNameFormation`, `TestFormal_InvalidIfMissingFallsBackToDefault`; `pkg/workflow/observability_otlp_test.go`: `TestInjectOTLPConfig`, `TestInjectOTLPConfig_MultipleEndpoints`, `TestInjectOTLPConfig_OTLPHeadersField`, `TestInjectOTLPConfig_CustomAttributes` |
 | Endpoint and header normalization | `pkg/workflow/feature/observability/otel_observability_formal_test.go`: `TestFormal_EndpointFormNormalization`, `TestFormal_IfMissingPolicyValidation`, `TestFormal_HeaderMapDeterminism`, `TestFormal_StaticDomainExtraction`, `TestFormal_ExpressionProducesNoAllowlistEntry`, `TestFormal_TopLevelHeadersApplyToStringFormOnly`, `TestFormal_EmptyURLEntriesDiscarded`, `TestFormal_StringHeaderFormPreservedForNonSentry`, `TestFormal_NilAndEmptyHeadersYieldEmptyString`, `TestFormal_AbsentObservabilityProducesNoEndpoints`; `pkg/workflow/feature/observability/observability_otlp_test.go`: `TestOTLPMetricsHeadersUseMetricsDestination` |
+| Google workload-identity destinations | `actions/setup/js/send_otlp_span.test.cjs`: `rejects Google workload-identity destinations outside approved hosts before fan-out`, accepts approved global and regional hosts and literal loopback, and preserves a valid trace destination with an explicitly empty metrics URL |
 | Header secrecy | `pkg/workflow/feature/observability/otel_observability_formal_test.go`: `TestFormal_SentryAuthHeaderRewrite`; `pkg/workflow/observability_otlp_mask_script_test.go`: `TestMaskOTLPHeadersScript`, `TestMaskOTLPAttributesScript` |
 | Backend request correlation | `actions/setup/js/send_otlp_span.test.cjs`: `service request correlation`; `token_broker.test.cjs`, `check_admission.test.cjs`, `conclusion_admission.test.cjs`, `check_gateway_admission.test.cjs`, `safe_output_authorization.test.cjs`: request header and payload assertions |
 | Default fallback credentials | `pkg/workflow/observability_otlp_default_credentials_script_test.go`: `TestCheckOTLPDefaultCredentialsScript` (including `endpoint without headers fails`); `actions/setup/js/send_otlp_span.test.cjs`: `it("drops an endpoint with a URL but no headers to avoid unauthenticated export", ...)` |

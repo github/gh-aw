@@ -8352,6 +8352,7 @@ describe("buildEvalTelemetry", () => {
 describe("parseOTLPEndpoints", () => {
   afterEach(() => {
     delete process.env.GH_AW_OTLP_ENDPOINTS;
+    delete process.env.GH_AW_OTLP_GOOGLE_WIF;
     delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
     delete process.env.OTEL_EXPORTER_OTLP_HEADERS;
   });
@@ -8429,6 +8430,46 @@ describe("parseOTLPEndpoints", () => {
     process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([{ url: "https://traces.example.com:4317" }]);
     const result = parseOTLPEndpoints();
     expect(result).toEqual([{ url: "https://traces.example.com:4317" }]);
+  });
+
+  it("rejects Google workload-identity destinations outside approved hosts before fan-out", async () => {
+    vi.stubEnv("GH_AW_OTLP_GOOGLE_WIF", "true");
+    process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([
+      { url: "https://monitoring.googleapis.com" },
+      { url: "https://telemetry.googleapis.com.attacker.example" },
+      { url: "https://telemetry.googleapis.com", metrics_url: "https://metrics.attacker.example/v1/metrics" },
+    ]);
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
+    vi.stubGlobal("fetch", mockFetch);
+
+    await sendOTLPToAllEndpoints(parseOTLPEndpoints(), { resourceSpans: [] }, { skipJSONL: true });
+
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["https://telemetry.googleapis.com", "https://telemetry.us-central1.rep.googleapis.com"])("allows approved Google workload-identity destination %s", async url => {
+    vi.stubEnv("GH_AW_OTLP_GOOGLE_WIF", "true");
+    process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([{ url }]);
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
+    vi.stubGlobal("fetch", mockFetch);
+
+    await sendOTLPToAllEndpoints(parseOTLPEndpoints(), { resourceSpans: [] }, { skipJSONL: true, maxRetries: 0 });
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("allows literal loopback for local Google workload-identity testing", () => {
+    process.env.GH_AW_OTLP_GOOGLE_WIF = "true";
+    process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([{ url: "http://127.0.0.1:4318" }]);
+
+    expect(parseOTLPEndpoints()).toEqual([{ url: "http://127.0.0.1:4318" }]);
+  });
+
+  it("preserves a valid trace destination when metrics_url is explicitly empty", () => {
+    process.env.GH_AW_OTLP_GOOGLE_WIF = "true";
+    process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([{ url: "https://telemetry.googleapis.com", metrics_url: "" }]);
+
+    expect(parseOTLPEndpoints()).toEqual([{ url: "https://telemetry.googleapis.com", metricsUrl: "" }]);
   });
 
   it.each(["Authorization=", "x-sentry-auth="])("drops an endpoint when its %s header is empty", headers => {
