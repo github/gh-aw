@@ -95,10 +95,10 @@ func (c engineBinding) validateHostedWebPolicy(workflowData *WorkflowData) error
 		return err
 	}
 	if len(policy.Allowed) == 0 && len(policy.Blocked) == 0 {
-		return errors.New("network.hosted-web requires exactly one non-empty allowed or blocked list")
+		return errors.New("network.hosted-web requires exactly one non-empty allowed or blocked list of domains. Example:\n\nnetwork:\n  hosted-web:\n    allowed: [docs.github.com]")
 	}
 	if len(policy.Allowed) > 0 && len(policy.Blocked) > 0 {
-		return errors.New("network.hosted-web: allowed and blocked cannot both be set")
+		return errors.New("network.hosted-web: allowed and blocked cannot both be set. Keep one list and remove the other")
 	}
 	if policy.MaxUses < 0 {
 		return errors.New("network.hosted-web.max-uses must be a positive integer")
@@ -121,7 +121,7 @@ func validateHostedWebCapabilities(workflowData *WorkflowData, provider HostedWe
 		return HostedWebCapabilities{}, errors.New(capabilities.UnsupportedReason)
 	}
 	if !capabilities.Supported {
-		return HostedWebCapabilities{}, errors.New("network.hosted-web is not supported by the selected engine and inference provider")
+		return HostedWebCapabilities{}, errors.New("network.hosted-web is not supported by the selected engine and inference provider. Remove network.hosted-web, or choose an engine and inference provider that supports hosted web search")
 	}
 	return capabilities, nil
 }
@@ -133,7 +133,7 @@ func (c engineBinding) resolveHostedWebCapabilityProvider(workflowData *Workflow
 	}
 	capabilityProvider, ok := engine.(HostedWebCapabilityProvider)
 	if !ok && policy != nil {
-		return nil, errors.New("network.hosted-web is only supported by engines with hosted web search capabilities")
+		return nil, errors.New("network.hosted-web is only supported by engines with hosted web search capabilities. Remove network.hosted-web, or set engine to one of those engines")
 	}
 	return capabilityProvider, nil
 }
