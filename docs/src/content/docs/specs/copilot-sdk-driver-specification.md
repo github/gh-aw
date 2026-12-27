@@ -346,7 +346,15 @@ For scoped `shell(<rule>)` entries:
 
 On rejection, the handler MUST return a reject decision with feedback indicating that invocation is not allowed by workflow tool permissions.
 
-### 5.6 TypeScript Example (Non-Normative)
+### 5.6 Shell Search Guidance
+
+GPT models see the built-in file search tool as `rg` and may also run `rg` in the
+shell. When scoped shell rules are active and none allows `rg`, the built-in SDK
+driver MUST append a system message telling the agent to use the built-in search
+tool. The message MUST NOT change any permission decision. MCP-only sessions do
+not receive it.
+
+### 5.7 TypeScript Example (Non-Normative)
 
 ```ts
 type PermissionConfig = {
@@ -671,6 +679,7 @@ This specification MUST be revalidated whenever any of the following occurs:
 
 - Prohibited passing `observability.logLevel` to the npm SDK client, which rejects it for attached runtimes, and removed it from the example.
 - Redefined `COPILOT_SDK_LOG_LEVEL` as a hint for the driver's own output, unused by the built-in driver, and revised T-CSD-004.
+- Added shell search guidance: the built-in driver points agents to the built-in search tool where scoped shell rules do not allow `rg`.
 
 ### Version 2.4.0 (Draft Specification) — 2026-12-26
 

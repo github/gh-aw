@@ -31,7 +31,7 @@ const path = require("path");
 const { openDurableSession } = require("./durable_native_session.cjs");
 const { nativeSkillPaths } = require("./system_prompt_skills.cjs");
 const { isDeepStrictEqual } = require("node:util");
-const { buildCopilotSDKPermissionHandler, getEnvPositiveIntOrDefault, parseMaxToolDenialsLimit, MAX_TOOL_DENIALS_DEFAULT } = require("./copilot_sdk_permissions.cjs");
+const { buildCopilotSDKPermissionHandler, buildShellSearchNote, getEnvPositiveIntOrDefault, parseMaxToolDenialsLimit, MAX_TOOL_DENIALS_DEFAULT } = require("./copilot_sdk_permissions.cjs");
 const { buildCopilotSDKSessionToolConfig } = require("./copilot_sdk_tool_config.cjs");
 const { buildCopilotSDKToolCallBudget } = require("./copilot_sdk_tool_budget.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
@@ -541,12 +541,14 @@ async function runCopilotSDKSession({
     const skillsStat = fs.lstatSync(skillsDirectory, { throwIfNoEntry: false });
     if (skillsStat && !skillsStat.isDirectory()) throw new Error(`Staged Copilot skills must be a directory: ${skillsDirectory}`);
     const skillDirectories = skillsStat ? [skillsDirectory] : [];
+    const shellSearchNote = mcpOnly ? undefined : buildShellSearchNote(permissionConfig);
     /** @type {import("@microsoft/copilot-sdk").SessionOptionsBase} */
     const sessionConfig = {
       model: sessionModel || undefined,
       inference: { reasoningEffort: sdkReasoningEffort, providers, models: providerModels },
       workingDirectory,
       instructions: { skipCustomInstructions: bare },
+      ...(shellSearchNote ? { systemMessage: { mode: "append", content: shellSearchNote } } : {}),
       agents: { definitions: customAgents },
       enableConfigDiscovery: false,
       skills: { directories: skillDirectories, ...(skillDirectories.length ? { enabled: true } : {}) },

@@ -653,6 +653,38 @@ describe("copilot_sdk_session runtime configuration", () => {
     });
   });
 
+  it.each([
+    { name: "a limited shell without rg", allowedTools: ["read", "shell(grep)"], noted: true },
+    { name: "a limited shell that allows rg", allowedTools: ["read", "shell(grep)", "shell(rg:*)"], noted: false },
+    { name: "an unrestricted shell", allowedTools: ["read", "shell", "shell(grep)"], noted: false },
+    { name: "no shell", allowedTools: ["read"], noted: false },
+    { name: "an MCP-only session", allowedTools: ["read", "shell(grep)"], mcpOnly: true, noted: false },
+  ])("tells the agent to search with the built-in tool only where the shell would refuse rg: $name", async ({ allowedTools, mcpOnly, noted }) => {
+    const createSession = vi.fn().mockResolvedValue({
+      sessionId: "shell-search-note",
+      on: () => {},
+      sendAndWait: async () => ({ data: { content: "done" } }),
+      disconnect: async () => {},
+    });
+    class FakeCopilotClient {
+      start = async () => {};
+      stop = async () => {};
+      createSession = createSession;
+    }
+    await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:3002",
+      prompt: "test",
+      logger: () => {},
+      agentsBaseDir: base,
+      permissionConfig: { allowedTools },
+      mcpOnly,
+      sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+    });
+    const { systemMessage } = createSession.mock.calls[0][0];
+    if (noted) expect(systemMessage).toEqual({ mode: "append", content: expect.stringContaining("Do not run `rg` in the shell") });
+    else expect(systemMessage).toBeUndefined();
+  });
+
   it("preserves explicit agent models without a BYOK catalog or misleading warnings", async () => {
     vi.stubEnv("GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON", "");
     fs.mkdirSync(path.join(base, ".github/agents"), { recursive: true });
