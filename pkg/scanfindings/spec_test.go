@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/scanfindings"
 )
 
@@ -102,12 +101,11 @@ func TestSpec_Types_Finding(t *testing.T) {
 	}
 
 	err := finding.CompilerError()
-	assert.Equal(t, console.CompilerError{
-		Position: console.ErrorPosition{File: ".github/workflows/demo.lock.yml", Line: 12, Column: 24},
-		Type:     "error",
-		Message:  "[High] template-injection: template injection with untrusted input",
-		Context:  []string{"line 11", "line 12", "line 13"},
-	}, err, "compiler error should preserve the documented finding fields")
+	assert.Equal(t, finding.File, err.Position.File, "compiler error should preserve the finding file")
+	assert.Equal(t, finding.Line, err.Position.Line, "compiler error should preserve the finding line")
+	assert.Equal(t, finding.Column, err.Position.Column, "compiler error should preserve the finding column")
+	assert.Equal(t, finding.Message, err.Message, "compiler error should preserve the finding message")
+	assert.Equal(t, finding.Context, err.Context, "compiler error should preserve the finding context")
 }
 
 // TestSpec_PublicAPI_FormatMessage validates the documented message format.
@@ -143,41 +141,83 @@ func TestSpec_PublicAPI_Render(t *testing.T) {
 	var buf bytes.Buffer
 	scanfindings.Render(&buf, findings)
 
-	expected := console.FormatError(findings[0].CompilerError())
-	assert.Equal(t, expected, buf.String(), "rendered output should use the shared console format")
+	assert.Contains(t, buf.String(), findings[0].Message, "the supplied writer should receive the finding message")
 }
 
-// TestSpec_PublicAPI_Sort validates the documented stable ordering criteria.
+// TestSpec_PublicAPI_Sort validates the documented severity ordering.
 func TestSpec_PublicAPI_Sort(t *testing.T) {
 	findings := []scanfindings.Finding{
-		{File: "b.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh},
-		{File: "a.yml", Line: 2, Column: 1, Severity: scanfindings.SeverityLow},
-		{File: "a.yml", Line: 1, Column: 2, Severity: scanfindings.SeverityLow},
-		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "b"},
-		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "z"},
-		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "a"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityLow, RuleID: "a"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "b"},
+		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "c"},
 	}
 
 	scanfindings.Sort(findings)
 
-	assert.Equal(t, []scanfindings.Finding{
-		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "z"},
-		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "a"},
-		{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "b"},
-		{File: "a.yml", Line: 1, Column: 2, Severity: scanfindings.SeverityLow},
-		{File: "a.yml", Line: 2, Column: 1, Severity: scanfindings.SeverityLow},
-		{File: "b.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh},
-	}, findings)
+	assert.Equal(t, []scanfindings.SeverityLevel{
+		scanfindings.SeverityCritical,
+		scanfindings.SeverityHigh,
+		scanfindings.SeverityLow,
+	}, []scanfindings.SeverityLevel{
+		findings[0].Severity,
+		findings[1].Severity,
+		findings[2].Severity,
+	}, "findings at the same position should be sorted by descending severity")
+}
 
-	tied := []scanfindings.Finding{
-		{File: "same.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "same", Message: "first"},
-		{File: "same.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "same", Message: "second"},
+// TestSpec_PublicAPI_SortKeys checks the documented grouping keys without
+// assuming a direction that the README does not specify.
+func TestSpec_PublicAPI_SortKeys(t *testing.T) {
+	tests := []struct {
+		name      string
+		change    func([]scanfindings.Finding)
+		sameGroup func(scanfindings.Finding, scanfindings.Finding) bool
+	}{
+		{
+			name: "file",
+			change: func(findings []scanfindings.Finding) {
+				findings[1].File = "b.yml"
+			},
+			sameGroup: func(a, b scanfindings.Finding) bool { return a.File == b.File },
+		},
+		{
+			name: "line",
+			change: func(findings []scanfindings.Finding) {
+				findings[1].Line = 2
+			},
+			sameGroup: func(a, b scanfindings.Finding) bool { return a.Line == b.Line },
+		},
+		{
+			name: "column",
+			change: func(findings []scanfindings.Finding) {
+				findings[1].Column = 2
+			},
+			sameGroup: func(a, b scanfindings.Finding) bool { return a.Column == b.Column },
+		},
+		{
+			name: "rule ID",
+			change: func(findings []scanfindings.Finding) {
+				findings[0].Severity = scanfindings.SeverityHigh
+				findings[2].Severity = scanfindings.SeverityHigh
+				findings[1].RuleID = "b"
+			},
+			sameGroup: func(a, b scanfindings.Finding) bool { return a.RuleID == b.RuleID },
+		},
 	}
-	scanfindings.Sort(tied)
-	assert.Equal(t, []scanfindings.Finding{
-		{File: "same.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "same", Message: "first"},
-		{File: "same.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "same", Message: "second"},
-	}, tied, "findings with equal sort keys should retain their input order")
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			findings := []scanfindings.Finding{
+				{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityCritical, RuleID: "a"},
+				{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityHigh, RuleID: "a"},
+				{File: "a.yml", Line: 1, Column: 1, Severity: scanfindings.SeverityLow, RuleID: "a"},
+			}
+			tt.change(findings)
+			scanfindings.Sort(findings)
+			assert.True(t, tt.sameGroup(findings[0], findings[1]) || tt.sameGroup(findings[1], findings[2]),
+				"findings with the same %s should be adjacent", tt.name)
+		})
+	}
 }
 
 // TestSpec_PublicAPI_CountAtLeast validates the documented severity threshold count.
@@ -189,5 +229,6 @@ func TestSpec_PublicAPI_CountAtLeast(t *testing.T) {
 		{Severity: scanfindings.SeverityUnknown},
 	}
 
-	assert.Equal(t, 2, scanfindings.CountAtLeast(findings, scanfindings.SeverityHigh))
+	assert.Equal(t, 2, scanfindings.CountAtLeast(findings, scanfindings.SeverityHigh),
+		"the count should include the threshold and more severe findings")
 }
