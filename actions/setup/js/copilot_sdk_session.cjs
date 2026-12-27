@@ -278,21 +278,6 @@ async function runCopilotSDKSession({
   const defaultSessionStateBase = path.join(TMP_GH_AW_PATH, "sandbox", "agent", "logs", "copilot-session-state");
   const sessionStateBase = sessionStateBaseDir ?? process.env.GH_AW_SESSION_STATE_BASE_DIR ?? defaultSessionStateBase;
 
-  /** @typedef {NonNullable<NonNullable<import("@microsoft/copilot-sdk").CopilotClientOptions["observability"]>["logLevel"]>} SDKLogLevel */
-  /** @type {ReadonlyArray<SDKLogLevel>} */
-  const VALID_LOG_LEVELS = ["none", "error", "warning", "info", "debug", "all"];
-  const rawLogLevel = process.env.COPILOT_SDK_LOG_LEVEL ?? "";
-  /**
-   * @param {string} value
-   * @returns {value is SDKLogLevel}
-   */
-  const isValidLogLevel = value => {
-    /** @type {readonly string[]} */
-    const validLogLevels = VALID_LOG_LEVELS;
-    return validLogLevels.includes(value);
-  };
-  const logLevel = isValidLogLevel(rawLogLevel) ? rawLogLevel : "warning";
-
   const endpoint = new URL(sdkUri);
   const port = endpoint.port || (endpoint.protocol === "http:" ? "80" : "");
   if (!port || !["http:", "tcp:"].includes(endpoint.protocol)) {
@@ -301,7 +286,6 @@ async function runCopilotSDKSession({
   const client = new CopilotClient({
     mode: "coding-agent",
     runtime: RuntimeConnection.forTcp(endpoint.hostname.replace(/^\[|\]$/g, ""), Number(port), { connectionToken }),
-    observability: { logLevel },
   });
   /** @type {any} */
   let session = null;

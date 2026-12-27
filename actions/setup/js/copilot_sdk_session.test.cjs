@@ -65,6 +65,20 @@ describe("copilot_sdk_session runtime configuration", () => {
     expect(forTcp).toHaveBeenCalledExactlyOnceWith(host, port, { connectionToken: "test-token" });
   });
 
+  it("connects with client options the bundled SDK accepts for an attached runtime", async () => {
+    const result = await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:1",
+      connectionToken: "test-token",
+      prompt: "test",
+      logger: () => {},
+      workingDirectory: base,
+      agentsBaseDir: base,
+      sdkModule: require("@microsoft/copilot-sdk"),
+    });
+    expect(result).toMatchObject({ exitCode: 1, hasOutput: false });
+    expect(result.output).toContain("ECONNREFUSED");
+  });
+
   // Sanitized final message from run 38513316902: the SDK resolved normally,
   // but this runtime-generated message was not an executed task or model answer.
   const filteredMessage = {

@@ -233,7 +233,7 @@ The driver should consume these runtime controls:
 - `COPILOT_SDK_SEND_TIMEOUT_MS`
 - `COPILOT_SDK_LOG_LEVEL`
 
-gh-aw usually injects `COPILOT_SDK_SEND_TIMEOUT_MS` from workflow `timeout-minutes` (via `GH_AW_TIMEOUT_MINUTES`), with safety headroom. Override it in `engine.env` only when you need a custom send timeout. `COPILOT_SDK_LOG_LEVEL` is a host-provided control and should be honored when gh-aw passes it to the driver process.
+gh-aw usually injects `COPILOT_SDK_SEND_TIMEOUT_MS` from workflow `timeout-minutes` (via `GH_AW_TIMEOUT_MINUTES`), with safety headroom. Override it in `engine.env` only when you need a custom send timeout. `COPILOT_SDK_LOG_LEVEL` is a hint for a custom driver's own output; the built-in driver does not use it. Don't pass it to the npm SDK client as `observability.logLevel`: the bundled SDK rejects that option when it attaches to a running CLI, and the driver fails before connecting.
 
 Do not set `COPILOT_CONNECTION_TOKEN` manually. The harness generates it per run and passes the same token to the sidecar and the driver process.
 
