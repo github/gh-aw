@@ -7,20 +7,20 @@
   "repository_files": {
     ".github/aw/safe-outputs-runtime.md": "bf078ec237e67ebf8a0c2dcf7d7cd19c7da4ca4264a13c196c48fd34eefeff4c",
     ".github/workflows/daily-safeoutputs-git-simulator.md": "a178b9372a1e2b1c678bfc9afad925cd9bc36e2b58fe5d10074a253d8f144d39",
-    "actions/setup/js/create_pull_request.cjs": "a4692ddb43b283f10fecd18736556c98eceaf8a2b1da27832ebfa718ccca9f54",
+    "actions/setup/js/create_pull_request.cjs": "3725e3e66e4fcda4598b0234a3fb53c6b7f0868a792265dd7f8348a7eeaad8c5",
     "actions/setup/js/generate_git_bundle.cjs": "f38d8aa508b20e69d16b33905e9dc486b4a567a9394ca9ab4829d58fc07d903e",
-    "actions/setup/js/generate_git_patch.cjs": "84d8a8f33d21916a587fda3ff943f8172b057d3538f2b5a038e161787842b4f3",
+    "actions/setup/js/generate_git_patch.cjs": "1b0ccdd63525179975c6f82d1b14696c722f827fdf5b5afe6fc5af57d4239798",
     "actions/setup/js/push_signed_commits.cjs": "9efb62a440156b657f23b959441128d3a445c169efcff8f675953e46f5108737",
     "actions/setup/js/push_signed_commits.test.cjs": "b007e2dcfcdb10a78333ab70e5534b6482c5b04260b1e2bcaf9d589dd54eb9ca",
     "actions/setup/js/push_to_pull_request_branch.cjs": "7d3df8d5b4e5fbb7f93eef6b10eaa60668c3c44c97756c68730dc56e7fcea1da",
-    "actions/setup/js/safe_outputs_handlers.cjs": "cf12156bdb77647c7149a9b7bfe7e85c556b99a259ac514766da1dc2421d0743",
-    "actions/setup/js/safe_outputs_tools.json": "7b47d2a7fa6a39ba6996a27dfe404c2a4ad1b35a5ccbfe07119dead08377bb5e",
+    "actions/setup/js/safe_outputs_handlers.cjs": "a75f8a460b392842fa74449a9abaf19a50a9a1d570da5e1888f2417c50f3a6de",
+    "actions/setup/js/safe_outputs_tools.json": "49138ad95dd1829924cd87926687dae742b182a808e933a483ec93e6270e2dc0",
     "actions/setup/js/safe_outputs_tools_loader.cjs": "bced04f29ad20fd658ec15b15365e13d4ecd6a9a4fa1323b1e64be54bf10d041",
-    "pkg/workflow/safe_outputs_config_generation.go": "482afb65f251e0a647d1e87d90fb5d97b0d4e2157d17baed556320a19335a2f6",
-    "pkg/workflow/safe_outputs_config_global.go": "a82a96bad64d90f990efdbd78d1d0360bc95f316c6bd1ce90e6524785b7e7d6b",
-    "pkg/workflow/create_pull_request.go": "a16805bd572fec771751134c855f80e41c966d3d6f9f83f930fd4476c20a26ca",
+    "pkg/workflow/safe_outputs_config_generation.go": "137d195b0f46966c2df738237b53ecbc0eb247e61f2a27164bf96245a75e3465",
+    "pkg/workflow/safe_outputs_config_global.go": "bb0e8572c07a9394f4e031a2f08cc099dc74aef24aff8d85a4edec7c0ef99a22",
+    "pkg/workflow/create_pull_request.go": "4dc924c5a40cf9a2f763d74c52d59b90830e8086a247f3f74877ef43e6c7515b",
     "pkg/workflow/safeoutputs/create_pull_request.go": "07fabe540317582d494384dd84d9182f997da5949d36fd7600409ee1c9dc7a7b",
-    "pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go": "b51892fcf733bb04e846adb32ad2f3892f810d53a605cca21559074cd86242b6",
+    "pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go": "e8a318c90624e367b90ce0828bbc3ed5c0ce372bd22139a3704e2de58e37e8ff",
     "pkg/workflow/safeoutputs/templatables.go": "8e413d00bfd3edc1ccbabcc08b1d21174db099b56ec4a48029bfb5f29cbf4a3d"
   },
   "reviewed_note_ids": [
@@ -29,7 +29,8 @@
     "ldg-d89eff10-51e7-4f6b-baa2-d4697492c527",
     "ldg-d6fd9e56-0d01-44c5-9ca8-3d8085f00bab",
     "ldg-24b1946c-a422-4ae8-b660-f8ecb93c8f01",
-    "ldg-d89b0a71-2d6d-4a51-9869-19a6b3bf294f"
+    "ldg-d89b0a71-2d6d-4a51-9869-19a6b3bf294f",
+    "ldg-9673b728-fce4-47e0-a473-06743026c87c"
   ],
   "lesson_count": 10,
   "signals": []
