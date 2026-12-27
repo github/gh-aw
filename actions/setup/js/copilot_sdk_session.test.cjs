@@ -65,7 +65,7 @@ describe("copilot_sdk_session runtime configuration", () => {
     expect(forTcp).toHaveBeenCalledExactlyOnceWith(host, port, { connectionToken: "test-token" });
   });
 
-  it("connects with client options the bundled SDK accepts for an attached runtime", async () => {
+  it("fails on the closed port, not on client options the bundled SDK rejects when attaching", async () => {
     const result = await runWithCopilotSDK({
       sdkUri: "http://127.0.0.1:1",
       connectionToken: "test-token",
