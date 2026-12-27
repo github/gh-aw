@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "matched-target-aic-2027-01-v1",
+  "repository": "github.com/github/gh-aw",
+  "workflow": "agentic-token-optimizer",
+  "start": "2027-01-01",
+  "end": "2027-03-01",
+  "window": {
+    "version": 1,
+    "baseline": "paired_observation",
+    "before_days": 7,
+    "after_days": 7,
+    "outcome_lag_days": 0,
+    "durability_days": 7,
+    "minimum_before_samples": 3,
+    "minimum_after_samples": 3,
+    "overlap": "workflow"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "repository": "github.com/github/gh-aw",
+  "observations": [
+    {
+      "run_id": 101, "phase": "baseline", "eligibility": "eligible",
+      "at": "2001-01-20T12:00:00Z", "observed_at": "2001-01-28T12:00:00Z",
+      "references": ["synthetic:proposal-101/implementation", "synthetic:control/identity-usage-and-object-state"],
+      "context": "synthetic:cleanup/contract1/config1/rates1",
+      "slots": [
+        {"target_run_id": 201, "expected": ["case-A:stale-label-removed"], "observed": ["case-A:stale-label-removed"], "cost": {"coverage": "complete", "requests": ["main", "child"], "charges": [{"id": "main", "aic": 8}, {"id": "child", "aic": 4}]}},
+        {"target_run_id": 202, "expected": ["case-B:wrong-assignee-cleared"], "observed": ["case-B:wrong-assignee-cleared"], "cost": {"coverage": "complete", "requests": ["main"], "charges": [{"id": "main", "aic": 8}]}},
+        {"target_run_id": 203, "expected": ["case-C:stale-label-removed"], "observed": ["case-C:stale-label-removed"], "cost": {"coverage": "complete", "requests": ["main"], "charges": [{"id": "main", "aic": 10}]}}
+      ]
+    },
+    {
+      "run_id": 101, "phase": "outcome", "eligibility": "eligible",
+      "at": "2001-01-27T12:00:00Z", "observed_at": "2001-01-28T12:00:00Z",
+      "references": ["synthetic:proposal-101/implementation", "synthetic:treatment/identity-usage-and-object-state"],
+      "context": "synthetic:cleanup/contract1/config1/rates1",
+      "slots": [
+        {"target_run_id": 204, "expected": ["case-A:stale-label-removed"], "observed": ["case-A:stale-label-removed"], "cost": {"coverage": "complete", "requests": ["main"], "charges": [{"id": "main", "aic": 5}]}},
+        {"target_run_id": 205, "expected": ["case-B:wrong-assignee-cleared"], "observed": ["case-B:wrong-assignee-cleared"], "cost": {"coverage": "complete", "requests": ["main"], "charges": [{"id": "main", "aic": 3}]}},
+        {"target_run_id": 206, "expected": ["case-C:stale-label-removed"], "observed": ["case-C:stale-label-removed"], "cost": {"coverage": "complete", "requests": ["main"], "charges": [{"id": "main", "aic": 14}]}}
+      ]
+    }
+  ]
+}

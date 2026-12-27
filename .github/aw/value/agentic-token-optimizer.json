@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "matched-target-aic-v1",
+  "name": "Median target-run inference cost for verified equivalent work",
+  "unit": "AIC/run",
+  "direction": "lower_is_better",
+  "evaluator": "evidence-number-v1",
+  "config": {
+    "scope": "run",
+    "aggregation": "median",
+    "minimum_samples": 3,
+    "require_population": true
+  }
+}

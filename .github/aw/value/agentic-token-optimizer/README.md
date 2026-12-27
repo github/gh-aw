@@ -1,0 +1,51 @@
+# Token optimizer: inference cost for equivalent target work
+
+**Measured outcome:** baseline median minus outcome median, in **AWF AI credits per target run**. Compare three scheduled target runs on each side of one recommendation's implementation. A positive number means a lower typical cost on that matched workload; zero and negative changes are results, too. This is neither an invoice saving nor a claim about total or future spend. It excludes the optimizer's own cost.
+
+The optimizer publishes an **issue**, not a saving. The owner measures later target behavior. [`evidence-number-v1`](../../../../docs/src/content/docs/reference/value.md) compares supplied numbers, context and population; it cannot verify provenance, Git deployment, invocation coverage or useful work. `prepare.jq` gates independently reviewed receipts before the native comparison. It fetches nothing. Without the receipts, report unavailable rather than running a new benchmark or grader.
+
+## Frozen cohort and comparator (UTC)
+
+1. **Enumerate before joining results.** Include every logical `github.com/github/gh-aw` default-branch run of `.github/workflows/agentic-token-optimizer.lock.yml` created in **[2027-01-08 12:00, 2027-02-01 12:00)**, including failed, skipped and no-op runs. Identity is the canonical run URL plus `/attempts/1`; reruns are not new proposals or substitutes for attempt 1. Retain the independent Actions inventory, attempt IDs, event/collection times and the denominator even when evidence expires.
+2. **Bind one intervention.** Require the native delivered issue URL tied to that attempt, the issue's named in-repo target (exclude the audit/optimizer family), and one default-branch implementation PR expressly linking and implementing the proposal. Verify its actual diff, exact deployment/merge time `M`, parent and resulting source/lock SHAs from Git and GitHub, not issue closure, labels, estimated savings or a title match. All changes from one issue in that deployment are one intervention. `M` must follow delivery and be within 14 days of producer creation. Ambiguous links, multiple deployments/targets or unrelated changes are not separable. A downstream implementation PR is **not** an optimizer-produced PR.
+3. **Fix the six slots before reading cost or outputs.** For that same target path on the default branch take the **last three** scheduled logical runs created in `[M-7d,M)` and the **first three** in `[M,M+7d)`, chronological within each arm (ties: numeric run ID). Include every attempt and child job in each slot. Require the runs to finish in their window on the verified control/treatment configuration respectively. Do not replace a cancellation, skipped trigger, empty slot, failed run or missing artifact with the next successful run. Verify schedule continuity against scheduled opportunities; suppressed opportunities, fewer than three runs or unknown inventory block comparison.
+4. **Hold other causes fixed.** Verify the control configuration over the full prior week and the implementation intact for the following week. Check the target diff, imports/locks, routing/engine/model/effort and pricing, trigger/cadence, permissions, budgets, infrastructure, cache policy, workload inputs and external state. Only the implementation itself may differ; record intentional differences in the intervention manifest. Unrelated drift, overlapping target interventions, rollbacks, load shifts or cost moved to unmetered jobs block the pair. Do not reuse target run IDs; mark *all* affected subjects unavailable on overlap, not just the second. These observational windows cannot rule out unobserved confounding.
+
+The report starts January 1 to cover baselines and closes **March 1, 2027 at noon** to allow follow-up. Baseline/outcome `at` are the respective window closes (`M`, `M+7d`); `observed_at` is the actual receipt collection time, at or after all its checks. Use whole-second UTC `...Z` timestamps. Verify the quality witness 24 hours after each target run finishes; wait until both weeks and that follow-up are complete. The CLI's typed window metadata is **not** proof of sampling or durability. Archive as of cutoff, even for incomplete subjects. Later observations are labeled late and never fill or overwrite the frozen report. Historical cases are retrospective, not members of this cohort.
+
+## Evidence to retain
+
+An owner reviewer independent of the optimizer and target agents supplies a local receipt file shaped like [`fixtures.json`](fixtures.json). `run_id` is always the **producer**; `slots[].target_run_id` is always the **consumer**. Each arm's `references` must locate immutable evidence (artifact/object identifier, content digest, producer/version and acquisition time) for:
+
+| Gate | Required witness |
+| --- | --- |
+| Identity and comparability | The cohort/slot inventory including attempts, issue and implementation chain, target tracker/path, Git SHAs, configuration diff and effective run inputs. `context` is the digest of the common comparison manifest (target, intervention identity, unchanged settings, cost basis, oracle version). Do not hash the two arm-specific run IDs or revisions into different contexts. |
+| Complete cost | An authoritative closed request inventory, **independent of the priced rows**, for all inference in the logical target run: all attempts, retries, routing, main and delegated agents, separate inference jobs and externally offloaded work. Reconcile every request exactly once with a retained metering record, including model/provider, usage classes, catalog/overrides digest and unrounded per-request AIC on the same [AWF pricing basis](../../../../docs/src/content/docs/specs/ai-credits-specification.md). Verify totals against the original records. `cost.requests` are attempt/job-qualified request IDs; `charges` contain the corresponding `id` and `aic`. `coverage: complete` attests the inventory is exhaustive, not merely that every *visible* call was priced. Missing traffic, prices, identity, partial exports or undocumented estimates cannot be valued. A closed empty inventory or explicit measured zero is valid; a missing AIC field is not. Do not substitute token counts, forecast AIC, guardrail allowances or Copilot nano-AIU. |
+| Equivalent useful work | Use the target's independent owner acceptance contract already in force at design freeze. Before inspecting target results/cost, apply it to immutable inputs to enumerate **all** required work/effects and constraints per slot. A work ID binds the normalized input/pre-state, task and expected semantic result, not a run-specific output URL or just a category. Retain the slot-to-object mapping and input digests. Normalize only transparent run-local IDs; if equivalent workload cannot be established, stop. `expected` must be nonempty. `observed` is the independently verified set of actual effects, including unexpected/harmful ones; retain object-state transitions, test/oracle results and evidence for their completeness and durability. Include forbidden-effect violations as unexpected IDs; no authoritative check means unknown, not `[]`. For example, fixing the wrong label on the same number of objects is a failure. Mere job success, comment/PR counts, an agent grade or its own assertion is insufficient. |
+
+Set `eligibility: "eligible"` only after verifying the external gates. Otherwise supply a specific reason, references and identity, without fabricated slots. A documented no-op (no proposal), no implementation by deadline, unsupported quality oracle and unknown delivery are **distinct reasons**, not numerical zero. For a producer without an implementation, emit one unavailable outcome at the decision/deadline, not a fictitious baseline. For a known pair, preserve both rows even if one is partial. Reconcile subjects to the full inventory: native observation coverage counts only *supplied* rows.
+
+The adapter requires three complete, fully priced slots and exact `expected == observed` sets per slot before emitting values. A genuine verified no-action decision can satisfy a **specific input obligation**; a target doing nothing with no evidence of required work cannot qualify. The native evaluator then requires the same ordered slots' work populations and identical context across arms. It compares **medians**, not the median of matched differences. Keep failed quality gates and raw costs visible in the independent receipts; do not publish their cheaper costs as savings.
+
+Report signed measured changes **by subject**, together with the all-producer denominator, paired/eligible count, quality failures, no-ops, nonimplementations and missing/incomparable counts. Do not sum medians, annualize, or average only positive subjects. A typical run can get cheaper while an individual run gets more expensive. No statistical significance or fleet-wide saving is implied. Typed changes are descriptive; native `attributed_value` remains **null**, not zero, including on a positive pair. Delivery, adoption and recorded producer grades stay in their native sections.
+
+## Reproduce
+
+From the repository root, with `jq` and the installed `gh aw` CLI:
+
+```bash
+bash .github/aw/value/agentic-token-optimizer/verify.sh
+```
+
+The fixtures are fictional. Verification uses an empty logs directory and translates **only the recipe years** to a past synthetic calendar because the CLI rejects future cutoffs. It does not fetch, dispatch or score real runs.
+
+After the prospective cutoff, in a separate evaluation context at the frozen commit, set `RECEIPTS` to the independently reviewed JSON and `NATIVE_LOGS` to the retained native logs directory:
+
+```bash
+dir=.github/aw/value/agentic-token-optimizer
+jq -e --slurpfile recipe "$dir/recipe.json" -f "$dir/prepare.jq" "$RECEIPTS" > evidence.json &&
+  gh aw value agentic-token-optimizer --repo github/gh-aw --recipe "$dir/recipe.json" \
+    --logs-dir "$NATIVE_LOGS" --evidence evidence.json --json > report.json
+```
+
+Retain the design SHA, CLI version, receipt/inventory digests, source artifacts, evidence bundle, native logs and complete report. If the independent evidence does not exist, publish the coverage gap. Do not backdate new rules or equate an unavailable subtotal with absence of value.
