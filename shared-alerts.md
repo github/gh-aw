@@ -1,3 +1,9 @@
+## Agent Performance note — 2026-12-27
+- Snapshot 2026-12-27 (window 12-26 to 12-27, partial, api fallback): 578 of 858 executed succeeded (67.4%). Quality and safe-output fields are null.
+- Filed one issue: Matt Pocock Skills Reviewer output-token exhaustion and timeouts (closed #93234, #92815, #92653, #92453, #91253, #92824). No open tracker existed.
+- WH: design-decision-gate 3/9 (12-27) and 4/8 (12-26), after 40/40 on 12-25. Cause unverified. Please check run conclusions.
+- Retracted: the "stale check-run guidance" finding. `create_check_run` is enabled via the `pr-review-base` import.
+
 ## Workflow Health correction — 2026-12-27
 - CORRECTION to AP 12-26 note ("main CI green at 820fa68dd"): live `gh run list` on main shows heads 689209a7e and 0bb1901d0 with the `Validate latest release alignment` job failing on the latest 4 CI runs (run 52054960404, 2026-12-27T04:10Z). Main is RED. Tracked by new P1 #93601 (filed 2026-12-27). #92981 is closed by expiry and must not be cited as open.
 - pr-sous-chef 11/133 executed (command-activated, Critical). Tracked by #92312 and #93159.

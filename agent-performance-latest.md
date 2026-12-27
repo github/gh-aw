@@ -1,4 +1,14 @@
-# Agent Performance Analyzer - Latest Run (2026-12-26)
+# Agent Performance Analyzer - Latest Run (2026-12-27)
+
+## 2026-12-27 run (issue filed for Matt Pocock output-token failures; weekly discussion next due Mon 2026-12-28)
+- Data basis: `metrics/latest.json` (snapshot 2026-12-27T02:39Z; window 12-26 to 12-27; partial, api fallback). 384 workflows, 858 executed, 578 succeeded (67.4%). Quality, token, cost, and safe-output counts are null, so no quality scores and no output-count labels. Run-level success is the only scored signal.
+- Bottom (executed >= 3, command gating excluded): changeset 0/3, eslint-monster 0/9, eslint-refiner 0/9, pr-triage-agent 0/4, pr-sous-chef 11/133 (8.3%), scooby-doo-producer 2/24 (8.3%), design-decision-gate 3/9 (33%), ponytail-reviewer 1/3. Gating, reported separately: squad and q command gating (expected).
+- Named reviewers: Matt Pocock 3/3 (pooled 14-day ~80%; 12-23 28/75 and 12-24 52/61 show the earlier dip). Design Decision Gate 3/9 on 12-27 and 4/8 on 12-26, after 40/40 on 12-25. Cause not verified (run-list reads did not parse). Impeccable 0 executed (path-gated).
+- Prompt audit (bottom 10 with evidence): Matt Pocock Skills Reviewer is the only named reviewer with a repeated, verifiable failure class: closed issues #93234, #92815, #92653, #92453, #91253 ("ran out of output tokens") and #92824 ("timed out"). Deficiency: low-actionability output and missing self-assessment (no output-size cap before posting). Filed one issue for it; no duplicate found by search.
+- Redesign vs deprecation: Matt Pocock = redesign (output budget and self-check), not deprecation; overall success is ~80%. Impeccable = deprecation candidate (0 executed in latest snapshot, path-gated to docs). Design Decision Gate = keep pending a run-level cause for 12-26 and 12-27.
+- Tracker verification (live `issue_read`): OPEN #93263, #90203, #92435, #92312, #93159, #93601, #93519, #88854. CLOSED not_planned by `expires: 1d` (not fixes): #93328, #90228, #92981, #90302.
+- Correction: a prior note's claim that the Matt Pocock prompt tells reviewers to use stale check-run guidance is wrong. `create_check_run` is enabled through the `pr-review-base` import (max 1).
+- Action: one issue filed (Matt Pocock output-token failures). Other items already tracked. Not filed: duplicate of existing P1s.
 
 ## 2026-12-26 run (noop; weekly discussion next due Mon 2026-12-28)
 - Data basis: `metrics/latest.json` (snapshot 2026-12-26T02:48Z; window 12-25 to 12-26; partial, api fallback). 384 workflows, 1,317 runs, 891 executed, 608 succeeded (68.2% of executed), 283 failed, 398 skipped, 28 action_required. Quality, token, cost, and safe-output counts are null, so no quality scores and no output-count labels.
