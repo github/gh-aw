@@ -67,82 +67,9 @@ func getLatestActionReleaseWithDeps(ctx context.Context, deps actionUpdateDeps, 
 		return latestRelease, latestSHA, nil
 	}
 
-	// Parse current version
-	currentVer := parseVersion(currentVersion)
-
-	// Find all valid stable semantic version releases (skip prereleases such as v1.0.0-beta.1).
-	// Per semver rules, v1.1.0-beta.1 > v1.0.0, so without this filter a prerelease of a
-	// higher base version could be incorrectly selected as the upgrade target.
-	type releaseWithVersion struct {
-		tag     string
-		version *semverutil.SemanticVersion
-	}
-	var validReleases []releaseWithVersion
-	for _, release := range releases {
-		releaseVer := parseVersion(release)
-		if releaseVer != nil && releaseVer.Pre == "" {
-			validReleases = append(validReleases, releaseWithVersion{
-				tag:     release,
-				version: releaseVer,
-			})
-		}
-	}
-
-	if len(validReleases) == 0 {
-		return "", "", errors.New("no valid semantic version releases found")
-	}
-
-	// Sort releases by semver in descending order (highest first)
-	slices.SortFunc(validReleases, func(a, b releaseWithVersion) int {
-		switch {
-		case a.version.IsNewer(b.version):
-			return -1
-		case b.version.IsNewer(a.version):
-			return 1
-		default:
-			return 0
-		}
-	})
-
-	// If current version is not valid, return the highest semver release
-	if currentVer == nil {
-		latestRelease := validReleases[0].tag
-		sha, err := deps.getActionSHAForTag(ctx, baseRepo, latestRelease)
-		if err != nil {
-			return "", "", fmt.Errorf("failed to get SHA for %s: %w", latestRelease, err)
-		}
-		return latestRelease, sha, nil
-	}
-
-	// Find the highest compatible release (respecting major version if !allowMajor)
-	var latestCompatible string
-	var latestCompatibleVersion *semverutil.SemanticVersion
-
-	for _, rel := range validReleases {
-		// Check if compatible based on major version
-		if !allowMajor && rel.version.Major != currentVer.Major {
-			continue
-		}
-
-		// Since releases are sorted by semver descending, first match is highest
-		if latestCompatibleVersion == nil || rel.version.IsNewer(latestCompatibleVersion) {
-			latestCompatible = rel.tag
-			latestCompatibleVersion = rel.version
-		} else if !rel.version.IsNewer(latestCompatibleVersion) &&
-			rel.version.Major == latestCompatibleVersion.Major &&
-			rel.version.Minor == latestCompatibleVersion.Minor &&
-			rel.version.Patch == latestCompatibleVersion.Patch {
-			// If versions are equal, prefer the less precise one (e.g., "v8" over "v8.0.0")
-			// This follows GitHub Actions convention of using major version tags
-			if !rel.version.IsPreciseVersion() && latestCompatibleVersion.IsPreciseVersion() {
-				latestCompatible = rel.tag
-				latestCompatibleVersion = rel.version
-			}
-		}
-	}
-
-	if latestCompatible == "" {
-		return "", "", errors.New("no compatible release found")
+	latestCompatible, _, err := selectLatestCompatibleRelease(releases, currentVersion, allowMajor)
+	if err != nil {
+		return "", "", err
 	}
 
 	// Get the SHA for the latest compatible release
@@ -181,14 +108,40 @@ func getLatestActionReleaseViaGit(ctx context.Context, repo, currentVersion stri
 		return "", "", errors.New("no releases found")
 	}
 
-	// Parse current version
+	latestCompatible, currentValid, err := selectLatestCompatibleRelease(releases, currentVersion, allowMajor)
+	if err != nil {
+		return "", "", err
+	}
+
+	// If current version is not valid, the highest semver release was selected
+	if !currentValid {
+		if verbose {
+			fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(fmt.Sprintf("Current version is not valid, using highest semver release: %s (via git)", latestCompatible)))
+		}
+		return latestCompatible, tagToSHA[latestCompatible], nil
+	}
+
+	sha := tagToSHA[latestCompatible]
+	if verbose {
+		fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(fmt.Sprintf("Latest compatible release: %s (via git)", latestCompatible)))
+	}
+
+	return latestCompatible, sha, nil
+}
+
+// selectLatestCompatibleRelease picks the best upgrade target from a list of release tags.
+//
+// Only stable semantic version tags are considered (prereleases such as v1.0.0-beta.1 are
+// skipped; per semver rules v1.1.0-beta.1 > v1.0.0, so without this filter a prerelease of a
+// higher base version could be incorrectly selected as the upgrade target).
+//
+// If currentVersion is not a valid semantic version, the highest stable release is returned
+// and currentValid is false. Otherwise the highest release is returned, restricted to the
+// current major version unless allowMajor is set. When two tags have equal versions, the less
+// precise one is preferred (e.g. "v8" over "v8.0.0") following GitHub Actions convention.
+func selectLatestCompatibleRelease(releases []string, currentVersion string, allowMajor bool) (tag string, currentValid bool, err error) {
 	currentVer := parseVersion(currentVersion)
 
-	// Find all valid stable semantic version releases (skip prereleases such as v1.0.0-beta.1).
-	// Per semver rules, v1.1.0-beta.1 > v1.0.0, so without this filter a prerelease of a
-	// higher base version could be incorrectly selected as the upgrade target.
-	// git ls-remote --tags returns every tag, so the prerelease check is especially important
-	// for this fallback path.
 	type releaseWithVersion struct {
 		tag     string
 		version *semverutil.SemanticVersion
@@ -205,7 +158,7 @@ func getLatestActionReleaseViaGit(ctx context.Context, repo, currentVersion stri
 	}
 
 	if len(validReleases) == 0 {
-		return "", "", errors.New("no valid semantic version releases found")
+		return "", currentVer != nil, errors.New("no valid semantic version releases found")
 	}
 
 	// Sort releases by semver in descending order (highest first)
@@ -222,12 +175,7 @@ func getLatestActionReleaseViaGit(ctx context.Context, repo, currentVersion stri
 
 	// If current version is not valid, return the highest semver release
 	if currentVer == nil {
-		latestRelease := validReleases[0].tag
-		sha := tagToSHA[latestRelease]
-		if verbose {
-			fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(fmt.Sprintf("Current version is not valid, using highest semver release: %s (via git)", latestRelease)))
-		}
-		return latestRelease, sha, nil
+		return validReleases[0].tag, false, nil
 	}
 
 	// Find the highest compatible release (respecting major version if !allowMajor)
@@ -249,7 +197,6 @@ func getLatestActionReleaseViaGit(ctx context.Context, repo, currentVersion stri
 			rel.version.Minor == latestCompatibleVersion.Minor &&
 			rel.version.Patch == latestCompatibleVersion.Patch {
 			// If versions are equal, prefer the less precise one (e.g., "v8" over "v8.0.0")
-			// This follows GitHub Actions convention of using major version tags
 			if !rel.version.IsPreciseVersion() && latestCompatibleVersion.IsPreciseVersion() {
 				latestCompatible = rel.tag
 				latestCompatibleVersion = rel.version
@@ -258,15 +205,10 @@ func getLatestActionReleaseViaGit(ctx context.Context, repo, currentVersion stri
 	}
 
 	if latestCompatible == "" {
-		return "", "", errors.New("no compatible release found")
+		return "", true, errors.New("no compatible release found")
 	}
 
-	sha := tagToSHA[latestCompatible]
-	if verbose {
-		fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(fmt.Sprintf("Latest compatible release: %s (via git)", latestCompatible)))
-	}
-
-	return latestCompatible, sha, nil
+	return latestCompatible, true, nil
 }
 
 // parseActionTagRefs parses git ls-remote --tags output, preferring peeled commit

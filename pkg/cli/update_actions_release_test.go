@@ -325,3 +325,40 @@ func TestFindCooledDownActionVersion_SHAErrorFallsToNext(t *testing.T) {
 		t.Errorf("sha = %q, want %q", sha, "sha321_12345678901234567890123456789012")
 	}
 }
+
+func TestSelectLatestCompatibleRelease(t *testing.T) {
+	tests := []struct {
+		name           string
+		releases       []string
+		current        string
+		allowMajor     bool
+		wantTag        string
+		wantValid      bool
+		wantErrContain string
+	}{
+		{"same major, skips prerelease", []string{"v1.0.0", "v1.1.0-beta.1", "v1.2.0", "v2.0.0"}, "v1.0.0", false, "v1.2.0", true, ""},
+		{"allow major", []string{"v1.0.0", "v2.0.0"}, "v1.0.0", true, "v2.0.0", true, ""},
+		{"prefers less precise tag", []string{"v8.0.0", "v8"}, "v7", true, "v8", true, ""},
+		{"invalid current uses highest", []string{"v1.0.0", "v3.0.0"}, "main", false, "v3.0.0", false, ""},
+		{"no valid releases", []string{"nightly", "v1.0.0-rc.1"}, "v1.0.0", false, "", true, "no valid semantic version releases found"},
+		{"no compatible release", []string{"v2.0.0"}, "v1.0.0", false, "", true, "no compatible release found"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tag, valid, err := selectLatestCompatibleRelease(tt.releases, tt.current, tt.allowMajor)
+			if tt.wantErrContain != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErrContain) {
+					t.Fatalf("expected error containing %q, got %v", tt.wantErrContain, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tag != tt.wantTag || valid != tt.wantValid {
+				t.Errorf("got (%q, %v), want (%q, %v)", tag, valid, tt.wantTag, tt.wantValid)
+			}
+		})
+	}
+}
