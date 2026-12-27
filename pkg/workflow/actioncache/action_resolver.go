@@ -363,7 +363,7 @@ func resolveFromGitHub(ctx context.Context, repo, version string) (string, error
 		sha, fallbackErr := resolveRefViaCommitsEndpoint(ctx, baseRepo, repo, version)
 		if tagErr != nil && fallbackErr != nil {
 			// Wrapping both errors would split one located JSON diagnostic into two.
-			return "", fmt.Errorf("%s (tag lookup: %w)", fallbackErr.Error(), tagErr)
+			return "", fmt.Errorf("%s (tag lookup: %w)", fallbackErr, tagErr)
 		}
 		return sha, fallbackErr
 	}

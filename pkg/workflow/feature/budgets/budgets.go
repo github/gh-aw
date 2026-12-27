@@ -147,7 +147,7 @@ type DecodeError struct {
 }
 
 func (e *DecodeError) Error() string {
-	return fmt.Sprintf("%s: %s", e.Field, e.Cause.Error())
+	return fmt.Sprintf("%s: %s", e.Field, e.Cause)
 }
 
 func (e *DecodeError) Unwrap() error {
