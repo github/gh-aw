@@ -5,6 +5,8 @@ package console
 import (
 	"os"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestIsAccessibleMode(t *testing.T) {
@@ -42,44 +44,17 @@ func TestIsAccessibleMode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Save original environment
-			origAccessible := os.Getenv("ACCESSIBLE")
-			origTerm := os.Getenv("TERM")
-			origNoColor := os.Getenv("NO_COLOR")
-
-			// Clean up after test
-			defer func() {
-				if origAccessible != "" {
-					os.Setenv("ACCESSIBLE", origAccessible)
-				} else {
-					os.Unsetenv("ACCESSIBLE")
-				}
-				if origTerm != "" {
-					os.Setenv("TERM", origTerm)
-				} else {
-					os.Unsetenv("TERM")
-				}
-				if origNoColor != "" {
-					os.Setenv("NO_COLOR", origNoColor)
-				} else {
-					os.Unsetenv("NO_COLOR")
-				}
-			}()
-
-			// Clear all relevant env vars first
+			// t.Setenv restores the original value on cleanup; clearing via
+			// Unsetenv after it ensures the variable is absent for the test.
 			for _, key := range []string{"ACCESSIBLE", "TERM", "NO_COLOR"} {
+				t.Setenv(key, "")
 				os.Unsetenv(key)
 			}
-
-			// Set test env vars
 			for key, value := range tt.envVars {
-				os.Setenv(key, value)
+				t.Setenv(key, value)
 			}
 
-			result := IsAccessibleMode()
-			if result != tt.expected {
-				t.Errorf("IsAccessibleMode() = %v, want %v", result, tt.expected)
-			}
+			assert.Equal(t, tt.expected, IsAccessibleMode())
 		})
 	}
 }
