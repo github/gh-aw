@@ -227,5 +227,23 @@ merged rollout SHOULD be a no-op. For 100 identical targets the expected PR
 counts are 100 initial, zero for each compatible central or comment change,
 one for one target selection change, and 100 for a shared breaking change.
 
+## 6. Conformance index for sections 3 and 4
+
+This index maps the metadata/signature and compatibility/gate requirements to
+the focused evidence in
+[`split_contract_test.go`](../pkg/workflow/split_contract_test.go) and
+[`caller-v1.golden`](../pkg/workflow/testdata/split/caller-v1.golden).
+“Gap” means these artifacts do not directly establish the full requirement;
+the listed test or fixture should not be read as evidence for that behavior.
+
+| Requirement | Test or fixture evidence | Gap |
+| --- | --- | --- |
+| §3: Both files have the v4 metadata header and compiler version; caller and callee carry the required role-specific split metadata. | `TestSplitGolden` compares generated caller output with the fixture; its header contains caller metadata and the caller body includes the reusable-workflow call and forwarded inputs. | The supplied golden is caller-only. Callee metadata, general metadata validation, and all required field/type combinations are not independently covered here. |
+| §3: The signature is SHA-256 over the closed canonical record with the specified JSON encoding, ordering, scalar types, and empty-value rules. | `TestSplitGolden` compares generated output to the fixed signature in the golden and rejects changed signed permissions. | No separate assertions cover every serialization rule, including key/list sorting, escaping, scalar edge cases, empty maps/lists, absent defaults, input/secret record projection, shared events, or dispatch keys. |
+| §3: Descriptive and non-contract values MUST NOT affect the digest. | The golden contains a fixed caller signature. | No invariance tests establish that comments, descriptions, prompts, versions, timestamps, internal jobs, pins, schedules, filters, and references are excluded except where they change the contract. |
+| §4: Format and signature compatibility is exact; incompatible semantics require a format change, while compiler-version-only changes remain compatible. | `TestSplitSemanticComparison` checks format/signature changes; `TestSplitGolden` compares callers generated with different compiler versions. | The tests do not establish that future compatibility exceptions require a specification revision and conformance tests. |
+| §4: The activation gate is grant-free, validates identifiers and allowed events, fails closed, gates every job, emits the required mismatch diagnostic, rejects malformed values, and does not treat public identifiers as authentication. Deployment verifies the gate and execution controls. | `TestSplitGolden` checks the generated caller and rejects changes to selected gate dependencies, comparisons, failure exit, permissions, and execution controls. | The caller fixture does not establish every callee gate property. Direct cases for event allowlisting, malformed/empty delivery, all-job dependencies including `always()`, diagnostic contents, non-authentication, and deployment verification are not present in these artifacts. |
+| §4: Run/session provenance uses execution evidence, does not reconstruct historical values from mutable refs, and does not trust agent-written `aw_info.json`. | None in the listed test or fixture. | The full provenance and audit requirements remain untested by these artifacts. |
+
 See [reusing workflows](https://docs.github.com/actions/how-tos/reuse-automations/reuse-workflows)
 and [reusable workflow limits and access](https://docs.github.com/actions/reference/workflows-and-actions/reusing-workflow-configurations).

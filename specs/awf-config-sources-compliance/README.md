@@ -76,7 +76,7 @@ go test -v -run "TestDriftRecord|TestAWFConfigSafeguard|TestFormalConformanceReg
 
 ## Adding New Conformance Tests
 
-1. Assign a new `T-DR-xxx` identifier (increment from the last used ID).
+1. Assign a new `T-DR-xxx` identifier (increment from the last used ID); skip the separate `T-DR-SAFE-###` namespace for unavailable-source safeguards.
 2. Add a row to the table above with the test ID, requirement reference (§ number), and description.
 3. Implement the test in the conformance test file listed above.
 4. Cross-reference the new test ID from the relevant subsection of `specs/awf-config-sources-spec.md`.

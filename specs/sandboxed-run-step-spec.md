@@ -392,14 +392,15 @@ The only permitted flow from the sandbox to the host is through live shares (das
 
 ### 12.5 Residual Risks
 
-These risks are accepted. Documentation MUST describe them.
+These risks are documented; R1 to R5 are accepted, while R6 remains open.
+Documentation MUST describe them.
 
 - **R1, workspace and `/tmp/gh-aw` live shares.** A sandboxed step can write the workspace, including `.git/config` and `.git/hooks`, and `/tmp/gh-aw`. Later host steps consume both. A sandboxed step therefore has at most agent-equivalent authority over these paths. It does not have authority over the AWF install or the agent's host launch. Authors MUST treat outputs of sandboxed steps as untrusted, exactly like agent outputs.
 - **R2, author read-write mounts.** `sandbox.mounts` entries with `:rw` extend R1 to those paths.
 - **R3, IPC through live shares.** [AWF-SECURITY] states that the IPC boundary is not a guarantee against pathname sockets or FIFOs in shared directories. Host services MUST NOT expose IPC endpoints in the workspace, `/tmp/gh-aw` or mounted paths.
 - **R4, allowlisted exfiltration.** Data, including secrets the author forwards, can leave through any allowlisted domain.
 - **R5, runtime coverage.** Home isolation depends on Compose `--home` (SRS-066).
-- **R6, Docker socket exposure.** User mounts are currently rejected, but AWF's implicit mounts have not been proven free of Docker socket exposure or aliases. Do not rely on this sandbox as an isolation boundary or use it with untrusted code until this is resolved.
+- **R6, Docker socket exposure (open; reviewed 2026-12-27; owner: AWF sandbox maintainers).** User mounts are currently rejected, but AWF's implicit mounts have not been proven free of Docker socket exposure or aliases. Do not rely on this sandbox as an isolation boundary or use it with untrusted code until this is resolved.
 
 ---
 

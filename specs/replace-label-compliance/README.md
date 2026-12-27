@@ -204,7 +204,7 @@ accepted gap below has a rationale.
 
 | Requirement | Test ID(s) or documented gap | Implementation evidence |
 |---|---|---|
-| §5 ordered processing pipeline | **Partial:** handler test verifies read → read → write order and one gate-skip cutoff; schema, count, target, label, staged, computation, and mutation-failure cutoffs remain untested. | “executes the label pipeline in order and stops before writes on a gate skip” does not establish early-stop behavior for all eight stages. **Owner:** replace-label maintainers. **Close when:** handler tests cover each stage's early-stop/no-write behavior and show requested deltas are based on the immediate pre-write REST reread. |
+| §5 ordered processing pipeline | `replace_label.test.cjs` covers representative cutoffs at all eight stages: missing required fields, count limit, unresolved target, invalid labels, gate skip, staged mode, repository-label lookup failure, and a terminal mutation failure. | The tests assert no write for pre-mutation cutoffs and one failed mutation attempt for the terminal 404. `T-RL-045` separately verifies that the immediate pre-write REST reread determines the requested delta. |
 | RL-008 | T-RL-001–006 | `TestFormalSchemaRequiredFields` |
 | RL-009 | T-RL-009 | `TestFormalReplaceLabelRL009_CommonValidationConfig` checks that the shared validation-config generator emits the configured `replace_label` entry and field rules. |
 | RL-010 | T-RL-010–011 | `TestFormalCountGate` |
