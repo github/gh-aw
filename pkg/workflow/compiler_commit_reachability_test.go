@@ -43,7 +43,7 @@ func TestCompilerStartBatch(t *testing.T) {
 	compiler := NewCompiler()
 	cache := compiler.GetSharedActionCache()
 	resolver := compiler.GetSharedActionResolver()
-	compiler.GetSharedActionPinWarnings()["session-warning"] = true
+	compiler.GetSharedActionPinWarnings()["session-warning"] = struct{}{}
 	api := &impostorAPI{}
 	resolver.SetReachabilityForTesting(api.call)
 	lookups := 0
@@ -56,7 +56,7 @@ func TestCompilerStartBatch(t *testing.T) {
 		recordLowSeverityWarning(&compiler.standaloneSteps().settings.report, "test.md", "warning")
 		compiler.StartBatch()
 		require.Zero(t, compiler.BatchReport().WarningCount)
-		require.True(t, compiler.GetSharedActionPinWarnings()["session-warning"])
+		require.Contains(t, compiler.GetSharedActionPinWarnings(), "session-warning")
 		require.Same(t, cache, compiler.GetSharedActionCache())
 		require.Same(t, resolver, compiler.GetSharedActionResolver())
 		for range 2 {

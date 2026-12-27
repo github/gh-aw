@@ -181,15 +181,16 @@ func (ft *FileTracker) StageAllFiles(verbose bool) error {
 		if err != nil {
 			return fmt.Errorf("failed to inspect deleted files in git index: %w", err)
 		}
-		tracked := make(map[string]bool)
+		tracked := make(map[string]struct{})
 		for path := range strings.SplitSeq(string(output), "\x00") {
 			if path != "" {
-				tracked[filepath.Join(ft.gitRoot, filepath.FromSlash(path))] = true
+				tracked[filepath.Join(ft.gitRoot, filepath.FromSlash(path))] = struct{}{}
 			}
 		}
 		files := make([]string, 0, len(allFiles))
 		for _, path := range allFiles {
-			if ft.deletedFiles[path] && !tracked[path] {
+			_, isTracked := tracked[path]
+			if ft.deletedFiles[path] && !isTracked {
 				if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 					continue
 				} else if err != nil {

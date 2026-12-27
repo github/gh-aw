@@ -152,7 +152,7 @@ func nativeFirewallInventoryIssue(rows, manifests []nativeFirewallEvent, paths [
 		if !ok {
 			return "Missing collector source inventory."
 		}
-		declared := make(map[string]bool, len(paths))
+		declared := make(map[string]struct{}, len(paths))
 		for _, raw := range sources {
 			source, _ := raw.(map[string]any)
 			if !nativeFirewallSource(source, paths) {
@@ -160,16 +160,17 @@ func nativeFirewallInventoryIssue(rows, manifests []nativeFirewallEvent, paths [
 			}
 			path, count := nativeString(source["path"]), nativeReceiptCount(source["events"])
 			indexed := actual[path]
-			if declared[path] || int64(len(indexed)) != count {
+			_, alreadyDeclared := declared[path]
+			if alreadyDeclared || int64(len(indexed)) != count {
 				return "Recorded rows disagree with the collector source inventory."
 			}
 			if len(indexed) > 0 && maxIndex[path] >= count {
 				return "Source coordinate exceeds the collector inventory."
 			}
-			declared[path] = true
+			declared[path] = struct{}{}
 		}
 		for path := range actual {
-			if !declared[path] {
+			if _, exists := declared[path]; !exists {
 				return "Recorded source is absent from the collector inventory."
 			}
 		}

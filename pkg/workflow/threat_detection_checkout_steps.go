@@ -40,11 +40,11 @@ func prepareDetectionCheckoutStepSections(data *WorkflowData) detectionCheckoutS
 	if !needsDetectionCheckoutState(data.SafeOutputs) {
 		return result
 	}
-	used := map[string]bool{}
+	used := map[string]struct{}{}
 	for _, section := range []stepList{result.preSteps, result.customSteps, result.preAgentSteps, postSteps} {
 		for _, step := range section {
 			if id, ok := step["id"].(string); ok {
-				used[id] = true
+				used[id] = struct{}{}
 			}
 		}
 	}
@@ -56,9 +56,9 @@ func prepareDetectionCheckoutStepSections(data *WorkflowData) detectionCheckoutS
 			}
 			for index := 0; ; index++ {
 				id := fmt.Sprintf("gh-aw-captured-checkout-%d", index)
-				if !used[id] {
+				if _, exists := used[id]; !exists {
 					steps[i] = maps.Clone(step)
-					steps[i]["id"], used[id] = id, true
+					steps[i]["id"], used[id] = id, struct{}{}
 					break
 				}
 			}

@@ -74,7 +74,7 @@ func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) 
 		}
 	}
 	plans := make([]*splitDeployment, 0, len(specs))
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 	defaultRef, _ := cmd.Flags().GetString("split-ref")
 	if cmd.Flags().Changed("split-ref") && defaultRef == "" {
 		return nil, errors.New("--split-ref requires a branch, tag, or SHA")
@@ -95,10 +95,10 @@ func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) 
 			return nil, err
 		}
 		key := strings.ToLower(d.path)
-		if seen[key] {
+		if _, exists := seen[key]; exists {
 			return nil, fmt.Errorf("multiple split workflows target the same caller path %s", d.path)
 		}
-		seen[key] = true
+		seen[key] = struct{}{}
 		plans = append(plans, d)
 	}
 	for _, d := range plans {
@@ -142,7 +142,7 @@ func validateStaticSplitDeployOptions(cmd *cobra.Command, specs []string) error 
 	if cmd.Flags().Changed("split-ref") && defaultRef == "" {
 		return errors.New("--split-ref requires a branch, tag, or SHA")
 	}
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 	for _, spec := range specs {
 		source, ref, hasRef := strings.Cut(spec, "@")
 		repo, file, ok := strings.Cut(source, "/.github/workflows/")
@@ -154,10 +154,10 @@ func validateStaticSplitDeployOptions(cmd *cobra.Command, specs []string) error 
 			return errors.New("split workflow source must be owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
 		}
 		key := strings.ToLower(repo + "/.github/workflows/" + name + ".md")
-		if seen[key] {
+		if _, exists := seen[key]; exists {
 			return fmt.Errorf("multiple split workflows target the same caller path %s", key)
 		}
-		seen[key] = true
+		seen[key] = struct{}{}
 	}
 	return nil
 }

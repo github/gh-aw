@@ -1194,7 +1194,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 			// Verify the cache was populated
 			cacheKey := tt.repo + "@" + tt.version
-			if !c.settings.GetSharedActionPinWarnings()[cacheKey] {
+			if _, exists := c.settings.GetSharedActionPinWarnings()[cacheKey]; !exists {
 				t.Errorf("Expected cache to be populated for %s, but it wasn't", cacheKey)
 			}
 		})
@@ -1236,10 +1236,10 @@ func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	}
 
 	// Verify both cache keys are populated
-	if !c.settings.GetSharedActionPinWarnings()["unknown/action@v1.0.0"] {
+	if _, exists := c.settings.GetSharedActionPinWarnings()["unknown/action@v1.0.0"]; !exists {
 		t.Errorf("Cache should contain key for v1.0.0")
 	}
-	if !c.settings.GetSharedActionPinWarnings()["unknown/action@v2.0.0"] {
+	if _, exists := c.settings.GetSharedActionPinWarnings()["unknown/action@v2.0.0"]; !exists {
 		t.Errorf("Cache should contain key for v2.0.0")
 	}
 }
@@ -2044,7 +2044,7 @@ func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 
 // TestWarnIfOutdatedActionVersion_Deduplication verifies the warning fires only once per repo@version.
 func TestWarnIfOutdatedActionVersion_Deduplication(t *testing.T) {
-	pins := actionPinServices{actionReferences: actionReferences{warnings: make(map[string]bool)}}
+	pins := actionPinServices{actionReferences: actionReferences{warnings: make(map[string]struct{})}}
 	output := captureStderrOutput(t, func() {
 		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", pins)
 		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", pins)

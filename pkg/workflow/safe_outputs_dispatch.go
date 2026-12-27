@@ -224,18 +224,22 @@ func generateDispatchWorkflowTool(workflowName string, workflowInputs map[string
 		})
 	}
 
-	normalizedProperties := make(map[string]bool, len(properties))
+	normalizedProperties := make(map[string]struct{}, len(properties))
 	for name := range properties {
-		normalizedProperties[strings.ToLower(strings.ReplaceAll(name, "-", "_"))] = true
+		normalizedProperties[strings.ToLower(strings.ReplaceAll(name, "-", "_"))] = struct{}{}
 	}
 
 	refParameter := "ref"
-	if normalizedProperties["ref"] {
+	if _, hasRef := normalizedProperties["ref"]; hasRef {
 		refParameter = ""
 		if len(allowedRefs) > 0 {
 			refParameter = "dispatch-ref"
-			for suffix := 2; normalizedProperties[strings.ToLower(strings.ReplaceAll(refParameter, "-", "_"))]; suffix++ {
-				refParameter = fmt.Sprintf("dispatch-ref-%d", suffix)
+			for suffix := 2; ; suffix++ {
+				candidate := fmt.Sprintf("dispatch-ref-%d", suffix)
+				if _, exists := normalizedProperties[strings.ToLower(strings.ReplaceAll(candidate, "-", "_"))]; !exists {
+					refParameter = candidate
+					break
+				}
 			}
 		}
 		// An empty parameter means there is no override; absent metadata keeps the legacy "ref" override.

@@ -176,7 +176,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 // Hosts and workers own their bookkeeping, even when they share lookup services.
 func (c *Compiler) initLocalState(prior map[string]*lockmanifest.Manifest) {
 	c.report.Batch = diagnostics.NewBatch()
-	c.report.ActionPinWarnings = make(map[string]bool)
+	c.report.ActionPinWarnings = make(map[string]struct{})
 	c.report.PermissionWarningShown = make(map[string]string)
 	c.priorManifests = make(map[string]*lockmanifest.Manifest, len(prior))
 	maps.Copy(c.priorManifests, prior)

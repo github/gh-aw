@@ -95,15 +95,15 @@ func resolveDeployRepos(ctx context.Context, targets []string, defaultHost strin
 	var repos []string
 	var failures []error
 	inventories := make(map[string][]string)
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 	add := func(repo string) {
 		slug, host := repoutil.NormalizeRepoForAPI(repo)
 		if host == "" {
 			host = defaultHost
 		}
 		key := strings.ToLower(host + "/" + slug)
-		if !seen[key] {
-			seen[key] = true
+		if _, exists := seen[key]; !exists {
+			seen[key] = struct{}{}
 			repos = append(repos, repo)
 		}
 	}

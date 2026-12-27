@@ -105,13 +105,13 @@ func (e *ConnectorTriggerConfigError) Error() string {
 // once per connector trigger.
 func RenderConnectorRemediation(payloads []ConnectorRemediationMetadata) string {
 	var output strings.Builder
-	printed := map[string]bool{}
+	printed := map[string]struct{}{}
 	for _, payload := range payloads {
 		key := payload.Connector.ID + "\x00" + payload.Trigger
-		if payload.Remediation == "" || printed[key] {
+		if _, alreadyPrinted := printed[key]; payload.Remediation == "" || alreadyPrinted {
 			continue
 		}
-		printed[key] = true
+		printed[key] = struct{}{}
 		fmt.Fprintf(&output, "Remediation for connector %q trigger %q:\n", payload.Connector.Alias, payload.Trigger)
 		remediation := strings.Map(func(character rune) rune {
 			if character != '\n' && character != '\t' && unicode.IsControl(character) {

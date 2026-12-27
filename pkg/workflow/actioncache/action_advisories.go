@@ -159,7 +159,7 @@ func (c *ActionAdvisoryChecker) pendingPackages(actions []string) (ActionAdvisor
 		return nil, nil
 	}
 	var pending []string
-	queued := make(map[string]bool)
+	queued := make(map[string]struct{})
 	for _, action := range actions {
 		base := gitutil.ExtractBaseRepo(action)
 		baseKey := strings.ToLower(base)
@@ -168,10 +168,11 @@ func (c *ActionAdvisoryChecker) pendingPackages(actions []string) (ActionAdvisor
 		}
 		for _, pkg := range []string{base, action} {
 			key := strings.ToLower(pkg)
-			if _, cached := c.packages[key]; cached || queued[key] {
+			_, isQueued := queued[key]
+			if _, cached := c.packages[key]; cached || isQueued {
 				continue
 			}
-			queued[key] = true
+			queued[key] = struct{}{}
 			pending = append(pending, pkg)
 		}
 	}

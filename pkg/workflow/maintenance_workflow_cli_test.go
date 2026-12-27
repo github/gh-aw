@@ -146,7 +146,7 @@ func TestGenerateMaintenanceWorkflow_SetupCLISHAPinning(t *testing.T) {
 			RepoConfig:       nil,
 			RepoSlug:         "",
 			Resolver:         resolver,
-			PinWarnings:      make(map[string]bool),
+			PinWarnings:      make(map[string]struct{}),
 		})
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)

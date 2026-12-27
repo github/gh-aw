@@ -72,7 +72,7 @@ func ValidateYAMLActionPin(actionPin string) error {
 
 // MapPinnedUsesInYAML covers standalone generators which build action steps
 // without a Compiler or WorkflowData. Only resolved uses references are changed.
-func MapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]bool, resolver actionpins.SHAResolver) (string, error) {
+func MapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]struct{}, resolver actionpins.SHAResolver) (string, error) {
 	return MapPinnedUsesWithContext(content, &actionpins.PinContext{Mappings: mappings, PrefixMappings: prefixes, Warnings: warnings, Resolver: resolver})
 }
 

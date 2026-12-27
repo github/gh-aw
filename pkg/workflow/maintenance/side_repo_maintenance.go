@@ -161,7 +161,7 @@ func SideRepoAppTokenMintSteps(app *githubapp.Config, targetRepo string, resolve
 // generateAllSideRepoMaintenanceWorkflowsOptions configures side-repo maintenance workflow generation.
 type generateAllSideRepoMaintenanceWorkflowsOptions struct {
 	build            workflowyaml.Build
-	pinWarnings      map[string]bool
+	pinWarnings      map[string]struct{}
 	workflowDataList []Input
 	workflowDir      string
 	version          string
@@ -248,7 +248,7 @@ func isSideRepoMaintenanceWorkflowFile(name string) bool {
 // maintenance workflow.
 type generateSideRepoMaintenanceWorkflowOptions struct {
 	build          workflowyaml.Build
-	pinWarnings    map[string]bool
+	pinWarnings    map[string]struct{}
 	target         SideRepoTarget
 	outPath        string
 	version        string

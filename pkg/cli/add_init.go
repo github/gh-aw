@@ -262,9 +262,9 @@ func checkIgnoredAddInitFiles(ctx context.Context, gitRoot string, markers []str
 
 func snapshotAdditionalInitChanges(ctx context.Context, gitRoot string, initialized []addInitializedFile) ([]addInitializedFile, error) {
 	ctx = context.WithoutCancel(ctx)
-	known := make(map[string]bool, len(initialized))
+	known := make(map[string]struct{}, len(initialized))
 	for _, file := range initialized {
-		known[file.path] = true
+		known[file.path] = struct{}{}
 	}
 	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain=v1", "-z", "--untracked-files=all")
 	cmd.Dir = gitRoot
@@ -282,7 +282,7 @@ func snapshotAdditionalInitChanges(ctx context.Context, gitRoot string, initiali
 			return files, fmt.Errorf("invalid initialization path %q", relative)
 		}
 		path := filepath.Join(gitRoot, relative)
-		if known[path] {
+		if _, exists := known[path]; exists {
 			continue
 		}
 		file := addInitializedFile{path: path, displayPath: filepath.ToSlash(relative), wasExisting: entry[:2] != "??"}

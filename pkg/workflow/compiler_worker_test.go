@@ -312,8 +312,8 @@ Save the report to /tmp/report.txt.
 	for _, once := range []string{"shared tip", "is outdated", "Action pin mapping applied", "Could not validate engine.cooldown"} {
 		require.Equal(t, 1, strings.Count(got, once), once)
 	}
-	require.True(t, pinWarnings["prefix:example/action"])
-	require.True(t, pinWarnings["outdated:example/action@v1"])
+	require.Contains(t, pinWarnings, "prefix:example/action")
+	require.Contains(t, pinWarnings, "outdated:example/action@v1")
 	require.Len(t, parent.BatchReport().SafeUpdateWarnings, 2)
 	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[0], "A_TOKEN")
 	require.Contains(t, parent.BatchReport().SafeUpdateWarnings[1], "B_TOKEN")

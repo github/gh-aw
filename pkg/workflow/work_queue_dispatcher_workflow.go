@@ -98,7 +98,7 @@ type GenerateWorkQueueDispatcherWorkflowsOptions struct {
 	RepoConfig        *RepoConfig
 	RepoSlug          string
 	Resolver          SHAResolver
-	PinWarnings       map[string]bool
+	PinWarnings       map[string]struct{}
 	NoLogo            bool
 	// RequireSelfHostedRunners requires the dispatch job to select a self-hosted runner, in
 	// addition to GH_AW_REQUIRE_SELF_HOSTED_RUNNERS and aw.json require_self_hosted_runners.
@@ -146,7 +146,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 		}
 		pinWarnings := opts.PinWarnings
 		if pinWarnings == nil {
-			pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
+			pinWarnings = make(map[string]struct{})
 		}
 		for _, dispatcher := range dispatchers {
 			id := workQueueDispatcherWorkflowID(dispatcher.pool)

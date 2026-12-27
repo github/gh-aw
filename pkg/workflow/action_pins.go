@@ -144,7 +144,7 @@ type actionReferences struct {
 	ctx                     context.Context
 	cache                   *actioncache.ActionCache
 	resolver                *actioncache.ActionResolver
-	warnings                map[string]bool
+	warnings                map[string]struct{}
 	emitWarning             func(key, line string)
 	recordGeneratedRef      func(string)
 	recordResolutionFailure func(pinFailure)
@@ -176,7 +176,7 @@ func (p actionReferences) effectiveCache() *actioncache.ActionCache {
 func (pins actionReferences) context() *actionpins.PinContext {
 	warnings := pins.warnings
 	if warnings == nil {
-		warnings = make(map[string]bool)
+		warnings = make(map[string]struct{})
 	}
 	pinCtx := &actionpins.PinContext{
 		Ctx:             pins.ctx,
@@ -570,7 +570,7 @@ func pinTypedSteps(steps []*WorkflowStep, data *WorkflowDocument, pins actionPin
 
 const exactPinMappingMarker = actionrefs.ExactPinMappingMarker
 
-func mapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]bool, resolver SHAResolver) (string, error) {
+func mapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]struct{}, resolver SHAResolver) (string, error) {
 	return actionrefs.MapPinnedUsesInYAML(content, mappings, prefixes, warnings, resolver)
 }
 
