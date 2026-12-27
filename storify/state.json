@@ -1,21 +1,22 @@
 {
   "last_run_window": {
-    "start": "2026-12-25T07:52:52Z",
-    "end": "2026-12-26T07:52:52Z",
-    "coverage": "Partial cached subset: 520 run records span 2026-12-25T11:37:43Z through 2026-12-26T07:52:52Z (20h15m09s); the first 3h44m51s of the requested window were unobserved. The logs cache hit its 1 GB limit. The task cache-only rule prohibited another fleet fetch; saved continuation was count=3000, start_date=2026-12-25T07:56:04Z, end_date=2026-12-25T12:25:00Z, before_run_id=51779024223, max_storage=1024, prune_older_runs=true. Summary reports 520 total rows, 512 executed (315 success, 197 failed), zero canonical episodes/edges, and AIC null/partial; 12 of 38 eligible failure clusters were covered, leaving 26. The current Storify run 51918100945 is in progress at the cutoff."
+    "start": "2026-12-26T07:52:42Z",
+    "end": "2026-12-27T07:52:42Z",
+    "coverage": "Partial cached subset: requested window 2026-12-26T07:52:42Z–2026-12-27T07:52:42Z; 469 summary rows span 2026-12-26T09:36:09Z through the cutoff, leaving the first 1h43m27s unobserved. The logs cache reached its 1 GB cap. The cache-only task rule prohibited another fleet fetch; saved continuation: count=3000, start_date=2026-12-26T07:55:44Z, end_date=2026-12-26T10:54:28Z, before_run_id=51929101603, max_storage=1024, prune_older_runs=true. Summary reports 466 executed runs (261 success, 205 non-success, including 2 intentional failures), 13 of 33 eligible failure clusters covered, 20 remaining, zero canonical episodes/edges, AIC null/partial, and unavailable continuation-request evidence in all 469 records. Run 52077658464 was in progress at the cutoff and is excluded from execution outcome claims."
   },
   "key_themes": [
-    "Human issue #93216 defined a narrower changed-test race check; PR #93232 merged after reviewer warnings, and the next recorded main run succeeded in 17.4 minutes. This is a promising single-sample recovery, not proof.",
-    "Scooby Doo Producer repeated paired agent/Prepare and safe_outputs/Process work-queue boundaries in 20 unique runs. A separate smoke claim completed on attempt 2 after task-level completion was missing on attempt 1; no direct lineage links these paths.",
-    "The Copilot CLI execution boundary recurred in 10 unique failures across 7 workflows. Issue #93037 auto-expired, but later failures continued; the cause remains unproven despite one issue labeled HTTP 429.",
-    "Step Name Alignment again failed GitHub App token generation in safe_outputs and conclusion after issue #92969 auto-expired; recovery remains unverified.",
-    "Coverage is partial: the first 3h44m51s of the requested window is missing, 26 of 38 eligible failure clusters were outside the selected audit coverage, canonical episodes/edges are empty, and total AIC is null/partial."
+    "The Work queue dispatch boundaries loop is mixed: two identical Scooby producer failure clusters cover 20 unique runs, while a separate synthetic smoke worker closed #93638 and #93642 on their first attempts and left #93657 open; no direct producer/item lineage is established.",
+    "The Copilot CLI execution boundary affected 9 unique runs across 6 workflows; a distinct Pi CLI boundary affected 6 runs across 6 workflows. The earlier #93037 issue expired, and no shared cause is established. Issue #93645 is a separate, unverified organization-billing report.",
+    "Human issue #93509 led to PR #93512, whose review comments prompted a follow-up before merge; a cited live review run #52012113971 succeeded with the scoped SDK output recovery. The change excludes CLI-only mode, and implementation tests were not run due package-install HTTP 403.",
+    "Step Name Alignment again failed GitHub App token generation in safe_outputs and conclusion. Issue #93590 is open; prior #92969 expired and merged #92357 only restores fallback reporting after mint failure.",
+    "Coverage is partial: the first 1h43m27s of the requested window is absent, 20 of 33 eligible failure clusters were outside selected audit coverage, canonical episodes/edges are empty, and total AIC is null/partial."
   ],
   "carry_forward_questions": [
-    "Does the Daily Go Test Parallelizer keep completing within its changed-test time budget after PR #93232, and does task-level evidence confirm the successful run?",
-    "Does the Copilot CLI boundary recur after issue #93037 auto-expired, and can a shared cause be established beyond the single HTTP 429 report?",
-    "Do Scooby producer runs stop repeating both typed work-queue boundaries, and can future evidence connect producer failures to queue task outcomes?",
-    "Does Step Name Alignment mint its GitHub App token successfully after issue #92969 expired and the earlier PR #92357 merge?",
-    "Can a later authorized snapshot cover 2026-12-25T07:52:52Z–11:37:43Z without exceeding the cache limit?"
+    "Does Scooby Producer process the queue-approved issue #93601, and do the paired Prepare/Process failures stop? Can a run-level claim link an issue to a producer outcome?",
+    "Does the separate smoke queue finish #93657 and continue closing follow-up tasks on the first attempt?",
+    "Do Copilot CLI or Pi CLI driver boundaries recur, and can future evidence establish a cause beyond isolated reports such as #93645?",
+    "Does the merged SDK recovery in PR #93512 remain effective in later main-branch runs, with implementation tests executed?",
+    "Does Step Name Alignment mint its GitHub App token after issue #93590, given that #92357 changed reporting fallback only?",
+    "Can an authorized later snapshot cover 2026-12-26T07:52:42Z–09:36:08Z without exceeding the cache limit?"
   ]
 }
