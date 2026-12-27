@@ -65,6 +65,20 @@ describe("copilot_sdk_session runtime configuration", () => {
     expect(forTcp).toHaveBeenCalledExactlyOnceWith(host, port, { connectionToken: "test-token" });
   });
 
+  it("fails on the closed port, not on client options the bundled SDK rejects when attaching", async () => {
+    const result = await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:1",
+      connectionToken: "test-token",
+      prompt: "test",
+      logger: () => {},
+      workingDirectory: base,
+      agentsBaseDir: base,
+      sdkModule: require("@microsoft/copilot-sdk"),
+    });
+    expect(result).toMatchObject({ exitCode: 1, hasOutput: false });
+    expect(result.output).toContain("ECONNREFUSED");
+  });
+
   // Sanitized final message from run 38513316902: the SDK resolved normally,
   // but this runtime-generated message was not an executed task or model answer.
   const filteredMessage = {
@@ -637,6 +651,39 @@ describe("copilot_sdk_session runtime configuration", () => {
       expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ instructions: { skipCustomInstructions: false } }));
       expect(logger).toHaveBeenCalledWith(expect.stringMatching(/warning: Invalid GH_AW_COPILOT_SDK_SERVER_ARGS.*using sidecar default args/));
     });
+  });
+
+  it.each([
+    { name: "a limited shell without rg", allowedTools: ["read", "shell(grep)"], noted: true },
+    { name: "a limited shell that allows rg", allowedTools: ["read", "shell(grep)", "shell(rg:*)"], noted: false },
+    { name: "a limited shell that allows only one rg form", allowedTools: ["read", "shell(rg --files:*)"], noted: true },
+    { name: "an unrestricted shell", allowedTools: ["read", "shell", "shell(grep)"], noted: false },
+    { name: "no shell", allowedTools: ["read"], noted: false },
+    { name: "an MCP-only session", allowedTools: ["read", "shell(grep)"], mcpOnly: true, noted: false },
+  ])("tells the agent to search with the built-in tool only where the shell would refuse rg: $name", async ({ allowedTools, mcpOnly, noted }) => {
+    const createSession = vi.fn().mockResolvedValue({
+      sessionId: "shell-search-note",
+      on: () => {},
+      sendAndWait: async () => ({ data: { content: "done" } }),
+      disconnect: async () => {},
+    });
+    class FakeCopilotClient {
+      start = async () => {};
+      stop = async () => {};
+      createSession = createSession;
+    }
+    await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:3002",
+      prompt: "test",
+      logger: () => {},
+      agentsBaseDir: base,
+      permissionConfig: { allowedTools },
+      mcpOnly,
+      sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+    });
+    const { systemMessage } = createSession.mock.calls[0][0];
+    if (noted) expect(systemMessage).toEqual({ mode: "append", content: expect.stringContaining("Do not run `rg` in the shell") });
+    else expect(systemMessage).toBeUndefined();
   });
 
   it("preserves explicit agent models without a BYOK catalog or misleading warnings", async () => {

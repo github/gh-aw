@@ -2,7 +2,7 @@
   "name": "gh-aw-copilot-sdk-node",
   "private": true,
   "dependencies": {
-    "@microsoft/copilot-sdk": "2.0.0",
+    "@microsoft/copilot-sdk": "2.0.16",
     "undici": "6.29.1"
   }
 }

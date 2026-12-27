@@ -11,7 +11,7 @@ Copilot is the default engine. Grant [`copilot-requests: write`](/gh-aw/referenc
 
 The default CLI pin is `1.0.115`, embedded with its reviewed checksum-manifest digest. Installation prefers that version from the trusted runner toolcache. On a cache miss, it downloads and verifies the pinned release rather than consulting the live compatibility matrix. `engine.version` overrides the default. CLI-only execution is the default; `engine.copilot-sdk: true` or `engine.driver` selects SDK mode.
 
-With the built-in installer and `@microsoft/copilot-sdk` `2.0.0`, the default CLI is `1.0.113`, the SDK's companion release for protocol v4, verified against a pinned checksum manifest. An explicit `engine.version` still wins, so pin a compatible CLI when you choose a different SDK version.
+With the built-in installer and `@microsoft/copilot-sdk` `2.0.16`, the default CLI is `1.0.129`, the SDK's companion release for protocol v4, verified against a pinned checksum manifest. An explicit `engine.version` still wins, so pin a compatible CLI when you choose a different SDK version.
 
 ### Default model routing
 
@@ -233,7 +233,7 @@ The driver should consume these runtime controls:
 - `COPILOT_SDK_SEND_TIMEOUT_MS`
 - `COPILOT_SDK_LOG_LEVEL`
 
-gh-aw usually injects `COPILOT_SDK_SEND_TIMEOUT_MS` from workflow `timeout-minutes` (via `GH_AW_TIMEOUT_MINUTES`), with safety headroom. Override it in `engine.env` only when you need a custom send timeout. `COPILOT_SDK_LOG_LEVEL` is a host-provided control and should be honored when gh-aw passes it to the driver process.
+gh-aw usually injects `COPILOT_SDK_SEND_TIMEOUT_MS` from workflow `timeout-minutes` (via `GH_AW_TIMEOUT_MINUTES`), with safety headroom. Override it in `engine.env` only when you need a custom send timeout. `COPILOT_SDK_LOG_LEVEL` is a hint for a custom driver's own output; the built-in driver does not use it. Don't pass it to the npm SDK client as `observability.logLevel`: the bundled SDK rejects that option when it attaches to a running CLI, and the driver fails before connecting.
 
 Do not set `COPILOT_CONNECTION_TOKEN` manually. The harness generates it per run and passes the same token to the sidecar and the driver process.
 
