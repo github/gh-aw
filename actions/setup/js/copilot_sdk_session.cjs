@@ -557,7 +557,7 @@ async function runCopilotSDKSession({
     const skillsStat = fs.lstatSync(skillsDirectory, { throwIfNoEntry: false });
     if (skillsStat && !skillsStat.isDirectory()) throw new Error(`Staged Copilot skills must be a directory: ${skillsDirectory}`);
     const skillDirectories = skillsStat ? [skillsDirectory] : [];
-    /** @type {import("@microsoft/copilot-sdk").CreateSessionOptions} */
+    /** @type {import("@microsoft/copilot-sdk").SessionOptionsBase} */
     const sessionConfig = {
       model: sessionModel || undefined,
       inference: { reasoningEffort: sdkReasoningEffort, providers, models: providerModels },

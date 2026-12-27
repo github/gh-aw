@@ -14,7 +14,7 @@ import (
 func TestCopilotSDKCompanionCLIPin(t *testing.T) {
 	t.Parallel()
 
-	const sdkDigest = "854036b59b745d4f4b44a169327ffc0eab007f39e74b3dc3670f4d609a6c1072"
+	const sdkDigest = "9c6645bbda3dee56b9d0059a654de521f7a117ec08719c84f1f6652d4ed7a6c9"
 	cliOnlyPin := string(constants.DefaultCopilotVersion) + " --checksums-sha256 " + constants.DefaultCopilotChecksumsSHA256
 	for _, tt := range []struct {
 		name        string
@@ -22,8 +22,8 @@ func TestCopilotSDKCompanionCLIPin(t *testing.T) {
 		wantVersion string
 		wantPin     string
 	}{
-		{"default npm SDK", EngineConfig{CopilotSDK: true}, "1.0.113", "1.0.113 --checksums-sha256 " + sdkDigest},
-		{"Node.js driver", EngineConfig{CopilotSDK: true, Driver: "driver.cjs"}, "1.0.113", "1.0.113 --checksums-sha256 " + sdkDigest},
+		{"default npm SDK", EngineConfig{CopilotSDK: true}, "1.0.129", "1.0.129 --checksums-sha256 " + sdkDigest},
+		{"Node.js driver", EngineConfig{CopilotSDK: true, Driver: "driver.cjs"}, "1.0.129", "1.0.129 --checksums-sha256 " + sdkDigest},
 		{"explicit CLI pin", EngineConfig{CopilotSDK: true, Version: "1.0.101", ChecksumsSHA256: testEngineChecksumsPin}, "1.0.101", "1.0.101 --checksums-sha256 " + testEngineChecksumsPin},
 		{"explicit CLI expression", EngineConfig{CopilotSDK: true, Version: "${{ inputs.cli-version }}"}, "${{ inputs.cli-version }}", `"${ENGINE_VERSION}"`},
 		{"custom npm SDK version", EngineConfig{CopilotSDK: true, CopilotSDKPin: &copilotSDKNPMProjectPin{Version: "2.1.0", SHA256: testEngineChecksumsPin}}, string(constants.DefaultCopilotVersion), cliOnlyPin},

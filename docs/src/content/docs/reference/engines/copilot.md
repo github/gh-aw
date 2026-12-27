@@ -11,7 +11,7 @@ Copilot is the default engine. Grant [`copilot-requests: write`](/gh-aw/referenc
 
 The default CLI pin is `1.0.115`, embedded with its reviewed checksum-manifest digest. Installation prefers that version from the trusted runner toolcache. On a cache miss, it downloads and verifies the pinned release rather than consulting the live compatibility matrix. `engine.version` overrides the default. CLI-only execution is the default; `engine.copilot-sdk: true` or `engine.driver` selects SDK mode.
 
-With the built-in installer and `@microsoft/copilot-sdk` `2.0.0`, the default CLI is `1.0.113`, the SDK's companion release for protocol v4, verified against a pinned checksum manifest. An explicit `engine.version` still wins, so pin a compatible CLI when you choose a different SDK version.
+With the built-in installer and `@microsoft/copilot-sdk` `2.0.16`, the default CLI is `1.0.129`, the SDK's companion release for protocol v4, verified against a pinned checksum manifest. An explicit `engine.version` still wins, so pin a compatible CLI when you choose a different SDK version.
 
 ### Default model routing
 
