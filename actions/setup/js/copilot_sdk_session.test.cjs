@@ -656,6 +656,7 @@ describe("copilot_sdk_session runtime configuration", () => {
   it.each([
     { name: "a limited shell without rg", allowedTools: ["read", "shell(grep)"], noted: true },
     { name: "a limited shell that allows rg", allowedTools: ["read", "shell(grep)", "shell(rg:*)"], noted: false },
+    { name: "a limited shell that allows only one rg form", allowedTools: ["read", "shell(rg --files:*)"], noted: true },
     { name: "an unrestricted shell", allowedTools: ["read", "shell", "shell(grep)"], noted: false },
     { name: "no shell", allowedTools: ["read"], noted: false },
     { name: "an MCP-only session", allowedTools: ["read", "shell(grep)"], mcpOnly: true, noted: false },

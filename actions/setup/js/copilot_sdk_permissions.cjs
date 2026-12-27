@@ -418,7 +418,7 @@ function buildShellSearchNote(permissionConfig) {
   if (permissionConfig?.allowAllTools) return undefined;
   const allowedTools = permissionConfig?.allowedTools ?? [];
   if (!allowedTools.some(tool => tool.startsWith("shell("))) return undefined;
-  if (allowedTools.some(tool => tool === "shell" || /^shell\(rg\b/.test(tool))) return undefined;
+  if (["shell", "shell(rg)", "shell(rg:*)"].some(grant => allowedTools.includes(grant))) return undefined;
   return "To search files, call the built-in search tool (`rg` or `grep`). Do not run `rg` in the shell: this workflow does not allow it as a shell command.";
 }
 
