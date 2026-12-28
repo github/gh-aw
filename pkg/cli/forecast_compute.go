@@ -585,7 +585,11 @@ func forecastTrainingStartDate(validationStartDate string, historyDays int) stri
 }
 
 func addValidationActuals(ctx context.Context, eval *ForecastEvaluation, runs []WorkflowRun, validationStartDate string, verbose bool) {
-	validationStart, _ := time.Parse("2006-01-02", validationStartDate)
+	validationStart, err := time.Parse("2006-01-02", validationStartDate)
+	if err != nil {
+		forecastRunLog.Printf("Eval: invalid validation start date %q: %v", validationStartDate, err)
+		return
+	}
 	validationEnd := time.Now()
 	for _, r := range runs {
 		if !isCompletedDispatchedRun(r) {

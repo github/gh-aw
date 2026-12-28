@@ -139,6 +139,21 @@ func TestEpisodeCoverageUnlinkedRootRemainsUnobserved(t *testing.T) {
 	assert.Equal(t, []string{"missing_recorded_parent", "unverified_root_lineage"}, episode.Coverage.Reasons)
 }
 
+func TestResolveLogsCollectionTargetRepositoriesSkipsInvalidRunURL(t *testing.T) {
+	t.Parallel()
+	results := []logsTargetResult{{
+		target: logsWorkflowTarget{workflowName: "worker"},
+		result: workflowLogsResult{processedRuns: []ProcessedRun{
+			{Run: WorkflowRun{URL: "://invalid"}},
+			{Run: WorkflowRun{URL: "https://github.com/org/repo/actions/runs/123"}},
+		}},
+	}}
+
+	resolveLogsCollectionTargetRepositories(results, "")
+
+	assert.Equal(t, "org/repo", results[0].target.repoOverride)
+}
+
 func TestEpisodeCoverageSameRunParentChecksRepository(t *testing.T) {
 	t.Parallel()
 	run := episodeCoverageTestRuns()[0]

@@ -44,6 +44,16 @@ func TestRunForecast_InvalidPeriod(t *testing.T) {
 	require.Error(t, err, "should error for invalid period")
 }
 
+func TestAddValidationActualsSkipsInvalidStartDate(t *testing.T) {
+	t.Parallel()
+	eval := &ForecastEvaluation{}
+	addValidationActuals(context.Background(), eval, []WorkflowRun{{
+		Status: "completed", Conclusion: "success", StartedAt: time.Now(),
+	}}, "not-a-date", false)
+
+	assert.Zero(t, eval.ActualRuns)
+}
+
 func TestRunForecast_InvalidDays(t *testing.T) {
 	t.Parallel()
 	cfg := ForecastConfig{Days: 90, Period: "month", SampleSize: 10}
