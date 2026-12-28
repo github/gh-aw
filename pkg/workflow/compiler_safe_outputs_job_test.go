@@ -2844,7 +2844,7 @@ func TestClaimDiagnosticRetentionPreservesRepositoryOverrides(t *testing.T) {
 			steps := buildSafeOutputManifestUploadStep("", func(action string) string {
 				return action + "@v4"
 			}, true, &WorkflowData{}, true)
-			output, err := applyArtifactRetention("jobs:\n  test:\n    steps:\n"+renderedSharedSteps(steps), test.config)
+			output, err := renderRetentionSteps(generatedSteps(steps), test.config)
 			require.NoError(t, err)
 			uploads := retentionTestSteps(t, output)
 			require.Len(t, uploads, 1)

@@ -16,7 +16,6 @@ import (
 
 var pinsLog = logger.New("workflow:action_pins")
 
-var pinnedUsesLine = regexp.MustCompile(`(?m)^( {8}uses: | {6}- uses: )(['"]?)([A-Za-z0-9._-]+/[A-Za-z0-9._/-]+@[a-fA-F0-9]{40})(['"]?)([ \t]*#[ \t]*[^\r\n]*)?$`)
 var plainActionPinReference = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+@[a-fA-F0-9]{40}$`)
 
 // Keep exact mappings distinct from ordinary uses of the same target until prefix rewriting finishes.
@@ -70,97 +69,76 @@ func ValidateYAMLActionPin(actionPin string) error {
 	return nil
 }
 
-// MapPinnedUsesInYAML covers standalone generators which build action steps
-// without a Compiler or WorkflowData. Only resolved uses references are changed.
-func MapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]bool, resolver actionpins.SHAResolver) (string, error) {
-	return MapPinnedUsesWithContext(content, &actionpins.PinContext{Mappings: mappings, PrefixMappings: prefixes, Warnings: warnings, Resolver: resolver})
+func ClearExactPinMarker(fields map[string]any) bool {
+	exact := false
+	for _, key := range []string{"name", "uses"} {
+		value, _ := fields[key].(string)
+		if strings.Contains(value, ExactPinMappingMarker) {
+			exact = true
+			value = strings.Replace(value, " "+ExactPinMappingMarker, "", 1)
+			value = strings.Replace(value, ExactPinMappingMarker, "", 1)
+			if key == "uses" {
+				value = strings.TrimSuffix(value, " #")
+			}
+			fields[key] = value
+		}
+	}
+	return exact
 }
 
-func MapPinnedUsesWithContext(content string, ctx *actionpins.PinContext) (string, error) {
+func MapStepPin(fields map[string]any, ctx *actionpins.PinContext) error {
 	if len(ctx.Mappings) == 0 && len(ctx.PrefixMappings) == 0 {
-		return content, nil
+		return nil
 	}
-	var mappingErr error
-	exactMappedStep := false
-	lines := strings.Split(content, "\n")
-	for i, line := range lines {
-		if strings.HasPrefix(line, "      - ") {
-			exactMappedStep = false
-		}
-		if markerIndex := strings.Index(line, ExactPinMappingMarker); markerIndex >= 0 {
-			exactMappedStep = true
-			line = strings.Replace(line, " "+ExactPinMappingMarker, "", 1)
-			line = strings.Replace(line, ExactPinMappingMarker, "", 1)
-			if strings.HasPrefix(strings.TrimSpace(line), "uses:") {
-				line = strings.TrimRight(line, " \t")
-				if withoutCommentMarker, ok := strings.CutSuffix(line, "#"); ok {
-					line = strings.TrimRight(withoutCommentMarker, " \t")
-				}
-			}
-			if prefix, empty := strings.CutSuffix(strings.TrimRight(line, " \t"), "name:"); empty {
-				switch prefix {
-				case "", "      - ", "        ":
-					line = strings.TrimRight(line, " \t") + ` ""`
-				}
-			}
-		}
-		if exactMappedStep {
-			lines[i] = line
-			continue
-		}
-		mappedLine, err := mapPinnedUsesLine(line, ctx)
-		if err != nil {
-			mappingErr = err
-			continue
-		}
-		lines[i] = mappedLine
+	if ClearExactPinMarker(fields) {
+		return nil
 	}
-	return strings.Join(lines, "\n"), mappingErr
+	uses, _ := fields["uses"].(string)
+	ref, comment, found := strings.Cut(uses, " #")
+	if !plainActionPinReference.MatchString(ref) {
+		return nil
+	}
+	if found {
+		comment = " #" + comment
+	}
+	ref, comment, err := resolveStepPin(ref, comment, ctx)
+	if err != nil {
+		return err
+	}
+	fields["uses"] = ref + comment
+	return nil
 }
 
-func mapPinnedUsesLine(line string, ctx *actionpins.PinContext) (string, error) {
-	matches := pinnedUsesLine.FindStringSubmatch(line)
-	if len(matches) >= 6 {
-		captures := [6]string(matches)
-		if captures[2] != captures[4] {
-			return line, nil
+func resolveStepPin(pin, comment string, ctx *actionpins.PinContext) (string, string, error) {
+	reference := pin + comment
+	repo, version := RepoAndSourceVersion(reference)
+	if _, ok := ctx.Mappings[actionpins.FormatCacheKey(repo, version)]; ok {
+		ref, err := actionpins.ResolveActionPin(repo, version, ctx)
+		// A canceled lookup can still return a bundled fallback pin.
+		if ctxErr := ctxutil.OrBackground(ctx.Ctx).Err(); ctxErr != nil {
+			return "", "", ctxErr
 		}
-		indentation := captures[1]
-		reference := captures[3] + captures[5]
-		comment := captures[5]
-		repo, version := RepoAndSourceVersion(reference)
-		if _, ok := ctx.Mappings[actionpins.FormatCacheKey(repo, version)]; ok {
-			ref, err := actionpins.ResolveActionPin(repo, version, ctx)
-			// A canceled lookup can still return a bundled fallback pin.
-			if ctxErr := ctxutil.OrBackground(ctx.Ctx).Err(); ctxErr != nil {
-				return line, ctxErr
+		if err != nil || ref == "" {
+			if err == nil {
+				err = errors.New("mapped target has no resolvable pin")
 			}
-			if err != nil || ref == "" {
-				if err == nil {
-					err = errors.New("mapped target has no resolvable pin")
-				}
-				return line, fmt.Errorf("unable to resolve action pin mapping for %s@%s: %w", repo, version, err)
-			}
-			var hasComment bool
-			reference, comment, hasComment = strings.Cut(ref, " # ")
-			if hasComment {
-				comment = " # " + comment
-			}
-		} else {
-			reference = actionpins.ApplyResolvedActionPinPrefix(repo, captures[3], ctx)
+			return "", "", fmt.Errorf("unable to resolve action pin mapping for %s@%s: %w", repo, version, err)
 		}
-		if err := ValidateYAMLActionPin(reference); err != nil {
-			return line, fmt.Errorf("invalid action pin reference for %s@%s: %w", repo, version, err)
+		var hasComment bool
+		reference, comment, hasComment = strings.Cut(ref, " # ")
+		if hasComment {
+			comment = " # " + comment
 		}
-		if err := ValidateYAMLActionPin(comment); err != nil {
-			return line, fmt.Errorf("invalid action pin comment for %s@%s: %w", repo, version, err)
-		}
-		if captures[2] != "" || !plainActionPinReference.MatchString(reference) {
-			return indentation + "'" + strings.ReplaceAll(reference, "'", "''") + "'" + comment, nil
-		}
-		return indentation + reference + comment, nil
+	} else {
+		reference = actionpins.ApplyResolvedActionPinPrefix(repo, pin, ctx)
 	}
-	return line, nil
+	if err := ValidateYAMLActionPin(reference); err != nil {
+		return "", "", fmt.Errorf("invalid action pin reference for %s@%s: %w", repo, version, err)
+	}
+	if err := ValidateYAMLActionPin(comment); err != nil {
+		return "", "", fmt.Errorf("invalid action pin comment for %s@%s: %w", repo, version, err)
+	}
+	return reference, comment, nil
 }
 
 func RepoAndSourceVersion(reference string) (string, string) {

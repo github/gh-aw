@@ -280,7 +280,10 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 	if repoConfig != nil {
 		issueLabel = repoConfig.IssueLabel
 	}
+	changes := workflowyaml.CompanionChanges(repoConfig, pinWarnings, resolver)
+	changes.Retention = true
 	content, err := buildMaintenanceWorkflowYAML(ctx, buildMaintenanceWorkflowYAMLOptions{
+		changes:             changes,
 		build:               opts.Build,
 		cronSchedule:        cronSchedule,
 		scheduleDesc:        scheduleDesc,
@@ -309,17 +312,6 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 	if err != nil {
 		return false, fmt.Errorf("failed to finalize maintenance workflow YAML: %w", err)
 	}
-	content, err = workflowyaml.ApplyArtifactRetention(content, repoConfig)
-	if err != nil {
-		return false, fmt.Errorf("failed to configure maintenance artifact retention: %w", err)
-	}
-	if repoConfig != nil {
-		content, err = actionrefs.MapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, pinWarnings, resolver)
-		if err != nil {
-			return false, err
-		}
-	}
-
 	// Write the maintenance workflow file
 	maintenanceFile := filepath.Join(workflowDir, "agentics-maintenance.yml")
 	maintenanceLog.Printf("Writing maintenance workflow to %s", maintenanceFile)

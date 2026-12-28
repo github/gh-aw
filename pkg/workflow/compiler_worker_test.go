@@ -23,6 +23,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/stretchr/testify/require"
@@ -491,22 +492,18 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 		lookupErr = ctx.Err()
 		return "", errors.New("signal: killed")
 	})
-	const input = "        uses: source/action@0123456789012345678901234567890123456789 # v1\n"
-	doc := yamlFinalization{
-		pins:    parent.CloneForWorker().standaloneSteps().finalPinContext(),
-		content: input,
-	}
-	err := doc.mapPinsAndCollectActions()
+	const input = "source/action@0123456789012345678901234567890123456789 # v1"
+	fields := map[string]any{"uses": input}
+	err := actionrefs.MapStepPin(fields, parent.CloneForWorker().standaloneSteps().finalPinContext())
 	require.ErrorIs(t, lookupErr, context.Canceled)
 	require.ErrorIs(t, err, context.Canceled)
-	require.Equal(t, input, doc.content, "must not accept a bundled checkout pin after cancellation")
+	require.Equal(t, input, fields["uses"], "must not accept a bundled checkout pin after cancellation")
 
 	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	resolver.SetLookupForTesting(func(context.Context, string, string) (string, error) { return sha, nil })
 	parent.SetContext(t.Context())
-	retry := yamlFinalization{pins: parent.standaloneSteps().finalPinContext(), content: input}
-	require.NoError(t, retry.mapPinsAndCollectActions())
-	require.Contains(t, retry.content, "actions/checkout@"+sha)
+	require.NoError(t, actionrefs.MapStepPin(fields, parent.standaloneSteps().finalPinContext()))
+	require.Contains(t, fields["uses"], "actions/checkout@"+sha)
 }
 
 func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
@@ -528,12 +525,9 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 		worker *Compiler
 		name   string
 	}{{discarded, "discarded"}, {discarded, "accepted"}, {accepted, "accepted"}} {
-		doc := yamlFinalization{
-			pins:    entry.worker.standaloneSteps().finalPinContext(),
-			content: "        uses: source/" + entry.name + "@" + sha + " # v1\n",
-		}
-		require.NoError(t, doc.mapPinsAndCollectActions())
-		require.Contains(t, doc.content, "example/"+entry.name+"@"+sha)
+		fields := map[string]any{"uses": "source/" + entry.name + "@" + sha + " # v1"}
+		require.NoError(t, actionrefs.MapStepPin(fields, entry.worker.standaloneSteps().finalPinContext()))
+		require.Contains(t, fields["uses"], "example/"+entry.name+"@"+sha)
 	}
 	_, err := parent.MergeBatchState(accepted.WorkerOutcome())
 	require.NoError(t, err)

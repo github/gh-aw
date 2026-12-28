@@ -98,9 +98,10 @@ type RunStep struct {
 
 type ActionStep struct {
 	StepOptions
-	withOrder []string
-	Uses      string
-	With      map[string]Expression
+	FixedRetention bool
+	withOrder      []string
+	Uses           string
+	With           map[string]Expression
 }
 
 func (s *StepOptions) SetEnv(key string, value Expression) {

@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var compilerYamlLog = logger.New("workflow:compiler_yaml")
@@ -219,21 +220,21 @@ func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML 
 	yaml.WriteString("\n\n")
 }
 
-func generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager) (checkoutPositions, error) {
+func generateWorkflowJobsBody(yaml *strings.Builder, env string, cache string, jobs *JobManager, changes *jobChanges) (checkoutPositions, error) {
 	// Add env section if present
-	if data.Env.YAML != "" {
-		yaml.WriteString(data.Env.YAML)
+	if env != "" {
+		yaml.WriteString(env)
 		yaml.WriteString("\n\n")
 	}
 
 	// Add cache comment if cache configuration was provided
-	if data.Cache != "" {
+	if cache != "" {
 		yaml.WriteString("# Cache configuration from frontmatter was processed and added to the main job steps\n\n")
 	}
 
 	// Generate jobs section using JobManager — write directly to avoid an
 	// intermediate string allocation.
-	return jobs.writeJobsYAML(yaml)
+	return jobs.writeChangedJobs(yaml, changes)
 }
 
 type workflowHashes struct {
@@ -416,26 +417,41 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 			return nil, err
 		}
 	}
+	effects := c.settings.dryRunEffects()
+	changes := jobChanges{steps: workflowyaml.StepChanges{Config: repoConfig, Pins: c.finalPinContext()}, stripTelemetry: effects.StripTelemetry}
+	var envPrefix string
+	env := renderData.Env.YAML
+	if effects.StripTelemetry {
+		if env == "" {
+			prefix, err := MarshalWithFieldOrder(map[string]any{"env": dryRunTelemetryOptOuts}, []string{"env"})
+			if err != nil {
+				return nil, fmt.Errorf("cannot render dry-run telemetry opt-outs: %w", err)
+			}
+			envPrefix = string(prefix) + "\n"
+		} else {
+			envPrefix, env, err = rewriteDryRunTelemetryEnvWithPrefix(env, dryRunTelemetryOptOuts)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)
-	checkouts, err := generateWorkflowJobsBody(&jobsBody, renderData, jobs)
+	checkouts, err := generateWorkflowJobsBody(&jobsBody, env, renderData.Cache, jobs, &changes)
 	if err != nil {
 		return nil, err
 	}
-	effects := c.settings.dryRunEffects()
 	return &yamlFinalization{
 		split: split,
 		data:  renderData, repoConfig: repoConfig,
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
-		checkouts:      checkouts,
-		appTokens:      jobs.appTokenOrigins(),
-		inventory:      c.compileState.headerInventory(renderData.Document.UnresolvedActions, *fullMetadata),
-		header:         c.settings.headerInputs(c.engines, c.settings.workflowStrict(renderData.WorkflowPolicy), c.settings.effectiveUseSamples(renderData)),
-		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
-		stripTelemetry: effects.StripTelemetry,
-		readOnlyCache:  effects.ReadOnlyCacheMode && !c.settings.ghesArtifactCompat,
-		trial:          c.settings.trialMode,
-		pins:           c.finalPinContext(),
+		checkouts:     checkouts,
+		appTokens:     jobs.appTokenOrigins(),
+		inventory:     c.compileState.headerInventory(renderData.Document.UnresolvedActions, *fullMetadata),
+		header:        c.settings.headerInputs(c.engines, c.settings.workflowStrict(renderData.WorkflowPolicy), c.settings.effectiveUseSamples(renderData)),
+		envPrefix:     envPrefix,
+		readOnlyCache: effects.ReadOnlyCacheMode && !c.settings.ghesArtifactCompat,
+		trial:         c.settings.trialMode,
 	}, nil
 }
 
@@ -454,35 +470,31 @@ func (s *compileState) headerInventory(unresolved []actionpins.ResolutionFailure
 // yamlFinalization owns the single rendered body, including workflow-level env.
 // The header and safe-update checks share its pre-header inventories.
 type yamlFinalization struct {
-	split          *splitPlan
-	data           *WorkflowData
-	repoConfig     *RepoConfig
-	frontmatter    string
-	content        string
-	envPrefix      string
-	inventory      headerInventory
-	header         headerInputs
-	snapshotUpload actions.Step
-	stripTelemetry bool
-	readOnlyCache  bool
-	trial          bool
-	pins           *actionpins.PinContext
-	checkouts      checkoutPositions
-	appTokens      appTokenOrigins
+	split         *splitPlan
+	data          *WorkflowData
+	repoConfig    *RepoConfig
+	frontmatter   string
+	content       string
+	envPrefix     string
+	inventory     headerInventory
+	header        headerInputs
+	readOnlyCache bool
+	trial         bool
+
+	checkouts checkoutPositions
+	appTokens appTokenOrigins
 }
 
 func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []string, error) {
 	for _, pass := range []func() error{
 		// Inventory the transformed body, never the manifest that describes it.
-		doc.applyRetention,
-		doc.stripDryRunTelemetry,
 		doc.collectSecretsAndAssembleTriggers,
-		doc.mapPinsAndCollectActions,
+		doc.collectActions,
 
 		// From the header onward, rewrites cover the entire document.
 		doc.prependHeader,
 		doc.adjustTrialMode,
-		doc.rewriteRunnerTemp,
+		doc.validateRunnerTemp,
 		doc.formatWorkflow,
 		doc.normalizeWhitespace,
 	} {
@@ -497,21 +509,6 @@ func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []
 		}
 	}
 	return doc.content, doc.inventory.secrets, doc.inventory.actions, nil
-}
-
-func (doc *yamlFinalization) applyRetention() error {
-	var err error
-	doc.content, err = applyArtifactRetention(doc.content, doc.repoConfig, doc.snapshotUpload)
-	return err
-}
-
-func (doc *yamlFinalization) stripDryRunTelemetry() error {
-	if !doc.stripTelemetry {
-		return nil
-	}
-	var err error
-	doc.envPrefix, doc.content, err = rewriteDryRunTelemetryEnvWithPrefix(doc.content, dryRunTelemetryOptOuts)
-	return err
 }
 
 func (doc *yamlFinalization) collectSecretsAndAssembleTriggers() error {
@@ -570,13 +567,8 @@ func (c *compilation) finalPinContext() *actionpins.PinContext {
 	return pinCtx
 }
 
-func (doc *yamlFinalization) mapPinsAndCollectActions() error {
-	bodyContent, err := mapPinnedUsesWithContext(doc.content, doc.pins)
-	if err != nil {
-		return err
-	}
-	doc.content = bodyContent
-	doc.inventory.actions = CollectActionReferences(bodyContent)
+func (doc *yamlFinalization) collectActions() error {
+	doc.inventory.actions = CollectActionReferences(doc.content)
 	return nil
 }
 
@@ -600,12 +592,10 @@ func (doc *yamlFinalization) adjustTrialMode() error {
 	return nil
 }
 
-func (doc *yamlFinalization) rewriteRunnerTemp() error {
-	content, err := finalizeRunnerTempSafety(doc.content)
-	if err != nil {
+func (doc *yamlFinalization) validateRunnerTemp() error {
+	if err := validateNoRunnerTempInExecutableBodies(doc.content); err != nil {
 		return fmt.Errorf("runner temp safety rewriting could not complete; ensure generated run/script steps are valid shell or JavaScript commands: %w", err)
 	}
-	doc.content = content
 	return nil
 }
 
