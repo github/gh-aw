@@ -1,7 +1,7 @@
 package workflow
 
 import (
-	"fmt"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -132,7 +132,7 @@ func formatTemplateInjectionError(violations []TemplateInjectionViolation) error
 	builder.WriteString("  Comments and quoted heredocs do not prevent Actions substitution; remove comment expressions and\n")
 	builder.WriteString("  pass heredoc values through environment data.\n\n")
 
-	return fmt.Errorf(`%sSafe Pattern - Use environment variables instead:
+	return errors.New(builder.String() + `Safe Pattern - Use environment variables instead:
   env:
     MY_VALUE: ${{ github.event.issue.title }}
   run: |
@@ -146,7 +146,7 @@ References:
   - https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions
   - https://docs.zizmor.sh/audits/#template-injection
   - scratchpad/template-injection-prevention.md
-`, builder.String())
+`)
 }
 
 // formatRunScriptExpressionValidationError explains why Actions expressions are
@@ -173,11 +173,11 @@ func formatRunScriptExpressionValidationError(violations []TemplateInjectionViol
 
 	writeQuotedHeredocMigrationGuidance(&builder, violations)
 
-	return fmt.Errorf(`%s
+	return errors.New(builder.String() + `
 Safe pattern:
   env:
     EXPR_VALUE: ${{ github.event.issue.title }}
   run: |
-    printf '%%s\n' "$EXPR_VALUE"
-`, builder.String())
+    printf '%s\n' "$EXPR_VALUE"
+`)
 }

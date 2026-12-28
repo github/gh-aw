@@ -279,7 +279,8 @@ func (main *mainLaunch) decorateExternal(fields map[string]any) error {
 	if fields["id"] != "agentic_execution" {
 		return nil
 	}
-	if run, ok := fields["run"].(string); ok {
+	shell, _ := fields["shell"].(string)
+	if run, ok := fields["run"].(string); ok && (shell == "" || shell == "bash" || strings.HasPrefix(shell, "bash ")) {
 		lines := strings.Split(run, "\n")
 		lines = slices.Insert(lines, executionStartIndex(lines), componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath)...)
 		fields["run"] = strings.Join(lines, "\n")

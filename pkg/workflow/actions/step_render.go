@@ -73,6 +73,70 @@ func RenderQuotedStep(step Step, fields map[string]any) (string, error) {
 	return renderStep(step, fields, true)
 }
 
+// RenderExternalStep keeps callback comments and script styles on their source
+// nodes. Steps sharing anchors must retain their original declaration order.
+func RenderExternalStep(source string) (string, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(source), &doc); err != nil {
+		return "", err
+	}
+	if len(doc.Content) == 0 || len(doc.Content[0].Content) != 1 {
+		return "", errors.New("expected one engine step")
+	}
+	step := doc.Content[0].Content[0]
+	if step.Kind != yaml.MappingNode || step.Style&yaml.FlowStyle != 0 {
+		return source, nil
+	}
+	pairs := make(map[string][]*yaml.Node)
+	var keys []string
+	for i := 0; i < len(step.Content); i += 2 {
+		key, value := step.Content[i].Value, step.Content[i+1]
+		pairs[key] = step.Content[i : i+2]
+		keys = append(keys, key)
+		if key == "env" && value.Kind == yaml.MappingNode && value.Style == 0 {
+			for j := 1; j < len(value.Content); j += 2 {
+				externalScalar(value.Content[j], true)
+			}
+		} else {
+			if key == "if" && conditions.IsExpression(value.Value) {
+				value.Value = conditions.StripExpressionWrapper(value.Value)
+			}
+			externalScalar(value, false)
+		}
+	}
+	step.Content = nil
+	for _, key := range append(slices.Clone(constants.PriorityStepFields), keys...) {
+		step.Content = append(step.Content, pairs[key]...)
+		delete(pairs, key)
+	}
+	text, err := encodeStep(step)
+	if err != nil {
+		return "", err
+	}
+	return indentStep(text), nil
+}
+
+func externalScalar(value *yaml.Node, env bool) {
+	if value.Kind != yaml.ScalarNode || value.Style & ^(yaml.SingleQuotedStyle|yaml.DoubleQuotedStyle) != 0 || !env && value.Style == 0 {
+		return
+	}
+	value.Tag = "!!str"
+	value.Style = 0
+	if env && !strings.Contains(value.Value, "${{") || needsStepQuotes(value.Value) {
+		value.Style = yaml.DoubleQuotedStyle
+	}
+}
+
+func encodeStep(node *yaml.Node) (string, error) {
+	var out strings.Builder
+	encoder := yaml.NewEncoder(&out)
+	encoder.SetIndent(2)
+	if err := encoder.Encode([]*yaml.Node{node}); err != nil {
+		return "", fmt.Errorf("encoding step: %w", err)
+	}
+	return out.String(), nil
+}
+
 func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 	opts, err := options(step)
 	if err != nil {
@@ -85,13 +149,10 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 	run, isRun := step.(RunStep)
 	_, isAction := step.(ActionStep)
 	authored := !isAction && !isRun
-	var out strings.Builder
-	encoder := yaml.NewEncoder(&out)
-	encoder.SetIndent(2)
-	if err := encoder.Encode([]*yaml.Node{node}); err != nil {
-		return "", fmt.Errorf("encoding generated step: %w", err)
+	text, err := encodeStep(node)
+	if err != nil {
+		return "", err
 	}
-	text := out.String()
 	// yaml.v3 escapes supplementary Unicode and uses YAML-specific control
 	// escapes. Match the formatter without touching comments or block scripts.
 	if strings.Contains(text, "|2") || strings.Contains(text, `"`) && strings.IndexFunc(text, func(r rune) bool { return r == '\\' || r > '~' }) >= 0 {
@@ -209,6 +270,9 @@ func stepNode(step Step, fields map[string]any, opts StepOptions, layout stepLay
 				value, comment = SplitUsesComment(uses)
 			case "if":
 				condition, ok := value.(string)
+				if !ok && authored {
+					break
+				}
 				if !ok {
 					return nil, errors.New("step condition must be a string")
 				}

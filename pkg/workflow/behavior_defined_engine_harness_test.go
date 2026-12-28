@@ -186,10 +186,34 @@ func TestExternalLaunchPreservesSource(t *testing.T) {
 	list := result.external.Execution(steps, main.decorateExternal)
 	var out strings.Builder
 	require.NoError(t, list.WriteYAML(&out))
-	require.Contains(t, out.String(), strings.Join(steps[0][:4], "\n"))
-	require.Contains(t, out.String(), strings.Join(steps[0][4:], "\n"))
-	require.Contains(t, out.String(), "NEW_VALUE: added")
-	require.Contains(t, out.String(), agentExecutionEvidencePath)
+	want := `      - name: Custom engine
+        id: agentic_execution # adapter launch
+        env:
+          EXISTING: "keep me" # original
+          NEW_VALUE: "added"
+        run: |
+          set -o pipefail
+`
+	for _, line := range componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath) {
+		want += "          " + line + "\n"
+	}
+	require.Equal(t, want+"          echo 'id: other'\n", out.String())
+}
+
+func TestExternalLaunchBindingsWithoutBash(t *testing.T) {
+	for _, step := range []GitHubActionStep{
+		{"      - id: agentic_execution", "        shell: python", `        run: print("ready")`},
+		{"      - id: agentic_execution", "        uses: org/action@v1 # pin"},
+	} {
+		var result agentResult
+		main := mainLaunch{bindings: []launchBinding{{"NEW_VALUE", "added"}}}
+		list := result.external.Execution([]GitHubActionStep{step}, main.decorateExternal)
+		var out strings.Builder
+		require.NoError(t, list.WriteYAML(&out))
+		require.Contains(t, out.String(), step[len(step)-1])
+		require.Contains(t, out.String(), `NEW_VALUE: "added"`)
+		require.NotContains(t, out.String(), agentExecutionEvidencePath)
+	}
 }
 
 func TestExternalNodeOverridesOnlyActionInputs(t *testing.T) {

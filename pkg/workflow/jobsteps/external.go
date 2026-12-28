@@ -60,6 +60,7 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 	var list List
 	start := 0
 	for i, fields := range mappings {
+		var pinComment string
 		if mapping, ok := sequence.Values[i].(*ast.MappingNode); ok {
 			for _, pair := range mapping.Values {
 				if pair.Key.GetToken().Value != "uses" {
@@ -69,8 +70,8 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 				if comment == nil {
 					comment = pair.GetComment()
 				}
-				if ref, ok := fields["uses"].(string); ok && comment != nil {
-					fields["uses"] = ref + " " + strings.TrimSpace(comment.String())
+				if comment != nil {
+					pinComment = strings.TrimSpace(comment.String())
 				}
 			}
 		}
@@ -80,13 +81,14 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 		}
 		text := strings.Join(lines[start:end], "")
 		start = end
+		aliased := len(ast.Filter(ast.AliasType, sequence.Values[i])) != 0
 		if decorate != nil {
 			updated := maps.Clone(fields)
 			if err := decorate(updated); err != nil {
 				return List{err: err}
 			}
 			if !reflect.DeepEqual(updated, fields) {
-				if len(ast.Filter(ast.AliasType, sequence.Values[i])) > 0 {
+				if aliased {
 					list.Append(AuthoredWithRenderer(updated, actions.RenderStep))
 					continue
 				}
@@ -97,10 +99,19 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 				fields = updated
 			}
 		}
+		if ref, ok := fields["uses"].(string); ok && pinComment != "" {
+			fields["uses"] = ref + " " + pinComment
+		}
+		if !aliased && len(ast.Filter(ast.AnchorType, sequence.Values[i])) == 0 {
+			text, err = actions.RenderExternalStep(text)
+			if err != nil {
+				return List{err: fmt.Errorf("external engine step %d: %w", i, err)}
+			}
+		}
 		item := SourceStep(fields, false, func(_ actions.Step, _ map[string]any) (string, error) {
 			return text, nil
 		})
-		if len(ast.Filter(ast.AliasType, sequence.Values[i])) != 0 {
+		if aliased {
 			item.steps[0].sourceLayout = aliasedSource
 		}
 		list.Append(item)

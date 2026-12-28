@@ -10,6 +10,14 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+func TestRenderStepAuthoredBooleanCondition(t *testing.T) {
+	fields := map[string]any{"if": false, "run": "echo skipped"}
+	text, err := RenderStep(AuthoredStep(fields), fields)
+	if err != nil || !strings.Contains(text, "if: false") {
+		t.Fatalf("rendered %q, error %v", text, err)
+	}
+}
+
 func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
 	for _, value := range []string{"Security Review Agent 🔒", `C:\temp\file`, `say "hello"`, `literal \U0001F512 and "🔒"`} {
 		step := RunStep{Run: "echo ok"}
