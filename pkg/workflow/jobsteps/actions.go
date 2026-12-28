@@ -85,9 +85,10 @@ func AuthoredWithRenderer(fields map[string]any, render Renderer) List {
 }
 
 // SourceStep keeps the original layout only until a runner rewrites the fields.
-func SourceStep(fields map[string]any, render Renderer) List {
+func SourceStep(fields map[string]any, blankLineAfter bool, render Renderer) List {
 	list := AuthoredWithRenderer(fields, render)
 	list.steps[0].sourceLayout = originalSource
+	list.steps[0].blankLineAfter = blankLineAfter
 	return list
 }
 

@@ -314,6 +314,7 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 		}
 		changed := job.WithFields(i, original, updated, render)
 		s := changed.steps[0]
+		s.blankLineAfter = job.steps[i].blankLineAfter
 		if legacy != nil {
 			s.blankLineAfter = strings.HasSuffix(legacy.yaml(), "\n\n")
 			if opts, ok := layout[i]; ok {
@@ -352,6 +353,7 @@ func (job *List) WithFields(i int, original, fields map[string]any, render Rende
 			return adapted
 		}
 		s.legacy = nil
+		s.blankLineAfter = false
 		s.sourceLayout = noSource
 		s.render = render
 	}

@@ -58,7 +58,7 @@ func (external *External[T]) Steps(blocks []T) List {
 		}
 		text := strings.Join(lines[start:end], "")
 		start = end
-		item := SourceStep(fields, func(_ actions.Step, _ map[string]any) (string, error) {
+		item := SourceStep(fields, false, func(_ actions.Step, _ map[string]any) (string, error) {
 			return text, nil
 		})
 		if len(ast.Filter(ast.AliasType, sequence.Values[i])) != 0 {

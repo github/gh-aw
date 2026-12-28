@@ -65,6 +65,20 @@ func TestExternalInstallationWindowsAliases(t *testing.T) {
 	require.Contains(t, out.String(), "id: wsl_setup_node")
 }
 
+func TestAgentSetupKeepsBlankLineAfterRetentionChange(t *testing.T) {
+	var result agentResult
+	fields := stepList{{"uses": "actions/upload-artifact@v4", "with": map[string]any{"path": "artifacts"}}}
+	require.NoError(t, writeCustomSteps(&result, fields, customStepLayout{}, NewCompiler().report.Warning))
+	steps, err := result.steps.Transform(func(_ int, step map[string]any) error {
+		step["with"] = map[string]any{"path": "artifacts", "retention-days": 7}
+		return nil
+	}, renderGeneratedStep)
+	require.NoError(t, err)
+	output := renderAgentSteps(t, &agentResult{steps: steps})
+	require.Contains(t, output, "retention-days: 7")
+	require.True(t, strings.HasSuffix(output, "\n\n"), output)
+}
+
 func TestWindowsAgentSetupStepLayout(t *testing.T) {
 	fields := stepList{{"name": "Prepare", "env": map[string]any{"KEY": "value"}, "run": "echo ready"}}
 	var result agentResult

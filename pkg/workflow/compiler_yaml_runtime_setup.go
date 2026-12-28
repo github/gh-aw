@@ -384,15 +384,13 @@ func writeCustomSteps(result *agentResult, steps stepList, layout customStepLayo
 	first, found := findFirstCheckoutStepIndex(steps)
 	last, _ := findLastCheckoutStepIndex(steps)
 	for i, fields := range steps {
-		final := i == len(steps)-1
-		result.steps.Append(jobsteps.SourceStep(fields, func(_ actions.Step, fields map[string]any) (string, error) {
+		blankAfter := i == len(steps)-1 && (!layout.proxy || len(warnings) > 0)
+		result.steps.Append(jobsteps.SourceStep(fields, blankAfter, func(_ actions.Step, fields map[string]any) (string, error) {
 			text, err := renderCustomSteps(stepList{fields}, layout.proxy, len(warnings) > 0)
 			if err != nil {
 				return "", err
 			}
-			if !final {
-				text = strings.TrimSuffix(text, "\n")
-			}
+			text = strings.TrimSuffix(text, "\n")
 			var out strings.Builder
 			var state yamlBlockScalarState
 			for _, line := range customStepsLines(text)[1:] {
