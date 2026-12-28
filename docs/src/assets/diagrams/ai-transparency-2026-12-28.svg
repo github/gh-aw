@@ -1,0 +1,47 @@
+<svg width="960" height="344" viewBox="0 0 960 344" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ai-transparency-safe-output-title ai-transparency-safe-output-desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+  <title id="ai-transparency-safe-output-title">Safe output passes threat detection before GitHub writes</title>
+  <desc id="ai-transparency-safe-output-desc">An agent run with no write permission requests a safe output; threat detection checks it, and a separate scoped write job applies it to GitHub unless a hard threat blocks the write.</desc>
+
+  <rect x="0" y="0" width="960" height="344" fill="#ffffff"/>
+
+  <rect x="24" y="118" width="136" height="64" rx="32" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="92" y="146" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">Agent run</text>
+  <text x="92" y="164" text-anchor="middle" font-size="11" fill="#59636e">no write permission</text>
+
+  <line x1="160" y1="150" x2="188" y2="150" stroke="#59636e" stroke-width="1.5"/>
+  <polygon points="188,145 196,150 188,155" fill="#59636e"/>
+
+  <rect x="196" y="118" width="136" height="64" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="264" y="146" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">Safe output</text>
+  <text x="264" y="164" text-anchor="middle" font-size="11" fill="#59636e">structured request</text>
+
+  <line x1="332" y1="150" x2="360" y2="150" stroke="#59636e" stroke-width="1.5"/>
+  <polygon points="360,145 368,150 360,155" fill="#59636e"/>
+
+  <polygon points="368,150 443,94 518,150 443,206" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+  <text x="443" y="146" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">Threat</text>
+  <text x="443" y="164" text-anchor="middle" font-size="13" fill="#1f2328">detection</text>
+
+  <line x1="518" y1="150" x2="620" y2="150" stroke="#59636e" stroke-width="1.5"/>
+  <polygon points="620,145 628,150 620,155" fill="#59636e"/>
+  <text x="573" y="138" text-anchor="middle" font-size="11" fill="#59636e">NOT BLOCKED</text>
+
+  <rect x="628" y="118" width="136" height="64" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="696" y="146" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">Scoped write job</text>
+  <text x="696" y="164" text-anchor="middle" font-size="11" fill="#59636e">warnings need review</text>
+
+  <line x1="764" y1="150" x2="792" y2="150" stroke="#59636e" stroke-width="1.5"/>
+  <polygon points="792,145 800,150 792,155" fill="#59636e"/>
+
+  <rect x="800" y="118" width="136" height="64" rx="32" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="868" y="146" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">GitHub</text>
+  <text x="868" y="164" text-anchor="middle" font-size="11" fill="#59636e">comment, issue or PR</text>
+
+  <line x1="443" y1="206" x2="443" y2="256" stroke="#59636e" stroke-width="1.5"/>
+  <polygon points="439,256 443,264 447,256" fill="#59636e"/>
+  <text x="453" y="236" text-anchor="start" font-size="11" fill="#59636e">HARD THREAT</text>
+
+  <rect x="375" y="264" width="136" height="56" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="443" y="288" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">Write blocked</text>
+  <text x="443" y="306" text-anchor="middle" font-size="11" fill="#59636e">output not applied</text>
+</svg>

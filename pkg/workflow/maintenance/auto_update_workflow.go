@@ -144,7 +144,7 @@ func GenerateAutoUpdateWorkflow(build workflowyaml.Build, opts GenerateAutoUpdat
 		getCLICmdPrefix(actionMode),
 		opts.CustomCron != "",
 		opts.UpgradeOptions,
-		workflowyaml.IncludeLogo(opts.RepoConfig, opts.NoLogo), build,
+		workflowyaml.IncludeLogo(opts.RepoConfig, opts.NoLogo), build, workflowyaml.CompanionChanges(opts.RepoConfig, opts.PinWarnings, opts.Resolver),
 	)
 	if pins.Err != nil {
 		return pins.Err
@@ -154,10 +154,7 @@ func GenerateAutoUpdateWorkflow(build workflowyaml.Build, opts GenerateAutoUpdat
 	}
 	if opts.RepoConfig != nil {
 		content += workflowyaml.IssueLabelEnv(opts.RepoConfig)
-		content, err = actionrefs.MapPinnedUsesInYAML(content, opts.RepoConfig.ActionPins, opts.RepoConfig.ActionPinPrefixes, opts.PinWarnings, opts.Resolver)
-		if err != nil {
-			return err
-		}
+
 	}
 
 	autoUpdateWorkflowLog.Printf("Writing auto-update workflow to %s", outputFile)
@@ -196,6 +193,7 @@ func buildAutoUpdateWorkflowYAML(
 	upgradeOptions []string,
 	logo bool,
 	build workflowyaml.Build,
+	changes workflowyaml.StepChanges,
 ) (string, error) {
 	var customInstructions string
 	if isCustomCron {
@@ -262,11 +260,11 @@ permissions:
 
 jobs:
 `)
-	if err := j.Write(&b); err != nil {
+	if err := j.WriteWithChanges(&b, changes); err != nil {
 		return "", err
 	}
-	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(b.String())
-	if err != nil {
+	finalYAML := b.String()
+	if err := workflowyaml.ValidateNoRunnerTempInExecutableBodies(finalYAML); err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
 	return workflowyaml.DocumentPermissionComments(finalYAML, "")

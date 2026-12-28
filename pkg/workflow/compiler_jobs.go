@@ -323,9 +323,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)
 	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
-
-	order := NewStepOrderTracker()
-	agent, activation, err := c.buildInitialJobs(in, data, jobs, order)
+	agent, activation, err := c.buildInitialJobs(in, data, jobs)
 	if err != nil {
 		return err
 	}
@@ -334,7 +332,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 		return err
 	}
 
-	outputs := outputJobInputs{routes: in.routes, jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
+	outputs := outputJobInputs{routes: in.routes, jobs: jobs, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
 	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
 		return err
 	}
@@ -512,7 +510,7 @@ func (c *compilation) addPreActivationJob(engines engineBinding, jobs *JobManage
 
 // Later jobs consume the installed version and activation's prompt bindings.
 // The durable plan and the agent's direct dependencies stay with the agent.
-func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager, order *StepOrderTracker) (*agentResult, activationResult, error) {
+func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager) (*agentResult, activationResult, error) {
 	if err := c.addGatewayProvenanceJob(jobs, data); err != nil {
 		return nil, activationResult{}, err
 	}
@@ -524,7 +522,7 @@ func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *J
 		return nil, activationResult{}, err
 	}
 	compilerJobsLog.Print("Building main job")
-	mainJob, agent, err := in.buildMainJob(c, order, data, activation)
+	mainJob, agent, err := in.buildMainJob(c, data, activation)
 	if err != nil {
 		return nil, activationResult{}, fmt.Errorf("main job could not be built: %w. Check the engine and steps configuration in frontmatter", err)
 	}

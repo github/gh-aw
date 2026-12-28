@@ -70,18 +70,27 @@ func AuthoredSection(mappings []map[string]any) List {
 }
 
 type GeneratedOptions struct {
-	Checkout bool
-	Tokens   map[string]TokenField // Only producer-owned env keys may be rebound.
+	Checkout    bool
+	AgentUpload bool                  // Only compiler-owned post-agent uploads require redaction coverage.
+	Tokens      map[string]TokenField // Only producer-owned env keys may be rebound.
 }
 
 // AuthoredWithRenderer keeps user fields intact for the authored renderer. Only the ID
 // participates in the graph, just as it does for an authored YAML block.
-func AuthoredWithRenderer(input actions.RawStep, render Renderer) List {
-	id, ok := input.Fields["id"]
+func AuthoredWithRenderer(fields map[string]any, render Renderer) List {
+	id, ok := fields["id"]
 	return List{steps: []step{{
 		typed:  actions.IndexedStep{ID: id, HasID: ok},
-		fields: input.Fields, render: render,
+		fields: fields, render: render,
 	}}}
+}
+
+// SourceStep keeps the original layout only until a runner rewrites the fields.
+func SourceStep(fields map[string]any, blankLineAfter bool, render Renderer) List {
+	list := AuthoredWithRenderer(fields, render)
+	list.steps[0].sourceLayout = originalSource
+	list.steps[0].blankLineAfter = blankLineAfter
+	return list
 }
 
 func Generated(input actions.Step, opts *GeneratedOptions) List {
@@ -95,6 +104,7 @@ func Generated(input actions.Step, opts *GeneratedOptions) List {
 	s := step{typed: input, fields: fields}
 	if opts != nil {
 		s.checkout, s.tokens = opts.Checkout, opts.Tokens
+		s.agentUpload = opts.AgentUpload
 		for key, token := range s.tokens {
 			env, _ := fields["env"].(map[string]any)
 			if env[key] != token.Fallback {

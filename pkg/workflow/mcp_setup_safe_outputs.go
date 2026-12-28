@@ -33,7 +33,7 @@ type fileRenderConfig struct {
 	Files []fileRenderItem `json:"files"`
 }
 
-func generateSafeOutputsSetup(result *agentResult, c *compilation, markdownPath string, yaml *strings.Builder, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
+func generateSafeOutputsSetup(result *agentResult, c *compilation, markdownPath string, safeOutputConfig string, workflowData *WorkflowData) (map[string]string, error) {
 	if !HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return nil, nil
 	}
@@ -58,7 +58,7 @@ func generateSafeOutputsSetup(result *agentResult, c *compilation, markdownPath 
 
 	prepare := actions.RunStep{Run: dirs.String()}
 	prepare.Name = "Prepare Safe Outputs Directories"
-	result.insert(yaml, "safe-output-directories", prepare)
+	result.add(prepare)
 	if safeOutputConfig != "" {
 		safeOutputsSetupLog.Printf("Safe outputs config: envVars=%d", len(envKeys))
 		fileConfigJSON, err := json.Marshal(fileRenderConfig{
@@ -81,7 +81,7 @@ func generateSafeOutputsSetup(result *agentResult, c *compilation, markdownPath 
 		for _, key := range envKeys {
 			step.SetEnv(key, actions.Literal(envValues[key]))
 		}
-		result.insert(yaml, "safe-output-config", step)
+		result.add(step)
 	}
 
 	toolsMetaJSON, err := generateToolsMetaJSON(&c.settings.workflowReads, workflowData, markdownPath, c.settings.getSharedImportCache())
@@ -124,7 +124,7 @@ func generateSafeOutputsSetup(result *agentResult, c *compilation, markdownPath 
 	for _, key := range toolsMetaEnvKeys {
 		tools.SetEnv(key, actions.Literal(toolsMetaEnvValues[key]))
 	}
-	result.insert(yaml, "safe-output-tools", tools)
+	result.add(tools)
 	// Forward only workflow inputs, not the other bindings used to write config.json.
 	inputs := make(map[string]string)
 	for _, key := range envKeys {

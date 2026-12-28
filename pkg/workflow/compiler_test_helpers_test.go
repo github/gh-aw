@@ -126,8 +126,7 @@ func agentStepEnvValue(t *testing.T, lock, key string) string {
 // Standalone builders share a fixture graph, never a graph on the host.
 type jobBuilder struct {
 	*compilation
-	jobManager       *JobManager
-	stepOrderTracker *StepOrderTracker
+	jobManager *JobManager
 }
 
 func newJobBuilderCompiler(opts ...CompilerOption) *jobBuilder {
@@ -135,12 +134,12 @@ func newJobBuilderCompiler(opts ...CompilerOption) *jobBuilder {
 }
 
 func withTestJobs(c *Compiler) *jobBuilder {
-	return &jobBuilder{compilation: c.standaloneSteps(), jobManager: NewJobManager(), stepOrderTracker: NewStepOrderTracker()}
+	return &jobBuilder{compilation: c.standaloneSteps(), jobManager: NewJobManager()}
 }
 
 // Standalone output fixtures supply the graph and adapters they configured.
 func (c *jobBuilder) outputInputs(path string) outputJobInputs {
-	return outputJobInputs{jobs: c.jobManager, order: c.stepOrderTracker, engines: c.engines, markdownPath: path}
+	return outputJobInputs{jobs: c.jobManager, engines: c.engines, markdownPath: path}
 }
 
 func (c *jobBuilder) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
@@ -209,15 +208,8 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 }
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
-	var slots []jobsteps.Slot
-	lines, custom := c.assembleDetectionSteps(&slots, c.engines, data, c.testDetector(data), prompt, false, preceding...)
-	for i := range slots {
-		slots[i].Before -= len(preceding)
-	}
-	list := jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: slots})
-	if err := custom.fill(&list); err != nil {
-		panic(err)
-	}
+	list := jobsteps.LegacyText(preceding, nil)
+	c.assembleDetectionSteps(&list, c.engines, data, c.testDetector(data), prompt, false)
 	return testRenderedList(list)
 }
 
@@ -240,7 +232,7 @@ func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool,
 func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, string, error) {
 	in := c.builderInputs()
 	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
-	job, result, err := in.buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
+	job, result, err := in.buildMainJob(c.compilation, data, activation)
 	if err != nil {
 		return nil, "", err
 	}
@@ -398,36 +390,25 @@ func testRenderedList(list jobsteps.List) []string {
 }
 func generateMCPGatewaySetup(out *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, data *WorkflowData, hasWorkflows bool, inputs map[string]string) error {
 	var mixed agentResult
-	var text strings.Builder
-	if err := generateMCPGatewaySetupWithPins(&mixed, &text, tools, mcpTools, engine, data, hasWorkflows, inputs, actionPinServices{}); err != nil {
+	if err := generateMCPGatewaySetupWithPins(&mixed, tools, mcpTools, engine, data, hasWorkflows, inputs, actionPinServices{}); err != nil {
 		return err
 	}
-	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
-	if err := mixed.fillSteps(&list); err != nil {
-		return err
-	}
+	list := mixed.steps
 	out.WriteString(strings.Join(testRenderedList(list), ""))
 	return nil
 }
 
 func (c *compilation) generateEngineExecutionSteps(data *WorkflowData, engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
 	var mixed agentResult
-	var text strings.Builder
-	emitEngineExecutionSteps(data, &mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(data))
-	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
-	if err := mixed.fillSteps(&list); err != nil {
-		panic(err)
-	}
+	emitEngineExecutionSteps(data, &mixed, c.pinServicesFor(engines), agent, logFile, c.settings.effectiveUseSamples(data))
+	list := mixed.steps
 	out.WriteString(strings.Join(testRenderedList(list), ""))
 }
 
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
 	var mixed agentResult
-	lines := c.installDetectorEngine(&mixed, engines, data, id, engines.externalDetectorSetupData(data, id, c.pinServicesFor(engines)))
-	if len(mixed.insertions) == 0 {
-		return lines
-	}
-	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
+	c.installDetectorEngine(&mixed, engines, data, id, engines.externalDetectorSetupData(data, id, c.pinServicesFor(engines)))
+	return testRenderedList(mixed.steps)
 }
 func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
 	steps, _, _ := c.jobRefs().generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", data.Observability)
@@ -531,20 +512,20 @@ func (c *compilation) generateCredentialsCleanerStep(env map[string]struct{}) []
 	return strings.SplitAfter(renderedSharedStep(credentialsCleanerStep(env)), "\n")
 }
 
-func (c *compilation) generateUnifiedArtifactUpload(order *StepOrderTracker, out *strings.Builder, paths []string, prefix string, data *WorkflowData, protected bool) {
+func (c *compilation) generateUnifiedArtifactUpload(out *strings.Builder, paths []string, prefix string, data *WorkflowData, protected bool) {
 	if len(paths) == 0 {
 		return
 	}
-	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.step("Upload agent artifacts", "agent", paths)))
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: prefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(strings.Join(testRenderedList(upload.step("Upload agent artifacts", "agent", paths)), ""))
 }
 
-func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker, out *strings.Builder, data *WorkflowData, prefix string, protected bool) {
+func (c *compilation) generateAgentOutputFallbackUpload(out *strings.Builder, data *WorkflowData, prefix string, protected bool) {
 	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !c.adaptiveRoutingActive(data) {
 		return
 	}
-	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())))
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: prefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(strings.Join(testRenderedList(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())), ""))
 }
 
 func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {
@@ -696,12 +677,6 @@ func (c *compilation) testDetector(data *WorkflowData) preparedDetector {
 	return c.engines.newDetectionEngineRun(data, engine, c.pinServicesFor(c.engines))
 }
 
-func (c *compilation) testLogParsing(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, result *agentResult) {
-	if step := c.generateLogParsing(yaml, data, engine, result); step != nil {
-		yaml.WriteString(renderedSharedStep(step))
-	}
-}
-
 func (c *compilation) testTokenUsageSummary(yaml *strings.Builder, data *WorkflowData) {
 	if step := c.generateTokenUsageSummary(data); step != nil {
 		yaml.WriteString(renderedSharedStep(step))
@@ -730,19 +705,17 @@ func (c *compilation) testOutputCollectionStep(out *strings.Builder, data *Workf
 
 func (c *compilation) testLockdown(out *strings.Builder, data *WorkflowData) error {
 	var result agentResult
-	if err := c.generateGitHubMCPLockdownDetectionStep(&result, out, data); err != nil {
+	if err := c.generateGitHubMCPLockdownDetectionStep(&result, data); err != nil {
 		return err
 	}
-	for _, in := range result.insertions {
-		out.WriteString(strings.Join(testRenderedList(in.steps), ""))
-	}
+	out.WriteString(strings.Join(testRenderedList(result.steps), ""))
 	return nil
 }
-func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
-	out.WriteString(strings.Join(testRenderedList(c.writeTrackedSecretRedactionStep(order, jobsteps.ScanSecrets(source), data, plan)), ""))
+func (c *compilation) generateTrackedSecretRedactionStep(out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
+	out.WriteString(strings.Join(testRenderedList(c.writeTrackedSecretRedactionStep(jobsteps.ScanSecrets(source), data, plan)), ""))
 }
-func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
-	out.WriteString(strings.Join(testRenderedList(c.writeSecretRedactionStep(order, jobsteps.ScanSecrets(source), data, plan)), ""))
+func (c *compilation) generateSecretRedactionStep(out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
+	out.WriteString(strings.Join(testRenderedList(c.writeSecretRedactionStep(jobsteps.ScanSecrets(source), data, plan)), ""))
 }
 func testPRCheckout(out *strings.Builder, data *WorkflowData, useRequire bool, pins actionPinServices) {
 	if step := generatePRReadyForReviewCheckout(data, useRequire, pins); step != nil {
@@ -757,11 +730,9 @@ func testPRCheckoutAction(out *strings.Builder, data *WorkflowData, useRequire b
 	out.WriteString(renderedSharedStep(writePRReadyForReviewCheckoutAction(data, useRequire, active)))
 }
 
-func renderAgentSteps(t *testing.T, built *agentResult, text string) string {
+func renderAgentSteps(t *testing.T, built *agentResult) string {
 	t.Helper()
-	fragments := []string{text}
-	mixed := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: built.stepSlots(0)})
-	require.NoError(t, built.fillSteps(&mixed))
+	mixed := built.steps
 	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
 	var out strings.Builder
 	require.NoError(t, mixed.WriteYAML(&out))

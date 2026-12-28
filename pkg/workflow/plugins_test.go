@@ -314,13 +314,12 @@ func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot"},
 		Plugins:     testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 	}
-	var generated strings.Builder
 
 	built := new(agentResult)
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(built, new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(built, new(appTokenOrigins), compiler.builderInputs(), data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
 
-	output := renderAgentSteps(t, built, generated.String())
+	output := renderAgentSteps(t, built)
 	engineInstallIndex := strings.Index(output, "name: Install GitHub Copilot CLI")
 	pluginCheckoutIndex := strings.Index(output, "name: Checkout agent plugin")
 	pluginInstallIndex := strings.Index(output, "name: Install agent plugin")

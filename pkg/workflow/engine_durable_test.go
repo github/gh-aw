@@ -359,7 +359,7 @@ func TestSecretRedactionUsesStagedPlan(t *testing.T) {
 	render := func(engine string, plan *DurableExecutionPlan) string {
 		var step strings.Builder
 		data := &WorkflowData{Engine: &EngineConfig{ID: engine}}
-		newJobBuilderCompiler().generateTrackedSecretRedactionStep(NewStepOrderTracker(), &step, "", data, plan)
+		newJobBuilderCompiler().generateTrackedSecretRedactionStep(&step, "", data, plan)
 		return step.String()
 	}
 

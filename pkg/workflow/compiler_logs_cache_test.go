@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,9 +14,9 @@ func TestEmitCustomStepsDoesNotRestoreSharedLogsCache(t *testing.T) {
 		Triggers: TriggerSummary{YAML: "schedule: daily"},
 		Steps:    testSteps(t, "steps:\n  - name: Download logs\n    run: gh aw logs"),
 	}
-	var yaml strings.Builder
 
-	require.NoError(t, emitCustomSteps(new(agentResult), &yaml, data.Steps, false, customStepLayout{}, (&Compiler{}).report.Warning))
+	customResult := new(agentResult)
+	require.NoError(t, emitCustomSteps(customResult, data.Steps, false, customStepLayout{}, (&Compiler{}).report.Warning))
 
-	assert.NotContains(t, yaml.String(), "Restore shared agentic logs cache")
+	assert.NotContains(t, renderAgentSteps(t, customResult), "Restore shared agentic logs cache")
 }

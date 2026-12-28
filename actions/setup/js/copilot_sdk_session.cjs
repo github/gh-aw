@@ -31,7 +31,7 @@ const path = require("path");
 const { openDurableSession } = require("./durable_native_session.cjs");
 const { nativeSkillPaths } = require("./system_prompt_skills.cjs");
 const { isDeepStrictEqual } = require("node:util");
-const { buildCopilotSDKPermissionHandler, getEnvPositiveIntOrDefault, parseMaxToolDenialsLimit, MAX_TOOL_DENIALS_DEFAULT } = require("./copilot_sdk_permissions.cjs");
+const { buildCopilotSDKPermissionHandler, buildShellSearchNote, getEnvPositiveIntOrDefault, parseMaxToolDenialsLimit, MAX_TOOL_DENIALS_DEFAULT } = require("./copilot_sdk_permissions.cjs");
 const { buildCopilotSDKSessionToolConfig } = require("./copilot_sdk_tool_config.cjs");
 const { buildCopilotSDKToolCallBudget } = require("./copilot_sdk_tool_budget.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
@@ -278,21 +278,6 @@ async function runCopilotSDKSession({
   const defaultSessionStateBase = path.join(TMP_GH_AW_PATH, "sandbox", "agent", "logs", "copilot-session-state");
   const sessionStateBase = sessionStateBaseDir ?? process.env.GH_AW_SESSION_STATE_BASE_DIR ?? defaultSessionStateBase;
 
-  /** @typedef {NonNullable<NonNullable<import("@microsoft/copilot-sdk").CopilotClientOptions["observability"]>["logLevel"]>} SDKLogLevel */
-  /** @type {ReadonlyArray<SDKLogLevel>} */
-  const VALID_LOG_LEVELS = ["none", "error", "warning", "info", "debug", "all"];
-  const rawLogLevel = process.env.COPILOT_SDK_LOG_LEVEL ?? "";
-  /**
-   * @param {string} value
-   * @returns {value is SDKLogLevel}
-   */
-  const isValidLogLevel = value => {
-    /** @type {readonly string[]} */
-    const validLogLevels = VALID_LOG_LEVELS;
-    return validLogLevels.includes(value);
-  };
-  const logLevel = isValidLogLevel(rawLogLevel) ? rawLogLevel : "warning";
-
   const endpoint = new URL(sdkUri);
   const port = endpoint.port || (endpoint.protocol === "http:" ? "80" : "");
   if (!port || !["http:", "tcp:"].includes(endpoint.protocol)) {
@@ -301,7 +286,6 @@ async function runCopilotSDKSession({
   const client = new CopilotClient({
     mode: "coding-agent",
     runtime: RuntimeConnection.forTcp(endpoint.hostname.replace(/^\[|\]$/g, ""), Number(port), { connectionToken }),
-    observability: { logLevel },
   });
   /** @type {any} */
   let session = null;
@@ -557,12 +541,14 @@ async function runCopilotSDKSession({
     const skillsStat = fs.lstatSync(skillsDirectory, { throwIfNoEntry: false });
     if (skillsStat && !skillsStat.isDirectory()) throw new Error(`Staged Copilot skills must be a directory: ${skillsDirectory}`);
     const skillDirectories = skillsStat ? [skillsDirectory] : [];
-    /** @type {import("@microsoft/copilot-sdk").CreateSessionOptions} */
+    const shellSearchNote = mcpOnly ? undefined : buildShellSearchNote(permissionConfig);
+    /** @type {import("@microsoft/copilot-sdk").SessionOptionsBase} */
     const sessionConfig = {
       model: sessionModel || undefined,
       inference: { reasoningEffort: sdkReasoningEffort, providers, models: providerModels },
       workingDirectory,
       instructions: { skipCustomInstructions: bare },
+      ...(shellSearchNote ? { systemMessage: { mode: "append", content: shellSearchNote } } : {}),
       agents: { definitions: customAgents },
       enableConfigDiscovery: false,
       skills: { directories: skillDirectories, ...(skillDirectories.length ? { enabled: true } : {}) },

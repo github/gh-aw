@@ -276,6 +276,7 @@ func generateSideRepoMaintenanceWorkflow(
 		opts.resolver = pins
 	}
 	renderCtx := newSideRepoMaintenanceRenderContext(ctx, opts)
+	renderCtx.changes = workflowyaml.CompanionChanges(opts.repoConfig, opts.pinWarnings, opts.resolver)
 	content, err := buildSideRepoMaintenanceWorkflowYAML(renderCtx)
 	if pins.Err != nil {
 		return pins.Err
@@ -284,12 +285,6 @@ func generateSideRepoMaintenanceWorkflow(
 		return fmt.Errorf("failed to finalize side-repo maintenance workflow YAML: %w", err)
 	}
 	content += workflowyaml.IssueLabelEnv(opts.repoConfig)
-	if opts.repoConfig != nil {
-		content, err = actionrefs.MapPinnedUsesInYAML(content, opts.repoConfig.ActionPins, opts.repoConfig.ActionPinPrefixes, opts.pinWarnings, opts.resolver)
-		if err != nil {
-			return err
-		}
-	}
 	maintenanceLog.Printf("Writing side-repo maintenance workflow to %s", renderCtx.outPath)
 	if err := os.WriteFile(renderCtx.outPath, []byte(content), constants.FilePermPublic); err != nil {
 		return fmt.Errorf("failed to write side-repo maintenance workflow: %w", err)
@@ -298,6 +293,7 @@ func generateSideRepoMaintenanceWorkflow(
 }
 
 type sideRepoMaintenanceRenderContext struct {
+	changes            workflowyaml.StepChanges
 	build              workflowyaml.Build
 	ctx                context.Context
 	repoSlug           string
@@ -369,15 +365,15 @@ func buildSideRepoMaintenanceWorkflowYAML(renderCtx sideRepoMaintenanceRenderCon
 		if job.ID != "close-expired-entities" {
 			yaml.WriteByte('\n')
 		}
-		if err := job.Write(&yaml); err != nil {
+		if err := job.WriteWithChanges(&yaml, renderCtx.changes); err != nil {
 			return "", err
 		}
 		if job.ID == "close-expired-entities" {
 			yaml.WriteByte('\n')
 		}
 	}
-	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml.String())
-	if err != nil {
+	finalYAML := yaml.String()
+	if err := workflowyaml.ValidateNoRunnerTempInExecutableBodies(finalYAML); err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
 	return workflowyaml.DocumentPermissionComments(finalYAML, "")

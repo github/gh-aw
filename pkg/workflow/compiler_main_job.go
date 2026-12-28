@@ -2,11 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/actions"
+
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
@@ -21,7 +20,7 @@ func isBuiltinJobName(jobName string) bool {
 // This job depends on the activation job if it exists, and handles the main workflow logic.
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
-func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
+func (in jobInputs) buildMainJob(c *compilation, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
 	run := workflowEngineSettings(data)
 	var appTokens appTokenOrigins
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
@@ -34,25 +33,21 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		hasDependencyCaches = len(caches) > 0
 	}
 	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
-	var steps []string
 	jobCondition := buildMainJobCondition(data, activation.hasActivation)
 	depends, engineEnvContent := buildMainJobDependencies(data, activation.hasActivation)
 	warnBuiltinJobEnvReferences(c.settings.report.Warning, depends, engineEnvContent)
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
-	var stepBuilder strings.Builder
-
-	result, err := c.generateMainJobSteps(&appTokens, in, order, &stepBuilder, data, depends, activation.bindings)
+	result, err := c.generateMainJobSteps(&appTokens, in, data, depends, activation.bindings)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
-	agentStart := len(steps)
-	slots := result.stepSlots(agentStart)
+	var list jobsteps.List
+	list.Reserve(setup.preStepSlots()...)
 	if data.SafeOutputs != nil {
-		slots = append([]jobsteps.Slot{{Before: agentStart, Steps: []actions.Step{runtimePathsStep()}}}, slots...)
+		list.Append(jobsteps.Generated(runtimePathsStep(), nil))
 	}
-	// Keep the agent fragment boundary even when all its steps occupy typed slots.
-	steps = append(steps, stepBuilder.String())
+	list.Append(result.steps.AsFragment())
 
 	outputs := c.buildMainJobOutputs(in.engineBinding, data)
 	env := buildMainJobEnv(c.engines, getCompiledProjectUTCOffset(c.settings.loadRepoConfig(c.settings.gitRoot, &c.settings.report)), data)
@@ -65,12 +60,16 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if usesTokenBrokerGitHubTool(run) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 		layout = wideAgentPermissions
-		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildBrokerInvalidationStep(run)})
+		list.Append(generatedSteps(c.jobRefs().buildBrokerInvalidationStep(run)))
 	}
 
 	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
-		slots = append(slots, generatedAt(len(steps), generateScriptModeCleanupStep(data)))
+		list.Append(jobsteps.Generated(generateScriptModeCleanupStep(data), nil))
+	}
+
+	if err := validateAgentUploads(list); err != nil {
+		return nil, nil, fmt.Errorf("failed to generate main job steps: step ordering validation failed: %w", err)
 	}
 
 	cacheMode := ""
@@ -81,11 +80,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		cacheMode = "read"
 	}
 
-	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
-	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: append(setup.preStepSlots(), slots...)})
-	if err := result.fillSteps(&list); err != nil {
-		return nil, nil, err
-	}
+	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", list.Len(), depends, len(outputs))
 	runsOn := data.RunsOn
 	if isEmptyRunsOnValue(runsOn) {
 		runsOn = "ubuntu-latest"

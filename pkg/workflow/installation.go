@@ -28,12 +28,12 @@ type installStep struct {
 
 type installation []installStep
 
-func (steps installation) emit(result *agentResult, yaml *strings.Builder) {
+func (steps installation) emit(result *agentResult) {
 	for _, step := range steps {
 		if step.typed != nil {
-			result.addGenerated(yaml, []actions.Step{step.typed})
+			result.add(step.typed)
 		} else {
-			agentSteps{step.lines}.writeTo(yaml)
+			result.steps.Append(result.external.Steps([]GitHubActionStep{step.lines}))
 		}
 	}
 }

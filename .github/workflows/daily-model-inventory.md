@@ -293,7 +293,7 @@ jobs:
           cp "$PROJECT/package.json" "$PROJECT/package-lock.json" .
           # Keep in sync with the SHA-256 of package.json + NUL + package-lock.json.
           digest=$({ cat package.json && printf '\0' && cat package-lock.json; } | sha256sum)
-          if [[ "${digest%% *}" != "b9ed386dd39a36f13439d7d93a4af97c71e19530e5e5af124271b26b63f14022" ]]; then
+          if [[ "${digest%% *}" != "646695396941268622524b67a9487568724134e8a8f561d05ff8a62e6f2ab506" ]]; then
             echo "::error::Copilot SDK npm project digest mismatch" >&2
             exit 1
           fi

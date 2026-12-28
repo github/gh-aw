@@ -79,12 +79,19 @@ func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	node := *findRuntimeByID("node")
 	node.Name = "JavaScript"
 	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, actionPinServices{}.pinContext(&WorkflowDocument{}), actionPinServices{}, detectionStepCondition)
-	var yaml strings.Builder
 	result := new(agentResult)
-	emitRuntimeSetupSteps(result, &yaml, steps, true)
-	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{yaml.String()}, stepSlots: result.generatedSlots(0)}), "")
+	emitRuntimeSetupSteps(result, steps, true)
+	rendered := renderAgentSteps(t, result)
 	require.Contains(t, rendered, "Ensure Node.js is at daemon-visible path")
 	require.Equal(t, 2, strings.Count(rendered, "if: "+detectionStepCondition+" && (success() || cancelled())"))
+}
+
+func TestDetectorPrerequisiteJobsLeavesBareConditionUntouched(t *testing.T) {
+	const condition = "needs.prepare.result == 'success'"
+	prereqs := enginePrerequisites{Steps: stepList{{"if": condition, "run": "echo ready"}}}
+	_, err := detectorPrerequisiteJobs(prereqs, "", nil, nil)
+	require.ErrorContains(t, err, `unknown job "prepare"`)
+	require.Equal(t, condition, prereqs.Steps[0]["if"])
 }
 
 func TestImportedDetectorSetupJob(t *testing.T) {
@@ -108,13 +115,10 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		Jobs:           map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
 		EnginePrerequisites: map[string]enginePrerequisites{id: {
 			Runtimes: map[string]runtimes.Entry{"node": {Version: "${{ needs.RUNTIME.outputs.node }}"}},
-			PreAgentSteps: `pre-agent-steps:
-  - name: Prepare detector
-    if: false
-    env:
-      VERSION: ${{ needs['prepare'].outputs.version }}
-    run: echo needs.unused.outputs.is_literal
-`,
+			Steps: stepList{
+				{"name": "Prepare detector", "if": false, "env": map[string]any{"VERSION": "${{ needs['prepare'].outputs.version }}"}, "run": "echo needs.unused.outputs.is_literal"},
+				{"name": "Prepare detector", "if": false, "run": "echo done"},
+			},
 		}},
 	}
 	for _, override := range []string{"", "4.5.6"} {
@@ -126,6 +130,8 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		job, err := c.assembleDetectionJob(engines, data, activationResult{hasActivation: true}, nil)
 		require.NoError(t, err)
 		require.ElementsMatch(t, []string{"agent", "activation", "prepare", "Runtime"}, job.Needs)
+		duplicate, _, _ := job.steps.DuplicateName()
+		require.Empty(t, duplicate)
 		var steps []struct {
 			Name string
 			ID   string

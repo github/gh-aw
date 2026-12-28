@@ -17,6 +17,7 @@ import (
 var maintenanceWorkflowYAMLLog = logger.New("workflow:maintenance_workflow_yaml")
 
 type buildMaintenanceWorkflowYAMLOptions struct {
+	changes             workflowyaml.StepChanges
 	build               workflowyaml.Build
 	ghes                bool
 	cronSchedule        string
@@ -72,12 +73,12 @@ func buildMaintenanceWorkflowYAML(
 		return "", pinValidator.Err
 	}
 	for _, job := range jobs {
-		if err := job.write(&yaml); err != nil {
+		if err := job.write(&yaml, opts.changes); err != nil {
 			return "", err
 		}
 	}
-	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml.String())
-	if err != nil {
+	finalYAML := yaml.String()
+	if err := workflowyaml.ValidateNoRunnerTempInExecutableBodies(finalYAML); err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
 	return workflowyaml.DocumentPermissionComments(finalYAML, "")

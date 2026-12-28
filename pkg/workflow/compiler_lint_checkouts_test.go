@@ -66,7 +66,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			job.steps.Append(jobsteps.LegacyText([]string{tc.after}, nil))
 			source, positions := renderCheckoutLintTestJob(t, job)
 			if tc.windows {
-				doc := yamlFinalization{data: data, content: source, header: compiler.settings.headerInputs(compiler.engines, compiler.settings.workflowStrict(data.WorkflowPolicy), compiler.settings.effectiveUseSamples(data)), pins: compiler.finalPinContext()}
+				doc := yamlFinalization{data: data, content: source, header: compiler.settings.headerInputs(compiler.engines, compiler.settings.workflowStrict(data.WorkflowPolicy), compiler.settings.effectiveUseSamples(data))}
 				var err error
 				source, _, _, err = doc.finalize("checkout.md")
 				require.NoError(t, err)
@@ -115,8 +115,7 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	require.Contains(t, block, "token: ${{ secrets.TWO_TOKEN }}")
 	require.NotContains(t, block, "persist-credentials: false")
 	source, positions := renderCheckoutLintTestJob(t, job)
-	source, err := finalizeRunnerTempSafety(source)
-	require.NoError(t, err)
+	require.NoError(t, validateNoRunnerTempInExecutableBodies(source))
 	graph, err := actions.Parse([]byte(source))
 	require.NoError(t, err)
 	exempt, err := artipackedCheckoutLintPaths(graph, positions)

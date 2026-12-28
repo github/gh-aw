@@ -279,13 +279,12 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	c.version = "v0.72.1"
 
 	// Generate MCP setup
-	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
 	built := new(agentResult)
-	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), engine, workflowData, nil)
 	require.NoError(t, setupErr)
-	result := renderAgentSteps(t, built, yaml.String())
+	result := renderAgentSteps(t, built)
 
 	// Verify the install step is present
 	assert.Contains(t, result, "Install gh-aw extension",
@@ -319,13 +318,12 @@ func TestAgenticWorkflowsInstallStepPresentWithoutImport(t *testing.T) {
 	c.actionMode = ActionModeDev
 
 	// Generate MCP setup
-	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
 	built := new(agentResult)
-	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), engine, workflowData, nil)
 	require.NoError(t, setupErr)
-	result := renderAgentSteps(t, built, yaml.String())
+	result := renderAgentSteps(t, built)
 
 	// Verify dev install step is present for agentic-workflows tool
 	assert.Contains(t, result, "Build and install gh-aw CLI from source",

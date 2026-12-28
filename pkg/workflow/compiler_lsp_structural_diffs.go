@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 
@@ -52,7 +51,7 @@ func structuralDiffLanguages(settings lsp.Resolved) (string, error) {
 	return string(encoded), nil
 }
 
-func (c *compilation) generateStructuralSnapshotStep(result *agentResult, yaml *strings.Builder, data *WorkflowData, phase string) error {
+func (c *compilation) generateStructuralSnapshotStep(result *agentResult, data *WorkflowData, phase string) error {
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.settings.effectiveUseSamples(data) {
 		return nil
 	}
@@ -85,7 +84,7 @@ func (c *compilation) generateStructuralSnapshotStep(result *agentResult, yaml *
 		step.SetEnv("GH_AW_LSP_DIFF_FILES", actions.Literal(filtersJSON))
 	}
 	step.SetEnv("GH_AW_LSP_CHECKOUT", actions.Literal(normalizeCurrentCheckoutPatchPath(data.Checkout.Merge().Workspace().CurrentPath)))
-	result.insert(yaml, "structural-snapshot-"+phase, step)
+	result.add(step)
 	return nil
 }
 
@@ -93,7 +92,7 @@ func (c *compilation) structuralSnapshotUploadStep(data *WorkflowData) actions.S
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.settings.effectiveUseSamples(data) {
 		return nil
 	}
-	step := actions.ActionStep{Uses: c.getActionPin("actions/upload-artifact")}
+	step := actions.ActionStep{Uses: c.getActionPin("actions/upload-artifact"), FixedRetention: true}
 	step.Name = "Upload structural diff snapshots"
 	step.ID = "upload_structural_snapshots"
 	step.If = actions.Context("always() && !cancelled() && steps.capture_structural_snapshots.outcome == 'success' && " + secretRedactionSuccessCondition(data))

@@ -1915,11 +1915,10 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 			assert.Contains(t, stepsContent, "token: ${{ steps.safe-outputs-app-token.outputs.token }}")
 			assert.Contains(t, stepsContent, "persist-credentials: true")
 
-			var agentSteps strings.Builder
 			result := new(agentResult)
-			_, _, err = compiler.generateInitialAndCheckoutSteps(result, new(appTokenOrigins), &agentSteps, data, nil)
+			_, _, err = compiler.generateInitialAndCheckoutSteps(result, new(appTokenOrigins), data, nil)
 			require.NoError(t, err)
-			assembled := renderAgentSteps(t, result, agentSteps.String())
+			assembled := renderAgentSteps(t, result)
 			assert.Contains(t, assembled, "persist-credentials: false")
 			assert.NotContains(t, assembled, "steps.safe-outputs-app-token.outputs.token")
 		})
@@ -2803,14 +2802,11 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 				"        env:\n",
 				"          PRIVATE_TOKEN: ${{ secrets.PRIVATE_TOKEN }}\n",
 			}
-			order := NewStepOrderTracker()
-			order.MarkAgentExecutionComplete()
 			job := &Job{steps: jobsteps.LegacyText(before, nil)}
-			compiler.appendFinalSafeOutputSteps(order, data, job, "")
+			compiler.appendFinalSafeOutputSteps(data, job, "")
 			steps := job.stepFragments()
 			content := strings.Join(steps, "")
-			require.Equal(t, test.worker, order.secretRedactionAdded)
-			require.Empty(t, compiler.stepOrderTracker.steps)
+			require.Equal(t, test.worker, strings.Contains(content, "id: redact_secrets"))
 			require.NotContains(t, content, "/tmp/gh-aw/claims/*/delivery-receipt.json")
 			if test.worker {
 				require.Contains(t, content, "/tmp/gh-aw/claims/*/safe-output-items.jsonl")
@@ -2845,7 +2841,7 @@ func TestClaimDiagnosticRetentionPreservesRepositoryOverrides(t *testing.T) {
 			steps := buildSafeOutputManifestUploadStep("", func(action string) string {
 				return action + "@v4"
 			}, true, &WorkflowData{}, true)
-			output, err := applyArtifactRetention("jobs:\n  test:\n    steps:\n"+renderedSharedSteps(steps), test.config)
+			output, err := renderRetentionSteps(generatedSteps(steps), test.config)
 			require.NoError(t, err)
 			uploads := retentionTestSteps(t, output)
 			require.Len(t, uploads, 1)

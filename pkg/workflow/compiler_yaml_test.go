@@ -795,11 +795,11 @@ func TestAddCustomStepsAsIsBasic(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var builder strings.Builder
-			if err := writeCustomSteps(new(agentResult), &builder, testSteps(t, tt.customSteps), customStepLayout{}, compiler.report.Warning); err != nil {
+			customResult := new(agentResult)
+			if err := writeCustomSteps(customResult, testSteps(t, tt.customSteps), customStepLayout{}, compiler.report.Warning); err != nil {
 				t.Fatal(err)
 			}
-			result := builder.String()
+			result := renderAgentSteps(t, customResult)
 
 			for _, expected := range tt.expectedIn {
 				if !strings.Contains(result, expected) {
@@ -2234,11 +2234,11 @@ func TestAddCustomStepsAsIsTrimsStructuralTrailingSpaces(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var b strings.Builder
-			if err := writeCustomSteps(new(agentResult), &b, testSteps(t, tt.customSteps), customStepLayout{}, compiler.report.Warning); err != nil {
+			customResult := new(agentResult)
+			if err := writeCustomSteps(customResult, testSteps(t, tt.customSteps), customStepLayout{}, compiler.report.Warning); err != nil {
 				t.Fatal(err)
 			}
-			got := b.String()
+			got := renderAgentSteps(t, customResult)
 			var written stepList
 			if err := yaml.Unmarshal([]byte(got), &written); err != nil {
 				t.Fatal(err)

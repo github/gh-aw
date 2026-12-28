@@ -13,7 +13,10 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -164,13 +167,19 @@ func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 	assert.NotContains(t, content, "|| true")
 	assert.Contains(t, content, "/upload/")
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("90"))}} {
-		rewritten, err := applyArtifactRetention("jobs:\n  agent:\n    steps:\n"+content, config)
-		require.NoError(t, err)
+		render := func(steps jobsteps.List) string {
+			job := &Job{Name: "agent", steps: steps}
+			require.NoError(t, job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep))
+			require.NoError(t, (jobChanges{steps: workflowyaml.StepChanges{Config: config}}).apply(job))
+			var out strings.Builder
+			require.NoError(t, job.steps.WriteYAML(&out))
+			return out.String()
+		}
+		rewritten := render(jobsteps.Generated(enclaveDiagnosticsUploadStep(), nil))
 		assert.Contains(t, rewritten, "retention-days: 1\n")
 		assert.NotContains(t, rewritten, "GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS")
-		spoofed := strings.Replace(renderedSharedStep(enclaveDiagnosticsUploadStep()), "/upload/", "/raw/", 1)
-		rewritten, err = applyArtifactRetention("jobs:\n  agent:\n    steps:\n"+spoofed, config)
-		require.NoError(t, err)
+		spoofed := renderedSharedStep(enclaveDiagnosticsUploadStep())
+		rewritten = render(jobsteps.LegacyText([]string{spoofed}, nil))
 		assert.NotContains(t, rewritten, "retention-days: 1\n")
 	}
 	data.Sandbox.Agent.EnclaveDebugPublic = nil

@@ -66,11 +66,10 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 	mockEngine := NewClaudeEngine()
 
 	for i := 0; i < iterations; i++ {
-		var yaml strings.Builder
 		mixed := new(agentResult)
-		_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+		_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), mockEngine, workflowData, nil)
 		require.NoError(t, setupErr)
-		outputs[i] = renderAgentSteps(t, mixed, yaml.String())
+		outputs[i] = renderAgentSteps(t, mixed)
 	}
 
 	// All iterations should produce identical output
@@ -245,13 +244,12 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 
 			// Test 2: Verify MCP gateway setup command uses the correct version
 			compiler := withTestJobs(&Compiler{})
-			var yaml strings.Builder
 			mockEngine := NewClaudeEngine()
 
 			mixed := new(agentResult)
-			_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, mockEngine, workflowData, nil)
+			_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), mockEngine, workflowData, nil)
 			require.NoError(t, setupErr)
-			setupOutput := renderAgentSteps(t, mixed, yaml.String())
+			setupOutput := renderAgentSteps(t, mixed)
 
 			// The setup output should contain the container image with the correct version
 			assert.Contains(t, setupOutput, expectedImage,

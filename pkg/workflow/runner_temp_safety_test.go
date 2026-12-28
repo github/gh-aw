@@ -5,7 +5,26 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
+
+func rewriteTempFixture(t *testing.T, input string) string {
+	t.Helper()
+	var doc struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(input), &doc))
+	for _, step := range doc.Steps {
+		require.NoError(t, (workflowyaml.StepChanges{}).Apply(step))
+	}
+	raw, err := yaml.Marshal(doc)
+	require.NoError(t, err)
+	return string(raw)
+}
 
 func TestRewriteRunnerTempInGithubScriptRequire(t *testing.T) {
 	input := `steps:
@@ -18,7 +37,7 @@ func TestRewriteRunnerTempInGithubScriptRequire(t *testing.T) {
         await main(core, context);
 `
 
-	got := rewriteRunnerTempInExecutableBodies(input)
+	got := rewriteTempFixture(t, input)
 
 	if strings.Contains(got, "require('${{ runner.temp }}/gh-aw/actions/") {
 		t.Fatalf("expected github-script require paths to avoid runner.temp expression:\n%s", got)
@@ -45,7 +64,7 @@ func TestRewriteRunnerTempInShellRunCommand(t *testing.T) {
   - run: node ${{ runner.temp }}/gh-aw/actions/generate_usage_activity_summary.cjs --json
 `
 
-	got := rewriteRunnerTempInExecutableBodies(input)
+	got := rewriteTempFixture(t, input)
 
 	if strings.Contains(got, "node ${{ runner.temp }}/gh-aw/actions/") {
 		t.Fatalf("expected shell command to avoid runner.temp expression:\n%s", got)
@@ -66,7 +85,7 @@ func TestRewriteRunnerTempOnlyRewritesRunCommands(t *testing.T) {
   - run: node ${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs
 `
 
-	got := rewriteRunnerTempInExecutableBodies(input)
+	got := rewriteTempFixture(t, input)
 
 	if !strings.Contains(got, "command: node ${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs") {
 		t.Fatalf("expected non-executable YAML field to remain unchanged:\n%s", got)
@@ -79,18 +98,13 @@ func TestRewriteRunnerTempOnlyRewritesRunCommands(t *testing.T) {
 func TestRewriteRunnerTempAdjacentShellCommands(t *testing.T) {
 	for _, separator := range []string{";", "&&", "||", "|", "&", "; ", " && "} {
 		t.Run(separator, func(t *testing.T) {
-			input := "steps:\n  - run: node ${{ runner.temp }}/gh-aw/actions/a.cjs" + separator +
-				"node ${{ runner.temp }}/gh-aw/actions/b.cjs\n"
-			want := "steps:\n  - run: node \"${RUNNER_TEMP}/gh-aw/actions/a.cjs\"" + separator +
-				"node \"${RUNNER_TEMP}/gh-aw/actions/b.cjs\"\n"
-			got, err := finalizeRunnerTempSafety(input)
-			if err != nil {
-				t.Fatal(err)
-			}
+			input := "node ${{ runner.temp }}/gh-aw/actions/a.cjs" + separator + "node ${{ runner.temp }}/gh-aw/actions/b.cjs\n"
+			want := "node \"${RUNNER_TEMP}/gh-aw/actions/a.cjs\"" + separator + "node \"${RUNNER_TEMP}/gh-aw/actions/b.cjs\"\n"
+			got := rewriteShellActionCommands(input)
 			if got != want {
 				t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 			}
-			if twice := rewriteRunnerTempInExecutableBodies(got); twice != got {
+			if twice := rewriteShellActionCommands(got); twice != got {
 				t.Fatalf("rewrite is not idempotent:\n%s", twice)
 			}
 		})
@@ -119,18 +133,16 @@ func TestRewriteRunnerTempIsIdempotent(t *testing.T) {
         const { main } = require(path.join(actionsDir, 'generate_aw_info.cjs'));
 `
 
-	once := rewriteRunnerTempInExecutableBodies(input)
-	twice := rewriteRunnerTempInExecutableBodies(once)
+	once := rewriteTempFixture(t, input)
+	twice := rewriteTempFixture(t, once)
 	if once != twice {
 		t.Fatalf("rewrite is not idempotent\nfirst:\n%s\nsecond:\n%s", once, twice)
 	}
 }
 
 func TestRewriteRunnerTempPreservesCRLF(t *testing.T) {
-	input := "steps:\r\n  - run: node ${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs\r\n"
-
-	got := rewriteRunnerTempInExecutableBodies(input)
-
+	input := "node ${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs\r\n"
+	got := rewriteShellActionCommands(input)
 	if strings.Contains(got, "${{ runner.temp }}") {
 		t.Fatalf("expected CRLF run command to avoid runner.temp expression:\n%s", got)
 	}
@@ -172,12 +184,12 @@ func TestRewriteRunnerTempRejectsEscapedActionPath(t *testing.T) {
         const { main } = require('${{ runner.temp }}/gh-aw/actions/evil\'); process.exit(1); //.cjs');
 `
 
-	got := rewriteRunnerTempInExecutableBodies(input)
+	got := rewriteTempFixture(t, input)
 
 	if !strings.Contains(got, "${{ runner.temp }}/gh-aw/actions/evil\\'") {
 		t.Fatalf("expected escaped action path to remain unre-written for validation:\n%s", got)
 	}
-	if _, err := finalizeRunnerTempSafety(input); err == nil {
+	if err := validateNoRunnerTempInExecutableBodies(got); err == nil {
 		t.Fatal("expected escaped action path to fail closed during validation")
 	}
 }

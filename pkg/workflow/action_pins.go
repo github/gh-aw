@@ -570,14 +570,6 @@ func pinTypedSteps(steps []*WorkflowStep, data *WorkflowDocument, pins actionPin
 
 const exactPinMappingMarker = actionrefs.ExactPinMappingMarker
 
-func mapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]bool, resolver SHAResolver) (string, error) {
-	return actionrefs.MapPinnedUsesInYAML(content, mappings, prefixes, warnings, resolver)
-}
-
-func mapPinnedUsesWithContext(content string, ctx *actionpins.PinContext) (string, error) {
-	return actionrefs.MapPinnedUsesWithContext(content, ctx)
-}
-
 func pinnedUsesRepoAndSourceVersion(reference string) (string, string) {
 	return actionrefs.RepoAndSourceVersion(reference)
 }

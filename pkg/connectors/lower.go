@@ -182,7 +182,9 @@ func freezePlan(spec ConnectorSpec, connection Connection, binding Binding) (*Pl
 		return nil, fmt.Errorf("copy connector plan: %w", err)
 	}
 	hash := sha256.Sum256(data)
-	return &Plan{Digest: hex.EncodeToString(hash[:]), spec: frozen.Spec, connection: frozen.Connection, binding: frozen.Binding}, nil
+	digest := hex.EncodeToString(hash[:])
+	log.Printf("Froze connector plan: digest=%s definition=%s", digest, binding.Definition)
+	return &Plan{Digest: digest, spec: frozen.Spec, connection: frozen.Connection, binding: frozen.Binding}, nil
 }
 
 func validateConnection(spec ConnectorSpec, connection Connection) error {

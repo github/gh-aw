@@ -159,7 +159,7 @@ func LegacyText(fragments []string, meta *Legacy) List {
 		s := list.steps[pos].legacy
 		s.fragmentCount++
 		if strings.HasPrefix(strings.TrimSpace(fragment), "-") {
-			s.diagnosticName = ExtractStepName(fragment)
+			s.diagnosticName, _ = list.steps[pos].fields["name"].(string)
 		}
 	}
 	origins := meta.Checkouts
@@ -224,7 +224,7 @@ func (s *legacyStep) indexFields() map[string]any {
 	if m := mapping(s.node); m != nil {
 		for _, pair := range m.Values {
 			key := pair.Key.GetToken().Value
-			if key != "id" && key != "uses" && key != "with" {
+			if key != "id" && key != "name" && key != "uses" && key != "with" {
 				continue
 			}
 			if fields == nil {

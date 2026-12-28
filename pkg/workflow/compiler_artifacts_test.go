@@ -30,10 +30,9 @@ func TestMCPScriptsPostAgentPlacement(t *testing.T) {
 	require.GreaterOrEqual(t, logs, 0)
 	assert.Equal(t, logs+1, slices.Index(outputs.artifactPaths, constants.TmpMcpScriptsLogsDir))
 
-	var summary strings.Builder
 	built := &agentResult{}
-	compiler.generateSummarySteps(data, &summary, built, engine, outputs.summaryStep)
-	text := renderAgentSteps(t, built, summary.String())
+	compiler.generateSummarySteps(data, built, engine, outputs.summaryStep)
+	text := renderAgentSteps(t, built)
 	scripts := strings.Index(text, "Parse MCP Scripts logs")
 	require.GreaterOrEqual(t, scripts, 0)
 	assert.Less(t, scripts, strings.Index(text, "Parse MCP Gateway logs"))
@@ -58,11 +57,11 @@ func TestClaimAgentArtifactPreservesRawClaimOutputsWhenStaging(t *testing.T) {
 func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	var protected strings.Builder
-	compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &protected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, true)
+	compiler.generateUnifiedArtifactUpload(&protected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, true)
 	assert.Contains(t, protected.String(), "steps.parse_agent_logs.outcome == 'success'")
 
 	var unprotected strings.Builder
-	compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &unprotected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, false)
+	compiler.generateUnifiedArtifactUpload(&unprotected, []string{"/tmp/gh-aw/agent-session.jsonl"}, "", &WorkflowData{}, false)
 	assert.NotContains(t, unprotected.String(), "parse_agent_logs")
 }
 
@@ -86,7 +85,7 @@ func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 
 			var summary, upload strings.Builder
 			compiler.generateAWFReflectSummary(&summary)
-			compiler.generateUnifiedArtifactUpload(compiler.stepOrderTracker, &upload, paths, "", data, false)
+			compiler.generateUnifiedArtifactUpload(&upload, paths, "", data, false)
 			assert.Contains(t, summary.String(), "id: awf_reflect_summary")
 			assert.Contains(t, upload.String(), reflectPath)
 		})
@@ -1012,13 +1011,13 @@ Body.
 	// Direct unit checks: adaptive opt-in emits fallback even when SafeOutputs is nil,
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
-	newJobBuilderCompiler().generateAgentOutputFallbackUpload(NewStepOrderTracker(), &nilSafeOutputs, &WorkflowData{
+	newJobBuilderCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
 		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
-	newJobBuilderCompiler().generateAgentOutputFallbackUpload(NewStepOrderTracker(), &arcDindAdaptive, &WorkflowData{
+	newJobBuilderCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
 		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}, "", false)

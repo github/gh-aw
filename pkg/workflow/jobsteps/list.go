@@ -4,6 +4,7 @@ package jobsteps
 import (
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -25,10 +26,21 @@ type step struct {
 	typed          actions.Step
 	render         Renderer
 	checkout       bool
+	agentUpload    bool
+	redaction      bool
 	tokens         map[string]TokenField
 	internal       bool
 	blankLineAfter bool
+	sourceLayout   sourceLayout
 }
+
+type sourceLayout uint8
+
+const (
+	noSource sourceLayout = iota
+	originalSource
+	aliasedSource
+)
 
 type Slot struct {
 	Name           string
@@ -42,6 +54,13 @@ type Slot struct {
 
 func (job *List) Len() int   { return len(job.steps) }
 func (job *List) Err() error { return job.err }
+
+// MarkRedaction includes custom masking steps, not just the built-in action.
+func (job *List) MarkRedaction() {
+	for i := range job.steps {
+		job.steps[i].redaction = true
+	}
+}
 
 // AsFragment keeps duplicate-name diagnostics on the first step of a producer
 // block, including when that block starts at offset zero in the agent job.
@@ -204,6 +223,10 @@ func (job *List) insert(name string, at int, steps List, firstCoincident int) er
 // Fields exposes lowered values for a read-only runner pass. Only producers
 // still behind LegacyText need decoding during the migration.
 func (job *List) Fields() ([]map[string]any, error) {
+	return job.fields(nil)
+}
+
+func (job *List) fields(layout map[int]actions.StepOptions) ([]map[string]any, error) {
 	fields := make([]map[string]any, len(job.steps))
 	var source strings.Builder
 	var indexes []int
@@ -223,7 +246,7 @@ func (job *List) Fields() ([]map[string]any, error) {
 	if len(indexes) == 0 {
 		return fields, nil
 	}
-	var steps []map[string]any
+	var steps []yaml.Node
 	if err := yaml.Unmarshal([]byte(source.String()), &steps); err != nil {
 		return nil, err
 	}
@@ -231,18 +254,101 @@ func (job *List) Fields() ([]map[string]any, error) {
 		return nil, fmt.Errorf("expected %d legacy steps, got %d", len(indexes), len(steps))
 	}
 	for i, index := range indexes {
-		fields[index] = steps[i]
+		node := &steps[i]
+		if err := node.Decode(&fields[index]); err != nil {
+			return nil, err
+		}
+		opts := actions.StepOptions{Comment: node.HeadComment}
+		for k := 0; k+1 < len(node.Content); k += 2 {
+			key, value := node.Content[k], node.Content[k+1]
+			if key.Value == "uses" && value.LineComment != "" {
+				note := strings.TrimLeft(strings.TrimPrefix(value.LineComment, "#"), " \t")
+				fields[index]["uses"] = value.Value + " # " + note
+			}
+			if layout == nil {
+				continue
+			}
+			if key.HeadComment != "" {
+				if opts.Before == nil {
+					opts.Before = make(map[string]string)
+				}
+				opts.Before[key.Value] = key.HeadComment
+			}
+			if _, mapping := fields[index]["env"].(map[string]any); key.Value == "env" && mapping {
+				// Environment scalars are strings, even when YAML infers a
+				// number. Decode from the source node before losing its spelling.
+				var values map[string]string
+				if err := value.Decode(&values); err != nil {
+					return nil, fmt.Errorf("reading step environment: %w", err)
+				}
+				env := make(map[string]any, len(values))
+				for name, item := range values {
+					env[name] = item
+				}
+				fields[index]["env"] = env
+			}
+		}
+		if layout != nil && (opts.Comment != "" || len(opts.Before) > 0) {
+			layout[index] = opts
+		}
 	}
+
 	return fields, nil
+}
+
+func (job *List) FixedRetention(i int) bool {
+	action, _ := job.steps[i].typed.(actions.ActionStep)
+	return action.FixedRetention
+}
+
+func (job *List) Transform(change func(int, map[string]any) error, render Renderer) (List, error) {
+	if job.err != nil {
+		return List{}, job.err
+	}
+	layout := make(map[int]actions.StepOptions)
+	fields, err := job.fields(layout)
+	if err != nil {
+		return List{}, err
+	}
+	out := *job
+	out.steps = slices.Clone(job.steps)
+	for i, original := range fields {
+		updated := maps.Clone(original)
+		if err := change(i, updated); err != nil {
+			return List{}, err
+		}
+		legacy := job.steps[i].legacy
+		if (legacy == nil || legacy.node == nil) && reflect.DeepEqual(original, updated) {
+			continue
+		}
+		changed := job.WithFields(i, original, updated, render)
+		s := changed.steps[0]
+		s.blankLineAfter = job.steps[i].blankLineAfter
+		if legacy != nil {
+			s.blankLineAfter = strings.HasSuffix(legacy.yaml(), "\n\n")
+			if opts, ok := layout[i]; ok {
+				if run, ok := updated["run"].(string); ok {
+					s.typed = actions.RunStep{StepOptions: opts, Run: run}
+				} else if uses, ok := updated["uses"].(string); ok {
+					s.typed = actions.ActionStep{StepOptions: opts, Uses: uses}
+				}
+			}
+		}
+		if s.render == nil {
+			s.render = render
+		}
+		out.steps[i] = s
+	}
+	return out, nil
 }
 
 // WithFields preserves the step's renderer, spacing and checkout provenance.
 func (job *List) WithFields(i int, original, fields map[string]any, render Renderer) List {
 	s := job.steps[i]
-	if s.legacy != nil {
+	if s.legacy != nil || s.sourceLayout != noSource {
 		// Preserve comments and scalar layout unless an alias may depend on
 		// an anchor removed by another step's rewrite.
-		if s.legacy.node == nil && reflect.DeepEqual(original, fields) {
+		if s.sourceLayout != aliasedSource && (s.legacy == nil || s.legacy.node == nil) && reflect.DeepEqual(original, fields) {
 			return List{steps: []step{s}}
 		}
 		env, present := fields["env"]
@@ -252,9 +358,12 @@ func (job *List) WithFields(i int, original, fields map[string]any, render Rende
 		} else {
 			adapted := Authored(fields)
 			adapted.steps[0].checkout = s.checkout
+			adapted.steps[0].render = render
 			return adapted
 		}
 		s.legacy = nil
+		s.blankLineAfter = false
+		s.sourceLayout = noSource
 		s.render = render
 	}
 	if run, ok := s.typed.(actions.RunStep); ok && fields["shell"] == "pwsh" && run.Shell != "pwsh" {

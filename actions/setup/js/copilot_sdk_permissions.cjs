@@ -408,6 +408,21 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
 }
 
 /**
+ * GPT models see the built-in file search tool as `rg` and also try `rg` in the shell,
+ * where a limited allowlist refuses it. Returns a note for sessions where that would happen.
+ *
+ * @param {CopilotSDKPermissionConfig | undefined} permissionConfig
+ * @returns {string | undefined}
+ */
+function buildShellSearchNote(permissionConfig) {
+  if (permissionConfig?.allowAllTools) return undefined;
+  const allowedTools = permissionConfig?.allowedTools ?? [];
+  if (!allowedTools.some(tool => tool.startsWith("shell("))) return undefined;
+  if (["shell", "shell(rg)", "shell(rg:*)"].some(grant => allowedTools.includes(grant))) return undefined;
+  return "To search files, call the built-in search tool (`rg` or `grep`). Do not run `rg` in the shell: this workflow does not allow it as a shell command.";
+}
+
+/**
  * Parse a CopilotSDKPermissionConfig from a JSON-encoded sidecar args array.
  *
  * Extracts --allow-tool values and the --allow-all-tools flag from the raw
@@ -464,5 +479,6 @@ module.exports = {
   extractReadablePathPatternsFromShellRule,
   isReadPathAllowedByShellRules,
   buildCopilotSDKPermissionHandler,
+  buildShellSearchNote,
   parsePermissionConfigFromServerArgs,
 };

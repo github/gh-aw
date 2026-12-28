@@ -256,7 +256,7 @@ func getMCPCLIExcludeFromAgentConfig(data *EngineRun) []string {
 // generateMCPCLIMountStep generates the "Mount MCP servers as CLIs" workflow step.
 // This step runs after the MCP gateway is started and creates executable CLI wrapper
 // scripts for each MCP server in a read-only directory on $PATH.
-func generateMCPCLIMountStep(result *agentResult, yaml *strings.Builder, data *EngineRun, pin func(string) string) {
+func generateMCPCLIMountStep(result *agentResult, data *EngineRun, pin func(string) string) {
 	servers := getMCPCLIServerNames(data)
 	if len(servers) == 0 {
 		return
@@ -272,7 +272,7 @@ func generateMCPCLIMountStep(result *agentResult, yaml *strings.Builder, data *E
 	}
 	step.SetEnv("MCP_GATEWAY_DOMAIN", actions.Literal("${{ steps.start-mcp-gateway.outputs.gateway-domain }}"))
 	step.SetEnv("MCP_GATEWAY_PORT", actions.Literal("${{ steps.start-mcp-gateway.outputs.gateway-port }}"))
-	result.insert(yaml, "mount-mcp-clis", step)
+	result.add(step)
 }
 
 // GetMCPCLIPathSetup returns a shell command that adds the MCP CLI bin directory
