@@ -79,25 +79,30 @@ func renderStepSection(name string, steps stepList) (string, error) {
 	return unquoteUsesWithComments(string(out)), nil
 }
 
-func (result *agentResult) writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
+func (result *agentResult) addAgentSection(data *WorkflowData, name string, steps stepList) {
 	if data.SandboxedInstallSection == name {
-		result.insert(out, "sandboxed-run-install", sandboxedRunAWFInstallStep(data))
+		result.add(sandboxedRunAWFInstallStep(data))
 	}
-	if name == "pre-agent-steps" || name == "post-steps" {
-		if len(steps) > 0 {
-			result.insertList(out, name, jobsteps.AuthoredSection(steps))
-		}
-		return nil
+	if name == "pre-steps" {
+		result.steps.Append(setupSection(steps))
+	} else {
+		result.steps.Append(jobsteps.AuthoredSection(steps))
 	}
-	text, err := renderStepSection(name, steps)
-	if err != nil {
-		return err
-	}
-	writeStepsSection(out, text)
 	if name == "pre-steps" && data.Triggers.PullRequestMaxStack > 1 {
-		result.addGenerated(out, []actions.Step{stackGateStep(data.Triggers.PullRequestMaxStack)})
+		result.add(stackGateStep(data.Triggers.PullRequestMaxStack))
 	}
-	return nil
+}
+
+// Agent and detector setup share the agent's quoting until a Windows rewrite.
+func setupSection(steps stepList) jobsteps.List {
+	var section jobsteps.List
+	for i, step := range steps {
+		last := i == len(steps)-1
+		section.Append(jobsteps.SourceStep(step, last, func(_ actions.Step, fields map[string]any) (string, error) {
+			return renderAuthoredStep(fields)
+		}))
+	}
+	return section.AsFragment()
 }
 
 // writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,

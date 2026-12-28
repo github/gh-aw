@@ -188,10 +188,9 @@ func TestApplyPullRequestStackFilter_ExistingPreStepsAppended(t *testing.T) {
 	assert.Contains(t, testSection(t, "steps", workflowData.PreSteps), "existing-step")
 	assert.NotContains(t, testSection(t, "steps", workflowData.PreSteps), "Stack position gate")
 	assert.Contains(t, workflowyaml.SharedSteps(stackGateStep(workflowData.Triggers.PullRequestMaxStack)), "Stack position gate (max-stack: 2)")
-	var generated strings.Builder
 	var result agentResult
-	require.NoError(t, result.writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
-	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{generated.String()}, stepSlots: result.generatedSlots(0)}), "")
+	result.addAgentSection(workflowData, "pre-steps", workflowData.PreSteps)
+	rendered := renderAgentSteps(t, &result)
 	idx1 := strings.Index(rendered, "existing-step")
 	idx2 := strings.Index(rendered, "Stack position gate")
 	require.NotEqual(t, -1, idx1)

@@ -15,7 +15,8 @@ import (
 // correctly prepends config steps before execution steps.
 type configRenderingEngine struct {
 	BaseEngine
-	steps []map[string]any
+	steps   []map[string]any
+	install []GitHubActionStep
 }
 
 func newConfigRenderingEngine(steps []map[string]any) *configRenderingEngine {
@@ -34,13 +35,15 @@ func (e *configRenderingEngine) RenderConfig(_ *ResolvedEngineTarget) ([]map[str
 	return e.steps, nil
 }
 
-// GetInstallationSteps returns no installation steps for this test engine.
 func (e *configRenderingEngine) GetInstallationSteps(_ *EngineRun) []GitHubActionStep {
-	return nil
+	return e.install
 }
 
 // GetExecutionSteps returns a minimal sentinel execution step so tests can verify ordering.
 func (e *configRenderingEngine) GetExecutionSteps(_ *EngineRun, _ string) []GitHubActionStep {
+	if len(e.install) > 0 {
+		return []GitHubActionStep{{"      - name: config-renderer-exec", "        env: *install_env", "        run: echo ready"}}
+	}
 	return []GitHubActionStep{{"      - name: config-renderer-exec"}}
 }
 
@@ -83,16 +86,28 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		"run":  script,
 		"env":  map[string]string{"CONFIG": config, "TOKEN": "${{ secrets.CONFIG_ONLY }}"},
 	}})
+	engine.install = []GitHubActionStep{{
+		"      # external installer",
+		"      - name: Install tools",
+		"        run: |",
+		"          echo ready",
+		"      - name: Configure tools # keep",
+		"        env: &install_env",
+		"          KEY: ${{ secrets.INSTALL_ONLY }}",
+		"        run: echo configured",
+	}}
 	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data.Engine.ID = engine.GetID()
 
-	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error with config steps")
 
-	result := renderAgentSteps(t, built, yaml.String())
+	result := renderAgentSteps(t, built)
 
-	require.Contains(t, built.secrets("").Static, "CONFIG_ONLY")
+	require.Contains(t, result, strings.Join(engine.install[0], "\n")+"\n")
+	require.Contains(t, result, "env: *install_env")
+	require.Contains(t, result, "SECRET_INSTALL_ONLY: ${{ secrets.INSTALL_ONLY }}")
+	require.Contains(t, result, "SECRET_CONFIG_ONLY: ${{ secrets.CONFIG_ONLY }}")
 	var rendered map[string]any
 	for _, step := range parseGeneratedSteps(t, result) {
 		if step["name"] == configStepName {
@@ -125,11 +140,10 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 		Tools:       &ToolsConfig{},
 	}
 
-	var yaml strings.Builder
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error without config steps")
 
-	result := renderAgentSteps(t, built, yaml.String())
+	result := renderAgentSteps(t, built)
 	assert.Contains(t, result, "Execute GitHub Copilot CLI",
 		"execution step should still be present when no config steps are present")
 }

@@ -29,7 +29,16 @@ type step struct {
 	tokens         map[string]TokenField
 	internal       bool
 	blankLineAfter bool
+	sourceLayout   sourceLayout
 }
+
+type sourceLayout uint8
+
+const (
+	noSource sourceLayout = iota
+	originalSource
+	aliasedSource
+)
 
 type Slot struct {
 	Name           string
@@ -305,6 +314,7 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 		}
 		changed := job.WithFields(i, original, updated, render)
 		s := changed.steps[0]
+		s.blankLineAfter = job.steps[i].blankLineAfter
 		if legacy != nil {
 			s.blankLineAfter = strings.HasSuffix(legacy.yaml(), "\n\n")
 			if opts, ok := layout[i]; ok {
@@ -326,10 +336,10 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 // WithFields preserves the step's renderer, spacing and checkout provenance.
 func (job *List) WithFields(i int, original, fields map[string]any, render Renderer) List {
 	s := job.steps[i]
-	if s.legacy != nil {
+	if s.legacy != nil || s.sourceLayout != noSource {
 		// Preserve comments and scalar layout unless an alias may depend on
 		// an anchor removed by another step's rewrite.
-		if s.legacy.node == nil && reflect.DeepEqual(original, fields) {
+		if s.sourceLayout != aliasedSource && (s.legacy == nil || s.legacy.node == nil) && reflect.DeepEqual(original, fields) {
 			return List{steps: []step{s}}
 		}
 		env, present := fields["env"]
@@ -339,9 +349,12 @@ func (job *List) WithFields(i int, original, fields map[string]any, render Rende
 		} else {
 			adapted := Authored(fields)
 			adapted.steps[0].checkout = s.checkout
+			adapted.steps[0].render = render
 			return adapted
 		}
 		s.legacy = nil
+		s.blankLineAfter = false
+		s.sourceLayout = noSource
 		s.render = render
 	}
 	if run, ok := s.typed.(actions.RunStep); ok && fields["shell"] == "pwsh" && run.Shell != "pwsh" {

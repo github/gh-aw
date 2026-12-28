@@ -234,10 +234,7 @@ func (c *resolver) resolveEnginePrerequisites(ctx *workflowBuildContext, data *W
 		if err != nil {
 			return nil, fmt.Errorf("engine %q prerequisites: %w", id, err)
 		}
-		prereqs.PreAgentSteps, err = renderStepSection("pre-agent-steps", pinned)
-		if err != nil {
-			return nil, err
-		}
+		prereqs.Steps = pinned
 		result[id] = prereqs
 	}
 	return result, nil

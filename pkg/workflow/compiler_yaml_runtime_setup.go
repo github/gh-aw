@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
@@ -27,7 +28,7 @@ import (
 // It deduplicates runtime setup steps locally without mutating data.Steps,
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
-func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult, appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {
+func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult, appTokens *appTokenOrigins, in jobInputs, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {
 	layout, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(in.engineBinding, data, customSteps, checkouts)
 	if err != nil {
 		return nil, false, "", err
@@ -35,27 +36,27 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 
 	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(effectiveCustomSteps))
 
-	emitRuntimeSetupPrelude(result, yaml, layout, checkouts.defaultEmitted, customStepsContainCheckout)
+	emitRuntimeSetupPrelude(result, layout, checkouts.defaultEmitted, customStepsContainCheckout)
 
 	// Create /tmp/gh-aw/ base directory for all temporary files
 	// This must be created before custom steps so they can use the temp directory
 	temp := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"`}
 	temp.Name = "Create gh-aw temp directory"
-	result.addGenerated(yaml, []actions.Step{temp})
+	result.add(temp)
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
-		result.addGenerated(yaml, []actions.Step{buildWebhookEventStagingStep(webhookTriggerExpression(data.WorkflowID))})
+		result.add(buildWebhookEventStagingStep(webhookTriggerExpression(data.WorkflowID)))
 	}
 
 	// Set GH_HOST for enterprise hosts before custom steps invoke gh.
 	enterprise := actions.RunStep{Run: `bash "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"`}
 	enterprise.Name = "Configure gh CLI for GitHub Enterprise"
 	enterprise.SetEnv("GH_TOKEN", actions.Literal("${{ github.token }}"))
-	result.addGenerated(yaml, []actions.Step{enterprise})
+	result.add(enterprise)
 
 	// Start DIFC proxy for pre-agent gh CLI calls (only when guard policies are configured
 	// and pre-agent steps with GH_TOKEN are present). The proxy routes gh CLI calls through
 	// integrity filtering before the agent runs. Must start before custom steps.
-	result.addGenerated(yaml, startDIFCProxySteps(c.pinServices(), c.pinServices().settings(data), effectiveCustomSteps))
+	result.add(startDIFCProxySteps(c.pinServices(), c.pinServices().settings(data), effectiveCustomSteps)...)
 
 	// Download the activation artifact and prepare comment-memory files BEFORE user steps
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
@@ -63,32 +64,32 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	// content via the GitHub API, which is available at this point in the job.
 	prefix := artifactPrefixExprForDownstreamJob(data.Triggers.YAML)
 	compilerYamlLog.Print("Adding activation artifact download step")
-	result.addGenerated(yaml, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	result.add(buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		StepName:        "Download activation artifact",
 		ArtifactName:    prefix + constants.ActivationArtifactName.String(),
 		DownloadPath:    "/tmp/gh-aw",
 		ContinueOnError: new(false),
-	}, c.getActionPin))
-	result.addGenerated(yaml, restoreAmbientFoldersStep(data.AmbientFolders.Folders))
+	}, c.getActionPin)...)
+	result.add(restoreAmbientFoldersStep(data.AmbientFolders.Folders)...)
 	// Split prompts before comment-memory appends guidance to the combined prompt.
 	if len(bindings) > 0 {
 		engineID := ""
 		if data.Engine != nil {
 			engineID = data.Engine.ID
 		}
-		result.insert(yaml, "deferred-prompt", deferredPromptStep(in.engineBinding, engineID, c.getCachedActionPin("actions/github-script"), bindings))
+		result.add(deferredPromptStep(in.engineBinding, engineID, c.getCachedActionPin("actions/github-script"), bindings))
 	}
 	tools := data.EffectiveTools()
 	if tools.Memory.Comment != nil {
-		result.addGenerated(yaml, agentCommentMemorySteps(tools.Memory.Comment, data.SafeOutputs, c.getCachedActionPin,
-			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data.WorkflowPolicy.Features) != ""))
+		result.add(agentCommentMemorySteps(tools.Memory.Comment, data.SafeOutputs, c.getCachedActionPin,
+			tools.Memory.Ledger.HasCommentStorage(), commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), systemPromptMode(data.WorkflowPolicy.Features) != "")...)
 	}
 
 	// Add cache-memory steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/cache-memory/<key>/ without an LLM turn.
 	compilerYamlLog.Printf("Generating cache-memory steps for workflow")
 	detection := IsDetectionJobEnabled(data.SafeOutputs)
-	result.addGenerated(yaml, cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, detection, false))
+	result.add(cacheMemorySteps(tools.Memory.Cache, tools.GitHub, c.getActionPin, detection, false)...)
 
 	// Mount experimental drive-memory stores before custom steps.
 	compilerYamlLog.Printf("Generating drive-memory steps for workflow")
@@ -99,26 +100,26 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 		if data.Tools != nil {
 			github = data.Tools.GitHub
 		}
-		result.addGenerated(yaml, driveMemorySteps(drives, driveSetup{
+		result.add(driveMemorySteps(drives, driveSetup{
 			pin: c.getActionPin, integrity: cacheIntegrityLevel(github), detection: detection,
 			prefix: prefix,
-		}))
+		})...)
 	}
 
 	// Add repo-memory clone steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/repo-memory/<name>/ without an LLM turn.
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
-	result.addGenerated(yaml, repoMemorySteps(tools.Memory.Repo, appTokens, string(constants.AgentJobName), c.federatedAppTokenPin))
-	result.addGenerated(yaml, repoMemoryBaselines(tools.Memory.Repo, c.getActionPin))
+	result.add(repoMemorySteps(tools.Memory.Repo, appTokens, string(constants.AgentJobName), c.federatedAppTokenPin)...)
+	result.add(repoMemoryBaselines(tools.Memory.Repo, c.getActionPin)...)
 
-	if err := emitCustomSteps(result, yaml, effectiveCustomSteps, customStepsContainCheckout, layout, c.settings.report.Warning); err != nil {
+	if err := emitCustomSteps(result, effectiveCustomSteps, customStepsContainCheckout, layout, c.settings.report.Warning); err != nil {
 		return nil, false, driveAccess, err
 	}
 
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
 	// steps so a user-provided checkout step cannot wipe restored repository paths.
 	compilerYamlLog.Printf("Generating cache steps for workflow")
-	result.addGenerated(yaml, cacheSteps(diagnosticSink(c.settings.report.Sink), data.Cache, c.getActionPin, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode, detection))
+	result.add(cacheSteps(diagnosticSink(c.settings.report.Sink), data.Cache, c.getActionPin, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode, detection)...)
 
 	if err := validateConnectorContextInputs(data.Connectors.Resolved); err != nil {
 		return effectiveCustomSteps, customStepsContainCheckout, driveAccess, err
@@ -127,7 +128,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(result *agentResult,
 	if len(in.routes["agent"].brokers) > 0 {
 		timeout = resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data))
 	}
-	result.addGenerated(yaml, c.connectorSteps(data.Connectors.Resolved, data.Engine, "agent", in.routes, timeout))
+	result.add(c.connectorSteps(data.Connectors.Resolved, data.Engine, "agent", in.routes, timeout)...)
 	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, nil
 }
 
@@ -195,11 +196,11 @@ func validateCustomSetupUVCache(customSteps stepList, strict bool, warn func(str
 	return nil
 }
 
-func emitRuntimeSetupPrelude(result *agentResult, yaml *strings.Builder, layout customStepLayout, needsCheckout, customStepsContainCheckout bool) {
+func emitRuntimeSetupPrelude(result *agentResult, layout customStepLayout, needsCheckout, customStepsContainCheckout bool) {
 	// The DinD daemon cannot see /opt/hostedtoolcache. Redirect it to the
 	// shared workspace before any setup-* actions install runtimes.
 	if layout.arc {
-		result.addGenerated(yaml, []actions.Step{arcDindToolCacheRedirectStep("")})
+		result.add(arcDindToolCacheRedirectStep(""))
 	}
 
 	runtimeStepsEmittedEarly := needsCheckout || !customStepsContainCheckout
@@ -207,7 +208,7 @@ func emitRuntimeSetupPrelude(result *agentResult, yaml *strings.Builder, layout 
 		// Case 1 or 3: Add runtime steps before custom steps
 		// This ensures checkout -> runtime -> custom steps order
 		compilerYamlLog.Printf("Adding %d runtime steps before custom steps (needsCheckout=%t, !customStepsContainCheckout=%t)", len(layout.runtimeSteps), needsCheckout, !customStepsContainCheckout)
-		emitRuntimeSetupSteps(result, yaml, layout.runtimeSteps, layout.arc)
+		emitRuntimeSetupSteps(result, layout.runtimeSteps, layout.arc)
 	}
 }
 
@@ -239,18 +240,17 @@ fi
 	}
 }
 
-func emitRuntimeSetupSteps(result *agentResult, yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
-	nodePathStepEmitted := false
+func emitRuntimeSetupSteps(result *agentResult, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
 	for _, step := range runtimeSetupSteps {
-		installation{step}.emit(result, yaml)
-		if ensureArcDindNodePath && !nodePathStepEmitted && step.kind == installNode {
-			result.addGenerated(yaml, []actions.Step{arcDindNodePathStep(step.condition)})
-			nodePathStepEmitted = true
+		installation{step}.emit(result)
+		if ensureArcDindNodePath && step.kind == installNode {
+			result.add(arcDindNodePathStep(step.condition))
+			ensureArcDindNodePath = false
 		}
 	}
 }
 
-func emitCustomSteps(result *agentResult, yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout, warn func(string)) error {
+func emitCustomSteps(result *agentResult, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout, warn func(string)) error {
 	if len(customSteps) == 0 {
 		return nil
 	}
@@ -270,7 +270,7 @@ func emitCustomSteps(result *agentResult, yaml *strings.Builder, customSteps ste
 			return errors.New("step env must be a mapping to receive integrity proxy routing variables")
 		}
 	}
-	return writeCustomSteps(result, yaml, customSteps, layout, warn)
+	return writeCustomSteps(result, customSteps, layout, warn)
 }
 
 func agentCommentMemorySteps(comment *CommentMemoryConfig, outputs *SafeOutputsConfig, pin func(string) string, configWritten bool, token string, systemPrompt bool) []actions.Step {
@@ -363,9 +363,8 @@ type customStepLayout struct {
 	arc, guarded, proxy bool
 }
 
-// Split at checkout boundaries before encoding, so a multiline script cannot
-// be mistaken for a step. Only the final chunk carries the trailing blank line.
-func writeCustomSteps(result *agentResult, out *strings.Builder, steps stepList, layout customStepLayout, warn func(string)) error {
+// Only the last authored step carries the section's trailing blank line.
+func writeCustomSteps(result *agentResult, steps stepList, layout customStepLayout, warn func(string)) error {
 	steps, warnings := sanitizeCustomSteps(steps)
 	for _, warning := range warnings {
 		warn(console.FormatWarningMessage(warning))
@@ -377,39 +376,34 @@ func writeCustomSteps(result *agentResult, out *strings.Builder, steps stepList,
 				install.Env[key] = actions.Literal(value)
 			}
 		}
-		result.insert(out, "sandboxed-run-install", install)
+		result.add(install)
 	}
 	if layout.proxy {
 		steps = injectProxyEnvIntoCustomSteps(steps)
 	}
 	first, found := findFirstCheckoutStepIndex(steps)
 	last, _ := findLastCheckoutStepIndex(steps)
-	start := 0
-	for i := range steps {
-		insertRuntime := found && i == first && len(layout.runtimeSteps) > 0
-		insertPost := found && i == last && len(layout.postLast) > 0
-		final := i == len(steps)-1
-		if !insertRuntime && !insertPost && !final {
-			continue
-		}
-		text, err := renderCustomSteps(steps[start:i+1], layout.proxy, len(warnings) > 0)
-		if err != nil {
-			return err
-		}
-		if !final {
+	for i, fields := range steps {
+		blankAfter := i == len(steps)-1 && (!layout.proxy || len(warnings) > 0)
+		result.steps.Append(jobsteps.SourceStep(fields, blankAfter, func(_ actions.Step, fields map[string]any) (string, error) {
+			text, err := renderCustomSteps(stepList{fields}, layout.proxy, len(warnings) > 0)
+			if err != nil {
+				return "", err
+			}
 			text = strings.TrimSuffix(text, "\n")
+			var out strings.Builder
+			var state yamlBlockScalarState
+			for _, line := range customStepsLines(text)[1:] {
+				appendYAMLLine(&out, "      ", line, state.update(line))
+			}
+			return out.String(), nil
+		}))
+		if found && i == first {
+			emitRuntimeSetupSteps(result, layout.runtimeSteps, layout.arc)
 		}
-		var state yamlBlockScalarState
-		for _, line := range customStepsLines(text)[1:] {
-			appendYAMLLine(out, "      ", line, state.update(line))
+		if found && i == last {
+			result.add(layout.postLast...)
 		}
-		if insertRuntime {
-			emitRuntimeSetupSteps(result, out, layout.runtimeSteps, layout.arc)
-		}
-		if insertPost {
-			result.addGenerated(out, layout.postLast)
-		}
-		start = i + 1
 	}
 	return nil
 }

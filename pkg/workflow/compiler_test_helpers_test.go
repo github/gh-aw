@@ -209,15 +209,8 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 }
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
-	var slots []jobsteps.Slot
-	lines, custom := c.assembleDetectionSteps(&slots, c.engines, data, c.testDetector(data), prompt, false, preceding...)
-	for i := range slots {
-		slots[i].Before -= len(preceding)
-	}
-	list := jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: slots})
-	if err := custom.fill(&list); err != nil {
-		panic(err)
-	}
+	list := jobsteps.LegacyText(preceding, nil)
+	c.assembleDetectionSteps(&list, c.engines, data, c.testDetector(data), prompt, false)
 	return testRenderedList(list)
 }
 
@@ -398,36 +391,25 @@ func testRenderedList(list jobsteps.List) []string {
 }
 func generateMCPGatewaySetup(out *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, data *WorkflowData, hasWorkflows bool, inputs map[string]string) error {
 	var mixed agentResult
-	var text strings.Builder
-	if err := generateMCPGatewaySetupWithPins(&mixed, &text, tools, mcpTools, engine, data, hasWorkflows, inputs, actionPinServices{}); err != nil {
+	if err := generateMCPGatewaySetupWithPins(&mixed, tools, mcpTools, engine, data, hasWorkflows, inputs, actionPinServices{}); err != nil {
 		return err
 	}
-	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
-	if err := mixed.fillSteps(&list); err != nil {
-		return err
-	}
+	list := mixed.steps
 	out.WriteString(strings.Join(testRenderedList(list), ""))
 	return nil
 }
 
 func (c *compilation) generateEngineExecutionSteps(data *WorkflowData, engines engineBinding, out *strings.Builder, agent *preparedAgent, logFile string) {
 	var mixed agentResult
-	var text strings.Builder
-	emitEngineExecutionSteps(data, &mixed, c.pinServicesFor(engines), &text, agent, logFile, c.settings.effectiveUseSamples(data))
-	list := jobsteps.LegacyText([]string{text.String()}, &jobsteps.Legacy{Slots: mixed.stepSlots(0)})
-	if err := mixed.fillSteps(&list); err != nil {
-		panic(err)
-	}
+	emitEngineExecutionSteps(data, &mixed, c.pinServicesFor(engines), agent, logFile, c.settings.effectiveUseSamples(data))
+	list := mixed.steps
 	out.WriteString(strings.Join(testRenderedList(list), ""))
 }
 
 func (c *compilation) testDetectorInstall(engines engineBinding, data *WorkflowData, id string) []string {
 	var mixed agentResult
-	lines := c.installDetectorEngine(&mixed, engines, data, id, engines.externalDetectorSetupData(data, id, c.pinServicesFor(engines)))
-	if len(mixed.insertions) == 0 {
-		return lines
-	}
-	return testRenderedList(jobsteps.LegacyText(lines, &jobsteps.Legacy{Slots: mixed.generatedSlots(0)}))
+	c.installDetectorEngine(&mixed, engines, data, id, engines.externalDetectorSetupData(data, id, c.pinServicesFor(engines)))
+	return testRenderedList(mixed.steps)
 }
 func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
 	steps, _, _ := c.jobRefs().generateOTLPOIDCMintStepForJob(new(appTokenOrigins), "", data.Observability)
@@ -696,12 +678,6 @@ func (c *compilation) testDetector(data *WorkflowData) preparedDetector {
 	return c.engines.newDetectionEngineRun(data, engine, c.pinServicesFor(c.engines))
 }
 
-func (c *compilation) testLogParsing(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, result *agentResult) {
-	if step := c.generateLogParsing(yaml, data, engine, result); step != nil {
-		yaml.WriteString(renderedSharedStep(step))
-	}
-}
-
 func (c *compilation) testTokenUsageSummary(yaml *strings.Builder, data *WorkflowData) {
 	if step := c.generateTokenUsageSummary(data); step != nil {
 		yaml.WriteString(renderedSharedStep(step))
@@ -730,12 +706,10 @@ func (c *compilation) testOutputCollectionStep(out *strings.Builder, data *Workf
 
 func (c *compilation) testLockdown(out *strings.Builder, data *WorkflowData) error {
 	var result agentResult
-	if err := c.generateGitHubMCPLockdownDetectionStep(&result, out, data); err != nil {
+	if err := c.generateGitHubMCPLockdownDetectionStep(&result, data); err != nil {
 		return err
 	}
-	for _, in := range result.insertions {
-		out.WriteString(strings.Join(testRenderedList(in.steps), ""))
-	}
+	out.WriteString(strings.Join(testRenderedList(result.steps), ""))
 	return nil
 }
 func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
@@ -757,11 +731,9 @@ func testPRCheckoutAction(out *strings.Builder, data *WorkflowData, useRequire b
 	out.WriteString(renderedSharedStep(writePRReadyForReviewCheckoutAction(data, useRequire, active)))
 }
 
-func renderAgentSteps(t *testing.T, built *agentResult, text string) string {
+func renderAgentSteps(t *testing.T, built *agentResult) string {
 	t.Helper()
-	fragments := []string{text}
-	mixed := jobsteps.LegacyText(fragments, &jobsteps.Legacy{Slots: built.stepSlots(0)})
-	require.NoError(t, built.fillSteps(&mixed))
+	mixed := built.steps
 	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
 	var out strings.Builder
 	require.NoError(t, mixed.WriteYAML(&out))

@@ -75,7 +75,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
-		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
+		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {Steps: stepList{{"name": "Engine prerequisite", "run": "echo ${{ needs.prepare.outputs.value }}", "env": map[string]any{"KEY": "${{ secrets.SETUP_SECRET }}"}}}}}}
 	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")

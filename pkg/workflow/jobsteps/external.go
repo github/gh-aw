@@ -1,0 +1,70 @@
+package jobsteps
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+	"github.com/goccy/go-yaml/parser"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+)
+
+// External shares YAML anchors between callbacks for one job only.
+type External[T ~[]string] struct {
+	decoder *yaml.Decoder
+}
+
+// Steps decodes the line-based engine API once. Keep each mapping's source
+// for unchanged steps, including comments, scalar styles and block scripts.
+func (external *External[T]) Steps(blocks []T) List {
+	var source strings.Builder
+	for _, block := range blocks {
+		for _, line := range block {
+			source.WriteString(line)
+			source.WriteByte('\n')
+		}
+	}
+	if source.Len() == 0 {
+		return List{}
+	}
+	doc, err := parser.ParseBytes([]byte(source.String()), 0)
+	if err != nil {
+		return List{err: fmt.Errorf("external engine steps: %w", err)}
+	}
+	if len(doc.Docs) != 1 {
+		return List{err: errors.New("expected one external engine step sequence")}
+	}
+	sequence, ok := doc.Docs[0].Body.(*ast.SequenceNode)
+	if !ok || sequence.IsFlowStyle {
+		return List{err: errors.New("external engine steps must be a sequence")}
+	}
+	if external.decoder == nil {
+		external.decoder = yaml.NewDecoder(strings.NewReader(""))
+	}
+	var mappings []map[string]any
+	if err := external.decoder.DecodeFromNode(sequence, &mappings); err != nil {
+		return List{err: fmt.Errorf("external engine steps: %w", err)}
+	}
+	lines := strings.SplitAfter(source.String(), "\n")
+	var list List
+	start := 0
+	for i, fields := range mappings {
+		end := len(lines)
+		if i+1 < len(mappings) {
+			end = sequence.Entries[i+1].GetToken().Position.Line - 1
+		}
+		text := strings.Join(lines[start:end], "")
+		start = end
+		item := SourceStep(fields, false, func(_ actions.Step, _ map[string]any) (string, error) {
+			return text, nil
+		})
+		if len(ast.Filter(ast.AliasType, sequence.Values[i])) != 0 {
+			item.steps[0].sourceLayout = aliasedSource
+		}
+		list.Append(item)
+	}
+	return list.AsFragment()
+}

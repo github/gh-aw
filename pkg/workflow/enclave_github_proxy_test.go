@@ -146,12 +146,11 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 
 	compiler := withTestJobs(&Compiler{})
 	engine := NewCopilotEngine()
-	var yaml strings.Builder
 	mixed := new(agentResult)
-	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := compiler.generateMCPSetup(mixed, compiler.builderInputs(), engine, workflowData, nil)
 	require.NoError(t, setupErr)
 
-	setup := renderAgentSteps(t, mixed, yaml.String())
+	setup := renderAgentSteps(t, mixed)
 	assert.Contains(t, setup, `ghcr.io/github/gh-aw-mcpg:`+string(constants.DefaultMCPGatewayVersion))
 	assert.Contains(t, setup, `"min-integrity": "approved"`)
 	assert.Contains(t, setup, `"github/*"`)

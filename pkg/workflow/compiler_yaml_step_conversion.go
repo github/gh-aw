@@ -123,7 +123,7 @@ func renderGeneratedStep(step actions.Step, fields map[string]any) (string, erro
 }
 
 func authoredStep(fields map[string]any) jobsteps.List {
-	return jobsteps.AuthoredWithRenderer(actions.AuthoredStep(fields), func(_ actions.Step, fields map[string]any) (string, error) {
+	return jobsteps.AuthoredWithRenderer(fields, func(_ actions.Step, fields map[string]any) (string, error) {
 		return ConvertStepToYAML(fields)
 	})
 }

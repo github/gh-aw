@@ -811,8 +811,8 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
 		"env":  map[string]any{"GH_TOKEN": "${{ github.token }}"},
 		"run":  `echo "${{ github.event.issue.title }}"`,
 	}}
-	var out strings.Builder
-	require.NoError(t, writeCustomSteps(new(agentResult), &out, steps, customStepLayout{proxy: true}, NewCompiler().report.Warning))
+	customResult := new(agentResult)
+	require.NoError(t, writeCustomSteps(customResult, steps, customStepLayout{proxy: true}, NewCompiler().report.Warning))
 	assert.Equal(t, `      - env:
           GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
           GH_HOST: ${{ env.GH_HOST || 'github.com' }}
@@ -824,7 +824,7 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
         name: Print title
         run: echo "$GH_AW_GITHUB_EVENT_ISSUE_TITLE"
 
-`, out.String())
+`, renderAgentSteps(t, customResult))
 	assert.Equal(t, map[string]any{"GH_TOKEN": "${{ github.token }}"}, steps[0]["env"])
 	assert.Equal(t, `echo "${{ github.event.issue.title }}"`, steps[0]["run"])
 }
