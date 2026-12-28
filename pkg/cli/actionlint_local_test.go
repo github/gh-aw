@@ -128,7 +128,7 @@ exit "$ACTIONLINT_TEST_EXIT"
 		secondBefore := testutil.CaptureStderr(t, func() { displayActionlintSummary(second) })
 		t.Setenv("ACTIONLINT_TEST_EXIT", "1")
 		t.Setenv("ACTIONLINT_TEST_OUTPUT", fmt.Sprintf(`[{"message":"standalone","kind":"expression","filepath":%q,"line":1,"column":1}]`, relPath))
-		require.ErrorContains(t, RunActionlintOnFiles(ctx, files, false, true), "strict mode: actionlint found 1 errors")
+		require.ErrorContains(t, runActionlintBatch(ctx, files, false, true, nil), "strict mode: actionlint found 1 errors")
 		assert.Equal(t, firstBefore, testutil.CaptureStderr(t, func() { displayActionlintSummary(first) }))
 		assert.Equal(t, secondBefore, testutil.CaptureStderr(t, func() { displayActionlintSummary(second) }))
 		scan(first, "syntax-check")

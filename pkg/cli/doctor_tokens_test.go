@@ -48,7 +48,7 @@ func TestDoctorTokenASTDiscovery(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			names := map[string]struct{}{}
-			err := scanDoctorTokenSection(tt.content, names, map[string]struct{}{})
+			err := scanDoctorTokenSectionWithScope(tt.content, "", names, map[string]struct{}{})
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.NotContains(t, err.Error(), "PRIVATE_TOKEN")

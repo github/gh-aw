@@ -16,7 +16,7 @@
 // # Key Functions
 //
 // External Tool Runners:
-//   - RunActionlintOnFiles() - Run actionlint on multiple lock files
+//   - runActionlintBatch() - Run actionlint on multiple lock files
 //   - RunZizmorOnFiles() - Run zizmor on multiple lock files
 //   - RunPoutineOnDirectory() - Run poutine security scanner on a directory
 //   - RunRunnerGuardOnDirectory() - Run runner-guard taint analysis on a directory
@@ -37,12 +37,6 @@ import (
 )
 
 var compileExternalToolsLog = logger.New("cli:compile_external_tools")
-
-// RunActionlintOnFiles runs actionlint on multiple lock files in a single batch.
-// This is more efficient than running actionlint once per file.
-func RunActionlintOnFiles(ctx context.Context, lockFiles []string, verbose bool, strict bool) error {
-	return runActionlintBatch(ctx, lockFiles, verbose, strict, nil)
-}
 
 func runActionlintBatch(ctx context.Context, lockFiles []string, verbose bool, strict bool, stats *ActionlintStats) error {
 	return runBatchLockFileTool("actionlint", lockFiles, verbose, strict, func(files []string, runVerbose bool, runStrict bool) error {

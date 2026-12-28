@@ -3,19 +3,10 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
 )
-
-func TestRunActionlintOnFiles_EmptyList(t *testing.T) {
-	t.Parallel()
-	err := RunActionlintOnFiles(context.Background(), nil, false, false)
-	if err != nil {
-		t.Fatalf("expected nil error for empty lock file list, got %v", err)
-	}
-}
 
 func TestRunBatchDirectoryTool_NonStrictSwallowsErrors(t *testing.T) {
 	t.Parallel()

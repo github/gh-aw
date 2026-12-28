@@ -331,7 +331,7 @@ Process issue.
 	b.ReportAllocs()
 	for b.Loop() {
 		// Run batch actionlint on all lock files
-		_ = RunActionlintOnFiles(context.Background(), lockFiles, false, false)
+		_ = runActionlintBatch(context.Background(), lockFiles, false, false, nil)
 	}
 }
 

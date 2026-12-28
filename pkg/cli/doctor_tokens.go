@@ -405,10 +405,6 @@ func firstImportedActivationGitHubToken(frontmatters []parser.ImportedFrontmatte
 	return ""
 }
 
-func scanDoctorTokenSection(section string, names, environments map[string]struct{}) error {
-	return scanDoctorTokenSectionWithScope(section, "", names, environments)
-}
-
 func scanDoctorTokenSectionWithScope(section, scope string, names, environments map[string]struct{}) error {
 	if strings.TrimSpace(section) == "" {
 		return nil

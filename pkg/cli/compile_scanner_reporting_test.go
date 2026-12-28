@@ -255,7 +255,7 @@ Say Done.
 	}
 }
 
-func TestOptionalScannerPublicRunnersRemainNonStrict(t *testing.T) {
+func TestOptionalScannerRunnersRemainNonStrict(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test scanners use POSIX shell scripts")
 	}
@@ -268,7 +268,7 @@ func TestOptionalScannerPublicRunnersRemainNonStrict(t *testing.T) {
 	lock := filepath.Join(dir, "test.lock.yml")
 	require.NoError(t, os.WriteFile(lock, []byte("jobs:\n  test:\n    steps:\n      - run: echo hello\n"), 0o600))
 	require.NoError(t, runActionlintOnFiles(context.Background(), []string{lock}, false, false, nil))
-	require.NoError(t, RunActionlintOnFiles(context.Background(), []string{lock}, false, false))
+	require.NoError(t, runActionlintBatch(context.Background(), []string{lock}, false, false, nil))
 	var findings *scannerFindingsError
 	require.ErrorAs(t, runShellcheckOnLockFilesAndResources(context.Background(), []string{lock}, nil, false, false), &findings)
 	require.NoError(t, RunShellcheckOnLockFilesAndResources(context.Background(), []string{lock}, nil, false, false))
