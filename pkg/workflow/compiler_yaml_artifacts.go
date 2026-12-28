@@ -13,6 +13,7 @@ import (
 type agentUpload struct {
 	pin, prefix string
 	condition   actions.Context
+	comment     string
 }
 
 func postAgentUpload(step actions.Step) jobsteps.List {
@@ -36,13 +37,14 @@ func agentUploadCondition(redaction string, protected bool) actions.Context {
 	return actions.Context(condition)
 }
 
-func (upload agentUpload) step(name, artifact string, paths []string) actions.ActionStep {
+func (upload agentUpload) step(name, artifact string, paths []string) jobsteps.List {
 	step := actions.ActionStep{Uses: upload.pin}
 	step.Name, step.If, step.ContinueOnError = name, upload.condition, actions.Boolean(true)
+	step.Comment = upload.comment
 	step.SetWith("name", actions.Literal(upload.prefix+artifact))
 	step.SetWith("path", actions.Literal(strings.Join(paths, "\n")+"\n"))
 	step.SetWith("if-no-files-found", actions.Literal("ignore"))
-	return step
+	return postAgentUpload(step)
 }
 
 func (c *compilation) writeTrackedSecretRedactionStep(refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) jobsteps.List {
@@ -88,7 +90,7 @@ func recoveryArtifactScanRoots(paths []string) []string {
 	return roots
 }
 
-func (upload agentUpload) fallback(firewall, arcDind bool) actions.ActionStep {
+func (upload agentUpload) fallback(firewall, arcDind bool) jobsteps.List {
 	paths := []string{
 		constants.TmpGhAwDirSlash + constants.AgentOutputFilename.String(),
 		constants.TmpGhAwDirSlash + constants.SafeOutputsFilename.String(),
@@ -121,7 +123,6 @@ func (upload agentUpload) fallback(firewall, arcDind bool) actions.ActionStep {
 		paths = rewriteTmpGhAwPathsForArcDind(paths)
 	}
 
-	step := upload.step("Upload agent output fallback artifact", constants.AgentOutputFallbackArtifactName.String(), paths)
-	step.Comment = "Small dedicated copy of the agent output so safe-output processing\nsurvives a failed or timed-out upload of the larger agent artifact"
-	return step
+	upload.comment = "Small dedicated copy of the agent output so safe-output processing\nsurvives a failed or timed-out upload of the larger agent artifact"
+	return upload.step("Upload agent output fallback artifact", constants.AgentOutputFallbackArtifactName.String(), paths)
 }

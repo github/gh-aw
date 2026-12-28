@@ -369,10 +369,10 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, r
 	}
 	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protectedSessionCapture)}
 	if (data.SafeOutputs != nil && !data.SafeOutputs.AutoInjectedCreateIssue) || c.adaptiveRoutingActive(data) {
-		result.steps.Append(postAgentUpload(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())))
+		result.steps.Append(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind()))
 	}
 	if len(artifactPaths) != 0 {
-		result.steps.Append(postAgentUpload(upload.step("Upload agent artifacts", "agent", artifactPaths)))
+		result.steps.Append(upload.step("Upload agent artifacts", "agent", artifactPaths))
 	}
 
 	// In dev mode the setup action is referenced via a local path (./actions/setup), so its files

@@ -13,7 +13,7 @@ import (
 
 func TestAgentUploadsUseFinishedOrderAndPaths(t *testing.T) {
 	upload := agentUpload{pin: "actions/upload-artifact@v4", condition: "always()"}
-	logs := postAgentUpload(upload.step("Upload logs", "logs", []string{"/tmp/gh-aw/logs.txt"}))
+	logs := upload.step("Upload logs", "logs", []string{"/tmp/gh-aw/logs.txt"})
 	redaction := newJobBuilderCompiler().writeSecretRedactionStep(jobsteps.References{}, &WorkflowData{}, nil)
 	list := jobsteps.Authored(map[string]any{"uses": upload.pin, "with": map[string]any{"path": "author.bin"}})
 	list.Append(jobsteps.Generated(actions.ActionStep{Uses: upload.pin}, nil))
@@ -22,7 +22,7 @@ func TestAgentUploadsUseFinishedOrderAndPaths(t *testing.T) {
 	require.NoError(t, validateAgentUploads(list))
 	require.NoError(t, list.Insert("agent", 0, logs))
 	require.ErrorContains(t, validateAgentUploads(list), "before secret redaction: Upload logs")
-	redaction.Append(postAgentUpload(upload.step("Upload files", "files", []string{"/tmp/gh-aw/logs.txt", "/tmp/gh-aw/data.bin"})))
+	redaction.Append(upload.step("Upload files", "files", []string{"/tmp/gh-aw/logs.txt", "/tmp/gh-aw/data.bin"}))
 	require.ErrorContains(t, validateAgentUploads(redaction), "/tmp/gh-aw/data.bin")
 
 	data := &WorkflowData{}
@@ -30,6 +30,23 @@ func TestAgentUploadsUseFinishedOrderAndPaths(t *testing.T) {
 	custom := newJobBuilderCompiler().writeSecretRedactionStep(jobsteps.References{}, data, nil)
 	require.NoError(t, custom.Insert("agent", 1, logs))
 	require.ErrorContains(t, validateAgentUploads(custom), "before secret redaction: Upload logs")
+}
+
+func TestAgentUploadHelpersRequireRedaction(t *testing.T) {
+	upload := agentUpload{pin: "actions/upload-artifact@v4", condition: "always()"}
+	for name, steps := range map[string]jobsteps.List{
+		"artifacts":         upload.step("Upload logs", "logs", []string{"/tmp/gh-aw/logs.txt"}),
+		"fallback":          upload.fallback(false, false),
+		"firewall fallback": upload.fallback(true, false),
+		"arc-dind fallback": upload.fallback(true, true),
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.ErrorContains(t, validateAgentUploads(steps), "no secret redaction step was added")
+			redacted := newJobBuilderCompiler().writeSecretRedactionStep(jobsteps.References{}, &WorkflowData{}, nil)
+			redacted.Append(steps)
+			require.NoError(t, validateAgentUploads(redacted))
+		})
+	}
 }
 
 // TestStepOrderingValidationCatchesBugs verifies that the validation system

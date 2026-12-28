@@ -516,16 +516,16 @@ func (c *compilation) generateUnifiedArtifactUpload(out *strings.Builder, paths 
 	if len(paths) == 0 {
 		return
 	}
-	upload := agentUpload{c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.step("Upload agent artifacts", "agent", paths)))
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: prefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(strings.Join(testRenderedList(upload.step("Upload agent artifacts", "agent", paths)), ""))
 }
 
 func (c *compilation) generateAgentOutputFallbackUpload(out *strings.Builder, data *WorkflowData, prefix string, protected bool) {
 	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !c.adaptiveRoutingActive(data) {
 		return
 	}
-	upload := agentUpload{c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())))
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: prefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(strings.Join(testRenderedList(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())), ""))
 }
 
 func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {
