@@ -55,8 +55,9 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	action, _ := step.(ActionStep)
-	run, _ := step.(RunStep)
+	action, isAction := step.(ActionStep)
+	run, isRun := step.(RunStep)
+	authored := !isAction && !isRun
 	node := &yaml.Node{Kind: yaml.MappingNode, HeadComment: opts.Comment}
 	for _, key := range orderedKeys(fields, constants.PriorityStepFields) {
 		value := fields[key]
@@ -68,7 +69,14 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 				order = action.withOrder
 			}
 			entries, ok := value.(map[string]any)
-			if _, authored := step.(RawStep); authored && !ok {
+			if values, stringsOnly := value.(map[string]string); stringsOnly {
+				entries = make(map[string]any, len(values))
+				for k, v := range values {
+					entries[k] = v
+				}
+				ok = true
+			}
+			if authored && !ok {
 				child, err = stepScalar(value, false, false)
 				if err != nil {
 					return "", err
@@ -83,6 +91,9 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 				entry, err := stepScalar(entries[name], key == "env" && !opts.blockEnv[name], false)
 				if err != nil {
 					return "", err
+				}
+				if authored && entry.Style == yaml.LiteralStyle {
+					entry.Style = yaml.DoubleQuotedStyle
 				}
 				addStepField(child, name, entry, opts.Before[key+"."+name])
 			}
@@ -118,6 +129,9 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			child, err = stepScalar(value, key == "working-directory", key == "run")
 			if err != nil {
 				return "", err
+			}
+			if authored && child.Style == yaml.LiteralStyle {
+				child.Style = yaml.DoubleQuotedStyle
 			}
 			child.LineComment = comment
 		}

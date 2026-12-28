@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"strings"
@@ -2143,8 +2144,9 @@ func TestMapPinnedUsesMatchesExactMappingSourceVersion(t *testing.T) {
 		fields, err := list.Fields()
 		require.NoError(t, err)
 		ctx := &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": "mirror/actions-"}}
-		require.NoError(t, actionrefs.MapStepPin(fields[0], ctx))
-		require.Equal(t, "mirror/actions-upload-artifact@"+sha+" # v7.0.1 (source v4)", fields[0]["uses"])
+		first := maps.Clone(fields[0])
+		require.NoError(t, actionrefs.MapStepPin(first, ctx))
+		require.Equal(t, "mirror/actions-upload-artifact@"+sha+" # v7.0.1 (source v4)", first["uses"])
 		fields, err = list.Fields()
 		require.NoError(t, err)
 		ctx.Mappings = map[string]string{"actions/upload-artifact@v4": "internal/artifacts@" + sha}

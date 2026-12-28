@@ -30,7 +30,7 @@ func (external *External[T]) Steps(blocks []T) List {
 	if source.Len() == 0 {
 		return List{}
 	}
-	doc, err := parser.ParseBytes([]byte(source.String()), 0)
+	doc, err := parser.ParseBytes([]byte(source.String()), parser.ParseComments)
 	if err != nil {
 		return List{err: fmt.Errorf("external engine steps: %w", err)}
 	}
@@ -52,6 +52,20 @@ func (external *External[T]) Steps(blocks []T) List {
 	var list List
 	start := 0
 	for i, fields := range mappings {
+		if mapping, ok := sequence.Values[i].(*ast.MappingNode); ok {
+			for _, pair := range mapping.Values {
+				if pair.Key.GetToken().Value != "uses" {
+					continue
+				}
+				comment := pair.Value.GetComment()
+				if comment == nil {
+					comment = pair.GetComment()
+				}
+				if ref, ok := fields["uses"].(string); ok && comment != nil {
+					fields["uses"] = ref + " " + strings.TrimSpace(comment.String())
+				}
+			}
+		}
 		end := len(lines)
 		if i+1 < len(mappings) {
 			end = sequence.Entries[i+1].GetToken().Position.Line - 1
