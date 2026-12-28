@@ -76,6 +76,7 @@ describe("Pi managed delegation", () => {
 
   it.each([false, true])("launches a default child session with the active model (empty manifest: %s)", async emptyManifest => {
     vi.stubEnv("GH_AW_CHILD_SESSIONS", "1");
+    vi.stubEnv("GH_AW_PI_SUBAGENT_ARGS", '["--print","--mode","json","--no-session","--no-approve","--tools","read","--exclude-tools","edit,write"]');
     if (emptyManifest) fs.writeFileSync(path.join(dir, "subagents.json"), "[]");
     fs.writeFileSync(
       path.join(dir, "pi"),
@@ -84,6 +85,7 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[args.indexOf("--model") + 1] !== "aw-gateway/active-model" ||
     !args.includes("--no-session") || !args.includes("edit,write") ||
+    args[args.lastIndexOf("--tools") + 1] !== "read" ||
     process.env.GH_AW_PI_MODEL !== "aw-gateway/active-model" ||
     process.env.GH_AW_PI_SUBAGENT_CHILD !== "1" ||
     fs.readFileSync(0, "utf8") !== "Observe the browser.") process.exit(2);
@@ -131,6 +133,23 @@ process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "ass
     expect(args).not.toContain(path.join(dir, "gh-aw/actions/pi_subagent_extension.cjs"));
   });
 
+  it("preserves parent allowlists and exclusions for default and named children", () => {
+    vi.stubEnv("GH_AW_PI_SUBAGENT_ARGS", '["--no-session","--exclude-tools","bash","--tools","read,grep","--exclude-tools","write"]');
+    const defaultArgs = subagentArgs({ ...agent, tools: undefined }, "/trusted/system.txt");
+    expect(defaultArgs[defaultArgs.lastIndexOf("--tools") + 1]).toBe("read,grep");
+    expect(defaultArgs[defaultArgs.lastIndexOf("--exclude-tools") + 1]).toBe("bash,write");
+
+    const namedArgs = subagentArgs({ ...agent, tools: ["read", "write"] }, "/trusted/system.txt");
+    expect(namedArgs[namedArgs.lastIndexOf("--tools") + 1]).toBe("read");
+    expect(namedArgs[namedArgs.lastIndexOf("--exclude-tools") + 1]).toBe("bash,write");
+    expect(() => subagentArgs({ ...agent, tools: ["write"] }, "/trusted/system.txt")).toThrow("no tools permitted");
+
+    vi.stubEnv("GH_AW_PI_SUBAGENT_ARGS", '["--tools","read*"]');
+    expect(() => subagentArgs({ ...agent, tools: ["r*"] }, "/trusted/system.txt")).toThrow("no tools permitted");
+    const wildcardArgs = subagentArgs({ ...agent, tools: ["*"] }, "/trusted/system.txt");
+    expect(wildcardArgs[wildcardArgs.lastIndexOf("--tools") + 1]).toBe("read*");
+  });
+
   it("passes the parent's runtime workflow skill list to bare children", () => {
     vi.stubEnv("GH_AW_PI_SUBAGENT_ARGS", '["--print","--mode","json","--no-session","--no-approve","--no-skills"]');
     const skillPath = path.join(dir, "skills/reporting/SKILL.md");
@@ -161,10 +180,12 @@ process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "ass
     vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "eager");
     vi.stubEnv("GH_AW_SYSTEM_PROMPT_ISOLATION", PI_NATIVE_SKILLS_ISOLATION);
     const args = subagentArgs({ ...agent, tools: ["write"] }, "/trusted/system.txt");
-    expect(args.slice(-4)).toEqual(["--tools", "write", "--append-system-prompt", "/trusted/system.txt"]);
+    expect(args).toContain("--tools");
+    expect(args[args.lastIndexOf("--tools") + 1]).toBe("write");
   });
 
   it("returns the child's answer and records alias and concrete model attribution", async () => {
+    vi.stubEnv("GH_AW_PI_NATIVE_PROVIDER", "copilot");
     const launch = launcher();
     const result = await runPiSubagent(agent, "Which Python version?", { cwd: dir }, undefined, launch);
     expect(result).toMatchObject({ content: [{ type: "text", text: "Python 3.12" }], details: { requestedModel: "small", model: "claude-haiku-4.5" } });
@@ -178,6 +199,9 @@ process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "ass
     expect(Number.isNaN(Date.parse(usage.timestamp))).toBe(false);
     expect(resultEvent).toMatchObject({ invocation_id: dispatch.invocation_id, outcome: "completed", agent: "reader" });
     expect(launch.mock.calls[0][2]).toMatchObject({ shell: false, cwd: dir });
+    const args = launch.mock.calls[0][1];
+    expect(launch.mock.calls[0][2].env.GH_AW_PI_MODEL).toBe(agent.model);
+    expect(args[args.indexOf("--model") + 1]).toBe(agent.model);
     expect(fs.existsSync(launch.mock.calls[0][1].at(-1))).toBe(false);
   });
 

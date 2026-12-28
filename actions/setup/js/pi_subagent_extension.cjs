@@ -56,12 +56,29 @@ function subagentArgs(agent, promptPath) {
     throw new Error("Cannot parse Pi sub-agent arguments", { cause: error });
   }
   if (!Array.isArray(inherited) || !Array.isArray(lazyArgs) || [...inherited, ...lazyArgs].some(arg => typeof arg !== "string")) throw new Error("Invalid Pi sub-agent arguments");
-  if (lazyNativeSkills && agent.tools) requireGuidanceReader(agent, inherited);
+  let allowed;
+  const excluded = [];
+  for (let i = 0; i < inherited.length; i++) {
+    if (inherited[i] === "--tools" || inherited[i] === "-t") allowed = inherited[++i].split(",").map(name => name.trim());
+    else if (inherited[i] === "--exclude-tools" || inherited[i] === "-xt") excluded.push(...inherited[++i].split(",").map(name => name.trim()));
+  }
+  let tools = agent.tools;
+  if (tools && allowed) {
+    tools = [
+      ...new Set([
+        ...tools.filter(name => allowed.includes(name) || allowed.includes("*") || (!name.includes("*") && matchesTool(allowed, name))),
+        ...allowed.filter(name => tools.includes("*") || (!name.includes("*") && matchesTool(tools, name))),
+      ]),
+    ];
+    if (!tools.length) throw new Error(`Pi sub-agent "${agent.name}" has no tools permitted by the parent`);
+  }
+  if (lazyNativeSkills && (tools || allowed)) requireGuidanceReader({ ...agent, tools: tools || allowed }, ["--exclude-tools", excluded.join(",")]);
   const args = [...inherited, ...lazyArgs, ...readWorkflowSkillArgs(), "--no-extensions", "--model", agent.model];
   const actionsDir = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw/actions") : __dirname;
   for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs"]) args.push("--extension", path.join(actionsDir, file));
   for (const builtin of ["mcp", "codemode", "tool-search"]) args.push("--extension", `builtin:${builtin}`);
-  if (agent.tools) args.push("--tools", agent.tools.join(","));
+  if (tools) args.push("--tools", tools.join(","));
+  if (excluded.length) args.push("--exclude-tools", [...new Set(excluded)].join(","));
   if (agent.thinking) args.push("--thinking", agent.thinking);
   if (lazyNativeSkills) args.push("--append-system-prompt", path.join(FILE_RUNTIME_DIR, "system-prompt.md"));
   args.push("--append-system-prompt", promptPath);

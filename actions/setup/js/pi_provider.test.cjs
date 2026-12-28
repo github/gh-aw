@@ -433,6 +433,15 @@ describe("pi_provider.cjs", () => {
     expect(stderrOutput.some(line => line.includes("report_incomplete emitted via safeoutputs CLI"))).toBe(true);
   });
 
+  it("does not report a child provider failure as an incomplete workflow", async () => {
+    process.env.GH_AW_PI_SUBAGENT_CHILD = "1";
+    await triggerConnectionError("true");
+
+    expect(process.exitCode).toBe(1);
+    expect(stderrOutput.some(line => line.includes("report_incomplete skipped: Pi sub-agent failure"))).toBe(true);
+    expect(stderrOutput.some(line => line.includes("report_incomplete emitted"))).toBe(false);
+  });
+
   it("logs a failure when the safeoutputs CLI channel is unavailable (e.g. read-only sandbox)", async () => {
     // 'false' is a stand-in safeoutputs CLI binary that always exits 1, simulating a
     // failed CLI invocation without ever touching the filesystem directly.

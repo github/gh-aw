@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,6 +92,21 @@ func TestPiSubagentArgumentsAreIsolated(t *testing.T) {
 	require.True(t, piSessionSettings(workflowEngineSettings(data)).Enabled, "child isolation must not mutate the parent configuration")
 }
 
+func TestPiSubagentInheritsOnlyToolArguments(t *testing.T) {
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "pi", ChildSessions: true,
+			Args: []string{"--api-key", "private-value", "--tools=read,grep", "-xt", "write", "--name", "--tools", "--", "--tools", "bash"}},
+	}
+	env := make(map[string]string)
+	NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
+	require.Contains(t, env["GH_AW_PI_SUBAGENT_ARGS"], `"--tools","read,grep","-xt","write"`)
+	require.NotContains(t, env["GH_AW_PI_SUBAGENT_ARGS"], "private-value")
+	require.NotContains(t, env["GH_AW_PI_SUBAGENT_ARGS"], "bash")
+	require.NoError(t, validatePiSubagents(workflowEngineSettings(data)))
+	data.Engine.Args = []string{"--tools", "${{ secrets.TOKEN }}"}
+	require.ErrorContains(t, validatePiSubagents(workflowEngineSettings(data)), "literal tool names")
+}
+
 func TestPiDurableSubagentsRemainEphemeral(t *testing.T) {
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
@@ -101,6 +117,22 @@ func TestPiDurableSubagentsRemainEphemeral(t *testing.T) {
 	require.Contains(t, env["GH_AW_PI_SUBAGENT_ARGS"], `"--no-session"`)
 	require.NotContains(t, env["GH_AW_PI_SUBAGENT_ARGS"], "durable-sessions")
 	require.NotNil(t, data.Engine.Durable, "child isolation must not disable parent continuation")
+}
+
+func TestPiChildSessionsOverrideInheritedEnvInBothPhases(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
+			source := fmt.Sprintf("---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: read\nenv:\n  GH_AW_CHILD_SESSIONS: '1'\nengine:\n  id: pi\n  child-sessions: %t\n  env:\n    GH_AW_CHILD_SESSIONS: '1'\nsafe-outputs:\n  noop:\n---\nInspect.\n", enabled)
+			generated := compileWorkflowAndReadLock(t, source)
+			jobs := lockJobs(t, generated)
+			want := "0"
+			if enabled {
+				want = "1"
+			}
+			require.Equal(t, want, findCompiledEnvValue(t, jobs["agent"]["steps"], "GH_AW_CHILD_SESSIONS"))
+			require.Equal(t, "0", findCompiledEnvValue(t, jobs["detection"]["steps"], "GH_AW_CHILD_SESSIONS"))
+		})
+	}
 }
 
 func TestPiCompiledDisabledBash(t *testing.T) {
@@ -134,6 +166,7 @@ func TestPiChildSessionsFrontmatter(t *testing.T) {
 		{name: "explicit false", engine: "id: pi\n  child-sessions: false"},
 		{name: "unsupported engine", engine: "id: copilot\n  child-sessions: true", wantError: "engine.child-sessions is not supported"},
 		{name: "custom Pi driver", engine: "id: pi\n  child-sessions: true\n  driver: custom.cjs", wantError: "custom driver"},
+		{name: "custom aliased Pi driver", engine: "id: pi-experimental\n  model-routing: false\n  child-sessions: true\n  driver: custom.cjs", wantError: "custom driver"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := filepath.Join(t.TempDir(), "workflow.md")
@@ -152,7 +185,7 @@ func TestPiChildSessionsFrontmatter(t *testing.T) {
 				require.Equal(t, "1", agentStepEnvValue(t, generated, "GH_AW_CHILD_SESSIONS"))
 				require.Equal(t, 1, strings.Count(generated, "GH_AW_CHILD_SESSIONS:"))
 			} else {
-				require.NotContains(t, generated, "GH_AW_CHILD_SESSIONS:")
+				require.Equal(t, "0", agentStepEnvValue(t, generated, "GH_AW_CHILD_SESSIONS"))
 			}
 		})
 	}

@@ -150,7 +150,7 @@ func dynamicWorkflowsEnabled(engine CapabilityProvider, config *EngineConfig) bo
 }
 
 func applyChildSessionsEnv(env map[string]string, engine CapabilityProvider, run *EngineRun) {
-	delete(env, "GH_AW_CHILD_SESSIONS")
+	env["GH_AW_CHILD_SESSIONS"] = "0"
 	if config := run.EngineConfig(); run.Phase() == "agent" && config != nil && config.ChildSessions && engine.GetCapabilities().ChildSessions {
 		env["GH_AW_CHILD_SESSIONS"] = "1"
 	}

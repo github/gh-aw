@@ -20,6 +20,31 @@ type piSessionConfig struct {
 	Export  bool   `json:"export"`
 }
 
+func piSubagentToolArgs(args []string) ([]string, error) {
+	var result []string
+	for i := 0; i < len(args) && args[i] != "--"; i++ {
+		flag, value, hasValue := strings.Cut(args[i], "=")
+		isToolFlag := flag == "--tools" || flag == "-t" || flag == "--exclude-tools" || flag == "-xt"
+		if !hasValue && piValueFlags[flag] && i+1 < len(args) {
+			i++
+			value, hasValue = args[i], true
+		}
+		if !isToolFlag {
+			continue
+		}
+		if !hasValue {
+			return nil, fmt.Errorf("pi child sessions require a tool list for %s", flag)
+		}
+		for _, name := range strings.Split(value, ",") {
+			if !piSubagentToolNamePattern.MatchString(strings.TrimSpace(name)) {
+				return nil, fmt.Errorf("pi child sessions require literal tool names for %s", flag)
+			}
+		}
+		result = append(result, flag, value)
+	}
+	return result, nil
+}
+
 func piSessionSettings(data *EngineRun) piSessionConfig {
 	var parsed struct {
 		Session piSessionConfig `json:"session"`
@@ -171,7 +196,12 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *EngineRun) {
 	env["GH_AW_PI_CONFIG"] = piRuntimeConfigJSON(data)
 	applyModelAliasOverridesEnv(env, "GH_AW_PI_MODEL_ALIASES", data)
 	applyModelCatalogEnv(env, data)
-	env["GH_AW_PI_SUBAGENT_ARGS"] = encodePiArgs(e.buildPiArgs(data.ForSubagent()))
+	childArgs := e.buildPiArgs(data.ForSubagent())
+	if config := data.EngineConfig(); config != nil {
+		toolArgs, _ := piSubagentToolArgs(config.Args) // Validated before compilation.
+		childArgs = append(childArgs, toolArgs...)
+	}
+	env["GH_AW_PI_SUBAGENT_ARGS"] = encodePiArgs(childArgs)
 	if conditions.IsExpression(systemPromptMode(data.Features())) && data.PromptIsolation() == piLazyNativeSkillsIsolation {
 		env["GH_AW_PI_LAZY_SUBAGENT_ARGS"] = encodePiArgs(piLazyNativeSkillArgs())
 	}

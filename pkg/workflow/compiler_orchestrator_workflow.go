@@ -141,7 +141,7 @@ func (c *Compiler) resolveWorkflow(resolver *resolver, content *string) (*Workfl
 			return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
 		}
 	}
-	if err := validatePiSubagents(run); err != nil {
+	if err := validatePiSubagents(resolver.pinServicesFor(ctx.engineSetup.engines).settings(source)); err != nil {
 		return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	if source.Prompt.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
