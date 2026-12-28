@@ -12,6 +12,9 @@ import (
 )
 
 func (job *List) CheckAgentUploads(redact func(string), upload func(string, []string)) error {
+	if job.err != nil {
+		return job.err
+	}
 	for _, s := range job.steps {
 		name, _ := s.fields["name"].(string)
 		if s.agentUpload {
@@ -147,11 +150,18 @@ func ConsumptionIndex(jobYAML string, stepID string) int {
 		if err != nil {
 			continue
 		}
-		for _, path := range actionslanguageservice.References(expression) {
-			if len(path) >= 4 && strings.EqualFold(path[0], "steps") && path[1] == stepID && strings.EqualFold(path[2], "outputs") {
-				return lineStart
+		if referencesOutput(actionslanguageservice.References(expression), stepID) {
+			return lineStart
+		}
+	}
+
+	func referencesOutput(paths [][]string, id string) bool {
+		for _, path := range paths {
+			if len(path) >= 4 && strings.EqualFold(path[0], "steps") && path[1] == id && strings.EqualFold(path[2], "outputs") {
+				return true
 			}
 		}
+		return false
 	}
 	return -1
 }
@@ -182,11 +192,8 @@ func (job *List) TokenUses(ids []string) iter.Seq[TokenUse] {
 						continue
 					}
 					visitStrings(value, func(text string) {
-						for _, path := range conditions.InterpolationReferences(text) {
-							if len(path) >= 4 && strings.EqualFold(path[0], "steps") && path[1] == id && strings.EqualFold(path[2], "outputs") {
-								use = i
-								break
-							}
+						if strings.Contains(text, "${{") && referencesOutput(conditions.InterpolationReferences(text), id) {
+							use = i
 						}
 					})
 				}

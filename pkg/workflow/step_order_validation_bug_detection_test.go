@@ -12,7 +12,7 @@ import (
 )
 
 func TestAgentUploadsUseFinishedOrderAndPaths(t *testing.T) {
-	upload := agentUpload{pin: "actions/upload-artifact@v4"}
+	upload := agentUpload{pin: "actions/upload-artifact@v4", condition: "always()"}
 	logs := postAgentUpload(upload.step("Upload logs", "logs", []string{"/tmp/gh-aw/logs.txt"}))
 	redaction := newJobBuilderCompiler().writeSecretRedactionStep(jobsteps.References{}, &WorkflowData{}, nil)
 	list := jobsteps.Authored(map[string]any{"uses": upload.pin, "with": map[string]any{"path": "author.bin"}})

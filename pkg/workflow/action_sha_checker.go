@@ -7,7 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/goccy/go-yaml"
+	yamlv3 "go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
@@ -18,7 +19,7 @@ import (
 var actionSHACheckerLog = logger.New("workflow:action_sha_checker")
 
 // actionUsesPattern matches action references in lock files:
-// owner/repo@40-char-hex-sha with optional version comment
+// owner/repo@40-char-hex-sha. The version is a separate YAML comment.
 var actionUsesPattern = regexp.MustCompile(`^([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*)@([0-9a-f]{40})$`)
 
 // ActionUsage represents an action used in a workflow with its SHA
@@ -49,15 +50,20 @@ func ExtractActionsFromLockFile(lockFilePath string) ([]ActionUsage, error) {
 	if err := ValidateLockSchemaCompatibility(string(content), lockFilePath); err != nil {
 		return nil, err
 	}
-	var workflowData struct {
-		Jobs yaml.Node `yaml:"jobs"`
+	// Keep the lock reader's validation, including duplicate keys inside jobs.
+	var decoded map[string]any
+	if err := yaml.Unmarshal(content, &decoded); err != nil {
+		return nil, fmt.Errorf("failed to parse lock file YAML: %w", err)
 	}
-	if err := yaml.Unmarshal(content, &workflowData); err != nil {
+	var workflowData struct {
+		Jobs yamlv3.Node `yaml:"jobs"`
+	}
+	if err := yamlv3.Unmarshal(content, &workflowData); err != nil {
 		return nil, fmt.Errorf("failed to parse lock file YAML: %w", err)
 	}
 	seen := make(map[string]bool)
 	result := []ActionUsage{}
-	collect := func(node *yaml.Node) {
+	collect := func(node *yamlv3.Node) {
 		uses := workflowyaml.MappingValue(node, "uses")
 		if uses == nil || seen[uses.Value] {
 			return
