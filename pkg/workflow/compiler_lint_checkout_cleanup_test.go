@@ -41,8 +41,8 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 		{name: "no provenance", noProvenance: true, warnings: 1},
 		{name: "identical authored copy before generated", duplicate: true, exemptions: 1, warnings: 2},
 		{name: "custom job", job: "custom", warnings: 1},
-		{name: "intervening step", old: "      - name: Clean git credentials", replacement: "      - run: echo intervening\n      - name: Clean git credentials", warnings: 1},
-		{name: "no cleanup step", old: renderedSharedStep(checkoutCleanupStep()), warnings: 1},
+		{name: "intervening step", warnings: 1},
+		{name: "no cleanup step", warnings: 1},
 		{name: "missing verifier", old: "          bash \"${RUNNER_TEMP}/gh-aw/actions/verify_git_credentials.sh\"\n", warnings: 1},
 		{name: "missing cleanup", old: "          bash \"${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_checkout.sh\"\n", warnings: 1},
 		{name: "different cleanup command", old: "clean_git_credentials_checkout.sh", replacement: "authored_cleanup.sh", warnings: 1},
@@ -66,7 +66,15 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			if tc.duplicate {
 				assembled.steps.Append(testStepList([]string{block}))
 			}
-			for _, step := range steps {
+			for i, step := range steps {
+				if i == len(steps)-1 {
+					switch tc.name {
+					case "intervening step":
+						assembled.steps.Append(testStepList([]string{"      - run: echo intervening\n"}))
+					case "no cleanup step":
+						continue
+					}
+				}
 				assembled.steps.Append(jobsteps.Generated(step, &jobsteps.GeneratedOptions{Checkout: !tc.noProvenance}))
 			}
 			assembled.steps.Append(testStepList([]string{tc.after}))

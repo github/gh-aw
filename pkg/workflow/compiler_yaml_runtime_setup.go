@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -333,29 +331,6 @@ renderFiles({ files: [{ path: "gh-aw/safeoutputs/config.json", content_env: "GH_
 	return []actions.Step{step}
 }
 
-func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
-	// Sanitization historically ran last and used standard field order even for proxy steps.
-	if sanitized {
-		out, err := marshalYAMLWithOptions(map[string]any{"steps": steps}, DefaultMarshalOptions...)
-		if err != nil {
-			return "", fmt.Errorf("writing sanitized steps: %w", err)
-		}
-		return unquoteUsesWithComments(string(out)), nil
-	}
-	if !proxy || len(steps) == 0 {
-		return renderStepSection("steps", steps)
-	}
-	ordered := make([]yaml.MapSlice, len(steps))
-	for i, step := range steps {
-		ordered[i] = OrderMapFields(step, constants.PriorityStepFields)
-	}
-	out, err := yaml.MarshalWithOptions(map[string]any{"steps": ordered}, yaml.Indent(2), yaml.UseLiteralStyleIfMultiline(true))
-	if err != nil {
-		return "", fmt.Errorf("writing proxy steps: %w", err)
-	}
-	return unquoteUsesWithComments(strings.TrimRight(string(out), "\n")), nil
-}
-
 type customStepLayout struct {
 	sandboxedInstall    *actions.RunStep
 	runtimeSteps        installation
@@ -386,17 +361,7 @@ func writeCustomSteps(result *agentResult, steps stepList, layout customStepLayo
 	for i, fields := range steps {
 		blankAfter := i == len(steps)-1 && (!layout.proxy || len(warnings) > 0)
 		result.steps.Append(jobsteps.SourceStep(fields, blankAfter, func(_ actions.Step, fields map[string]any) (string, error) {
-			text, err := renderCustomSteps(stepList{fields}, layout.proxy, len(warnings) > 0)
-			if err != nil {
-				return "", err
-			}
-			text = strings.TrimSuffix(text, "\n")
-			var out strings.Builder
-			var state yamlBlockScalarState
-			for _, line := range customStepsLines(text)[1:] {
-				appendYAMLLine(&out, "      ", line, state.update(line))
-			}
-			return out.String(), nil
+			return ConvertStepToYAML(fields)
 		}))
 		if found && i == first {
 			emitRuntimeSetupSteps(result, layout.runtimeSteps, layout.arc)
@@ -406,19 +371,4 @@ func writeCustomSteps(result *agentResult, steps stepList, layout customStepLayo
 		}
 	}
 	return nil
-}
-
-// customStepsLines splits custom steps YAML into lines with any trailing carriage
-// return removed. Like strings.Split, a trailing newline yields a final empty line,
-// which the writers emit as a blank line.
-func customStepsLines(customSteps string) []string {
-	var lines []string
-	for {
-		line, rest, found := strings.Cut(customSteps, "\n")
-		lines = append(lines, strings.TrimSuffix(line, "\r"))
-		if !found {
-			return lines
-		}
-		customSteps = rest
-	}
 }

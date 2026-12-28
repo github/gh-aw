@@ -58,7 +58,7 @@ func TestCreateTokenCrossStepAlias(t *testing.T) {
 
 func TestCreateTokenLateHook(t *testing.T) {
 	const fallback = "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
-	const consumer = "      - run: echo generated\n        env:\n          GH_TOKEN: " + fallback + "\n"
+	const consumer = "      - env:\n          GH_TOKEN: " + fallback + "\n        run: echo generated\n"
 	const hook = "      - id: create-token\n        uses: actions/create-github-app-token@v3\n"
 	const authored = "      - id: start-mcp-gateway\n        run: echo authored\n        env:\n          GH_TOKEN: " + fallback + "\n"
 	jobs := NewJobManager()
@@ -376,7 +376,7 @@ func federatedAppTokenStep(t *testing.T) string {
 
 func TestAppendedTokenBindingCannotRetargetEarlierStep(t *testing.T) {
 	const fallback = "${{ secrets.GITHUB_TOKEN }}"
-	const consumer = "      - run: echo ok\n        env:\n          GH_TOKEN: " + fallback + "\n"
+	const consumer = "      - env:\n          GH_TOKEN: " + fallback + "\n        run: echo ok\n"
 	steps := []string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n", consumer}
 	job := &Job{Name: "custom", steps: testStepList(steps)}
 	job.steps.Append(testTokenConsumer("echo ok", map[string]string{"GH_TOKEN": fallback}, "GH_TOKEN"))

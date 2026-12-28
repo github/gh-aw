@@ -68,6 +68,13 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 				order = action.withOrder
 			}
 			entries, ok := value.(map[string]any)
+			if _, authored := step.(RawStep); authored && !ok {
+				child, err = stepScalar(value, false, false)
+				if err != nil {
+					return "", err
+				}
+				break
+			}
 			if !ok {
 				return "", fmt.Errorf("step %s must be a mapping", key)
 			}

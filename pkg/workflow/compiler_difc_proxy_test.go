@@ -971,7 +971,7 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := renderCustomSteps(injectProxyEnvIntoCustomSteps(testSteps(t, tt.customSteps)), true, false)
+			result, err := renderStepSection("steps", injectProxyEnvIntoCustomSteps(testSteps(t, tt.customSteps)))
 			require.NoError(t, err)
 
 			if tt.customSteps == "" {

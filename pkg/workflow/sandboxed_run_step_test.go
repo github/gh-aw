@@ -310,7 +310,7 @@ func TestSandboxedInstallerLayoutWithCustomizedRuntime(t *testing.T) {
 	result := new(agentResult)
 	require.NoError(t, emitCustomSteps(result, steps, checkout, layout, c.report.Warning))
 	expected.WriteString(renderedSharedStep(sandboxedRunAWFInstallStep(data)))
-	writeStepsSection(&expected, testSection(t, "steps", data.Steps))
+	expected.WriteString(strings.Join(testRenderedList(setupSection(data.Steps)), ""))
 	require.Equal(t, expected.String(), renderAgentSteps(t, result))
 }
 
