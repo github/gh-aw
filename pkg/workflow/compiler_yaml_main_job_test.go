@@ -56,10 +56,10 @@ func TestAgentStepSectionPreservesRepeatedNamesAndScript(t *testing.T) {
 	const script = "cat <<'EOF'\nenv:\n  message: status: ready\nEOF\n"
 	var result agentResult
 	result.add(actions.RunStep{Run: "echo agent"})
-	require.NoError(t, result.writeAgentSection(&WorkflowData{}, "post-steps", stepList{
+	result.addAgentSection(&WorkflowData{}, "post-steps", stepList{
 		{"name": "Report", "run": script},
 		{"name": "Report", "run": "echo done"},
-	}))
+	})
 	list := result.steps
 	name, _, _ := list.DuplicateName()
 	require.Empty(t, name)

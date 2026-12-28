@@ -100,8 +100,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "detection", traceFrom: traceSourceJob})
 	var steps jobsteps.List
 	hasSetup := len(setup.stepSlots) > 0
-	setupSlots := setup.preStepSlots()
-	steps.Reserve(setupSlots...)
+	steps.Reserve(setup.preStepSlots()...)
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.

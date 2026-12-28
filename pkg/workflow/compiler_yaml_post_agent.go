@@ -293,12 +293,12 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, o
 
 	// Add cache-memory validation (after agent execution)
 	// This filters and validates files before they are committed, saved, or uploaded.
-	result.addGenerated(cacheValidationSteps(stores.Cache, func(repo string) string {
+	result.add(cacheValidationSteps(stores.Cache, func(repo string) string {
 		return getCachedActionPinWithPins(repo, &data.Document, c.pinServices())
-	}))
+	})...)
 
 	// Commit validated cache-memory changes to the current integrity branch.
-	result.addGenerated(cacheCommitSteps(stores.Cache))
+	result.add(cacheCommitSteps(stores.Cache)...)
 
 	// Add cache-memory artifact upload (after agent execution)
 	// This ensures artifacts are uploaded after the agent has finished modifying the cache
@@ -307,8 +307,8 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, o
 	// Commit and validate drive-memory changes, then either publish them directly or
 	// stage them for the post-detection update job.
 	drives := driveEntries(stores.Drive)
-	result.addGenerated(driveGitCommits(drives))
-	result.addGenerated(driveValidations(drives, func(repo string) string { return getCachedActionPinWithPins(repo, &data.Document, c.pinServices()) }))
+	result.add(driveGitCommits(drives)...)
+	result.add(driveValidations(drives, func(repo string) string { return getCachedActionPinWithPins(repo, &data.Document, c.pinServices()) })...)
 	commitsDrive := uploads.drive(drives, IsDetectionJobEnabled(data.SafeOutputs))
 
 	// Add safe-outputs assets artifact upload (after agent execution)
@@ -332,9 +332,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, o
 	}
 
 	// Add post-steps (if any) after AI execution
-	if err := result.writeAgentSection(data, "post-steps", data.PostSteps); err != nil {
-		return false, err
-	}
+	result.addAgentSection(data, "post-steps", data.PostSteps)
 	if data.SandboxedAgentStepCount > 0 {
 		result.add(sandboxActivity())
 	}

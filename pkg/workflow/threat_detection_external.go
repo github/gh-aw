@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"maps"
 	"path"
 	"reflect"
@@ -20,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func (codexEngine *CodexEngine) detectorConfigurationStep(detectionData *EngineRun, candidateMode bool) actions.RunStep {
@@ -550,8 +550,7 @@ func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data
 		mixed.add(arcDindToolCacheRedirectStep(detectionStepCondition))
 	}
 	emitRuntimeSetupSteps(mixed, steps, arcDind)
-	var prepared stepList
-	for _, source := range prereqs.Steps {
+	for i, source := range prereqs.Steps {
 		step := maps.Clone(source)
 		step["if"] = combineInstallCondition(detectionStepCondition, step["if"])
 		existing, _ := source["env"].(map[string]any)
@@ -561,9 +560,16 @@ func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data
 		env["HOME"] = detectionData.EngineConfig().Env["HOME"]
 		env["PYTHONUSERBASE"] = detectionData.EngineConfig().Env["PYTHONUSERBASE"]
 		step["env"] = env
-		prepared = append(prepared, step)
+		// Imported setup uses the agent's quoting, not the detector's literal blocks.
+		last := i == len(prereqs.Steps)-1
+		mixed.steps.Append(jobsteps.AuthoredWithRenderer(step, func(_ actions.Step, fields map[string]any) (string, error) {
+			text, err := renderAuthoredStep(fields)
+			if last {
+				text += "\n"
+			}
+			return text, err
+		}))
 	}
-	mixed.steps.Append(jobsteps.AuthoredSection(prepared))
 	if harness := engine.buildHarnessWriteStep(detectionStepCondition); harness != nil {
 		mixed.add(harness)
 	}

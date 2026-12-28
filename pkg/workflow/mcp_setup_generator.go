@@ -138,14 +138,14 @@ func (c *compilation) generateMCPSetup(result *agentResult, in jobInputs, engine
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
 	if hasAgenticWorkflows {
-		result.addGenerated(agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
+		result.add(agenticWorkflowsInstallSteps(ghAwSetupStepConfig{
 			actionMode: c.settings.GetActionMode(),
 			cliVersion: resolveAgenticWorkflowsCLIVersion(c.settings.actionTag, getActionTagFromFeatures(run.Features()), c.settings.version),
 			actionRepo: GitHubActionsOrgRepo + "/setup-cli",
 			pinContext: pins.pinContext(&workflowData.Document),
 			withFields: map[string]actions.Expression{"github-token": actions.Literal(resolveGitHubToken(""))},
 			actionPins: pins.actionReferences,
-		}))
+		})...)
 	}
 
 	inputs, err := generateSafeOutputsSetup(result, c, in.markdownPath, safeOutputConfig, workflowData)

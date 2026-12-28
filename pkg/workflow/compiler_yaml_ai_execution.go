@@ -87,7 +87,7 @@ func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins acti
 	}
 	result.steps.Append(jobsteps.External(steps))
 	if agent.durablePlan != nil {
-		result.addGenerated(agent.durablePlan.capture)
+		result.add(agent.durablePlan.capture...)
 	}
 }
 
@@ -378,7 +378,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		result.add(step)
 	}
 	if installer, ok := engine.(PluginInstallationProvider); ok {
-		result.addGenerated(c.jobRefs().generatePluginAuthTokenSteps(appTokens, data.Plugins))
+		result.add(c.jobRefs().generatePluginAuthTokenSteps(appTokens, data.Plugins)...)
 		if builtin, ok := engine.(actionPinPluginEngine); ok {
 			emitRuntimeSetupSteps(result, builtin.getPluginInstallationSteps(pins.settings(data), pins), false)
 		} else {
@@ -386,10 +386,10 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		}
 	}
 	// A custom engine command skips the engine's own Node.js setup.
-	result.addGenerated(buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
+	result.add(buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
 		cooldownEnabled: resolveRuntimeCooldown(data.Runtimes, "node"),
-	}))
+	})...)
 
 	// GH_AW_SAFE_OUTPUTS is now set at job level, no setup step needed
 
@@ -399,7 +399,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// GitHub Actions runner silently drops masked values in job outputs (runner v2.308+).
 	// By minting the token here, the app-id / private-key secrets are accessed only
 	// within this job and the minted token is available as steps.github-mcp-app-token.outputs.token.
-	result.addGenerated(c.generateGitHubMCPAppTokenMintingSteps(appTokens, data))
+	result.add(c.generateGitHubMCPAppTokenMintingSteps(appTokens, data)...)
 
 	// Add GitHub MCP lockdown detection step if needed
 	if err := c.generateGitHubMCPLockdownDetectionStep(result, data); err != nil {
@@ -407,7 +407,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 
 	// Add step to parse blocked-users and approval-labels guard variables into JSON arrays
-	result.addGenerated(parseGuardVarsSteps(data.EffectiveTools().GitHub))
+	result.add(parseGuardVarsSteps(data.EffectiveTools().GitHub)...)
 
 	// Stop DIFC proxy before starting the MCP gateway. The proxy must be stopped first
 	// to avoid double-filtering: the gateway uses the same guard policy for the agent phase.
@@ -430,7 +430,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	if shouldRestoreAgentConfigFolders(data, engine) {
 		folders, files := resolveAgentManifestPaths(in.engineRegistry, data)
 		result.add(restoreBaseGitHubFoldersStep(folders, files, hasPRCheckout))
-		result.addGenerated(restoreAmbientFoldersStep(data.AmbientFolders.Folders))
+		result.add(restoreAmbientFoldersStep(data.AmbientFolders.Folders)...)
 	}
 
 	// Restore inline sub-agents written during the activation job.
@@ -450,9 +450,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// overwritten by the restore step above in PR context.
 	// Running before MCP setup ensures pre-agent-steps can install/configure MCP
 	// dependencies that the gateway may reference when it starts.
-	if err := result.writeAgentSection(data, "pre-agent-steps", preAgentSteps); err != nil {
-		return nil, err
-	}
+	result.addAgentSection(data, "pre-agent-steps", preAgentSteps)
 
 	var nvx agentStepSlots
 	if isNVXRuntime(data.Sandbox.Agent) {
@@ -622,7 +620,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 
 	// Collect firewall logs BEFORE secret redaction so secrets in logs can be redacted
 	if _, ok := engine.(*CopilotEngine); ok {
-		result.addGenerated(copilotSessionSteps(data.Engine))
+		result.add(copilotSessionSteps(data.Engine)...)
 	} else {
 		result.steps.Append(jobsteps.External(engine.GetFirewallLogsCollectionStep(callback)))
 	}
@@ -694,8 +692,8 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	// Add output collection step only if safe-outputs feature is used (GH_AW_SAFE_OUTPUTS functionality)
 	if data.SafeOutputs != nil {
 		// Merge redacted ledger audit entries before the safe-output file is copied and ingested.
-		result.addGenerated(ledgerAuditMergeSteps(data.EffectiveTools().Memory.Repo, c.getCachedActionPin))
-		result.addGenerated(outputCopySteps(data.EffectiveTools().WorkQueue.Enabled()))
+		result.add(ledgerAuditMergeSteps(data.EffectiveTools().Memory.Repo, c.getCachedActionPin)...)
+		result.add(outputCopySteps(data.EffectiveTools().WorkQueue.Enabled())...)
 		step, err := c.generateOutputCollectionStep(data, protectedSessionCapture)
 		if err != nil {
 			return nil, "", err

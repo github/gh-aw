@@ -42,9 +42,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 	// Step outputs are available as ${{ steps.<id>.outputs.<name> }} and can be
 	// referenced directly in checkout.token. Some compiler-injected setup steps may
 	// still be emitted earlier than these pre-steps.
-	if err := result.writeAgentSection(data, "pre-steps", preSteps); err != nil {
-		return nil, false, err
-	}
+	result.addAgentSection(data, "pre-steps", preSteps)
 
 	// Determine if we need to add a checkout step
 	needsCheckout := shouldAddCheckoutStep(data)
@@ -63,12 +61,12 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 
 	checkoutMgr.SetSkipDefaultCheckout(!needsCheckout)
 	if checkoutMgr.HasAppAuth() {
-		result.addGenerated(checkoutMgr.generateCheckoutAppTokenStepsForJob(appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions), "agent"))
+		result.add(checkoutMgr.generateCheckoutAppTokenStepsForJob(appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions), "agent")...)
 	}
 	if needsCheckout {
 		result.steps.Append(checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).appendSharedPRCheckoutLayout())
 		if c.settings.GetActionMode().IsDev() && data.Tools.HasTool("agentic-workflows") {
-			result.addGenerated(devModeCLIBuildSteps(c.getActionPin))
+			result.add(devModeCLIBuildSteps(c.getActionPin)...)
 		}
 	}
 	result.steps.Append(checkoutMgr.additionalCheckoutSteps(c.getActionPin).appendSharedPRCheckoutLayout())
@@ -77,7 +75,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 	if err != nil {
 		return nil, false, err
 	}
-	result.addGenerated(imports)
+	result.add(imports...)
 	return checkoutMgr, needsCheckout, nil
 }
 

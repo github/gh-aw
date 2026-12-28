@@ -52,7 +52,7 @@ func generateMCPScriptsSetup(result *agentResult, mcpScripts *MCPScriptsConfig) 
 	files := actions.RunStep{Run: script.String(), BlankLineAfter: true}
 	files.Name = "Write MCP Scripts Tool Files"
 	result.add(actions.WithAuthorText(config), actions.WithAuthorText(files))
-	result.addGenerated(mcpScriptsServerSteps(mcpScripts))
+	result.add(mcpScriptsServerSteps(mcpScripts)...)
 	return nil
 }
 

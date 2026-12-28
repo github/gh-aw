@@ -43,7 +43,6 @@ func generatedSteps(steps []actions.Step) jobsteps.List {
 	return list
 }
 
-func (result *agentResult) addGenerated(steps []actions.Step) { result.add(steps...) }
 func (result *agentResult) add(steps ...actions.Step) {
 	for _, step := range steps {
 		result.steps.Append(jobsteps.Generated(step, nil))
@@ -60,18 +59,18 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 	if err != nil {
 		return nil, err
 	}
-	result.addGenerated(c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID))
+	result.add(c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID)...)
 	ledger := data.EffectiveTools().Memory.Ledger
 	var credentials scriptEnv
 	if ledger.HasCommentStorage() {
-		result.addGenerated(commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin))
+		result.add(commentMemoryEarlyConfigSteps(data.EffectiveTools().Memory.Comment, data.SafeOutputs, c.getCachedActionPin)...)
 		credentials = ledgerCredentials(commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), commentMemoryGitHubTokenSource(data, commentMemoryAgentAppTokenStepID))
 	}
 	projection, err := ledgerProjectionSteps(ledger, c.getActionPin, credentials)
 	if err != nil {
 		return nil, err
 	}
-	result.addGenerated(projection)
+	result.add(projection...)
 	compilerYamlLog.Printf("Initial and checkout steps generated (needsCheckout=%v)", needsCheckout)
 
 	result.add(executionEvidenceStep("agent", agentExecutionEvidencePath))

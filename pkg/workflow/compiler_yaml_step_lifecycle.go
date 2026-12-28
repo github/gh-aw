@@ -79,7 +79,7 @@ func renderStepSection(name string, steps stepList) (string, error) {
 	return unquoteUsesWithComments(string(out)), nil
 }
 
-func (result *agentResult) writeAgentSection(data *WorkflowData, name string, steps stepList) error {
+func (result *agentResult) addAgentSection(data *WorkflowData, name string, steps stepList) {
 	if data.SandboxedInstallSection == name {
 		result.add(sandboxedRunAWFInstallStep(data))
 	}
@@ -87,7 +87,6 @@ func (result *agentResult) writeAgentSection(data *WorkflowData, name string, st
 	if name == "pre-steps" && data.Triggers.PullRequestMaxStack > 1 {
 		result.add(stackGateStep(data.Triggers.PullRequestMaxStack))
 	}
-	return nil
 }
 
 // writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,
