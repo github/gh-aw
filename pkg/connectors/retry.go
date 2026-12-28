@@ -43,6 +43,7 @@ func connectorHTTP(ctx context.Context, client *http.Client, request *http.Reque
 	if policy != nil {
 		attempts = policy.MaxAttempts
 	}
+	log.Printf("Starting connector HTTP request: method=%s maxAttempts=%d maxBytes=%d", request.Method, attempts, maximum)
 	for attempt := range attempts {
 		current := request.Clone(ctx)
 		if request.GetBody != nil {
