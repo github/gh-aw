@@ -205,6 +205,10 @@ func (job *List) insert(name string, at int, steps List, firstCoincident int) er
 // Fields exposes lowered values for a read-only runner pass. Only producers
 // still behind LegacyText need decoding during the migration.
 func (job *List) Fields() ([]map[string]any, error) {
+	return job.fields(nil)
+}
+
+func (job *List) fields(layout map[int]actions.StepOptions) ([]map[string]any, error) {
 	fields := make([]map[string]any, len(job.steps))
 	var source strings.Builder
 	var indexes []int
@@ -236,12 +240,38 @@ func (job *List) Fields() ([]map[string]any, error) {
 		if err := node.Decode(&fields[index]); err != nil {
 			return nil, err
 		}
+		opts := actions.StepOptions{Comment: node.HeadComment}
 		for k := 0; k+1 < len(node.Content); k += 2 {
-			if node.Content[k].Value == "uses" && node.Content[k+1].LineComment != "" {
-				value := node.Content[k+1]
+			key, value := node.Content[k], node.Content[k+1]
+			if key.Value == "uses" && value.LineComment != "" {
 				note := strings.TrimLeft(strings.TrimPrefix(value.LineComment, "#"), " \t")
 				fields[index]["uses"] = value.Value + " # " + note
 			}
+			if layout == nil {
+				continue
+			}
+			if key.HeadComment != "" {
+				if opts.Before == nil {
+					opts.Before = make(map[string]string)
+				}
+				opts.Before[key.Value] = key.HeadComment
+			}
+			if _, mapping := fields[index]["env"].(map[string]any); key.Value == "env" && mapping {
+				// Environment scalars are strings, even when YAML infers a
+				// number. Decode from the source node before losing its spelling.
+				var values map[string]string
+				if err := value.Decode(&values); err != nil {
+					return nil, fmt.Errorf("reading step environment: %w", err)
+				}
+				env := make(map[string]any, len(values))
+				for name, item := range values {
+					env[name] = item
+				}
+				fields[index]["env"] = env
+			}
+		}
+		if layout != nil && (opts.Comment != "" || len(opts.Before) > 0) {
+			layout[index] = opts
 		}
 	}
 
@@ -257,7 +287,8 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 	if job.err != nil {
 		return List{}, job.err
 	}
-	fields, err := job.Fields()
+	layout := make(map[int]actions.StepOptions)
+	fields, err := job.fields(layout)
 	if err != nil {
 		return List{}, err
 	}
@@ -276,6 +307,13 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 		s := changed.steps[0]
 		if legacy != nil {
 			s.blankLineAfter = strings.HasSuffix(legacy.yaml(), "\n\n")
+			if opts, ok := layout[i]; ok {
+				if run, ok := updated["run"].(string); ok {
+					s.typed = actions.RunStep{StepOptions: opts, Run: run}
+				} else if uses, ok := updated["uses"].(string); ok {
+					s.typed = actions.ActionStep{StepOptions: opts, Uses: uses}
+				}
+			}
 		}
 		if s.render == nil {
 			s.render = render

@@ -2170,7 +2170,7 @@ func TestMapPinnedUsesRejectsUnsafePins(t *testing.T) {
 
 func TestMapPinnedUsesQuotesMappedYAMLSyntax(t *testing.T) {
 	const pin = "upload-artifact@0123456789012345678901234567890123456789"
-	for _, prefix := range []string{"mirror: injected/", "mirror # injected/", "mirror'quoted/"} {
+	for _, prefix := range []string{"mirror: injected/", "mirror # injected/", "mirror'quoted/", `mirror"quoted/`, `mirror\quoted/`} {
 		job := &Job{steps: authoredStep(map[string]any{"uses": "actions/" + pin + " # v7"})}
 		var changes jobChanges
 		changes.steps.Pins = &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": prefix}}

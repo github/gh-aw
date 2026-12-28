@@ -142,24 +142,31 @@ func TestLateChangesEmptyEnvAndLegacyNotes(t *testing.T) {
 }
 
 func TestLateChangesLegacyAliasesAndSpacing(t *testing.T) {
-	job := &Job{steps: jobsteps.LegacyText([]string{`      - uses: actions/upload-artifact@v4 # v4
+	job := &Job{steps: jobsteps.LegacyText([]string{`      - name: Report
+        # zizmor: ignore[unverified-creator]
+        uses: actions/upload-artifact@v4 # v4
         env: &shared
-          KEEP: value
+          KEEP: 1e3
+          OTEL_SERVICE_NAME: removed
+        # Keep this input comment exactly once.
         with:
           path: file.txt
 
       - run: echo hello
         env: *shared
 `}, nil)}
-	require.NoError(t, (jobChanges{}).apply(job))
+	require.NoError(t, (jobChanges{stripTelemetry: true}).apply(job))
 	var body strings.Builder
 	require.NoError(t, job.steps.WriteYAML(&body))
 	require.Contains(t, body.String(), "\n\n      - ")
 	require.Contains(t, body.String(), "actions/upload-artifact@v4 # v4")
+	require.Contains(t, body.String(), "# zizmor: ignore[unverified-creator]\n        uses:")
+	require.Equal(t, 1, strings.Count(body.String(), "# Keep this input comment exactly once."))
 	var steps []map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(body.String()), &steps))
 	require.Len(t, steps, 2)
-	require.Equal(t, map[string]any{"KEEP": "value"}, steps[1]["env"])
+	require.Equal(t, map[string]any{"KEEP": "1e3"}, steps[0]["env"])
+	require.Equal(t, steps[0]["env"], steps[1]["env"])
 	require.Contains(t, steps[0]["with"], "retention-days")
 }
 
