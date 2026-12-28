@@ -678,12 +678,6 @@ func (c *compilation) testDetector(data *WorkflowData) preparedDetector {
 	return c.engines.newDetectionEngineRun(data, engine, c.pinServicesFor(c.engines))
 }
 
-func (c *compilation) testLogParsing(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, result *agentResult) {
-	if step := c.generateLogParsing(data, engine, result); step != nil {
-		yaml.WriteString(renderedSharedStep(step))
-	}
-}
-
 func (c *compilation) testTokenUsageSummary(yaml *strings.Builder, data *WorkflowData) {
 	if step := c.generateTokenUsageSummary(data); step != nil {
 		yaml.WriteString(renderedSharedStep(step))
