@@ -36,6 +36,7 @@ func (c StepChanges) Apply(fields map[string]any) error {
 		fields["run"] = RewriteShellActionCommands(run)
 	}
 	uses, _ := fields["uses"].(string)
+	uses, _, _ = strings.Cut(uses, " #")
 	with, _ := fields["with"].(map[string]any)
 	if c.Retention && isRetentionUploadAction(uses, c.Config) {
 		if _, present := fields["with"]; present && with == nil {

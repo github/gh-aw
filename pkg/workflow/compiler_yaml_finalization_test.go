@@ -91,6 +91,25 @@ func TestYAMLFinalizationInventories(t *testing.T) {
 	require.Equal(t, lockmanifest.ParseActionRefs(refs), manifest.Actions)
 }
 
+func TestLateChangesPreserveReusableWorkflowAndVersionNotes(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	compiler.settings.repositoryPins.prefixes = map[string]string{"actions/": "mirror/actions-"}
+	changes := jobChanges{steps: workflowyaml.StepChanges{Pins: compiler.finalPinContext()}}
+	jobs := NewJobManager()
+	const sha = "0123456789012345678901234567890123456789"
+	const reusable = "actions/shared/.github/workflows/check.yml@" + sha
+	require.NoError(t, jobs.AddJob(&Job{Name: "call", Uses: reusable}))
+	fields := map[string]any{"uses": "actions/checkout@" + sha + " # v4"}
+	require.NoError(t, jobs.AddJob(&Job{Name: "build", RunsOn: "ubuntu-latest", steps: authoredStep(fields)}))
+	var body strings.Builder
+	_, err := jobs.writeChangedJobs(&body, &changes)
+	require.NoError(t, err)
+	require.Contains(t, body.String(), "uses: "+reusable)
+	require.Contains(t, body.String(), "uses: mirror/actions-checkout@"+sha+" # v4")
+	require.Contains(t, CollectActionReferences(body.String()), reusable)
+	require.Equal(t, "actions/checkout@"+sha+" # v4", fields["uses"])
+}
+
 func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{}
