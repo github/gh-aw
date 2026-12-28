@@ -110,6 +110,7 @@ func TestGeneratedStepScalarQuotes(t *testing.T) {
 		{"with", "1:20", `"1:20"`},
 		{"with", "a #2", `"a #2"`},
 		{"with", "a: b", `"a: b"`},
+		{"with", "?", `"?"`},
 		{"with", "", `""`},
 		{"with", "true", `"true"`},
 		{"with", false, "false"},
