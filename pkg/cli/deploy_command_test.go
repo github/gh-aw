@@ -233,7 +233,9 @@ func TestRunDeployCommandAutoMergePropagation(t *testing.T) {
 			if tc.autoMerge {
 				require.NoError(t, cmd.Flags().Set("auto-merge", "true"))
 			}
-			assert.Contains(t, cmd.Long, "one is required with --auto-merge")
+			assert.Contains(t, cmd.Long, "Deploy always opens a pull request.")
+			assert.Contains(t, cmd.Long, "is only needed with --auto-merge")
+			assert.Contains(t, cmd.Flags().Lookup("create-pull-request").Usage, "Only needed with --auto-merge")
 			flag := cmd.Flags().Lookup("auto-merge")
 			require.NotNil(t, flag)
 			assert.Equal(t, "false", flag.DefValue)

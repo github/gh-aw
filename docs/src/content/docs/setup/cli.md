@@ -130,6 +130,8 @@ See the [setup-cli action README](https://github.com/github/gh-aw/blob/main/acti
 | `-v`, `--verbose` | Enable verbose output showing detailed information |
 | `--banner` | Display ASCII logo banner with purple GitHub color theme |
 | `--version` | Print the current version |
+| `--ignore-gh-aw-version` | Skip the `gh_aw_version` compatibility check for this invocation |
+| `--update-gh-aw-version[=range]` | Set `gh_aw_version` in `aw.json` to the running version (`current`) or a compatible range supplied with `=` |
 
 For invalid nested command paths, `gh aw` now fails explicitly instead of falling back to parent help output. For example, `gh aw secrets gh --help` returns an unknown-command error rather than reprinting `gh aw secrets` help.
 
@@ -1527,7 +1529,7 @@ gh aw deploy githubnext/agentics/ci-doctor --org my-org --repos '*-service' --ye
 gh aw deploy ./my-workflow.md --org my-org --create-pull-request --auto-merge --yes  # Enable auto-merge per repository
 ```
 
-**Options:** `--repo/-r` (required unless `--org`), `--name/-n`, `--engine/-e`, `--force/-f`, `--append`, `--no-gitattributes`, `--dir/-d`, `--no-stop-after`, `--stop-after`, `--no-security-scanner`, `--cool-down`, `--org`, `--repos`, `--yes/-y`, `--create-pull-request` (compatibility flag; PR creation is always enabled), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
+**Options:** `--repo/-r` (required unless `--org`), `--name/-n`, `--engine/-e`, `--force/-f`, `--append`, `--no-gitattributes`, `--dir/-d`, `--no-stop-after`, `--stop-after`, `--no-security-scanner`, `--cool-down`, `--org`, `--repos`, `--yes/-y`, `--create-pull-request` (only needed with `--auto-merge`; deploy always opens a pull request), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge)), `--json/-j`, `--jsonl`, `--split-events`, `--split-ref`
 
 Repeat `--repo` to target multiple repositories. Quote patterns such as `'team/service-*'` to match active repositories in an organization. Patterns apply to repository names, not owners; use `GH_HOST` to select a host for patterns. Overlapping matches are deduplicated. Deployment continues after a repository fails and exits nonzero if any failed.
 
@@ -1751,7 +1753,7 @@ gh aw pr transfer <pr-url> --repo target-owner/target-repo
 gh aw pr transfer <pr-url> --repo target-owner/target-repo --create-pull-request --auto-merge
 ```
 
-**Options:** `--repo/-r`, `--create-pull-request` (compatibility flag; PR creation is always enabled), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
+**Options:** `--repo/-r`, `--create-pull-request` (only needed with `--auto-merge`; transfer always opens a pull request), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
 
 #### `mcp-server`
 
@@ -1784,7 +1786,7 @@ gh aw domains weekly-research --json    # Output workflow domains in JSON format
 
 **Options:** `--json/-j`
 
-When no workflow is specified, lists all workflows with a summary of allowed and blocked domain counts. When a workflow is specified, lists all effective allowed and blocked domains including domains expanded from named domain sets (e.g., `node`, `python`, `github`, `copilot`) and engine defaults.
+When no workflow is specified, lists all workflows with a summary of allowed and blocked domain counts. When a workflow is specified, lists the main agent firewall's allowed and blocked domains, including domains expanded from named domain sets (e.g., `node`, `python`, `github`, `copilot`). These are static firewall rules, not a guarantee that the firewall is enabled. Caller-supplied `network_allowed` inputs may add runtime domains; threat detection uses a separate firewall policy.
 
 ### Utility Commands
 
@@ -1804,12 +1806,12 @@ gh aw work-queue stats --repo owner/repo
 
 | Subcommand | Options and behavior |
 | --- | --- |
-| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
+| `replay` (`read`) | Validates the ledger and lists Work states. `--sha` replays the ledger at a queue-branch commit (read only). `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
 | `stats` | Counts Work, Claims, and dispatches per pool. |
 | `state` | `--graph`, `--pool`, `--state`, and `--search` filter rows; `--offset` (default: 0) and `--limit` (1–256, default: 80) paginate the result. |
 | `inspect` | Exactly one of `--work-id` or `--claim-id` selects the Work or Claim; shows metadata, dependencies, dispatch, run, and effects. |
 | `tui` (`interactive`) | Keyboard-driven Work/Claim browser with checked operator actions. |
-| `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), and `--priority` 1–5 (default: 3; 1 is dispatched first). |
+| `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), and `--priority` 1–5 (default: 3; 1 is dispatched first). `--blocked-by` lists up to 64 Work IDs this Work waits for (comma-separated or repeated). |
 | `submit-graph` | `--file` reads a JSON array of 1–256 complete `Work` operations, admitted atomically. |
 | `cancel-work` | `--work-id` selects available Work (comma-separated or repeated, maximum 256); `--reason` defaults to `operator`. Claimed Work must be released first. |
 | `release` | `--dispatch-id` selects a dispatch; `--reason` defaults to `operator`. Its open Claims' Work returns to the pool, or is cancelled after `max_attempts`. |
@@ -1908,11 +1910,12 @@ Print the JSON Schema for structured command output.
 
 ```bash wrap
 gh aw json-schema audit        # Schema for gh aw audit --json
+gh aw json-schema uas-dtw      # Schema for UAS DTW audit output
 gh aw json-schema logs         # Schema for gh aw logs --json
 gh aw json-schema logs-jsonl   # Schema for each gh aw logs --cached-jsonl line
 ```
 
-**Schema arguments:** `audit`, `logs`, `logs-jsonl`. The schema is written to stdout. See [JSON output schemas](/gh-aw/reference/audit/#json-output-schemas).
+**Schema arguments:** `audit`, `uas-dtw`, `logs`, `logs-jsonl`. The schema is written to stdout. See [JSON output schemas](/gh-aw/reference/audit/#json-output-schemas).
 
 ## Shell Completions
 

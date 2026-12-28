@@ -341,6 +341,14 @@ func TestJSONSchemaCommandRejectsInvalidArguments(t *testing.T) {
 	}
 }
 
+func TestJSONSchemaCommandDocumentsUASDTWSchema(t *testing.T) {
+	t.Parallel()
+
+	cmd := NewJSONSchemaCommand()
+	require.Contains(t, cmd.Long, "uas-dtw")
+	require.Contains(t, cmd.Example, "json-schema uas-dtw")
+}
+
 func TestJSONSchemaRemovedEpisodeOutcomes(t *testing.T) {
 	t.Parallel()
 	stdout, _, err := executeJSONSchemaCommand("outcomes-episodes")
