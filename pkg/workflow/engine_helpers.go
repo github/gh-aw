@@ -34,15 +34,13 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var engineHelpersLog = logger.New("workflow:engine_helpers")

@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
-
-	"go.yaml.in/yaml/v3"
 )
 
 type permissionCommentSource struct {

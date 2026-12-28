@@ -3,8 +3,9 @@
 package workflow
 
 import (
-	"github.com/stretchr/testify/require"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestNormalizeSourceSteps(t *testing.T) {

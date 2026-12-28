@@ -26,7 +26,6 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
-
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 

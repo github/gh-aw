@@ -10,7 +10,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/actionpins"
-
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )

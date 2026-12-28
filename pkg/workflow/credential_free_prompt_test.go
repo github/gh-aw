@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/nodejs"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 )
 
 func TestCredentialFreePromptEnvironment(t *testing.T) {

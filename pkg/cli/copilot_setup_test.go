@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
-
-	"github.com/goccy/go-yaml"
 )
 
 // mockSHAResolver is a test double for workflow.SHAResolver that returns a fixed SHA

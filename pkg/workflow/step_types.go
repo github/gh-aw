@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"maps"
 	"math"
-
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/importinpututil"
-
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"

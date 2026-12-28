@@ -8,11 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/require"
 )
 
 func TestBuiltinPreStepsAfterGeneratedSetup(t *testing.T) {

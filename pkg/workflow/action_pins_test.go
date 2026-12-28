@@ -12,8 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
@@ -24,6 +22,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 const setupNodeV6ExpectedUsesPlaceholder = "__setup_node_v6__"

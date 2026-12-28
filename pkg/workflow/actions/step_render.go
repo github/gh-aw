@@ -54,11 +54,6 @@ func InsertStepEnv(step Step, env map[string]any, key, value, before string) (St
 // informational github_action_from_unverified_creator_used finding is acknowledged in the
 // compiled output. All such actions are already SHA-pinned by the compiler, so the residual
 // risk is publisher-identity compromise rather than mutable-ref tampering.
-//
-// Runtimes handled in generateSetupStep (erlef/, astral-sh/) emit the annotation inline in
-// the GitHubActionStep slice and do not rely on this list; they are included here as a
-// belt-and-suspenders fallback for any code path that emits those uses: lines outside of
-// generateSetupStep.
 var unverifiedCreatorActionPrefixes = []string{
 	"safedep/",
 	"super-linter/",
@@ -83,98 +78,13 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	action, isAction := step.(ActionStep)
-	run, isRun := step.(RunStep)
-	authored := !isAction && !isRun
-	node := &yaml.Node{Kind: yaml.MappingNode, HeadComment: opts.Comment}
-	for _, key := range orderedKeys(fields, constants.PriorityStepFields) {
-		value := fields[key]
-		child := &yaml.Node{}
-		switch key {
-		case "env", "with":
-			order := opts.envOrder
-			if key == "with" {
-				order = action.withOrder
-			}
-			entries, ok := value.(map[string]any)
-			if values, stringsOnly := value.(map[string]string); stringsOnly {
-				entries = make(map[string]any, len(values))
-				for k, v := range values {
-					entries[k] = v
-				}
-				ok = true
-			}
-			if authored && !ok {
-				child, err = stepScalar(value, false, false)
-				if err != nil {
-					return "", err
-				}
-				break
-			}
-			if !ok {
-				return "", fmt.Errorf("step %s must be a mapping", key)
-			}
-			child.Kind = yaml.MappingNode
-			for _, name := range orderedKeys(entries, order) {
-				entry, err := stepScalar(entries[name], key == "env" && !opts.blockEnv[name], false)
-				if err != nil {
-					return "", err
-				}
-				if quoted && entry.Style == yaml.LiteralStyle && token.IsNeedQuoted(entry.Value) {
-					entry.Style = yaml.DoubleQuotedStyle
-				}
-				addStepField(child, name, entry, opts.Before[key+"."+name])
-			}
-		default:
-			var comment string
-			switch key {
-			case "continue-on-error":
-				if literal, ok := opts.ContinueOnError.(Boolean); ok {
-					value = bool(literal)
-				}
-			case "uses":
-				uses, ok := value.(string)
-				if !ok {
-					return "", errors.New("step uses must be a string")
-				}
-				value, comment = SplitUsesComment(uses)
-			case "if":
-				condition, ok := value.(string)
-				if !ok {
-					return "", errors.New("step condition must be a string")
-				}
-				condition = conditions.StripExpressionWrapper(condition)
-				if opts.BlockIf {
-					condition += "\n"
-				}
-				value = condition
-			case "run":
-				comment = run.RunComment
-			}
-			if strings.ContainsAny(comment, "\r\n") {
-				return "", fmt.Errorf("step %s comment must be a single line", key)
-			}
-			child, err = stepScalar(value, !authored && key == "working-directory", !authored && key == "run")
-			if err != nil {
-				return "", err
-			}
-			if quoted && child.Style == yaml.LiteralStyle && token.IsNeedQuoted(child.Value) {
-				child.Style = yaml.DoubleQuotedStyle
-			}
-			child.LineComment = comment
-		}
-		before := opts.Before[key]
-		if key == "uses" {
-			const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
-			for _, prefix := range unverifiedCreatorActionPrefixes {
-				if strings.HasPrefix(child.Value, prefix) && !strings.Contains(before, annotation) {
-					before = strings.TrimPrefix(before+"\n"+annotation, "\n")
-					break
-				}
-			}
-		}
-		addStepField(node, key, child, before)
+	node, err := stepNode(step, fields, opts, quoted)
+	if err != nil {
+		return "", err
 	}
+	run, isRun := step.(RunStep)
+	_, isAction := step.(ActionStep)
+	authored := !isAction && !isRun
 	var out strings.Builder
 	encoder := yaml.NewEncoder(&out)
 	encoder.SetIndent(2)
@@ -217,6 +127,120 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 		text += "\n"
 	}
 	return indentStep(text), nil
+}
+
+func stepNode(step Step, fields map[string]any, opts StepOptions, quoted bool) (*yaml.Node, error) {
+	var err error
+	action, isAction := step.(ActionStep)
+	run, isRun := step.(RunStep)
+	authored := !isAction && !isRun
+	node := &yaml.Node{Kind: yaml.MappingNode, HeadComment: opts.Comment}
+	for _, key := range orderedKeys(fields, constants.PriorityStepFields) {
+		value := fields[key]
+		child := &yaml.Node{}
+		switch key {
+		case "parallel":
+			children, ok := value.([]any)
+			if !ok {
+				return nil, errors.New("step parallel must be a sequence")
+			}
+			child.Kind = yaml.SequenceNode
+			for i, raw := range children {
+				fields, ok := raw.(map[string]any)
+				if !ok {
+					return nil, fmt.Errorf("parallel[%d] must be a mapping", i)
+				}
+				nested, err := stepNode(AuthoredStep(fields), fields, StepOptions{}, quoted)
+				if err != nil {
+					return nil, fmt.Errorf("parallel[%d]: %w", i, err)
+				}
+				child.Content = append(child.Content, nested)
+			}
+		case "env", "with":
+			order := opts.envOrder
+			if key == "with" {
+				order = action.withOrder
+			}
+			entries, ok := value.(map[string]any)
+			if values, stringsOnly := value.(map[string]string); stringsOnly {
+				entries = make(map[string]any, len(values))
+				for k, v := range values {
+					entries[k] = v
+				}
+				ok = true
+			}
+			if authored && !ok {
+				child, err = stepScalar(value, false, false)
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
+			if !ok {
+				return nil, fmt.Errorf("step %s must be a mapping", key)
+			}
+			child.Kind = yaml.MappingNode
+			for _, name := range orderedKeys(entries, order) {
+				entry, err := stepScalar(entries[name], key == "env" && !opts.blockEnv[name], false)
+				if err != nil {
+					return nil, err
+				}
+				if quoted && entry.Style == yaml.LiteralStyle && token.IsNeedQuoted(entry.Value) {
+					entry.Style = yaml.DoubleQuotedStyle
+				}
+				addStepField(child, name, entry, opts.Before[key+"."+name])
+			}
+		default:
+			var comment string
+			switch key {
+			case "continue-on-error":
+				if literal, ok := opts.ContinueOnError.(Boolean); ok {
+					value = bool(literal)
+				}
+			case "uses":
+				uses, ok := value.(string)
+				if !ok {
+					return nil, errors.New("step uses must be a string")
+				}
+				value, comment = SplitUsesComment(uses)
+			case "if":
+				condition, ok := value.(string)
+				if !ok {
+					return nil, errors.New("step condition must be a string")
+				}
+				condition = conditions.StripExpressionWrapper(condition)
+				if opts.BlockIf {
+					condition += "\n"
+				}
+				value = condition
+			case "run":
+				comment = run.RunComment
+			}
+			if strings.ContainsAny(comment, "\r\n") {
+				return nil, fmt.Errorf("step %s comment must be a single line", key)
+			}
+			child, err = stepScalar(value, !authored && key == "working-directory", !authored && key == "run")
+			if err != nil {
+				return nil, err
+			}
+			if quoted && child.Style == yaml.LiteralStyle && token.IsNeedQuoted(child.Value) {
+				child.Style = yaml.DoubleQuotedStyle
+			}
+			child.LineComment = comment
+		}
+		before := opts.Before[key]
+		if key == "uses" {
+			const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
+			for _, prefix := range unverifiedCreatorActionPrefixes {
+				if strings.HasPrefix(child.Value, prefix) && !strings.Contains(before, annotation) {
+					before = strings.TrimPrefix(before+"\n"+annotation, "\n")
+					break
+				}
+			}
+		}
+		addStepField(node, key, child, before)
+	}
+	return node, nil
 }
 
 // Match the existing literal layout where yaml.v3 emits an explicit indent
