@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-12",
-    "workflow_name": "CI Optimization Coach",
-    "workflow_file": "ci-coach",
-    "total_aic_analyzed": 17.14054,
-    "runs_audited": 1,
-    "recommendations_count": 3,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 6
-  },
-  {
     "date": "2026-11-13",
     "workflow_name": "Smoke Claude Dynamic Workflow",
     "workflow_file": "smoke-claude-dynamic",
@@ -315,5 +305,16 @@
     "recommendations_count": 4,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 12
+  },
+  {
+    "date": "2026-12-28",
+    "workflow_name": "Code Simplifier",
+    "workflow_file": "code-simplifier",
+    "total_ai_credits_analyzed": 346.951,
+    "total_tokens_analyzed": 836962,
+    "runs_audited": 7,
+    "recommendations_count": 3,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 22.6
   }
 ]
