@@ -2124,7 +2124,7 @@ func TestMapPinnedUsesPreservesExactMappingWithinPrefix(t *testing.T) {
 		PrefixMappings: map[string]string{"actions/": "mirror/actions-", "docker/": "mirror/docker-"}}
 	docker := getActionPin("docker/setup-buildx-action")
 	for input, want := range map[string]string{
-		checkout: nodeRef,
+		checkout: node,
 		node:     strings.Replace(node, "actions/", "mirror/actions-", 1),
 		docker:   strings.Replace(docker, "docker/", "mirror/docker-", 1),
 	} {

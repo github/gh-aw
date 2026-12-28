@@ -3,10 +3,11 @@
 package workflow
 
 import (
-	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
