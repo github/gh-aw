@@ -42,6 +42,28 @@ func TestExternalEngineStepList(t *testing.T) {
 	require.Contains(t, result.steps.Secrets().Static, "ENGINE_KEY")
 }
 
+func TestExternalInstallationWindowsAliases(t *testing.T) {
+	blocks := []GitHubActionStep{
+		{"      - name: Prepare", "        env: &shared", "          KEY: shared-value", "        run: echo ready"},
+		{"      - uses: example/setup@v1", "        env: *shared"},
+		{"      - uses: actions/setup-node@v4", "        env: ${{ fromJSON(vars.INSTALL_ENV) }}"},
+	}
+	var result agentResult
+	emitRuntimeSetupSteps(&result, acceptInstallation(blocks), false)
+	require.NoError(t, result.steps.Err())
+	for _, block := range blocks {
+		require.Contains(t, renderAgentSteps(t, &result), strings.Join(block, "\n"))
+	}
+	steps, err := windowsSteps(&Job{Name: "agent", RunsOn: "windows-latest", steps: result.steps})
+	require.NoError(t, err)
+	var out strings.Builder
+	require.NoError(t, steps.WriteYAML(&out))
+	require.NotContains(t, out.String(), "*shared")
+	require.Equal(t, 2, strings.Count(out.String(), "shared-value"))
+	require.Contains(t, out.String(), "${{ fromJSON(vars.INSTALL_ENV) }}")
+	require.Contains(t, out.String(), "id: wsl_setup_node")
+}
+
 func TestWindowsAgentSetupStepLayout(t *testing.T) {
 	fields := stepList{{"name": "Prepare", "env": map[string]any{"KEY": "value"}, "run": "echo ready"}}
 	var result agentResult

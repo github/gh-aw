@@ -50,9 +50,13 @@ func External[T ~[]string](blocks []T) List {
 		}
 		text := strings.Join(lines[start:end], "")
 		start = end
-		list.Append(SourceStep(fields, func(_ actions.Step, _ map[string]any) (string, error) {
+		item := SourceStep(fields, func(_ actions.Step, _ map[string]any) (string, error) {
 			return text, nil
-		}))
+		})
+		if len(ast.Filter(ast.AliasType, sequence.Values[i])) != 0 {
+			item.steps[0].sourceLayout = aliasedSource
+		}
+		list.Append(item)
 	}
 	return list.AsFragment()
 }

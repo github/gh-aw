@@ -241,14 +241,17 @@ fi
 }
 
 func emitRuntimeSetupSteps(result *agentResult, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
-	nodePathStepEmitted := false
-	for _, step := range runtimeSetupSteps {
-		installation{step}.emit(result)
-		if ensureArcDindNodePath && !nodePathStepEmitted && step.kind == installNode {
-			result.add(arcDindNodePathStep(step.condition))
-			nodePathStepEmitted = true
+	if ensureArcDindNodePath {
+		for i, step := range runtimeSetupSteps {
+			if step.kind == installNode {
+				runtimeSetupSteps[:i+1].emit(result)
+				result.add(arcDindNodePathStep(step.condition))
+				runtimeSetupSteps = runtimeSetupSteps[i+1:]
+				break
+			}
 		}
 	}
+	runtimeSetupSteps.emit(result)
 }
 
 func emitCustomSteps(result *agentResult, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout, warn func(string)) error {
