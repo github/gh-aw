@@ -50,9 +50,10 @@ function compileSchema() {
   for (const match of queueSource.matchAll(/\.(?:set|increment)\("([^"]+)"/g)) if (!match[1].endsWith(".")) emittedNames.add(`${queuePrefix}${match[1]}`);
   for (const [, list] of queueSource.matchAll(/range \[\]string\{([^}]+)\}/g)) for (const [, key] of list.matchAll(/"([^"]+)"/g)) emittedNames.add(`${queuePrefix}${key}`);
   for (const match of queueSource.matchAll(/\{"((?:work|claims|dispatches)\.[A-Za-z0-9._]+)",/g)) emittedNames.add(`${queuePrefix}${match[1]}`);
-  const transitions = queueSource.match(/telemetryTransitions\s*=\s*\[\]string\{([^}]+)\}/)?.[1];
-  if (!transitions) throw new Error("Could not find work-queue committed-operation names");
-  for (const [, operation] of transitions.matchAll(/"([^"]+)"/g)) emittedNames.add(`${queuePrefix}committed.${operation}`);
+  const runtimeSchema = JSON.parse(readFileSync(path.join(root, "actions/setup/js/work_queue_runtime_schema_generated.json"), "utf8"));
+  const transitions = runtimeSchema.enums?.TelemetryTransition;
+  if (!Array.isArray(transitions) || transitions.length === 0) throw new Error("Could not find work-queue committed-operation names");
+  for (const operation of transitions) emittedNames.add(`${queuePrefix}committed.${operation}`);
   const missingNames = [...emittedNames].filter(name => !values.has(name));
   if (missingNames.length) {
     throw new Error(`TypeSpec is missing emitted attributes: ${missingNames.sort().join(", ")}`);

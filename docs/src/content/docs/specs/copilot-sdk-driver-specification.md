@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 2.3.0<br />
+**Version**: 2.5.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -173,7 +173,7 @@ In standalone mode, the implementation MUST enforce the following contract:
 | `COPILOT_MODEL`               | Yes      | Model to use (e.g. `gpt-4o`, `claude-sonnet-4`)          | MUST be non-empty; implementations MUST fail fast when unset                                                 |
 | `COPILOT_SDK_SEND_TIMEOUT_MS` | No       | Send timeout in milliseconds                              | Input SHOULD be a positive integer; gh-aw typically sets this from workflow `timeout-minutes`; default `600000`; implementations MUST fall back on invalid values |
 | `GH_AW_MAX_TOOL_DENIALS`      | No       | Maximum repeated tool denials before aborting inference | Input SHOULD be a positive integer; default `5`; implementations MUST fall back on invalid values |
-| `COPILOT_SDK_LOG_LEVEL`       | No       | SDK client log level                                      | gh-aw may set this for driver runtime logging; valid values: `none`, `error`, `warning`, `info`, `debug`, `all`; invalid values MUST fall back to `warning` |
+| `COPILOT_SDK_LOG_LEVEL`       | No       | Log level hint for the driver's own output                | gh-aw may set this for custom drivers; valid values: `none`, `error`, `warning`, `info`, `debug`, `all`; invalid values MUST fall back to `warning`; MUST NOT be passed to the npm SDK client |
 | `GITHUB_WORKSPACE`            | No       | Working directory hint                                    | SHOULD be used when present                                                                                  |
 
 > **Note**: Platform authentication tokens (`GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`) are NOT available in the SDK driver subprocess environment. Driver implementations MUST NOT reference or depend on these variables.
@@ -206,7 +206,9 @@ A conforming driver implementation MUST treat `COPILOT_SDK_SEND_TIMEOUT_MS` as m
 
 ### 4.4 Log-Level Environment Variable
 
-`COPILOT_SDK_LOG_LEVEL` is the host-provided SDK client log level control. A conforming driver implementation MUST use the provided value when it is one of `none`, `error`, `warning`, `info`, `debug`, or `all`; otherwise it MUST fall back to `warning`.
+`COPILOT_SDK_LOG_LEVEL` is a host-provided hint for the driver's own logging. A driver that uses it MUST accept only `none`, `error`, `warning`, `info`, `debug`, or `all`, and MUST otherwise fall back to `warning`. The built-in driver does not use it.
+
+A driver attaches to a runtime that the harness has already started with its own log level. It MUST NOT pass `observability.logLevel` to the npm SDK client: the bundled `@microsoft/copilot-sdk` rejects runtime startup options for an attached runtime, and the driver fails before connecting.
 
 ### 4.5 Tool-Denials Guardrail Environment Variable
 
@@ -237,9 +239,6 @@ if (!promptPath || !sdkUri || !connectionToken || !model) {
 
 const rawTimeoutValue = process.env.COPILOT_SDK_SEND_TIMEOUT_MS;
 const sendTimeoutMs = rawTimeoutValue && /^[1-9]\d*$/.test(rawTimeoutValue) ? Number(rawTimeoutValue) : 600000;
-const allowedLogLevels = new Set(["none", "error", "warning", "info", "debug", "all"]);
-const rawLogLevel = process.env.COPILOT_SDK_LOG_LEVEL || "warning";
-const logLevel = allowedLogLevels.has(rawLogLevel) ? rawLogLevel : "warning";
 const workingDirectory = process.env.GITHUB_WORKSPACE || process.cwd();
 const prompt = await readFile(promptPath, "utf8");
 
@@ -251,7 +250,6 @@ if (!port || !["http:", "tcp:"].includes(endpoint.protocol)) {
 const client = new CopilotClient({
   mode: "coding-agent",
   runtime: RuntimeConnection.forTcp(endpoint.hostname.replace(/^\[|\]$/g, ""), Number(port), { connectionToken }),
-  observability: { logLevel },
 });
 
 await client.start();
@@ -348,7 +346,15 @@ For scoped `shell(<rule>)` entries:
 
 On rejection, the handler MUST return a reject decision with feedback indicating that invocation is not allowed by workflow tool permissions.
 
-### 5.6 TypeScript Example (Non-Normative)
+### 5.6 Shell Search Guidance
+
+GPT models see the built-in file search tool as `rg` and may also run `rg` in the
+shell. When scoped shell rules are active and none allows `rg`, the built-in SDK
+driver MUST append a system message telling the agent to use the built-in search
+tool. The message MUST NOT change any permission decision. MCP-only sessions do
+not receive it.
+
+### 5.7 TypeScript Example (Non-Normative)
 
 ```ts
 type PermissionConfig = {
@@ -481,6 +487,20 @@ exit code 0, and MUST NOT copy response text into the log. When no terminal safe
 output follows, the conclusion MUST classify the run as
 `output_token_exhaustion` rather than `missing_terminal_safe_output`.
 
+When that truncated call has neither text nor a tool call, safe outputs are
+configured, and no terminal safe output is recorded, the built-in driver MUST send
+exactly one follow-up prompt in the same session, within the time left from the
+original send timeout. Inline review comments alone are not terminal. The driver
+MUST NOT send a follow-up for a nested-agent response or after a second truncated
+response. It MUST record the attempt through the SDK session log as
+`output_token_recovery: attempted`, and then `completed`, `truncated`, or `failed`,
+so that the persisted native session carries it into the unified session. An
+`attempted` record without an outcome means the session was disconnected first,
+for example by the tool-denial guard. If the
+follow-up request fails, the driver MUST keep exit code 0 so the harness does not
+restart the run, except that tool-denial, model-verification, and content-filter
+failures keep their own results.
+
 ### 7.3 Cleanup
 
 The implementation MUST perform best-effort cleanup of event streams, session handles, and client handles regardless of success or failure.
@@ -502,7 +522,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-001**: Missing `GH_AW_PROMPT` fails with non-zero exit.
 - **T-CSD-002**: Missing `COPILOT_SDK_URI` fails with non-zero exit.
 - **T-CSD-003**: Missing `COPILOT_CONNECTION_TOKEN` fails with non-zero exit.
-- **T-CSD-004**: Invalid log level falls back to `warning`.
+- **T-CSD-004**: The npm SDK client accepts the driver's options for an attached runtime, with no log level set. A driver that uses `COPILOT_SDK_LOG_LEVEL` for its own output falls back to `warning` on an invalid value.
 - **T-CSD-005**: Unset `COPILOT_SDK_SEND_TIMEOUT_MS` falls back to default `600000`.
 - **T-CSD-006**: Non-numeric or non-positive `COPILOT_SDK_SEND_TIMEOUT_MS` falls back to default `600000`.
 - **T-CSD-007**: In SDK mode, harness and driver receive the same non-empty `COPILOT_CONNECTION_TOKEN`, and token values are not logged.
@@ -547,6 +567,8 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 
 - **T-CSD-306**: An empty, tool-less final main-session response at the output-token cap logs `output_token_exhaustion`; a final answer or tool call does not.
 - **T-CSD-307**: An absent terminal safe output after that response is classified as `output_token_exhaustion`.
+- **T-CSD-308**: An empty, tool-less truncated final response without a terminal safe output triggers exactly one same-session follow-up; a second truncated response or a failed follow-up triggers no other, and the attempt and outcome are recorded.
+- **T-CSD-309**: No follow-up is sent when a terminal safe output is recorded, safe outputs are not configured, the response has text or a tool call, or only a nested agent was truncated.
 
 ### 8.2 Compliance Checklist
 
@@ -569,6 +591,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Main-session content-filter evidence          | T-CSD-301..303       | 1     | Required    |
 | Content-filter retry and outcome behavior     | T-CSD-304..305       | 1     | Required    |
 | Output-token exhaustion detection and outcome | T-CSD-306..307       | 1     | Required    |
+| Output-token exhaustion recovery              | T-CSD-308..309       | 1     | Required    |
 | Lifecycle logging coverage                    | T-CSD-201            | 3     | Recommended |
 
 ---
@@ -651,6 +674,18 @@ This specification MUST be revalidated whenever any of the following occurs:
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 2.5.0 (Draft Specification) — 2026-12-26
+
+- Prohibited passing `observability.logLevel` to the npm SDK client, which rejects it for attached runtimes, and removed it from the example.
+- Redefined `COPILOT_SDK_LOG_LEVEL` as a hint for the driver's own output, unused by the built-in driver, and revised T-CSD-004.
+- Added shell search guidance: the built-in driver points agents to the built-in search tool where scoped shell rules do not allow `rg`.
+
+### Version 2.4.0 (Draft Specification) — 2026-12-26
+
+- Required one same-session follow-up when the final main-session response is empty at the output-token cap and no terminal safe output is recorded.
+- Required the attempt and its outcome to be recorded through the SDK session log.
+- Added conformance tests T-CSD-308..309 and a matching compliance checklist row.
 
 ### Version 2.3.0 (Draft Specification) — 2026-12-16
 

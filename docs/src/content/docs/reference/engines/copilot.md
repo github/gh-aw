@@ -11,7 +11,7 @@ Copilot is the default engine. Grant [`copilot-requests: write`](/gh-aw/referenc
 
 The default CLI pin is `1.0.115`, embedded with its reviewed checksum-manifest digest. Installation prefers that version from the trusted runner toolcache. On a cache miss, it downloads and verifies the pinned release rather than consulting the live compatibility matrix. `engine.version` overrides the default. CLI-only execution is the default; `engine.copilot-sdk: true` or `engine.driver` selects SDK mode.
 
-With the built-in installer and `@microsoft/copilot-sdk` `2.0.0`, the default CLI is `1.0.113`, the SDK's companion release for protocol v4, verified against a pinned checksum manifest. An explicit `engine.version` still wins, so pin a compatible CLI when you choose a different SDK version.
+With the built-in installer and `@microsoft/copilot-sdk` `2.0.16`, the default CLI is `1.0.129`, the SDK's companion release for protocol v4, verified against a pinned checksum manifest. An explicit `engine.version` still wins, so pin a compatible CLI when you choose a different SDK version.
 
 ### Default model routing
 
@@ -167,6 +167,8 @@ Use top-level `max-tool-denials` to stop SDK inference after repeated tool denia
 
 When a run produces no safe output, the diagnostic report reads built-in SDK driver exit code `79` as a main-session model verification failure, and `80` as a session failure after a workflow tool permission denial. Code `80` alone does not prove `max-tool-denials` was reached; the report adds that detail only when the matching guard event exists. These meanings apply only to the Copilot engine; other engines may reuse the same codes.
 
+If the final reply spends its whole output allowance on reasoning and returns no text or tool call, the built-in SDK driver sends one follow-up in the same session. It asks the agent to keep its reasoning brief and take its next action or emit its terminal safe output. This happens at most once per run, and only when no terminal safe output is recorded. `usage/aw_session.jsonl` records it as `session.info` events with the message `output_token_recovery: attempted`, then `completed`, `truncated`, or `failed`. If the follow-up does not help, the run fails as before.
+
 Use top-level `max-tool-calls` to set a positive run-wide limit on tool dispatches. The built-in SDK driver's pre-tool hook reserves budget before execution, so failed and denied calls count, concurrent calls cannot overspend, and SDK subagent calls share the same count. When the budget is exhausted, further calls are rejected with an explanatory reason and a `guard.tool_call_budget_exceeded` run event.
 
 Aggregate `max-tool-calls` requires SDK mode and the built-in driver and harness, and must be a literal positive integer, not an Actions expression. CLI mode and custom Copilot drivers or harnesses reject it. [Pi](/gh-aw/reference/engines/pi/) separately supports this budget, including Actions expressions. It differs from `tools.github.allowed[].max-calls`, which is a per-tool MCP Gateway limit that does not cover local tools such as bash.
@@ -231,7 +233,7 @@ The driver should consume these runtime controls:
 - `COPILOT_SDK_SEND_TIMEOUT_MS`
 - `COPILOT_SDK_LOG_LEVEL`
 
-gh-aw usually injects `COPILOT_SDK_SEND_TIMEOUT_MS` from workflow `timeout-minutes` (via `GH_AW_TIMEOUT_MINUTES`), with safety headroom. Override it in `engine.env` only when you need a custom send timeout. `COPILOT_SDK_LOG_LEVEL` is a host-provided control and should be honored when gh-aw passes it to the driver process.
+gh-aw usually injects `COPILOT_SDK_SEND_TIMEOUT_MS` from workflow `timeout-minutes` (via `GH_AW_TIMEOUT_MINUTES`), with safety headroom. Override it in `engine.env` only when you need a custom send timeout. `COPILOT_SDK_LOG_LEVEL` is a hint for a custom driver's own output; the built-in driver does not use it. Don't pass it to the npm SDK client as `observability.logLevel`: the bundled SDK rejects that option when it attaches to a running CLI, and the driver fails before connecting.
 
 Do not set `COPILOT_CONNECTION_TOKEN` manually. The harness generates it per run and passes the same token to the sidecar and the driver process.
 

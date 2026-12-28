@@ -10,6 +10,26 @@ const { readBoundedRegularFile } = require("./validate_recovery_envelopes.cjs");
 const PROTECTED_PROXY_LOG_DIR = "sandbox/firewall/logs/api-proxy-logs";
 const PROTECTED_AUDIT_LOG_DIR = "sandbox/firewall/audit/api-proxy-logs";
 
+// The session and the job span read the same protected AWF selection receipt.
+const ADAPTIVE_ROUTING_ROLES = new Set(["serve", "test", "ordinary"]);
+const ADAPTIVE_ROUTING_REASONS = new Set([
+  "summary_missing",
+  "invalid_evidence",
+  "selection_rejected",
+  "router_fallback",
+  "incumbent_chosen",
+  "incumbent_switched",
+  "no_challenger",
+  "explore_denied",
+  "attempt_not_first",
+  "no_turn",
+  "challenger_hopeful_clears_need",
+  "lower_effort",
+  "go_down",
+  "go_up",
+  "next_model",
+]);
+
 /** @param {string} file */
 const protectedPaths = file => Object.freeze([`${PROTECTED_PROXY_LOG_DIR}/${file}`, `${PROTECTED_AUDIT_LOG_DIR}/${file}`]);
 
@@ -123,6 +143,8 @@ function readProtectedAgentRuntimeOutcome(rootDir, options = {}) {
 }
 
 module.exports = {
+  ADAPTIVE_ROUTING_ROLES,
+  ADAPTIVE_ROUTING_REASONS,
   PROTECTED_RECEIPT_PATHS: protectedPaths("adaptive-selection.jsonl"),
   PROTECTED_MODEL_ROUTING_LOG_PATHS: protectedPaths("model-routing.jsonl"),
   PROTECTED_TOKEN_USAGE_PATHS: Object.freeze([PROXY_TOKEN_USAGE_PATH, AUDIT_TOKEN_USAGE_PATH]),

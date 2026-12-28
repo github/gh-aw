@@ -18,7 +18,7 @@ const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { activeUnexplainedWindow, averages, counts, editScope, emptyState, lastFailure, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
-const { STATE_FILE, routingHistoryBranch, routingScope, isConcreteLevel, readRoutingIdentity, hasRetiredUnexplainedUnverified, persistedStateValidationError } = require("./routing_history_contract.cjs");
+const { STATE_FILE, routingHistoryBranch, routingScope, isConcreteLevel, readRoutingIdentity, persistedStateValidationError } = require("./routing_history_contract.cjs");
 const {
   LIST_PER_PAGE,
   checkRoutingSaveCoverage,
@@ -240,9 +240,6 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   // Deny live exploration on already-reconciled run numbers not explicitly tracked in unresolved_runs
   // (e.g., an out-of-order earlier run reaching prepare after a higher run bootstrapped reconciled_through).
   const alreadyReconciled = !beforeReset && !olderDef && reconciledThrough !== null && run.run.number <= reconciledThrough && !unresolvedSet.has(run.run.number);
-  if (hasRetiredUnexplainedUnverified(state.unexplained_window)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} contains retired unexplained_window.unverified`);
-  }
   const nowS = Date.parse(run.at) / 1000;
   if (!beforeReset && gen !== null && run.generation !== gen.hash && run.run.number > gen.since_run) {
     for (const scope of Object.values(state.scopes)) editScope(scope, nowS);

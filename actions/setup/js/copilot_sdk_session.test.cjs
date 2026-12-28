@@ -65,6 +65,20 @@ describe("copilot_sdk_session runtime configuration", () => {
     expect(forTcp).toHaveBeenCalledExactlyOnceWith(host, port, { connectionToken: "test-token" });
   });
 
+  it("fails on the closed port, not on client options the bundled SDK rejects when attaching", async () => {
+    const result = await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:1",
+      connectionToken: "test-token",
+      prompt: "test",
+      logger: () => {},
+      workingDirectory: base,
+      agentsBaseDir: base,
+      sdkModule: require("@microsoft/copilot-sdk"),
+    });
+    expect(result).toMatchObject({ exitCode: 1, hasOutput: false });
+    expect(result.output).toContain("ECONNREFUSED");
+  });
+
   // Sanitized final message from run 38513316902: the SDK resolved normally,
   // but this runtime-generated message was not an executed task or model answer.
   const filteredMessage = {
@@ -272,6 +286,152 @@ describe("copilot_sdk_session runtime configuration", () => {
     expect(result.exitCode).toBe(0);
     const warned = logger.mock.calls.flat().some(message => message.includes("output_token_exhaustion outputTokens=16000 finishReason=missing"));
     expect(warned).toBe(expected);
+  });
+
+  describe("truncated empty final reply recovery", () => {
+    // Event shape from run 51618045642: the cut-off call reports 16,000 output tokens, no finish reason and no text.
+    const truncated = { usage: { outputTokens: 16000, numToolCalls: 0, interactionType: "conversation-agent" }, content: "" };
+    const answered = { usage: { outputTokens: 244, numToolCalls: 0, interactionType: "conversation-agent" }, content: "I submitted the review." };
+
+    async function runReplies(replies, { safeOutputs = "", logDelayMs = 0, ...options } = {}) {
+      vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      const outputsPath = path.join(base, "outputs.jsonl");
+      if (safeOutputs !== null) fs.writeFileSync(outputsPath, safeOutputs);
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS", safeOutputs === null ? "" : outputsPath);
+      const logger = vi.fn();
+      const realNow = Date.now;
+      let clockOffset = 0;
+      vi.spyOn(Date, "now").mockImplementation(() => realNow() + clockOffset);
+      const sessionLog = vi.fn(async () => {
+        clockOffset += logDelayMs;
+      });
+      let handler;
+      let sessionConfig;
+      const sendAndWait = vi.fn(async () => {
+        const reply = replies[sendAndWait.mock.calls.length - 1];
+        if (typeof reply === "function") return reply(sessionConfig, handler);
+        const context = reply.agentId ? { agentId: reply.agentId } : {};
+        handler({ type: "assistant.turn_start", data: { turnId: "1" }, ...context });
+        handler({ type: "assistant.usage", ephemeral: true, data: reply.usage, ...context });
+        const message = { type: "assistant.message", data: { content: reply.content, toolRequests: reply.toolRequests ?? [] }, ...context };
+        handler(message);
+        handler({ type: "assistant.turn_end", data: { turnId: "1" }, ...context });
+        return message;
+      });
+      class FakeCopilotClient {
+        start = async () => {};
+        stop = async () => {};
+        createSession = async config => {
+          sessionConfig = config;
+          return { sessionId: "truncated-reply", on: callback => (handler = callback), sendAndWait, log: sessionLog, disconnect: async () => {} };
+        };
+      }
+      const result = await runWithCopilotSDK({
+        sdkUri: "http://127.0.0.1:3002",
+        prompt: "test",
+        logger,
+        workingDirectory: base,
+        agentsBaseDir: base,
+        sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+        ...options,
+      });
+      const warnings = logger.mock.calls.flat().filter(message => message.includes("output_token_exhaustion"));
+      return { result, sendAndWait, warnings, recorded: sessionLog.mock.calls.map(([message]) => message) };
+    }
+
+    it("sends one follow-up in the same session within the original time budget", async () => {
+      vi.stubEnv("COPILOT_SDK_SEND_TIMEOUT_MS", "60000");
+      const { result, sendAndWait, warnings, recorded } = await runReplies([truncated, answered], { logDelayMs: 50000 });
+      expect(result).toMatchObject({ exitCode: 0, hasOutput: true, output: "I submitted the review." });
+      expect(sendAndWait).toHaveBeenCalledTimes(2);
+      expect(sendAndWait.mock.calls[1][0].prompt).toContain("output-token limit");
+      expect(sendAndWait.mock.calls[1][1]).toBeLessThanOrEqual(10000);
+      expect(warnings).toHaveLength(1);
+      expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: completed"]);
+    });
+
+    it("sends nothing once the original time budget is spent", async () => {
+      vi.stubEnv("COPILOT_SDK_SEND_TIMEOUT_MS", "60000");
+      const { result, sendAndWait, recorded } = await runReplies([truncated, answered], { logDelayMs: 60000 });
+      expect(result.exitCode).toBe(0);
+      expect(sendAndWait).toHaveBeenCalledTimes(1);
+      expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: failed"]);
+    });
+
+    it("stops after one follow-up when that reply is truncated too", async () => {
+      const { result, sendAndWait, warnings, recorded } = await runReplies([truncated, truncated, answered]);
+      expect(result).toMatchObject({ exitCode: 0, hasOutput: false });
+      expect(sendAndWait).toHaveBeenCalledTimes(2);
+      expect(warnings).toHaveLength(2);
+      expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: truncated"]);
+    });
+
+    it("keeps exit code 0 when the follow-up errors, so the harness cannot restart and recover again", async () => {
+      const { result, sendAndWait, recorded } = await runReplies([
+        truncated,
+        () => {
+          throw new Error("CAPIError: 400 Bad Request");
+        },
+      ]);
+      expect(result.exitCode).toBe(0);
+      expect(sendAndWait).toHaveBeenCalledTimes(2);
+      expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: failed"]);
+    });
+
+    it("still fails when the provider rejects the follow-up as a policy violation", async () => {
+      const message = "422 This content was flagged for possible cybersecurity risk. Request blocked.";
+      const { result } = await runReplies([
+        truncated,
+        () => {
+          throw new Error(message);
+        },
+      ]);
+      expect(result).toMatchObject({ exitCode: 1, output: message });
+    });
+
+    it("sends no follow-up when the reply text arrives only as the sendAndWait result", async () => {
+      const { sendAndWait } = await runReplies([
+        (_config, emit) => {
+          emit({ type: "assistant.turn_start", data: { turnId: "1" } });
+          emit({ type: "assistant.usage", ephemeral: true, data: truncated.usage });
+          return { type: "assistant.message", data: { content: "I submitted the review.", toolRequests: [] } };
+        },
+        answered,
+      ]);
+      expect(sendAndWait).toHaveBeenCalledTimes(1);
+    });
+
+    it("still fails when the follow-up reaches the tool-denial limit", async () => {
+      const { result } = await runReplies(
+        [
+          truncated,
+          async config => {
+            await config.permissions.onRequest({ kind: "shell", fullCommandText: "echo blocked" });
+            return { type: "assistant.message", data: { content: "" } };
+          },
+        ],
+        { permissionConfig: { allowedTools: ["read"] }, maxToolDenials: 1 }
+      );
+      expect(result.exitCode).toBe(WORKFLOW_TOOL_PERMISSION_DENIED_EXIT_CODE);
+    });
+
+    it("recovers when only inline review comments were recorded", async () => {
+      const { sendAndWait } = await runReplies([truncated, answered], { safeOutputs: '{"type":"create_pull_request_review_comment"}\n' });
+      expect(sendAndWait).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["a terminal safe output is already recorded", truncated, { safeOutputs: '{"type":"noop"}\n' }],
+      ["the run has no safe outputs", truncated, { safeOutputs: null }],
+      ["the truncated reply has text", { usage: { outputTokens: 16000, finishReason: "length" }, content: "Partial answer" }],
+      ["the truncated reply has a tool call", { usage: { outputTokens: 16000, finishReason: "length" }, content: "", toolRequests: [{ toolCallId: "call" }] }],
+      ["only a sub-agent reply was truncated", { ...truncated, agentId: "child" }],
+      ["the empty reply was not truncated", { usage: { outputTokens: 40, finishReason: "stop" }, content: "" }],
+    ])("sends no follow-up when %s", async (_name, reply, options) => {
+      const { sendAndWait, recorded } = await runReplies([reply, answered], options);
+      expect(sendAndWait).toHaveBeenCalledTimes(1);
+      expect(recorded).toEqual([]);
+    });
   });
 
   it("resolves engine.cwd against the workspace rather than the driver process directory", async () => {
@@ -491,6 +651,39 @@ describe("copilot_sdk_session runtime configuration", () => {
       expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ instructions: { skipCustomInstructions: false } }));
       expect(logger).toHaveBeenCalledWith(expect.stringMatching(/warning: Invalid GH_AW_COPILOT_SDK_SERVER_ARGS.*using sidecar default args/));
     });
+  });
+
+  it.each([
+    { name: "a limited shell without rg", allowedTools: ["read", "shell(grep)"], noted: true },
+    { name: "a limited shell that allows rg", allowedTools: ["read", "shell(grep)", "shell(rg:*)"], noted: false },
+    { name: "a limited shell that allows only one rg form", allowedTools: ["read", "shell(rg --files:*)"], noted: true },
+    { name: "an unrestricted shell", allowedTools: ["read", "shell", "shell(grep)"], noted: false },
+    { name: "no shell", allowedTools: ["read"], noted: false },
+    { name: "an MCP-only session", allowedTools: ["read", "shell(grep)"], mcpOnly: true, noted: false },
+  ])("tells the agent to search with the built-in tool only where the shell would refuse rg: $name", async ({ allowedTools, mcpOnly, noted }) => {
+    const createSession = vi.fn().mockResolvedValue({
+      sessionId: "shell-search-note",
+      on: () => {},
+      sendAndWait: async () => ({ data: { content: "done" } }),
+      disconnect: async () => {},
+    });
+    class FakeCopilotClient {
+      start = async () => {};
+      stop = async () => {};
+      createSession = createSession;
+    }
+    await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:3002",
+      prompt: "test",
+      logger: () => {},
+      agentsBaseDir: base,
+      permissionConfig: { allowedTools },
+      mcpOnly,
+      sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+    });
+    const { systemMessage } = createSession.mock.calls[0][0];
+    if (noted) expect(systemMessage).toEqual({ mode: "append", content: expect.stringContaining("Do not run `rg` in the shell") });
+    else expect(systemMessage).toBeUndefined();
   });
 
   it("preserves explicit agent models without a BYOK catalog or misleading warnings", async () => {

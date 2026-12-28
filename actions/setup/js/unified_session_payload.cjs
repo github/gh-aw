@@ -43,8 +43,8 @@ const { getMcpRateLimitHint, getRpcRateLimitHint } = require("./mcp_rate_limit.c
 const { redactWebhookPayloads } = require("./webhook_context.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 const { isErrorIdentifier, isModelIdentifier, isValidSubAgentRole, normalizeEngineHarness } = require("./routing_analytics.cjs");
-const { normalizeAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
-const { routingJudgeObservations, routingFailureStreak } = require("./routing_judge_observations.cjs");
+const { ADAPTIVE_ROUTING_ROLES, ADAPTIVE_ROUTING_REASONS, normalizeAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
+const { routingFailureStreak } = require("./routing_judge_observations.cjs");
 const { projectSafeOutputData, projectPullRequestArtifact } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
@@ -56,8 +56,6 @@ const SELECTION_SOURCES = new Set(["router", "fallback"]);
 const SUBAGENT_SELECTION_SOURCES = new Set(["router", "tier_fallback"]);
 const MODEL_ROUTING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const FALLBACK_TIERS = new Set(["standard", "premium", "unclassified", "lightweight", "none"]);
-const ADAPTIVE_ROUTING_ROLES = new Set(["observe", "serve", "test", "probe", "ordinary"]);
-const ADAPTIVE_ROUTING_MODES = new Set(["observe", "live"]);
 const AZURE_BROKER_EVENTS = [
   "broker.ready",
   "broker.request",
@@ -523,7 +521,6 @@ const EVENT_FIELDS = {
     exploreAllowed: ["explore_allowed", "exploreAllowed"],
     selected: ["selected"],
     ordinary: ["ordinary"],
-    would: ["would"],
     incumbent: ["incumbent"],
     costs: ["costs"],
     concurrency: ["concurrency"],
@@ -876,11 +873,11 @@ function sanitizeAdaptiveRoutingFields(data) {
   const isObj = (/** @type {unknown} */ v) => v !== null && typeof v === "object" && !Array.isArray(v);
   if (Object.hasOwn(data, "v") && !(Number.isInteger(data.v) && data.v > 0)) delete data.v;
   if (Object.hasOwn(data, "role") && !ADAPTIVE_ROUTING_ROLES.has(data.role)) delete data.role;
-  if (Object.hasOwn(data, "mode") && data.mode !== null && !ADAPTIVE_ROUTING_MODES.has(data.mode)) delete data.mode;
+  if (data.mode !== null && data.mode !== "live") delete data.mode;
   if (Object.hasOwn(data, "exploreAllowed") && typeof data.exploreAllowed !== "boolean") delete data.exploreAllowed;
-  if (Object.hasOwn(data, "reason") && !isErrorIdentifier(data.reason)) delete data.reason;
+  if (!ADAPTIVE_ROUTING_REASONS.has(data.reason)) delete data.reason;
   for (const k of ["workflow", "selected", "ordinary"]) if (Object.hasOwn(data, k) && typeof data[k] !== "string") delete data[k];
-  for (const k of ["generation", "scope", "would"]) if (Object.hasOwn(data, k) && data[k] !== null && typeof data[k] !== "string") delete data[k];
+  for (const k of ["generation", "scope"]) if (Object.hasOwn(data, k) && data[k] !== null && typeof data[k] !== "string") delete data[k];
   if (Object.hasOwn(data, "run")) {
     const r = data.run;
     if (!isObj(r) || typeof r.id !== "string" || !Number.isInteger(r.attempt) || r.attempt < 1) delete data.run;
@@ -974,13 +971,9 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     const streak = routingFailureStreak(source.failureStreak);
     if (streak) data.failureStreak = streak;
   }
-  if (event.type === "eval.result") {
-    const observations = routingJudgeObservations(data.id, source.observations);
-    if (observations) data.observations = observations;
-    if (data.id === "routing_environment" && data.answer === "NO") {
-      if (["credits", "other"].includes(source.recordedLimit)) data.recordedLimit = source.recordedLimit;
-      else if (["YES", "NO", "UNKNOWN", "UNAVAILABLE"].includes(source.limitAnswer)) data.limitAnswer = source.limitAnswer;
-    }
+  if (event.type === "eval.result" && data.id === "routing_environment" && data.answer === "NO") {
+    if (["credits", "other"].includes(source.recordedLimit)) data.recordedLimit = source.recordedLimit;
+    else if (["YES", "NO", "UNKNOWN", "UNAVAILABLE"].includes(source.limitAnswer)) data.limitAnswer = source.limitAnswer;
   }
   if (event.type === "context.inference") data.usage = selectFields(source.usage, exactFields(CONTEXT_USAGE_FIELDS));
   if (event.type === "history.retrieval") {

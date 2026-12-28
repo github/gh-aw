@@ -234,7 +234,7 @@ function eventDetail(event) {
       return fields(data, ["stage", "routed", "outcome", "selectedModel", "selectedEffort", "router"]);
     case "firewall.adaptive_routing":
     case "firewall.routing_learning":
-      return fields(data, ["mode", "role", "reason", "selected", "ordinary", "would", "exploreAllowed"]);
+      return fields(data, ["mode", "role", "reason", "selected", "ordinary", "exploreAllowed"]);
     case "firewall.agent_runtime_outcome":
       return fields(data, ["outcome", "exitCode", "agentTimeoutMinutes", "invocationId"]);
     case "model_routing.outcome":
