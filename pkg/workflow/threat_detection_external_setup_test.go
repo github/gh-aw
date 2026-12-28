@@ -81,7 +81,7 @@ func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, actionPinServices{}.pinContext(&WorkflowDocument{}), actionPinServices{}, detectionStepCondition)
 	result := new(agentResult)
 	emitRuntimeSetupSteps(result, steps, true)
-	rendered := renderAgentSteps(t, &result)
+	rendered := renderAgentSteps(t, result)
 	require.Contains(t, rendered, "Ensure Node.js is at daemon-visible path")
 	require.Equal(t, 2, strings.Count(rendered, "if: "+detectionStepCondition+" && (success() || cancelled())"))
 }

@@ -130,9 +130,11 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	require.NoError(t, setupErr)
 	assert.NotContains(t, renderAgentSteps(t, mixed), "npm ci")
 
+	var restore strings.Builder
 	newJobBuilderCompiler().testRepoMemorySteps(new(appTokenOrigins), &restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Checkout trusted ledger schema")
 
+	var rendered strings.Builder
 	NewMCPConfigRenderer(MCPRendererOptions{
 		Format: "json", IncludeCopilotFields: true, IsLast: true,
 	}).RenderLedgerMCP(&rendered, data)

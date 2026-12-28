@@ -2139,6 +2139,7 @@ func TestAppendYAMLLine(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			var b strings.Builder
 			var blockScalarState yamlBlockScalarState
 			for _, line := range tt.yamlLines {
 				isBS := blockScalarState.update(line)
@@ -2188,6 +2189,7 @@ func TestWriteStepsSection(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			var b strings.Builder
 			writeStepsSection(&b, tt.stepsYAML)
 			got := b.String()
 

@@ -110,6 +110,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 	other, err := c.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), c.builderInputs(), ordinary, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Nil(t, other.durablePlan)
+	var execution strings.Builder
 	c.generateEngineExecutionSteps(data, c.engines, &execution, agent, constants.AgentStdioLogPath)
 	require.Equal(t, "      - name: Continue session\n", execution.String())
 	require.Equal(t, 1, engine.calls)

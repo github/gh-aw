@@ -408,6 +408,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 	c := withTestJobs(&Compiler{})
 
 	t.Run("no proxy when guard policy not configured", func(t *testing.T) {
+		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
@@ -420,6 +421,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 	})
 
 	t.Run("no proxy when no GH_TOKEN pre-agent steps", func(t *testing.T) {
+		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
@@ -431,6 +433,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 	})
 
 	t.Run("generates start step with guard policy and custom steps", func(t *testing.T) {
+		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{
@@ -465,6 +468,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 func TestGenerateStopDIFCProxyStep(t *testing.T) {
 
 	t.Run("no stop step when proxy not needed", func(t *testing.T) {
+		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
@@ -478,6 +482,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 	})
 
 	t.Run("generates stop step when proxy is needed", func(t *testing.T) {
+		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},

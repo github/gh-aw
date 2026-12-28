@@ -51,6 +51,7 @@ func TestConnectorContextIsNotImplicitPromptInput(t *testing.T) {
 			}
 			assert.Equal(t, selection.guard, guardCount == 1)
 			assert.LessOrEqual(t, guardCount, 1)
+			var output strings.Builder
 			c.standaloneSteps().generateUnifiedPromptCreationStep(&output, sections, nil, nil, data)
 			assert.NotContains(t, output.String(), connectorContextPath)
 			assert.Equal(t, selection.guard, strings.Contains(promptRenderPlan(t, output.String()), "Connector context is not automatically included"))
@@ -99,7 +100,7 @@ func TestConnectorRuntimeSetupKeepsSelectedPhaseCredentials(t *testing.T) {
 			require.NoError(t, err)
 
 			built := new(agentResult)
-			_, _, _, err = c.standaloneSteps().generateRuntimeAndWorkspaceSetupSteps(built, new(appTokenOrigins), jobInputs{engineBinding: c.engineBinding, routes: c.standaloneSteps().settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)}, &output, data, data.Steps, agentCheckouts{}, nil)
+			_, _, _, err = c.standaloneSteps().generateRuntimeAndWorkspaceSetupSteps(built, new(appTokenOrigins), jobInputs{engineBinding: c.engineBinding, routes: c.standaloneSteps().settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)}, data, data.Steps, agentCheckouts{}, nil)
 			require.NoError(t, err)
 			rendered := renderAgentSteps(t, built)
 			assert.Contains(t, rendered, "Mint connector "+route+" token tracker/reader")

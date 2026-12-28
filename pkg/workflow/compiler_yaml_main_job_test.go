@@ -19,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -243,6 +244,7 @@ func TestGenerateRepositoryImportCheckouts(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			var yaml strings.Builder
 			compiler := NewCompiler()
 
 			for _, spec := range tt.repositoryImports {
@@ -317,6 +319,7 @@ func TestGenerateLegacyAgentImportCheckout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			var yaml strings.Builder
 			compiler := NewCompiler()
 
 			yaml.WriteString(renderedSharedSteps(importCheckout(compiler.getActionPin, tt.agentImportSpec, "agent", "/tmp/gh-aw/repo-imports")))
@@ -335,6 +338,7 @@ func TestGenerateLegacyAgentImportCheckout(t *testing.T) {
 
 // TestGenerateDevModeCLIBuildSteps tests generation of dev mode CLI build steps
 func TestGenerateDevModeCLIBuildSteps(t *testing.T) {
+	var yaml strings.Builder
 	compiler := NewCompiler()
 
 	yaml.WriteString(renderedSharedSteps(devModeCLIBuildSteps(compiler.getActionPin)))
@@ -1385,6 +1389,7 @@ func TestAgentRuntimeStepSlots(t *testing.T) {
 			}
 			if tc.docker {
 				data.Sandbox.Agent.Runtime = AgentRuntimeDocker
+				var yaml strings.Builder
 			}
 			builder := NewCompiler()
 			result := new(agentResult)

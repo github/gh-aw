@@ -475,6 +475,7 @@ func renderedStepEnvByID(t *testing.T, text, id string) map[string]string {
 }
 
 func renderedSharedSteps(steps []actions.Step) string {
+	var out strings.Builder
 	for _, step := range steps {
 		out.WriteString(renderedSharedStep(step))
 	}
@@ -740,6 +741,7 @@ func renderAgentSteps(t *testing.T, built *agentResult) string {
 	t.Helper()
 	mixed := built.steps
 	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
+	var out strings.Builder
 	require.NoError(t, mixed.WriteYAML(&out))
 	return out.String()
 }

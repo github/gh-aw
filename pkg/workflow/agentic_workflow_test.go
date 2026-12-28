@@ -57,6 +57,7 @@ func TestAgenticWorkflowsActionModeOverride(t *testing.T) {
 	require.NoError(t, build.prepareWorkflow(data, "workflow.md"))
 	require.NoError(t, build.validateWorkflowData(build.engines, data, "workflow.md"))
 	renderer := buildMCPRendererFactory(data, "json", false, false, mcpRenderInputs{pins: build.pinServices()})(true)
+	var output strings.Builder
 	renderer.RenderAgenticWorkflowsMCP(&output)
 	require.Contains(t, output.String(), constants.DevModeGhAwImage)
 }
@@ -70,6 +71,7 @@ func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 					pins := actionPinServices{actionReferences: actionReferences{actionMode: mode}}
 					data.Tools.AgenticWorkflows.AllowWriteTools = allow
 					renderer := buildMCPRendererFactory(data, format, false, false, mcpRenderInputs{pins: pins})(true)
+					var output strings.Builder
 					renderer.RenderAgenticWorkflowsMCP(&output)
 					if allow {
 						assert.Contains(t, output.String(), `"mcp-server", "--validate-actor", "--allow-write-tools"`)
@@ -218,6 +220,7 @@ func TestAgenticWorkflowsMCPConfigGeneration(t *testing.T) {
 			workflowData := workflowDataWithAgenticWorkflows()
 
 			// Generate MCP config
+			var yaml strings.Builder
 			mcpTools := []string{"agentic-workflows"}
 
 			err := e.engine.RenderMCPConfig(&yaml, workflowData.Tools.ToMap(), mcpTools, workflowData)
@@ -255,6 +258,7 @@ func TestPiMCPConfig_SafeOutputs(t *testing.T) {
 		}),
 	}
 
+	var sb strings.Builder
 	err := NewPiEngine().RenderMCPConfig(&sb, workflowData.Tools.ToMap(), []string{"safe-outputs"}, workflowData)
 	require.NoError(t, err)
 

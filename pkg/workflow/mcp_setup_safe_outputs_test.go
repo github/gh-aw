@@ -76,6 +76,7 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 	require.NotContains(t, rendered, "GH_AW_INPUT_HIDDEN")
 	require.Contains(t, rendered, "-e GH_AW_INPUT_OWNER -e GH_AW_INPUT_REPO")
 	require.Contains(t, rendered, `"GH_AW_INPUT_REPO": "\${GH_AW_INPUT_REPO}"`)
+	var toml strings.Builder
 	renderer := buildMCPRendererFactory(data, "toml", false, false, mcpRenderInputs{safeOutputInputs: agent.safeOutputInputs})(true)
 	renderer.RenderSafeOutputsMCP(&toml, data)
 	require.Contains(t, toml.String(), `"GH_AW_INPUT_OWNER", "GH_AW_INPUT_REPO"]`)
@@ -92,6 +93,7 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 	require.NotContains(t, stepsToString(other.durablePlan.setup.actions()), "GH_AW_INPUT_")
 	for _, samples := range []bool{false, true} {
 		c.settings.useSamples = samples
+		var execution strings.Builder
 		c.generateEngineExecutionSteps(data, c.engines, &execution, agent, "test.log")
 		step := execution.String()
 		require.Equal(t, samples, strings.Contains(step, "Replay safe-outputs samples (deterministic)"))

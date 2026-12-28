@@ -21,7 +21,6 @@ func TestMCPScriptsAuthorExpressions(t *testing.T) {
 	}}
 	var result agentResult
 	require.NoError(t, generateMCPScriptsSetup(&result, config))
-	require.Empty(t, text.String())
 
 	rendered := renderAgentSteps(t, &result)
 	for _, input := range []string{"github.job", "github.ref", "github.sha", "github.repository", "github.run_id"} {

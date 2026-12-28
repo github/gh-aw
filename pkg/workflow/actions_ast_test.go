@@ -40,6 +40,7 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 		require.NoError(t, jm.AddJob(&Job{Name: "agent", RunsOn: "ubuntu-latest", steps: list}))
 		require.NoError(t, jm.resolveActions())
 		job, _ := jm.GetJob("agent")
+		var out strings.Builder
 		origins := make([]int, job.steps.Len())
 		require.NoError(t, job.steps.WriteWithOrigins(&out, origins))
 		require.Equal(t, []int{0, 3, 0}, origins)
@@ -147,6 +148,7 @@ echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
 	}
 	var list jobsteps.List
 	require.NoError(t, list.Lower("build", []actions.Step{cache, uv, coverage, host}, &actions.Workflow{}, renderGeneratedStep))
+	var out strings.Builder
 	require.NoError(t, list.WriteYAML(&out))
 	require.Equal(t, `      # Cache memory file share configuration from frontmatter processed below
       - name: Create cache-memory directory
@@ -188,6 +190,7 @@ func TestActionsASTGitHubScript(t *testing.T) {
 	step.Before = map[string]string{"env.ENGINE": "Engine\nrun: not a field"}
 	var list jobsteps.List
 	require.NoError(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}, renderGeneratedStep))
+	var out strings.Builder
 	require.NoError(t, list.WriteYAML(&out))
 	require.Equal(t, `      - if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''
         uses: actions/github-script@v9
@@ -479,6 +482,7 @@ func TestActionsASTRejectsConflictingContributions(t *testing.T) {
 }
 
 func renderActionsASTJobs(jm *JobManager) string {
+	var b strings.Builder
 	jm.WriteJobsYAML(&b)
 	return b.String()
 }

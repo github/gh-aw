@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	yamlparser "github.com/goccy/go-yaml"
-
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"

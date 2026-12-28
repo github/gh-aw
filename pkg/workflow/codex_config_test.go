@@ -128,6 +128,7 @@ func TestCodexStandaloneWebSearchProvider(t *testing.T) {
 				Engine:  &EngineConfig{ID: "codex", LLMProvider: test.provider},
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}, HostedWeb: test.policy},
 			}
+			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
 			config := decodeCodexBootstrap(t, output.String())
 			proxy := config["model_providers"].(map[string]any)[codexOpenAIProxyProviderID].(map[string]any)
@@ -164,6 +165,7 @@ func TestCodexGitHubInferenceUsesDirectShellTools(t *testing.T) {
 				Engine:      &EngineConfig{ID: "codex", LLMProvider: test.provider},
 				Tools:       &Tools{BashDisabled: test.disableShell},
 			}
+			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
 
 			config := decodeCodexBootstrap(t, output.String())
