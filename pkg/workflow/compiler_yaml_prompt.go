@@ -76,8 +76,17 @@ func splitContentIntoChunks(content string) []string {
 	return chunks
 }
 
+type promptStep struct {
+	Name string            `yaml:"name,omitempty"`
+	ID   string            `yaml:"id,omitempty"`
+	Uses string            `yaml:"uses,omitempty"`
+	Run  string            `yaml:"run,omitempty"`
+	With map[string]any    `yaml:"with,omitempty"`
+	Env  map[string]string `yaml:"env,omitempty"`
+}
+
 type promptSteps struct {
-	actions  []WorkflowStep
+	actions  []promptStep
 	envNames []string
 }
 
@@ -404,8 +413,8 @@ func processLegacyPromptImports(sink diagnosticSink, markdownPath string, data *
 	return userPromptChunks, expressionMappings, nil
 }
 
-func promptBashStep(name, script string) WorkflowStep {
-	return WorkflowStep{Name: name, Run: `bash "${RUNNER_TEMP}/gh-aw/actions/` + script + `"` + "\n", Env: map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}}
+func promptBashStep(name, script string) promptStep {
+	return promptStep{Name: name, Run: `bash "${RUNNER_TEMP}/gh-aw/actions/` + script + `"` + "\n", Env: map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}}
 }
 
 // extractPromptChunksFromMarkdown applies the standard post-processing pipeline to a markdown body:

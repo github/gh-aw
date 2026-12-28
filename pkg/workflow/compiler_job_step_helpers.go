@@ -80,7 +80,7 @@ func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, co
 			return jobsteps.List{}, fmt.Errorf("%s for job '%s' has a step at index %d that is not an object. Expected each entry to be a step mapping. Example: %s:\n  - run: echo hello", fieldName, jobName, i, fieldName)
 		}
 
-		typedStep, err := MapToStep(stepMap)
+		typedStep, err := normalizeSourceStep(stepMap, false)
 		if err != nil {
 			return jobsteps.List{}, fmt.Errorf("%s entry for job '%s' could not be converted to a step: %w. Check that each step has valid fields such as run, uses, or with", fieldName, jobName, err)
 		}
@@ -89,7 +89,7 @@ func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, co
 		if err != nil {
 			return jobsteps.List{}, fmt.Errorf("action in %s for job '%s' could not be pinned: %w. Check that the 'uses' field references a valid action and version", fieldName, jobName, err)
 		}
-		finalStepMap := pinnedStep.ToMap()
+		finalStepMap := pinnedStep
 		ensureCheckoutPersistCredentials(finalStepMap)
 		sanitizedMap, warnings, _ := sanitizeRunStepExpressions(finalStepMap)
 		for _, w := range warnings {

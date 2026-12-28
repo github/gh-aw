@@ -158,7 +158,7 @@ func buildSafeOutputsPromptSections(sink diagnosticSink, config *SafeOutputsConf
 //
 // The function handles chunking for large content and ensures proper environment variable handling.
 // Returns the combined expression mappings for use in the placeholder substitution step.
-func (c *compilation) promptCreation(catalog *EngineCatalog, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) (WorkflowStep, []*ExpressionMapping) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
+func (c *compilation) promptCreation(catalog *EngineCatalog, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) (promptStep, []*ExpressionMapping) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
 	unifiedPromptLog.Print("Generating unified prompt creation step")
 	unifiedPromptLog.Printf("Built-in sections: %d, User prompt chunks: %d", len(builtinSections), len(prompt.chunks))
 
@@ -314,7 +314,7 @@ func (c *compilation) promptCreation(catalog *EngineCatalog, builtinSections []P
 
 	// Generate the step with all environment variables. Prompt text and expression
 	// values are passed as environment data and never interpolated into JavaScript.
-	step := WorkflowStep{Name: "Create prompt with built-in context", Uses: c.getCachedActionPin("actions/github-script"), Env: map[string]string{
+	step := promptStep{Name: "Create prompt with built-in context", Uses: c.getCachedActionPin("actions/github-script"), Env: map[string]string{
 		"GH_AW_ACTIONS_DIR":   SetupActionDestination,
 		"GH_AW_PROMPT":        constants.AwPromptsFileExpr,
 		"GH_AW_PROMPT_CONFIG": string(configJSON),

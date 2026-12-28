@@ -28,10 +28,8 @@ func addActivationSecretValidationStep(data *WorkflowData, ctx *activationJobBui
 			ctx.addGenerated(secretValidationStep(config, getEngineEnvOverrides(run), "validate-secret"))
 			stepIDs = append(stepIDs, "validate-secret")
 		}
-	} else if legacy := ctx.engine.GetSecretValidationStep(data); len(legacy) > 0 {
-		for _, line := range legacy {
-			ctx.steps = append(ctx.steps, line+"\n")
-		}
+	} else if validation := ctx.engine.GetSecretValidationStep(data); len(validation) > 0 {
+		ctx.steps.Append(ctx.external.Steps([]GitHubActionStep{validation}))
 		stepIDs = append(stepIDs, "validate-secret")
 	}
 	additional := buildFallbackProviderValidationSteps(run, data.Environment)

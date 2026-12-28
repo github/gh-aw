@@ -51,7 +51,7 @@ func TestConvertStepToYAML(t *testing.T) {
 					"ENV":        "test",
 				},
 			},
-			expected: "      - name: Build Project\n        run: make build\n        env:\n          ENV: test\n          GO_VERSION: \"1.21\"\n",
+			expected: "      - name: Build Project\n        env:\n          ENV: \"test\"\n          GO_VERSION: \"1.21\"\n        run: make build\n",
 			hasError: false,
 		},
 		{

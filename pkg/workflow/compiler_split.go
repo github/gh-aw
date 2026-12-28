@@ -5,15 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // Keep event facts intact for authorization and event-specific job conditions.
@@ -361,29 +362,27 @@ func renderSplitGate(runner any, signature, allowed string) (string, error) {
 	w.Field("permissions", "{}")
 	w.Section("outputs", workflowyaml.JobEntry{"callee", "${{ steps.verify.outputs.callee }}"}, workflowyaml.JobEntry{"sha", "${{ steps.verify.outputs.sha }}"})
 	w.Section("steps")
-	fmt.Fprintf(&b, splitGateSteps, signature, splitFormatVersion, allowed)
+	step := actions.RunStep{Shell: "bash", Run: splitGateScript}
+	step.Name = "Verify split contract"
+	step.ID = "verify"
+	step.SetEnv("EXPECTED_SIGNATURE", actions.Literal(signature))
+	step.SetEnv("EXPECTED_FORMAT", actions.Literal(strconv.Itoa(splitFormatVersion)))
+	step.SetEnv("RECEIVED_SIGNATURE", actions.Context("inputs.split_signature"))
+	step.SetEnv("RECEIVED_FORMAT", actions.Context("inputs.split_format_version"))
+	step.SetEnv("CALLER", actions.Context("github.workflow_ref"))
+	step.SetEnv("CALLEE", actions.Context("job.workflow_ref"))
+	step.SetEnv("CALLEE_SHA", actions.Context("job.workflow_sha"))
+	step.SetEnv("ALLOWED_EVENTS", actions.Literal(allowed))
+	b.WriteString(workflowyaml.SharedSteps(step))
 	return b.String(), nil
 }
 
 // GitHub rejects omitted required inputs before scheduling. Check exact bytes
 // here as Actions expression equality folds case and coerces numeric strings.
-const splitGateSteps = `      - name: Verify split contract
-        id: verify
-        shell: bash
-        env:
-          EXPECTED_SIGNATURE: '%s'
-          EXPECTED_FORMAT: '%d'
-          RECEIVED_SIGNATURE: ${{ inputs.split_signature }}
-          RECEIVED_FORMAT: ${{ inputs.split_format_version }}
-          CALLER: ${{ github.workflow_ref }}
-          CALLEE: ${{ job.workflow_ref }}
-          CALLEE_SHA: ${{ job.workflow_sha }}
-          ALLOWED_EVENTS: '%s'
-        run: |
-          set -eu
-          if [[ "$RECEIVED_SIGNATURE" != "$EXPECTED_SIGNATURE" || "$RECEIVED_FORMAT" != "$EXPECTED_FORMAT" || "|$ALLOWED_EVENTS|" != *"|$GITHUB_EVENT_NAME|"* ]]; then
-            printf '::error::SPLIT_CONTRACT_INCOMPATIBLE caller=%%q callee=%%q expected=%%q/%%q received=%%q/%%q event=%%q; redeploy the caller with gh aw deploy\n' "$CALLER" "$CALLEE" "$EXPECTED_FORMAT" "$EXPECTED_SIGNATURE" "$RECEIVED_FORMAT" "$RECEIVED_SIGNATURE" "$GITHUB_EVENT_NAME"
-            exit 1
-          fi
-          printf 'callee=%%s\nsha=%%s\n' "$CALLEE" "$CALLEE_SHA" >> "$GITHUB_OUTPUT"
+const splitGateScript = `set -eu
+if [[ "$RECEIVED_SIGNATURE" != "$EXPECTED_SIGNATURE" || "$RECEIVED_FORMAT" != "$EXPECTED_FORMAT" || "|$ALLOWED_EVENTS|" != *"|$GITHUB_EVENT_NAME|"* ]]; then
+  printf '::error::SPLIT_CONTRACT_INCOMPATIBLE caller=%q callee=%q expected=%q/%q received=%q/%q event=%q; redeploy the caller with gh aw deploy\n' "$CALLER" "$CALLEE" "$EXPECTED_FORMAT" "$EXPECTED_SIGNATURE" "$RECEIVED_FORMAT" "$RECEIVED_SIGNATURE" "$GITHUB_EVENT_NAME"
+  exit 1
+fi
+printf 'callee=%s\nsha=%s\n' "$CALLEE" "$CALLEE_SHA" >> "$GITHUB_OUTPUT"
 `

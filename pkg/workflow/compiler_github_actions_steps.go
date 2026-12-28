@@ -41,8 +41,8 @@ func placeholderEnvironment(mappings []*ExpressionMapping, file string) map[stri
 	return env
 }
 
-func placeholderStep(ref string, mappings []*ExpressionMapping) WorkflowStep {
-	return WorkflowStep{
+func placeholderStep(ref string, mappings []*ExpressionMapping) promptStep {
+	return promptStep{
 		Name: "Substitute placeholders", Uses: ref,
 		Env:  placeholderEnvironment(mappings, constants.AwPromptsFileExpr),
 		With: map[string]any{"script": placeholderScript(mappings)},

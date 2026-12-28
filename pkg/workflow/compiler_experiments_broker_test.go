@@ -16,7 +16,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
@@ -281,7 +280,7 @@ func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
 	assert.False(t, exists)
 	data.Experiments.Experiments = map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}}
 	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires a conclusion job")
-	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", steps: jobsteps.LegacyText([]string{"      - run: echo conclusion\n"}, nil)}))
+	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", steps: testStepList([]string{"      - run: echo conclusion\n"})}))
 	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires an agent job")
 	name, err := compiler.buildPushExperimentsStateJobWrapper(jobs, data)
 	require.NoError(t, err)

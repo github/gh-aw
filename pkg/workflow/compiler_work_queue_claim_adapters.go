@@ -322,7 +322,7 @@ func (c *compilation) renderWorkQueuePreparedCustomSteps(data *WorkflowData, nam
 			condition = fmt.Sprintf("%s && (%s)", condition, extractExpressionFromIfString(existing))
 		}
 		step["if"] = condition
-		typed, err := MapToStep(step)
+		typed, err := normalizeSourceStep(step, false)
 		if err != nil {
 			return jobsteps.List{}, nil, err
 		}
@@ -330,7 +330,7 @@ func (c *compilation) renderWorkQueuePreparedCustomSteps(data *WorkflowData, nam
 		if err != nil {
 			return jobsteps.List{}, nil, err
 		}
-		fields := pinned.ToMap()
+		fields := pinned
 		steps.Append(authoredStep(fields))
 		if data.SafeOutputs.AuthorizationRequirements[name] == nil {
 			continue

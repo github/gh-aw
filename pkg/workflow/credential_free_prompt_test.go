@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/nodejs"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 )
 
 func TestCredentialFreePromptEnvironment(t *testing.T) {
@@ -33,7 +34,7 @@ func TestCredentialFreePromptEnvironment(t *testing.T) {
       if (process.env.GITHUB_OUTPUT !== "synthetic-output-path") throw new Error("github-script output path removed");
       process.stdout.write(process.env.GH_AW_PUBLIC);
 `, []string{"ARBITRARY_SECRET"}, nil))
-	var steps []WorkflowStep
+	var steps []promptStep
 	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &steps))
 	require.Len(t, steps, 1)
 	step := steps[0]
@@ -75,7 +76,7 @@ func TestCredentialFreePromptPreservesShellSteps(t *testing.T) {
 - name: Validate prompt
   run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
 `, nil, nil))
-	var steps []WorkflowStep
+	var steps []promptStep
 	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &steps))
 	require.Len(t, steps, 1)
 	assert.Equal(t, `bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"`, steps[0].Run)
@@ -93,7 +94,7 @@ func TestCredentialFreePromptClearsOnlyInheritedNames(t *testing.T) {
 - name: Unselected
   run: echo unselected
 `, []string{"REGION", "NOTES"}, nil))
-	var steps []WorkflowStep
+	var steps []promptStep
 	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &steps))
 	require.Len(t, steps, 2)
 	assert.Equal(t, map[string]string{"REGION": "${{ env.REGION }}", "NOTES": ""}, steps[0].Env)
@@ -116,7 +117,7 @@ func TestCredentialFreePromptPreservesIndentedChunks(t *testing.T) {
 	require.Equal(t, "\tTabbed # not a comment\r\n\"quoted\" 'text' \\ backslash\n\n\n", sourceContent["GH_AW_PROMPT_CONTENT_0004"])
 
 	require.NoError(t, validatePromptContentRoundTrip([]byte(generated.String()), 1, sourceContent))
-	var actual []WorkflowStep
+	var actual []promptStep
 	require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &actual))
 	promptValues := 0
 	for _, step := range actual {
@@ -131,7 +132,7 @@ func TestCredentialFreePromptPreservesIndentedChunks(t *testing.T) {
 }
 
 func TestValidatePromptContentRoundTrip(t *testing.T) {
-	expected := []WorkflowStep{{
+	expected := []promptStep{{
 		Name: "Create prompt",
 		Env:  map[string]string{"GH_AW_PROMPT_CONTENT_0000": "   continuation\nnext\n"},
 	}}
@@ -335,7 +336,7 @@ func TestCompilerRejectsSecretBackedLocalAuthorBinding(t *testing.T) {
 }
 
 func writeCredentialFreePromptSteps(output *strings.Builder, content string, envNames []string, intendedPromptContent map[string]string) error {
-	var steps []WorkflowStep
+	var steps []promptStep
 	comments := yaml.CommentMap{}
 	if err := yaml.UnmarshalWithOptions([]byte(content), &steps, yaml.CommentToMap(comments)); err != nil {
 		return err

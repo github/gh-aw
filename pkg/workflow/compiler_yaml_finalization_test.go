@@ -10,7 +10,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/actionpins"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
@@ -126,10 +125,37 @@ func TestLateChangesParallelChildren(t *testing.T) {
 	require.Equal(t, map[string]any{"run": `node "${RUNNER_TEMP}/gh-aw/actions/test.cjs"`}, children[1])
 }
 
+func TestLateChangesFlowAction(t *testing.T) {
+	job := &Job{steps: testStepList([]string{"      - {uses: actions/upload-artifact@v4, with: {path: report.txt}}\n"})}
+	require.NoError(t, (jobChanges{}).apply(job))
+	var body strings.Builder
+	require.NoError(t, job.steps.WriteYAML(&body))
+	var steps []map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(body.String()), &steps))
+	require.Contains(t, steps[0]["with"], "retention-days")
+	require.Contains(t, body.String(), "report.txt")
+}
+
+func TestLateChangesMaterializeUnchangedAlias(t *testing.T) {
+	job := &Job{steps: testStepList([]string{`      - uses: actions/upload-artifact@v4
+        with: &shared
+          path: file.txt
+      - uses: example/read@v1
+        with: *shared
+`})}
+	require.NoError(t, (jobChanges{}).apply(job))
+	var body strings.Builder
+	require.NoError(t, job.steps.WriteYAML(&body))
+	var steps []map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(body.String()), &steps))
+	require.Contains(t, steps[0]["with"], "retention-days")
+	require.Equal(t, map[string]any{"path": "file.txt"}, steps[1]["with"])
+}
+
 func TestLateChangesEmptyEnvAndLegacyNotes(t *testing.T) {
 	for _, note := range []string{"#v4", "#\tv4", "# v4"} {
 		const ref = "actions/checkout@0123456789012345678901234567890123456789"
-		job := &Job{Container: map[string]any{"env": nil}, steps: jobsteps.LegacyText([]string{"      - uses: " + ref + " " + note + "\n        env:\n"}, nil)}
+		job := &Job{Container: map[string]any{"env": nil}, steps: testStepList([]string{"      - uses: " + ref + " " + note + "\n        env:\n"})}
 		changes := jobChanges{stripTelemetry: true, steps: workflowyaml.StepChanges{Pins: &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": "mirror/"}}}}
 		require.NoError(t, changes.apply(job))
 		var body strings.Builder
@@ -142,7 +168,7 @@ func TestLateChangesEmptyEnvAndLegacyNotes(t *testing.T) {
 }
 
 func TestLateChangesLegacyAliasesAndSpacing(t *testing.T) {
-	job := &Job{steps: jobsteps.LegacyText([]string{`      - name: Report
+	job := &Job{steps: testStepList([]string{`      - name: Report
         # zizmor: ignore[unverified-creator]
         uses: actions/upload-artifact@v4 # v4
         env: &shared
@@ -154,7 +180,7 @@ func TestLateChangesLegacyAliasesAndSpacing(t *testing.T) {
 
       - run: echo hello
         env: *shared
-`}, nil)}
+`})}
 	require.NoError(t, (jobChanges{stripTelemetry: true}).apply(job))
 	var body strings.Builder
 	require.NoError(t, job.steps.WriteYAML(&body))

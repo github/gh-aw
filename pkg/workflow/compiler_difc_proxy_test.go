@@ -7,13 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
@@ -813,15 +812,15 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
 	}}
 	customResult := new(agentResult)
 	require.NoError(t, writeCustomSteps(customResult, steps, customStepLayout{proxy: true}, NewCompiler().report.Warning))
-	assert.Equal(t, `      - env:
+	assert.Equal(t, `      - name: Print title
+        env:
           GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
           GH_HOST: ${{ env.GH_HOST || 'github.com' }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          GITHUB_API_URL: https://localhost:18443/api/v3
-          GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql
-          NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt
-        name: Print title
+          GITHUB_API_URL: "https://localhost:18443/api/v3"
+          GITHUB_GRAPHQL_URL: "https://localhost:18443/api/graphql"
+          NODE_EXTRA_CA_CERTS: "/tmp/gh-aw/proxy-logs/proxy-tls/ca.crt"
         run: echo "$GH_AW_GITHUB_EVENT_ISSUE_TITLE"
 
 `, renderAgentSteps(t, customResult))
@@ -848,9 +847,9 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 			expectedContains: []string{
 				"GH_HOST: ${{ env.GH_HOST || 'github.com' }}",
 				"GH_REPO: ${{ github.repository }}",
-				"GITHUB_API_URL: https://localhost:18443/api/v3",
-				"GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql",
-				"NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt",
+				`GITHUB_API_URL: "https://localhost:18443/api/v3"`,
+				`GITHUB_GRAPHQL_URL: "https://localhost:18443/api/graphql"`,
+				`NODE_EXTRA_CA_CERTS: "/tmp/gh-aw/proxy-logs/proxy-tls/ca.crt"`,
 			},
 			desc: "step without env should get proxy env block added",
 		},
@@ -861,9 +860,9 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 				"GH_TOKEN: ${{ github.token }}",
 				"GH_HOST: ${{ env.GH_HOST || 'github.com' }}",
 				"GH_REPO: ${{ github.repository }}",
-				"GITHUB_API_URL: https://localhost:18443/api/v3",
-				"GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql",
-				"NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt",
+				`GITHUB_API_URL: "https://localhost:18443/api/v3"`,
+				`GITHUB_GRAPHQL_URL: "https://localhost:18443/api/graphql"`,
+				`NODE_EXTRA_CA_CERTS: "/tmp/gh-aw/proxy-logs/proxy-tls/ca.crt"`,
 			},
 			desc: "existing env var GH_TOKEN should be preserved alongside proxy vars",
 		},
@@ -873,7 +872,7 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 			expectedContains: []string{
 				"name: Step 1",
 				"name: Step 2",
-				"MY_VAR: value",
+				`MY_VAR: "value"`,
 				"GH_HOST: ${{ env.GH_HOST || 'github.com' }}",
 				"GH_REPO: ${{ github.repository }}",
 			},
@@ -956,10 +955,10 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 			expectedContains: []string{
 				"GH_TOKEN: ${{ github.token }}",
 				"GH_HOST: ${{ env.GH_HOST || 'github.com' }}",
-				"GITHUB_API_URL: https://localhost:18443/api/v3",
+				`GITHUB_API_URL: "https://localhost:18443/api/v3"`,
 				"GH_REPO: ${{ github.repository }}",
-				"GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql",
-				"NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt",
+				`GITHUB_GRAPHQL_URL: "https://localhost:18443/api/graphql"`,
+				`NODE_EXTRA_CA_CERTS: "/tmp/gh-aw/proxy-logs/proxy-tls/ca.crt"`,
 			},
 			expectedAbsent: []string{
 				"GH_HOST: example.com",
@@ -971,7 +970,7 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := renderCustomSteps(injectProxyEnvIntoCustomSteps(testSteps(t, tt.customSteps)), true, false)
+			result, err := renderStepSection("steps", injectProxyEnvIntoCustomSteps(testSteps(t, tt.customSteps)))
 			require.NoError(t, err)
 
 			if tt.customSteps == "" {

@@ -222,8 +222,11 @@ func buildMaintenanceWorkflowCallYAML(call maintenanceCall) string {
         required: false
         type: string
         default: ''
-` + ledgerInput + `    outputs:
-`
+` + ledgerInput
+	var output strings.Builder
+	w := workflowyaml.JobWriter{Builder: &output}
+	w.Section("outputs")
+	section += output.String()
 	if call.completedOperation != "" {
 		section += `      operation_completed:
         description: 'The maintenance operation that was completed (empty when none ran or a scheduled job ran)'

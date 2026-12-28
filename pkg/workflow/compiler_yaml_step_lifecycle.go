@@ -68,17 +68,6 @@ func (s *buildSettings) executingWorkflowContext(triggers string) string {
 	return "github"
 }
 
-func renderStepSection(name string, steps stepList) (string, error) {
-	if len(steps) == 0 {
-		return "", nil
-	}
-	out, err := yaml.Marshal(map[string]any{name: steps})
-	if err != nil {
-		return "", fmt.Errorf("writing %s: %w", name, err)
-	}
-	return unquoteUsesWithComments(string(out)), nil
-}
-
 func (result *agentResult) addAgentSection(data *WorkflowData, name string, steps stepList) {
 	if data.SandboxedInstallSection == name {
 		result.add(sandboxedRunAWFInstallStep(data))
@@ -98,46 +87,9 @@ func setupSection(steps stepList) jobsteps.List {
 	var section jobsteps.List
 	for i, step := range steps {
 		last := i == len(steps)-1
-		section.Append(jobsteps.SourceStep(step, last, func(_ actions.Step, fields map[string]any) (string, error) {
-			return renderAuthoredStep(fields)
-		}))
+		section.Append(jobsteps.SourceStep(step, last, actions.RenderQuotedStep))
 	}
 	return section.AsFragment()
-}
-
-// writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,
-// stripping the header line and normalising indentation to match the agent job step format:
-// top-level items get 6-space indent (      - name:) and nested properties get 8-space indent (        run:).
-func writeStepsSection(yaml *strings.Builder, stepsYAML string) {
-	if stepsYAML == "" {
-		return
-	}
-	// Inject zizmor ignore annotations before uses: lines from unverified creators.
-	// YAML comments are stripped during parse/marshal, so they must be re-injected here
-	// before the indentation-normalization pass below rewrites each line.
-	stepsYAML = injectZizmorUnverifiedCreatorAnnotations(stepsYAML)
-	lines := strings.Split(strings.ReplaceAll(stepsYAML, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF before indentation rewriting.
-	var blockScalarState yamlBlockScalarState
-	for _, line := range lines[1:] { // skip the "pre-steps:" / "pre-agent-steps:" / "post-steps:" header line
-		// Update block-scalar state using the original source line (before the
-		// 2-space strip below) so that indent-based entry/exit detection is correct.
-		isBS := blockScalarState.update(line)
-		if strings.TrimSpace(line) == "" {
-			yaml.WriteString("\n")
-			continue
-		}
-		// Normalise indentation: nested properties (2+ leading spaces) get an
-		// 8-space indent; top-level step items get a 6-space indent.
-		var prefix, content string
-		if strings.HasPrefix(line, "  ") {
-			prefix = "        "
-			content = line[2:]
-		} else {
-			prefix = "      "
-			content = line
-		}
-		appendYAMLLine(yaml, prefix, content, isBS)
-	}
 }
 
 type awInfoSettings struct {

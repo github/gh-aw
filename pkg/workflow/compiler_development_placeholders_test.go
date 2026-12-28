@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/goccy/go-yaml"
 	"github.com/rhysd/actionlint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/lint"
 )
 
 func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
@@ -32,7 +32,7 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 			consumer := &Job{
 				Name: "consumer", RunsOn: "ubuntu-latest", Needs: []string{"prepare"},
 				If:    "needs.prepare.outputs.ready == 'true'",
-				steps: jobsteps.LegacyText([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}, nil),
+				steps: testStepList([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}),
 				Env: map[string]string{
 					"BRACKET_OUTPUT": "${{ needs['prepare']['outputs']['bracket-value'] }}",
 				},

@@ -121,15 +121,7 @@ func (job *List) Secrets(extra ...string) References {
 		values.WriteByte('\n')
 	}
 	for _, s := range job.steps {
-		if s.legacy != nil {
-			for _, f := range s.legacy.fields {
-				values.WriteString(f.prefix)
-				values.WriteString(f.value)
-				values.WriteString(f.suffix)
-			}
-		} else {
-			visitStrings(s.fields, func(value string) { values.WriteString(value); values.WriteByte('\n') })
-		}
+		visitStrings(s.fields, func(value string) { values.WriteString(value); values.WriteByte('\n') })
 	}
 	return ScanSecrets(values.String())
 }

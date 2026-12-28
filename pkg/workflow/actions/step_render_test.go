@@ -3,19 +3,33 @@
 package actions
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 )
 
-func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
-	const header = "name: test\njobs:\n  test:\n    steps:\n"
-	for _, value := range []string{"Security Review Agent 🔒", `C:\temp\file`, `say "hello"`, `literal \U0001F512 and "🔒"`} {
-		formatted, err := FormatStepSections(header + "      - name: Test\n        env:\n          LABEL: " + value + "\n        run: echo ok\n")
-		if err != nil {
-			t.Fatal(err)
+func TestRenderStepScannerCommentRequiresPin(t *testing.T) {
+	for _, ref := range []string{"v1", strings.Repeat("g", 40), strings.Repeat("a", 40) + " # v1"} {
+		fields := map[string]any{"name": "Setup", "uses": "astral-sh/setup-uv@" + ref}
+		text, err := RenderStep(AuthoredStep(fields), fields)
+		if err != nil || strings.Contains(text, "zizmor: ignore") != strings.Contains(ref, " # v1") {
+			t.Fatalf("rendering %s: %q, error %v", ref, text, err)
 		}
+	}
+}
+
+func TestRenderStepAuthoredBooleanCondition(t *testing.T) {
+	fields := map[string]any{"if": false, "run": "echo skipped"}
+	text, err := RenderStep(AuthoredStep(fields), fields)
+	if err != nil || !strings.Contains(text, "if: false") {
+		t.Fatalf("rendered %q, error %v", text, err)
+	}
+}
+
+func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
+	for _, value := range []string{"Security Review Agent 🔒", `C:\temp\file`, `say "hello"`, `literal \U0001F512 and "🔒"`} {
 		step := RunStep{Run: "echo ok"}
 		step.Name = "Test"
 		step.SetEnv("LABEL", Literal(value))
@@ -27,7 +41,7 @@ func TestRenderStepMatchesFormattedEnvironment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := strings.TrimPrefix(formatted, header); got != want {
+		if want := "      - name: Test\n        env:\n          LABEL: " + strconv.Quote(value) + "\n        run: echo ok\n"; got != want {
 			t.Errorf("value %q: got %q, want %q", value, got, want)
 		}
 	}

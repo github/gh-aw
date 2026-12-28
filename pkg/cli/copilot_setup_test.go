@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
-
-	"github.com/goccy/go-yaml"
 )
 
 // mockSHAResolver is a test double for workflow.SHAResolver that returns a fixed SHA
@@ -59,7 +59,7 @@ func TestEnsureCopilotSetupSteps(t *testing.T) {
 				Jobs: map[string]workflow.WorkflowFileJob{
 					"copilot-setup-steps": {
 						RunsOn: "ubuntu-latest",
-						Steps: []workflow.WorkflowStep{
+						Steps: []workflow.WorkflowFileStep{
 							{
 								Name: "Checkout code",
 								Uses: "actions/checkout@v5",
@@ -90,7 +90,7 @@ func TestEnsureCopilotSetupSteps(t *testing.T) {
 				Jobs: map[string]workflow.WorkflowFileJob{
 					"copilot-setup-steps": {
 						RunsOn: "ubuntu-latest",
-						Steps: []workflow.WorkflowStep{
+						Steps: []workflow.WorkflowFileStep{
 							{
 								Name: "Install gh-aw extension",
 								Run: "mkdir -p /tmp/gh-aw\n" +
@@ -124,7 +124,7 @@ func TestEnsureCopilotSetupSteps(t *testing.T) {
 				Jobs: map[string]workflow.WorkflowFileJob{
 					"copilot-setup-steps": {
 						RunsOn: "ubuntu-latest",
-						Steps: []workflow.WorkflowStep{
+						Steps: []workflow.WorkflowFileStep{
 							{
 								Name: "Some existing step",
 								Run:  "echo 'existing'",
@@ -238,7 +238,7 @@ func TestWorkflowFileMarshaling(t *testing.T) {
 						"contents": "read",
 					},
 				},
-				Steps: []workflow.WorkflowStep{
+				Steps: []workflow.WorkflowFileStep{
 					{
 						Name: "Checkout",
 						Uses: "actions/checkout@v5",
@@ -383,25 +383,25 @@ func TestWorkflowStepYAMLStructure(t *testing.T) {
 
 	tests := []struct {
 		name string
-		step workflow.WorkflowStep
+		step workflow.WorkflowFileStep
 	}{
 		{
 			name: "step with uses",
-			step: workflow.WorkflowStep{
+			step: workflow.WorkflowFileStep{
 				Name: "Checkout",
 				Uses: "actions/checkout@v5",
 			},
 		},
 		{
 			name: "step with run",
-			step: workflow.WorkflowStep{
+			step: workflow.WorkflowFileStep{
 				Name: "Run command",
 				Run:  "echo 'test'",
 			},
 		},
 		{
 			name: "step with environment",
-			step: workflow.WorkflowStep{
+			step: workflow.WorkflowFileStep{
 				Name: "Run with env",
 				Run:  "echo $TEST",
 				Env: map[string]string{
@@ -411,7 +411,7 @@ func TestWorkflowStepYAMLStructure(t *testing.T) {
 		},
 		{
 			name: "step with with parameters",
-			step: workflow.WorkflowStep{
+			step: workflow.WorkflowFileStep{
 				Name: "Setup",
 				Uses: "actions/setup-go@v6",
 				With: map[string]any{
@@ -430,7 +430,7 @@ func TestWorkflowStepYAMLStructure(t *testing.T) {
 			}
 
 			// Unmarshal back
-			var unmarshaledStep workflow.WorkflowStep
+			var unmarshaledStep workflow.WorkflowFileStep
 			if err := yaml.Unmarshal(data, &unmarshaledStep); err != nil {
 				t.Fatalf("Failed to unmarshal step: %v", err)
 			}

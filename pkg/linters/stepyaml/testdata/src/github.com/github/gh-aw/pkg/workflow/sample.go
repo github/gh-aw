@@ -1,11 +1,10 @@
-package workflow
+package workflow // want "remove 1 stale.*job removed.go"
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 type GitHubActionStep []string
@@ -71,7 +70,7 @@ func generate(lines []string, fields map[string]any) {
 	_ = raw{Fields: fields}                                      // want "instead of YAML: RawStep"
 	alias := actions.AuthoredStep                                // want "instead of YAML: AuthoredStep"
 	_ = alias(fields)
-	jobsteps.LegacyText(lines, nil) // want "instead of YAML: LegacyText"
+	_ = fmt.Errorf("invalid step:\n  - run: echo example")
 	emit("on:\n  push:\n    branches: [main]")
 	emit("          echo 'run: example'")
 	emit("permissions: {}\n")

@@ -473,7 +473,7 @@ func TestEngineInstallationStepsHonorNodeRuntimeOverrides(t *testing.T) {
 
 			var setupNodeStep GitHubActionStep
 			for _, step := range steps {
-				if jobsteps.ExtractStepName(strings.Join(step, "\n")) == "Setup Node.js" {
+				if name, _, _ := jobsteps.InstallationFields(step); name == "Setup Node.js" {
 					setupNodeStep = step
 					break
 				}

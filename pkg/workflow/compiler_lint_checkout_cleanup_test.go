@@ -8,11 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
@@ -41,8 +42,8 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 		{name: "no provenance", noProvenance: true, warnings: 1},
 		{name: "identical authored copy before generated", duplicate: true, exemptions: 1, warnings: 2},
 		{name: "custom job", job: "custom", warnings: 1},
-		{name: "intervening step", old: "      - name: Clean git credentials", replacement: "      - run: echo intervening\n      - name: Clean git credentials", warnings: 1},
-		{name: "no cleanup step", old: renderedSharedStep(checkoutCleanupStep()), warnings: 1},
+		{name: "intervening step", warnings: 1},
+		{name: "no cleanup step", warnings: 1},
 		{name: "missing verifier", old: "          bash \"${RUNNER_TEMP}/gh-aw/actions/verify_git_credentials.sh\"\n", warnings: 1},
 		{name: "missing cleanup", old: "          bash \"${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_checkout.sh\"\n", warnings: 1},
 		{name: "different cleanup command", old: "clean_git_credentials_checkout.sh", replacement: "authored_cleanup.sh", warnings: 1},
@@ -55,29 +56,33 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler(WithLint(true))
 			manager := NewCheckoutManager([]*CheckoutConfig{{Path: tc.path, CleanGitCredentials: true}})
-			steps := manager.GenerateDefaultCheckoutStep(false, "", compiler.getActionPin)
-			steps = append(steps, manager.GenerateAdditionalCheckoutSteps(compiler.getActionPin)...)
-			if tc.old != "" {
-				for i, step := range steps {
-					steps[i] = strings.Replace(step, tc.old, tc.replacement, 1)
-				}
-			}
-			block := strings.Join(steps, "")
+			steps := manager.defaultCheckoutSteps(false, "", compiler.getActionPin)
+			steps = append(steps, manager.additionalCheckoutSteps(compiler.getActionPin)...)
+			block := strings.Join(steps.standalone(), "")
 			job := tc.job
 			if job == "" {
 				job = "agent"
 			}
-			assembled := &Job{Name: job, RunsOn: "ubuntu-latest", steps: jobsteps.LegacyText([]string{tc.before}, nil)}
+			assembled := &Job{Name: job, RunsOn: "ubuntu-latest", steps: testStepList([]string{tc.before})}
 			if tc.duplicate {
-				assembled.steps.Append(jobsteps.LegacyText([]string{block}, nil))
+				assembled.steps.Append(testStepList([]string{block}))
 			}
-			if tc.noProvenance {
-				assembled.steps.Append(jobsteps.LegacyText([]string{block}, nil))
-			} else {
-				assembled.steps.Append(jobsteps.LegacyText(steps, &jobsteps.Legacy{CheckoutFragments: true}))
+			for i, step := range steps {
+				if i == len(steps)-1 {
+					switch tc.name {
+					case "intervening step":
+						assembled.steps.Append(testStepList([]string{"      - run: echo intervening\n"}))
+					case "no cleanup step":
+						continue
+					}
+				}
+				assembled.steps.Append(jobsteps.Generated(step, &jobsteps.GeneratedOptions{Checkout: !tc.noProvenance}))
 			}
-			assembled.steps.Append(jobsteps.LegacyText([]string{tc.after}, nil))
+			assembled.steps.Append(testStepList([]string{tc.after}))
 			source, positions := renderCheckoutLintTestJob(t, assembled)
+			if tc.old != "" {
+				source = strings.Replace(source, tc.old, tc.replacement, 1)
+			}
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
 			exempt, err := artipackedCheckoutLintPaths(graph, positions)

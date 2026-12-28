@@ -15,7 +15,15 @@ type WorkflowFile struct {
 type WorkflowFileJob struct {
 	RunsOn      any                      `yaml:"runs-on,omitempty"`
 	Permissions *WorkflowFilePermissions `yaml:"permissions,omitempty"`
-	Steps       []WorkflowStep           `yaml:"steps,omitempty"`
+	Steps       []WorkflowFileStep       `yaml:"steps,omitempty"`
+}
+
+type WorkflowFileStep struct {
+	Name string            `yaml:"name,omitempty"`
+	Uses string            `yaml:"uses,omitempty"`
+	Run  string            `yaml:"run,omitempty"`
+	With map[string]any    `yaml:"with,omitempty"`
+	Env  map[string]string `yaml:"env,omitempty"`
 }
 
 // WorkflowFilePermissions represents a GitHub Actions permissions block, which may be

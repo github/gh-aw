@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
@@ -209,8 +208,13 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 		job.Env[key] = rendered
 	}
 	render := renderGeneratedStep
-	if job.Name == string(constants.DetectionJobName) {
-		render = renderDetectionStep
+	if job.Name == "agent" {
+		render = func(step actions.Step, fields map[string]any) (string, error) {
+			if _, authored := step.(actions.RawStep); authored {
+				return actions.RenderQuotedStep(step, fields)
+			}
+			return renderGeneratedStep(step, fields)
+		}
 	}
 	return job.steps.Lower(job.Name, typed.Steps, resolved, render)
 }

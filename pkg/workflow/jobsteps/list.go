@@ -7,9 +7,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
-
-	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 )
@@ -21,7 +18,6 @@ type List struct {
 }
 
 type step struct {
-	legacy         *legacyStep
 	fields         map[string]any
 	typed          actions.Step
 	render         Renderer
@@ -39,17 +35,18 @@ type sourceLayout uint8
 const (
 	noSource sourceLayout = iota
 	originalSource
+	externalSource
 	aliasedSource
 )
 
 type Slot struct {
-	Name           string
-	Before         int
-	Offset         int // Within a legacy fragment, at a complete step boundary.
-	Steps          []actions.Step
-	StartsFragment bool // This slot replaces the original first step of a legacy fragment.
-	internal       bool
-	err            error
+	Name   string
+	Before int
+
+	Steps []actions.Step
+
+	internal bool
+	err      error
 }
 
 func (job *List) Len() int   { return len(job.steps) }
@@ -123,28 +120,19 @@ func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 	}
 	line := 1
 	for i, s := range job.steps {
-		var text string
-		if s.legacy != nil {
-			text = s.legacy.yaml()
-		} else {
-			if s.render == nil {
-				return fmt.Errorf("step %d has not been lowered for rendering", i)
-			}
-			var err error
-			text, err = s.render(s.typed, s.fields)
-			if err != nil {
-				return err
-			}
-			if s.blankLineAfter {
-				text += "\n"
-			}
+		if s.render == nil {
+			return fmt.Errorf("step %d has not been lowered for rendering", i)
+		}
+		text, err := s.render(s.typed, s.fields)
+		if err != nil {
+			return err
+		}
+		if s.blankLineAfter {
+			text += "\n"
 		}
 		if origins != nil {
 			if s.checkout {
 				origins[i] = line
-				if s.legacy != nil {
-					origins[i] += s.legacy.leadingLines
-				}
 			}
 			line += LineBreaks(text)
 		}
@@ -186,6 +174,9 @@ func (job *List) Fill(name, slotName string, steps List) error {
 	if at < 0 {
 		return fmt.Errorf("job %q is missing step slot %q", name, slotName)
 	}
+	if at > job.Len() {
+		return fmt.Errorf("job %q has invalid step slot %q", name, slotName)
+	}
 	if err := job.Insert(name, at, steps); err != nil {
 		return err
 	}
@@ -220,79 +211,15 @@ func (job *List) insert(name string, at int, steps List, firstCoincident int) er
 	return nil
 }
 
-// Fields exposes lowered values for a read-only runner pass. Only producers
-// still behind LegacyText need decoding during the migration.
+// Fields exposes lowered values for a read-only runner pass.
 func (job *List) Fields() ([]map[string]any, error) {
-	return job.fields(nil)
-}
-
-func (job *List) fields(layout map[int]actions.StepOptions) ([]map[string]any, error) {
+	if job.err != nil {
+		return nil, job.err
+	}
 	fields := make([]map[string]any, len(job.steps))
-	var source strings.Builder
-	var indexes []int
 	for i, s := range job.steps {
-		if s.legacy == nil {
-			fields[i] = s.fields
-			continue
-		}
-		// Aliases can reference anchors in an earlier contribution.
-		indexes = append(indexes, i)
-		text := s.legacy.yaml()
-		source.WriteString(text)
-		if !strings.HasSuffix(text, "\n") {
-			source.WriteByte('\n')
-		}
+		fields[i] = s.fields
 	}
-	if len(indexes) == 0 {
-		return fields, nil
-	}
-	var steps []yaml.Node
-	if err := yaml.Unmarshal([]byte(source.String()), &steps); err != nil {
-		return nil, err
-	}
-	if len(steps) != len(indexes) {
-		return nil, fmt.Errorf("expected %d legacy steps, got %d", len(indexes), len(steps))
-	}
-	for i, index := range indexes {
-		node := &steps[i]
-		if err := node.Decode(&fields[index]); err != nil {
-			return nil, err
-		}
-		opts := actions.StepOptions{Comment: node.HeadComment}
-		for k := 0; k+1 < len(node.Content); k += 2 {
-			key, value := node.Content[k], node.Content[k+1]
-			if key.Value == "uses" && value.LineComment != "" {
-				note := strings.TrimLeft(strings.TrimPrefix(value.LineComment, "#"), " \t")
-				fields[index]["uses"] = value.Value + " # " + note
-			}
-			if layout == nil {
-				continue
-			}
-			if key.HeadComment != "" {
-				if opts.Before == nil {
-					opts.Before = make(map[string]string)
-				}
-				opts.Before[key.Value] = key.HeadComment
-			}
-			if _, mapping := fields[index]["env"].(map[string]any); key.Value == "env" && mapping {
-				// Environment scalars are strings, even when YAML infers a
-				// number. Decode from the source node before losing its spelling.
-				var values map[string]string
-				if err := value.Decode(&values); err != nil {
-					return nil, fmt.Errorf("reading step environment: %w", err)
-				}
-				env := make(map[string]any, len(values))
-				for name, item := range values {
-					env[name] = item
-				}
-				fields[index]["env"] = env
-			}
-		}
-		if layout != nil && (opts.Comment != "" || len(opts.Before) > 0) {
-			layout[index] = opts
-		}
-	}
-
 	return fields, nil
 }
 
@@ -305,35 +232,24 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 	if job.err != nil {
 		return List{}, job.err
 	}
-	layout := make(map[int]actions.StepOptions)
-	fields, err := job.fields(layout)
-	if err != nil {
-		return List{}, err
-	}
 	out := *job
 	out.steps = slices.Clone(job.steps)
-	for i, original := range fields {
+	for i, input := range job.steps {
+		original := input.fields
 		updated := maps.Clone(original)
 		if err := change(i, updated); err != nil {
 			return List{}, err
 		}
-		legacy := job.steps[i].legacy
-		if (legacy == nil || legacy.node == nil) && reflect.DeepEqual(original, updated) {
+		if input.sourceLayout != aliasedSource && reflect.DeepEqual(original, updated) {
+			continue
+		}
+		if input.sourceLayout == externalSource {
+			out.steps[i].fields = updated
 			continue
 		}
 		changed := job.WithFields(i, original, updated, render)
 		s := changed.steps[0]
 		s.blankLineAfter = job.steps[i].blankLineAfter
-		if legacy != nil {
-			s.blankLineAfter = strings.HasSuffix(legacy.yaml(), "\n\n")
-			if opts, ok := layout[i]; ok {
-				if run, ok := updated["run"].(string); ok {
-					s.typed = actions.RunStep{StepOptions: opts, Run: run}
-				} else if uses, ok := updated["uses"].(string); ok {
-					s.typed = actions.ActionStep{StepOptions: opts, Uses: uses}
-				}
-			}
-		}
 		if s.render == nil {
 			s.render = render
 		}
@@ -345,10 +261,10 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 // WithFields preserves the step's renderer, spacing and checkout provenance.
 func (job *List) WithFields(i int, original, fields map[string]any, render Renderer) List {
 	s := job.steps[i]
-	if s.legacy != nil || s.sourceLayout != noSource {
+	if s.sourceLayout != noSource {
 		// Preserve comments and scalar layout unless an alias may depend on
 		// an anchor removed by another step's rewrite.
-		if s.sourceLayout != aliasedSource && (s.legacy == nil || s.legacy.node == nil) && reflect.DeepEqual(original, fields) {
+		if s.sourceLayout != aliasedSource && reflect.DeepEqual(original, fields) {
 			return List{steps: []step{s}}
 		}
 		env, present := fields["env"]
@@ -361,7 +277,7 @@ func (job *List) WithFields(i int, original, fields map[string]any, render Rende
 			adapted.steps[0].render = render
 			return adapted
 		}
-		s.legacy = nil
+
 		s.blankLineAfter = false
 		s.sourceLayout = noSource
 		s.render = render

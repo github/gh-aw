@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,7 +21,7 @@ func TestJobManagerCacheMode(t *testing.T) {
 					job.Uses = "./.github/workflows/worker.yml"
 				} else {
 					job.RunsOn = "ubuntu-latest"
-					job.steps.Append(jobsteps.LegacyText([]string{"      - run: echo data\n"}, nil))
+					job.steps.Append(testStepList([]string{"      - run: echo data\n"}))
 				}
 				require.NoError(t, jm.AddJob(job))
 				require.NoError(t, jm.resolveActions())

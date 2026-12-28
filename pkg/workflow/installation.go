@@ -59,27 +59,17 @@ func acceptInstallation(actions []GitHubActionStep) installation {
 	var steps installation
 	for _, action := range actions {
 		step := installStep{lines: action}
-		text := strings.Join(action, "\n")
+		name, condition, command := jobsteps.InstallationFields(action)
 		switch {
-		case strings.Contains(text, "install_awf_binary.sh"):
+		case strings.Contains(command, "install_awf_binary.sh"):
 			step.kind = installAWF
-		case jobsteps.ExtractStepName(text) == "Setup Node.js":
+		case name == "Setup Node.js":
 			step.kind = installNode
-			for _, line := range action {
-				if value, ok := strings.CutPrefix(line, stepIndent(action)+"if:"); ok {
-					step.condition = strings.TrimSpace(value)
-					break
-				}
-			}
+			step.condition = condition
 		}
 		steps = append(steps, step)
 	}
 	return steps
-}
-
-func stepIndent(action GitHubActionStep) string {
-	first := action[0]
-	return first[:len(first)-len(strings.TrimLeft(first, " "))] + "  "
 }
 
 func (e *BehaviorDefinedEngine) detectorPrerequisites(run *EngineRun, pins actionPinServices, gate string) installation {
@@ -104,14 +94,7 @@ func (step installStep) withCondition(gate string) installStep {
 		step.condition = combineInstallCondition(gate, value.If)
 		value.If = actions.Context(step.condition)
 		step.typed = value
-	case nil:
-		return acceptConditionalAction(step.lines, gate)
+
 	}
 	return step
-}
-
-// Expression-bearing commands still have a text header without a condition.
-func acceptConditionalAction(action GitHubActionStep, gate string) installStep {
-	lines := slices.Insert(slices.Clone(action), 1, stepIndent(action)+"if: "+gate)
-	return installStep{lines: lines, condition: gate}
 }

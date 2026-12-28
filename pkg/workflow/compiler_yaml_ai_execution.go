@@ -66,11 +66,12 @@ func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins acti
 	}
 
 	var steps []GitHubActionStep
+	var launch *mainLaunch
 	if agent.durablePlan != nil {
 		agent.durablePlan.setup.emit(result)
 		steps = agent.durablePlan.ExecutionSteps
 		if _, prepared := engine.(actionPinDurableEngine); !prepared {
-			steps = newMainLaunch(data).legacySteps(steps)
+			launch = newMainLaunch(data)
 		}
 	} else {
 		pins.installedVersion = agent.installedVersion
@@ -82,10 +83,15 @@ func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins acti
 		if p, ok := engine.(actionPinExecEngine); ok {
 			p.prepareExecution(run, logFile, pins).prepared(main).emit(result)
 		} else {
-			steps = main.legacySteps(engine.GetExecutionSteps(run, logFile))
+			steps = engine.GetExecutionSteps(run, logFile)
+			launch = main
 		}
 	}
-	result.steps.Append(result.external.Steps(steps))
+	if launch != nil {
+		result.steps.Append(result.external.Execution(steps, launch.decorateExternal))
+	} else {
+		result.steps.Append(result.external.Steps(steps))
+	}
 	if agent.durablePlan != nil {
 		result.add(agent.durablePlan.capture...)
 	}

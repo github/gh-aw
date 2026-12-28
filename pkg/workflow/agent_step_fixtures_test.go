@@ -36,3 +36,21 @@ func testSection(t testing.TB, name string, steps stepList) string {
 	require.NoError(t, err)
 	return text
 }
+
+func renderStepSection(name string, steps stepList) (string, error) {
+	if len(steps) == 0 {
+		return "", nil
+	}
+	var out strings.Builder
+	out.WriteString(name + ":\n")
+	for _, step := range steps {
+		text, err := ConvertStepToYAML(step)
+		if err != nil {
+			return "", err
+		}
+		for line := range strings.SplitAfterSeq(text, "\n") {
+			out.WriteString(strings.TrimPrefix(line, "      "))
+		}
+	}
+	return out.String(), nil
+}

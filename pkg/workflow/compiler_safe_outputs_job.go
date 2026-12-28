@@ -222,7 +222,7 @@ func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) (job
 		if err := validateSequentialStep(stepMap); err != nil {
 			return jobsteps.List{}, fmt.Errorf("safe-outputs.steps[%d]: %w", i, err)
 		}
-		typedStep, err := MapToStep(stepMap)
+		typedStep, err := normalizeSourceStep(stepMap, false)
 		if err != nil {
 			return jobsteps.List{}, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)
 		}
@@ -230,7 +230,7 @@ func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) (job
 		if err != nil {
 			return jobsteps.List{}, fmt.Errorf("failed to pin action for safe-outputs step at index %d: %w", i, err)
 		}
-		steps.Append(authoredStep(pinnedStep.ToMap()))
+		steps.Append(authoredStep(pinnedStep))
 	}
 
 	return steps, nil

@@ -98,7 +98,7 @@ func wrapExpressionsInTemplateConditionals(markdown string) string {
 //   - Sets GH_AW_PROMPT environment variable to the prompt file path
 //   - Sets GH_AW_EXPR_* environment variables with the actual GitHub expressions (${{ ... }})
 //   - Runs interpolate_prompt.cjs script to replace placeholders and render template conditionals
-func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding, expressionMappings []*ExpressionMapping, data *WorkflowData, hasRuntimeImports bool) *WorkflowStep {
+func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding, expressionMappings []*ExpressionMapping, data *WorkflowData, hasRuntimeImports bool) *promptStep {
 	// Check if we need interpolation
 	hasExpressions := len(expressionMappings) > 0
 
@@ -120,7 +120,7 @@ func (c *compilation) generateInterpolationAndTemplateStep(engines engineBinding
 	templateLog.Printf("Generating interpolation and template step: expressions=%d, hasPattern=%v, hasGitHubContext=%v, hasInlineSubAgents=%v, hasRuntimeImports=%v",
 		len(expressionMappings), hasTemplatePattern, hasGitHubContext, hasInlineSubAgents, hasRuntimeImports)
 
-	step := &WorkflowStep{Name: "Interpolate variables and render templates", Uses: c.getCachedActionPin("actions/github-script")}
+	step := &promptStep{Name: "Interpolate variables and render templates", Uses: c.getCachedActionPin("actions/github-script")}
 	env := map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}
 	if systemPromptMode(data.WorkflowPolicy.Features) != "" {
 		env["GH_AW_SYSTEM_PROMPT_MODE"] = "${{ steps.create-system-prompt.outputs.mode }}"

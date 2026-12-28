@@ -10,9 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,9 +17,11 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	experimentsslice "github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
 func testExperiment(name string, variants ...string) experimentsslice.Config {
@@ -85,10 +84,11 @@ func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
 func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step {
 	ctx := &activationJobBuildContext{}
 	c.addActivationExperimentSteps(data, ctx)
-	if len(ctx.stepSlots) == 0 {
-		return nil
+	var job actions.Job
+	if err := ctx.steps.Index(&job); err != nil {
+		panic(err)
 	}
-	return ctx.stepSlots[0].Steps
+	return job.Steps
 }
 
 func TestGenerateExperimentSteps_Empty(t *testing.T) {

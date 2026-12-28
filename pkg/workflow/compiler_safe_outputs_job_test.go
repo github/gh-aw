@@ -11,8 +11,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
@@ -21,9 +26,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workqueue"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
@@ -2797,12 +2799,10 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			if test.dryRun {
 				data.Tools.WorkQueue = data.Tools.WorkQueue.DryRun()
 			}
-			before := []string{
-				"      - name: Process Safe Outputs\n",
-				"        env:\n",
-				"          PRIVATE_TOKEN: ${{ secrets.PRIVATE_TOKEN }}\n",
-			}
-			job := &Job{steps: jobsteps.LegacyText(before, nil)}
+			before := actions.RunStep{Run: "echo process"}
+			before.Name = "Process Safe Outputs"
+			before.SetEnv("PRIVATE_TOKEN", actions.Context("secrets.PRIVATE_TOKEN"))
+			job := &Job{steps: jobsteps.Generated(before, nil)}
 			compiler.appendFinalSafeOutputSteps(data, job, "")
 			steps := job.stepFragments()
 			content := strings.Join(steps, "")

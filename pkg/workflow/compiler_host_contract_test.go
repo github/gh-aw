@@ -26,7 +26,6 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
@@ -365,7 +364,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 
 	// Fail after generating the agent, retaining the first graph and its steps.
 	first := NewJobManager()
-	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: jobsteps.LegacyText([]string{"      - run: echo existing\n"}, nil)}
+	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: testStepList([]string{"      - run: echo existing\n"})}
 	require.NoError(t, first.AddJob(existing))
 	_, _, err = build.buildInitialJobs(in, data, first)
 	require.ErrorContains(t, err, "job 'agent' already exists")

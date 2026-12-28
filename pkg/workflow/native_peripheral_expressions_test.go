@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
@@ -12,8 +15,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestNativePeripheralCredentialPolicies(t *testing.T) {
@@ -72,10 +73,17 @@ func TestNativePeripheralStepTokenConsumption(t *testing.T) {
 	ids := collectSafeOutputStepTokenIDs(config)
 	assert.Contains(t, ids, "mint-token")
 	assert.NotContains(t, ids, "fake")
-	value := "    token: ${{ format('}}', steps['mint-token']['outputs']['token']) }}\n"
-	assert.Equal(t, 0, jobsteps.ConsumptionIndex(value, "mint-token"))
-	assert.Equal(t, -1, jobsteps.ConsumptionIndex("    token: ${{ 'steps.mint-token.outputs.token' }}\n", "mint-token"))
-	assert.Equal(t, 0, jobsteps.ConsumptionIndex("    token: ${{ format(\n'}}', steps['mint-token'].outputs.token) }}\n", "mint-token"))
+	for _, tc := range []struct {
+		value string
+		used  bool
+	}{
+		{"${{ format('}}', steps['mint-token']['outputs']['token']) }}", true},
+		{"${{ 'steps.mint-token.outputs.token' }}", false},
+		{"${{ format(\n'}}', steps['mint-token'].outputs.token) }}", true},
+	} {
+		list := jobsteps.Authored(map[string]any{"with": map[string]any{"token": tc.value}})
+		assert.Equal(t, tc.used, len(slices.Collect(list.TokenUses([]string{"mint-token"}))) != 0)
+	}
 }
 
 func TestNativePeripheralExpressionRewrites(t *testing.T) {
