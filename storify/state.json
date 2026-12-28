@@ -1,22 +1,22 @@
 {
   "last_run_window": {
-    "start": "2026-12-26T07:52:42Z",
-    "end": "2026-12-27T07:52:42Z",
-    "coverage": "Partial cached subset: requested window 2026-12-26T07:52:42Z–2026-12-27T07:52:42Z; 469 summary rows span 2026-12-26T09:36:09Z through the cutoff, leaving the first 1h43m27s unobserved. The logs cache reached its 1 GB cap. The cache-only task rule prohibited another fleet fetch; saved continuation: count=3000, start_date=2026-12-26T07:55:44Z, end_date=2026-12-26T10:54:28Z, before_run_id=51929101603, max_storage=1024, prune_older_runs=true. Summary reports 466 executed runs (261 success, 205 non-success, including 2 intentional failures), 13 of 33 eligible failure clusters covered, 20 remaining, zero canonical episodes/edges, AIC null/partial, and unavailable continuation-request evidence in all 469 records. Run 52077658464 was in progress at the cutoff and is excluded from execution outcome claims."
+    "start": "2026-12-27T07:52:50Z",
+    "end": "2026-12-28T07:52:50Z",
+    "coverage": "Partial cached subset: requested window 2026-12-27T07:52:50Z–2026-12-28T07:52:50Z; 508 in-window rows begin at 2026-12-27T08:02:37Z, leaving the first 9m47s unobserved. The latest in-window run start is 2026-12-28T07:50:50Z; the current Storify run at the cutoff is excluded. The logs directory uses 1,088,344 KiB (~1.04 GiB) against the stated 1 GiB budget. summary.json has no collection continuation or stale_warning field; continuation-request evidence is unavailable for all 509 summary rows, so zero recorded requests is not evidence of none. Cache-only instructions prohibited another fleet fetch. Of 508 in-window rows, 505 completed (258 success, 247 failure) and 3 were in progress. Failure investigation has 245 failed runs with execution evidence and 2 non-execution records; 14 of 129 eligible clusters were covered and 115 remain. Canonical episodes and edges are zero. PR Sous Chef has 123 failures in 129 rows (5 success, 1 in progress). Aggregate AIC is null/partial. A repo-wide reviewed-by search was denied, so review activity outside the inspected issue histories remains unknown."
   },
   "key_themes": [
-    "The Work queue dispatch boundaries loop is mixed: two identical Scooby producer failure clusters cover 20 unique runs, while a separate synthetic smoke worker closed #93638 and #93642 on their first attempts and left #93657 open; no direct producer/item lineage is established.",
-    "The Copilot CLI execution boundary affected 9 unique runs across 6 workflows; a distinct Pi CLI boundary affected 6 runs across 6 workflows. The earlier #93037 issue expired, and no shared cause is established. Issue #93645 is a separate, unverified organization-billing report.",
-    "Human issue #93509 led to PR #93512, whose review comments prompted a follow-up before merge; a cited live review run #52012113971 succeeded with the scoped SDK output recovery. The change excludes CLI-only mode, and implementation tests were not run due package-install HTTP 403.",
-    "Step Name Alignment again failed GitHub App token generation in safe_outputs and conclusion. Issue #93590 is open; prior #92969 expired and merged #92357 only restores fallback reporting after mint failure.",
-    "Coverage is partial: the first 1h43m27s of the requested window is absent, 20 of 33 eligible failure clusters were outside selected audit coverage, canonical episodes/edges are empty, and total AIC is null/partial."
+    "Work queue dispatch boundaries remain mixed/stalled: Scooby producer failure clusters failure-3e9804c97340d76d and failure-f00d184f2995a9f1 share 23 unique runs; one of 24 producer runs succeeded, then paired failures continued. Queue-labeled issue #93601 expired automatically without a run-level claim link; separate smoke issue #93657 completed on its first attempt.",
+    "Driver-boundary aftermath remains unresolved: Execute GitHub Copilot CLI failed in 11 unique runs across 8 workflows; Execute Pi CLI failed in 4 runs across 4 workflows; router-fallback assertion failures recur in four smoke workflows. Issue #91470 is open without comments; no shared cause is established.",
+    "ESLint work queue pre-check and claim-finish signals overlap across 7 unique runs; selected run 52084040325 failed before Execute Codex CLI. P1 issue #88854 remains open with no comments; no specific work-item lineage is proven.",
+    "Publication-boundary repair loop recurred: issue #93590 auto-expired on 2026-12-27 and a 2026-12-28 Step Name Alignment run again failed Generate GitHub App token in safe_outputs and conclusion. Cause remains unknown.",
+    "Coverage is partial: first 9m47 of the requested window are absent; 115 eligible failure clusters lack initial audit coverage; canonical episodes/edges are empty; continuation-request evidence is unavailable across the summary; broad PR review lookup was policy denied."
   ],
   "carry_forward_questions": [
-    "Does Scooby Producer process the queue-approved issue #93601, and do the paired Prepare/Process failures stop? Can a run-level claim link an issue to a producer outcome?",
-    "Does the separate smoke queue finish #93657 and continue closing follow-up tasks on the first attempt?",
-    "Do Copilot CLI or Pi CLI driver boundaries recur, and can future evidence establish a cause beyond isolated reports such as #93645?",
-    "Does the merged SDK recovery in PR #93512 remain effective in later main-branch runs, with implementation tests executed?",
-    "Does Step Name Alignment mint its GitHub App token after issue #93590, given that #92357 changed reporting fallback only?",
-    "Can an authorized later snapshot cover 2026-12-26T07:52:42Z–09:36:08Z without exceeding the cache limit?"
+    "Do the Scooby producer prep/control failures stop, and can future producer records link a work queue claim to a specific issue? Does the one successful producer run represent any durable recovery?",
+    "Do the router-fallback assertion, Copilot CLI, and Pi CLI boundaries recur? Does issue #91470 receive triage, and can future evidence separate these typed clusters without inventing a shared cause?",
+    "Does the ESLint pre-check failure stop, does the worker reach Codex CLI, and does P1 issue #88854 receive a concrete update?",
+    "Does Step Name Alignment mint its GitHub App token after issue #93590 expired and the failure recurred?",
+    "Can a later authorized snapshot cover the missing 2026-12-27T07:52:50Z–08:02:36Z interval within cache limits, and provide continuation-request telemetry?",
+    "Can a permitted GitHub review query establish human review activity beyond the specific issue histories inspected this run?"
   ]
 }
