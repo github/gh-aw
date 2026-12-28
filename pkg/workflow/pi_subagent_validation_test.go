@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -120,6 +121,41 @@ func TestPiCompiledDisabledBash(t *testing.T) {
 	data.Engine.Driver = "custom.cjs"
 	data.Tools.Edit = nil
 	require.ErrorContains(t, validatePiEngineConfig(workflowEngineSettings(data)), "tool restrictions require")
+}
+
+func TestPiChildSessionsFrontmatter(t *testing.T) {
+	for _, tc := range []struct {
+		name, engine, wantError string
+		enabled                 bool
+	}{
+		{name: "opt-in", engine: "id: pi\n  child-sessions: true", enabled: true},
+		{name: "inline runtime", engine: "runtime:\n    id: pi\n  child-sessions: true", enabled: true},
+		{name: "default off", engine: "id: pi"},
+		{name: "explicit false", engine: "id: pi\n  child-sessions: false"},
+		{name: "unsupported engine", engine: "id: copilot\n  child-sessions: true", wantError: "engine.child-sessions is not supported"},
+		{name: "custom Pi driver", engine: "id: pi\n  child-sessions: true\n  driver: custom.cjs", wantError: "custom driver"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := filepath.Join(t.TempDir(), "workflow.md")
+			content := "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: read\nengine:\n  " + tc.engine + "\n---\n# Work\nReturn a short answer.\n"
+			require.NoError(t, os.WriteFile(source, []byte(content), 0600))
+			compiler := NewCompiler()
+			data, err := compiler.ParseWorkflowFile(source)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			generated, err := compiler.CompileToYAML(data, source)
+			require.NoError(t, err)
+			if tc.enabled {
+				require.Equal(t, "1", agentStepEnvValue(t, generated, "GH_AW_CHILD_SESSIONS"))
+				require.Equal(t, 1, strings.Count(generated, "GH_AW_CHILD_SESSIONS:"))
+			} else {
+				require.NotContains(t, generated, "GH_AW_CHILD_SESSIONS:")
+			}
+		})
+	}
 }
 
 func TestPiInlineActivationTargets(t *testing.T) {

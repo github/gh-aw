@@ -55,6 +55,7 @@ describe("Pi managed delegation", () => {
   });
 
   it("advertises agent names without including their descriptions", () => {
+    vi.stubEnv("GH_AW_CHILD_SESSIONS", "1");
     fs.writeFileSync(path.join(dir, "subagents.json"), JSON.stringify([agent, { ...agent, name: "writer", description: "Write facts" }]));
     const registerTool = vi.fn();
     extension({ registerTool });
@@ -67,9 +68,37 @@ describe("Pi managed delegation", () => {
     const registerTool = vi.fn();
     extension({ registerTool });
     fs.writeFileSync(path.join(dir, "subagents.json"), JSON.stringify([agent]));
+    vi.stubEnv("GH_AW_CHILD_SESSIONS", "1");
     vi.stubEnv("GH_AW_PI_SUBAGENT_CHILD", "1");
     extension({ registerTool });
     expect(registerTool).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("launches a default child session with the active model (empty manifest: %s)", async emptyManifest => {
+    vi.stubEnv("GH_AW_CHILD_SESSIONS", "1");
+    if (emptyManifest) fs.writeFileSync(path.join(dir, "subagents.json"), "[]");
+    fs.writeFileSync(
+      path.join(dir, "pi"),
+      `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[args.indexOf("--model") + 1] !== "aw-gateway/active-model" ||
+    !args.includes("--no-session") || !args.includes("edit,write") ||
+    process.env.GH_AW_PI_MODEL !== "aw-gateway/active-model" ||
+    process.env.GH_AW_PI_SUBAGENT_CHILD !== "1" ||
+    fs.readFileSync(0, "utf8") !== "Observe the browser.") process.exit(2);
+process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "Observed." }] } }) + "\\n");
+`,
+      { mode: 0o700 }
+    );
+    const registerTool = vi.fn();
+    extension({ registerTool });
+    const tool = registerTool.mock.calls[0][0];
+    expect(tool.parameters.properties.agent.enum).toEqual(["default"]);
+    const params = { agent: "default", task: "Observe the browser." };
+    await expect(tool.execute("id", params, undefined, undefined, { cwd: dir })).rejects.toThrow("active model");
+    const result = await tool.execute("id", params, undefined, undefined, { cwd: dir, model: { provider: "aw-gateway", id: "active-model" } });
+    expect(result.content[0].text).toBe("Observed.");
   });
 
   it.each([null, [], { agent: "unknown", task: "Read." }, { agent: "reader", task: "   " }, { agent: "reader", task: "Read.", command: "/tmp/attacker" }])("rejects malformed or undeclared invocation parameters: %j", async params => {

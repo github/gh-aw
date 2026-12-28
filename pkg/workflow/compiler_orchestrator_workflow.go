@@ -475,6 +475,9 @@ func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int
 }
 
 func (c *resolver) validateAuthoredEngine(ctx *workflowBuildContext, run *EngineRun, installScripts bool) error {
+	if config := run.EngineConfig(); config != nil && config.ChildSessions && !ctx.engineSetup.agenticEngine.GetCapabilities().ChildSessions {
+		return formatEngineSetupError(ctx, fmt.Errorf("engine.child-sessions is not supported by %q; remove the setting or choose an engine that supports it", ctx.engineSetup.agenticEngine.GetID()))
+	}
 	if err := validateModelRoutingWithCache(run, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return formatEngineSetupError(ctx, err)
 	}

@@ -117,7 +117,7 @@ async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executabl
         cwd: ctx.cwd,
         shell: false,
         stdio: ["pipe", "pipe", "pipe"],
-        env: { ...process.env, GH_AW_PI_MODEL: `${process.env.GH_AW_PI_NATIVE_PROVIDER || "github-copilot"}/${agent.modelId}`, GH_AW_PI_SUBAGENT_CHILD: "1", GH_AW_PI_SUBAGENT_NAME: agent.name },
+        env: { ...process.env, GH_AW_PI_MODEL: agent.model, GH_AW_PI_SUBAGENT_CHILD: "1", GH_AW_PI_SUBAGENT_NAME: agent.name },
       });
       if (!child.stdout || !child.stderr || !child.stdin) {
         child.kill("SIGTERM");
@@ -233,21 +233,30 @@ async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executabl
 function piSubagentExtension(pi) {
   if (process.env.GH_AW_PI_SUBAGENT_CHILD === "1") return;
   const manifest = path.join(process.env.PI_CODING_AGENT_DIR || "/tmp/gh-aw/pi-agent-dir", "subagents.json");
-  if (!fs.existsSync(manifest)) return;
-  let agents;
-  try {
-    agents = JSON.parse(fs.readFileSync(manifest, "utf8"));
-  } catch (error) {
-    throw new Error("Cannot read Pi sub-agent manifest", { cause: error });
+  let agents = [];
+  if (fs.existsSync(manifest)) {
+    try {
+      agents = JSON.parse(fs.readFileSync(manifest, "utf8"));
+    } catch (error) {
+      throw new Error("Cannot read Pi sub-agent manifest", { cause: error });
+    }
   }
   if (!Array.isArray(agents)) throw new Error("Invalid Pi sub-agent manifest");
-  if (agents.length === 0) return;
+  const useDefault = agents.length === 0 && process.env.GH_AW_CHILD_SESSIONS === "1";
+  if (agents.length === 0 && !useDefault) return;
   const executable = resolvePiExecutable();
   pi.registerTool({
     name: "subagent",
-    label: "Sub-agent",
-    description: `Delegate a task to a declared agent in an isolated Pi session. Available agents: ${agents.map(agent => agent.name).join("; ")}`,
-    parameters: { type: "object", properties: { agent: { type: "string", enum: agents.map(agent => agent.name) }, task: { type: "string", minLength: 1 } }, required: ["agent", "task"], additionalProperties: false },
+    label: "Child session",
+    description: useDefault
+      ? "Delegate a task to an isolated Pi child session using the current model. Include the role and instructions in the task."
+      : `Delegate a task to a declared agent in an isolated Pi session. Available agents: ${agents.map(agent => agent.name).join("; ")}`,
+    parameters: {
+      type: "object",
+      properties: { agent: { type: "string", enum: useDefault ? ["default"] : agents.map(agent => agent.name) }, task: { type: "string", minLength: 1 } },
+      required: ["agent", "task"],
+      additionalProperties: false,
+    },
     async execute(id, params, signal, _onUpdate, ctx) {
       if (
         !params ||
@@ -261,6 +270,11 @@ function piSubagentExtension(pi) {
         !params.task.trim()
       )
         throw new Error("Choose a declared Pi sub-agent and provide a non-empty task");
+      if (useDefault && params.agent === "default") {
+        const model = ctx?.model;
+        if (!model?.provider || !model?.id) throw new Error("Cannot start a Pi child session without the parent session's active model");
+        return runPiSubagent({ name: "default", prompt: "", modelId: model.id, model: `${model.provider}/${model.id}` }, params.task, ctx, signal, spawn, executable, id);
+      }
       const agent = agents.find(candidate => candidate.name === params.agent);
       if (!agent) throw new Error("Choose a declared Pi sub-agent and provide a non-empty task");
       return runPiSubagent(agent, params.task, ctx, signal, spawn, executable, id);

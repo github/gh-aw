@@ -52,6 +52,9 @@ type EngineCapabilities struct {
 	// specifying bare: true emits a warning and has no effect.
 	BareMode bool
 
+	// ChildSessions supports opt-in delegation without workflow-declared agents.
+	ChildSessions bool
+
 	// BashCommandAllowlist reports whether the engine enforces a bash command allowlist
 	// derived from tools.bash: [cmd1, cmd2, ...]. When true, the engine maps the
 	// allowlist to its own CLI syntax (e.g. --allowed-tools Bash(cmd), run_shell_command(cmd)).
@@ -96,6 +99,7 @@ type EngineCapabilitiesDefinition struct {
 	MaxContinuations     bool `yaml:"max-continuations,omitempty"`
 	NativeAgentFile      bool `yaml:"native-agent-file,omitempty"`
 	BareMode             bool `yaml:"bare-mode,omitempty"`
+	ChildSessions        bool `yaml:"child-sessions,omitempty"`
 	BashCommandAllowlist bool `yaml:"bash-command-allowlist,omitempty"`
 	BashDisable          bool `yaml:"bash-disable,omitempty"`
 }
@@ -113,6 +117,7 @@ func (d EngineCapabilitiesDefinition) ToRuntimeCapabilities() EngineCapabilities
 		MaxContinuations:     d.MaxContinuations,
 		NativeAgentFile:      d.NativeAgentFile,
 		BareMode:             d.BareMode,
+		ChildSessions:        d.ChildSessions,
 		BashCommandAllowlist: d.BashCommandAllowlist,
 		BashDisable:          d.BashDisable,
 	}

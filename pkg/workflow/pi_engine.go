@@ -51,6 +51,7 @@ func NewPiEngine() *PiEngine {
 				WebFetchFallback:     true,
 				NativeAgentFile:      false,
 				BareMode:             true,
+				ChildSessions:        true,
 				BashCommandAllowlist: true,
 				BashDisable:          true,
 			},
@@ -745,6 +746,7 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *EngineRun, profile universa
 	applyHarnessRetryPolicyEnv(env, workflowData)
 	e.applyPiConfigEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, piLog)
+	applyChildSessionsEnv(env, e, workflowData)
 	applyPiToolPolicyEnv(env, workflowData)
 	applyModelRoutingEnv(env, workflowData)
 	if systemPromptMode(workflowData.Features()) != "" {

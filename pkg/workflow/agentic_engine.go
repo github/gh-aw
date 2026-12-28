@@ -149,6 +149,13 @@ func dynamicWorkflowsEnabled(engine CapabilityProvider, config *EngineConfig) bo
 	return engine != nil && engine.GetCapabilities().DynamicWorkflows && config.DynamicWorkflowsEnabled()
 }
 
+func applyChildSessionsEnv(env map[string]string, engine CapabilityProvider, run *EngineRun) {
+	delete(env, "GH_AW_CHILD_SESSIONS")
+	if config := run.EngineConfig(); run.Phase() == "agent" && config != nil && config.ChildSessions && engine.GetCapabilities().ChildSessions {
+		env["GH_AW_CHILD_SESSIONS"] = "1"
+	}
+}
+
 // MCPProxyEngine provides the identity and MCP capability information needed to
 // configure CLI proxy tools.
 type MCPProxyEngine interface {

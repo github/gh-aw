@@ -64,6 +64,7 @@ func extractInlineEngineConfig(runtime any, engineObj map[string]any, topLevelMo
 	}
 	resolvedModel := extractInlineProviderConfig(config, engineObj["provider"])
 	applyInlineEngineFields(config, engineObj)
+	config.ChildSessions, _ = engineObj["child-sessions"].(bool)
 	resolvedModel = resolveEngineModel(engineObj, topLevelModel, resolvedModel)
 	engineLog.Printf("Extracted inline engine definition: runtimeID=%s, providerID=%s", config.ID, config.InlineProviderID)
 	return config.ID, config, resolvedModel
@@ -126,6 +127,7 @@ func extractReferencedEngineConfig(engineObj map[string]any, topLevelModel strin
 	}
 	resolvedModel := resolveEngineModel(engineObj, topLevelModel, "")
 	applyReferencedEngineFields(config, engineObj)
+	config.ChildSessions, _ = engineObj["child-sessions"].(bool)
 	engineLog.Printf("Extracted engine configuration: ID=%s", config.ID)
 	return config.ID, config, resolvedModel
 }

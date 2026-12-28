@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -449,6 +451,42 @@ func TestBehaviorDefinedEngineNoHarnessScript(t *testing.T) {
 	assert.Contains(t, protectedStepContent, "awf --config")
 	assert.Contains(t, protectedStepContent, "gh-aw-protected-capture")
 	assert.Contains(t, protectedStepContent, "exec noharness-cli run")
+}
+
+func TestBehaviorDefinedEngineChildSessions(t *testing.T) {
+	dir := t.TempDir()
+	definition := `---
+engine:
+  id: testharness
+  behaviors:
+    capabilities:
+      child-sessions: true
+    execution:
+      command-name: testharness-cli
+      step-name: Execute TestHarness CLI
+---
+# Engine`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "engine.md"), []byte(definition), 0600))
+	workflow := `---
+on: workflow_dispatch
+strict: false
+permissions:
+  contents: read
+engine:
+  id: testharness
+  child-sessions: true
+imports:
+  - engine.md
+---
+# Run`
+	source := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(source, []byte(workflow), 0600))
+	compiler := NewCompiler()
+	data, err := compiler.ParseWorkflowFile(source)
+	require.NoError(t, err)
+	generated, err := compiler.CompileToYAML(data, source)
+	require.NoError(t, err)
+	require.Equal(t, "1", agentStepEnvValue(t, generated, "GH_AW_CHILD_SESSIONS"))
 }
 
 func TestBehaviorDefinedEngineProtectedSessionCaptureValidation(t *testing.T) {

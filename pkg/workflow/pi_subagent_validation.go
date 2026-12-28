@@ -48,9 +48,9 @@ func validatePiSubagents(run *EngineRun) error {
 		}
 	}
 	driver := run.EngineConfig().Driver
-	if len(agents) > 0 && driver != "" &&
+	if (len(agents) > 0 || run.EngineConfig().ChildSessions) && driver != "" &&
 		driver != "pi_agent_core_driver.cjs" && driver != "pi_rpc_driver.cjs" {
-		return fmt.Errorf("pi inline sub-agents require the built-in CLI, SDK, or RPC driver; custom driver %q does not load managed delegation", driver)
+		return fmt.Errorf("pi child sessions require the built-in CLI, SDK, or RPC driver; custom driver %q does not load managed delegation", driver)
 	}
 	return nil
 }
