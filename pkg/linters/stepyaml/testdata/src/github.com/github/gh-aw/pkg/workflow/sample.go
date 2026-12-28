@@ -1,4 +1,4 @@
-package workflow // want "remove 1 stale.*job removed.go"
+package workflow
 
 import (
 	"fmt"
@@ -52,11 +52,6 @@ func fragments(indent string, fields map[string]any) {
 	ptr := new(actions.RawStep)
 	ptr.Fields = fields // want "instead of YAML: RawStep"
 	_ = actions.RunStep{Run: "cat <<EOF\n- name: example\nEOF"}
-}
-
-func duplicate() {
-	emit("- name: Upload logs")
-	emit("- name: Upload logs") // want "instead of YAML: step"
 }
 
 func generate(lines []string, fields map[string]any) {

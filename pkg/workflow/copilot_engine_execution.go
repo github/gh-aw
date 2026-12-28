@@ -853,7 +853,7 @@ func buildEngineCommandScriptSetup(config *EngineConfig) string {
 		heredocDelimiter += "_X"
 	}
 
-	//nolint:generatedyamlheredoc // Legacy trusted engine-command rendering remains to be migrated to the JavaScript renderer.
+	//nolint:generatedyamlheredoc // Write the trusted command verbatim for later execution.
 	return fmt.Sprintf(`mkdir -p /tmp/gh-aw
 GH_AW_PREV_UMASK="$(umask)"
 umask 0177

@@ -66,7 +66,7 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 		return nil
 	}
 	command := fmt.Sprintf(
-		"mkdir -p \"%[1]s\"\ncat <<'%[4]s' > \"%[1]s/%[2]s\"\n%[3]s\n%[4]s\nchmod 755 \"%[1]s/%[2]s\"", //nolint:generatedyamlheredoc // Legacy engine script rendering remains to be migrated.
+		"mkdir -p \"%[1]s\"\ncat <<'%[4]s' > \"%[1]s/%[2]s\"\n%[3]s\n%[4]s\nchmod 755 \"%[1]s/%[2]s\"", //nolint:generatedyamlheredoc // Quoted delimiter preserves the script until execution.
 		SetupActionDestinationShell,
 		filename,
 		script,

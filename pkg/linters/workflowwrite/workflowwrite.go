@@ -2,15 +2,9 @@
 package workflowwrite
 
 import (
-	"bytes"
-	"crypto/sha256"
-	_ "embed"
-	"fmt"
 	"go/ast"
-	"go/format"
 	"go/token"
 	"go/types"
-	"path"
 	"path/filepath"
 	"strings"
 
@@ -24,36 +18,21 @@ var Analyzer = analyzerutil.New("workflowwrite", "reject writes to resolved work
 
 const workflow = "github.com/github/gh-aw/pkg/workflow"
 
-//go:embed writes.txt
-var writes string
-
 func run(pass *analysis.Pass) (any, error) {
 	pkg := pass.Pkg.Path()
 	if pkg != workflow && !strings.HasPrefix(pkg, workflow+"/") {
 		return nil, nil
 	}
-	return nil, check(pass, writes)
-}
-
-func check(pass *analysis.Pass, baseline string) error {
 	mutators := pointerWriters(pass)
-	dir := strings.TrimPrefix(strings.TrimPrefix(pass.Pkg.Path(), workflow), "/")
-	left := make(map[string]int)
-	for line := range strings.Lines(baseline) {
-		if fields := strings.Fields(line); len(fields) == 4 && path.Dir(fields[1]) == path.Clean(dir) {
-			left[strings.TrimSpace(line)]++
-		}
-	}
 	for _, file := range pass.Files {
 		name := filepath.Base(pass.Fset.PositionFor(file.Pos(), false).Filename)
 		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
 		for _, decl := range file.Decls {
-			fn := "package"
 			if f, ok := decl.(*ast.FuncDecl); ok {
-				fn = f.Name.Name
-				if dir == "" && f.Recv == nil && (fn == "assembleWorkflow" || fn == "bindWorkflow" || fn == "externalEngineWorkflow") {
+				fn := f.Name.Name
+				if pkg == workflow && f.Recv == nil && (fn == "assembleWorkflow" || fn == "bindWorkflow" || fn == "externalEngineWorkflow") {
 					continue
 				}
 			}
@@ -65,30 +44,14 @@ func check(pass *analysis.Pass, baseline string) error {
 			for n := range ast.Preorder(decl) {
 				for _, dst := range destinations(pass.TypesInfo, n, mutators) {
 					_, call := n.(*ast.CallExpr)
-					if !workflowField(pass.TypesInfo, dst, aliases, call) {
-						continue
+					if workflowField(pass.TypesInfo, dst, aliases, call) {
+						pass.Reportf(dst.Pos(), "return a result instead of changing a workflow")
 					}
-					var text bytes.Buffer
-					if err := format.Node(&text, token.NewFileSet(), n); err != nil {
-						return err
-					}
-					hash := sha256.Sum256(text.Bytes())
-					key := fmt.Sprintf("write %s %s %x", path.Join(dir, name), fn, hash[:8])
-					if left[key] > 0 {
-						left[key]--
-						continue
-					}
-					pass.Reportf(dst.Pos(), "return a result instead of changing a workflow: %s", key)
 				}
 			}
 		}
 	}
-	for key, count := range left {
-		if count > 0 {
-			pass.Reportf(pass.Files[0].Pos(), "remove %d stale workflowwrite exception(s): %s", count, key)
-		}
-	}
-	return nil
+	return nil, nil
 }
 
 // Index direct writes through pointer parameters so calls passing a field

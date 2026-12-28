@@ -1,10 +1,7 @@
-// Package stepyaml keeps new compiler steps and job settings structured.
+// Package stepyaml keeps compiler steps and job settings structured.
 package stepyaml
 
 import (
-	"crypto/sha256"
-	_ "embed"
-	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -23,12 +20,6 @@ var Analyzer = analyzerutil.New("stepyaml", "reject hand-written workflow steps 
 
 const workflow = "github.com/github/gh-aw/pkg/workflow"
 
-//go:embed steps.txt
-var steps string
-
-//go:embed jobs.txt
-var jobs string
-
 var (
 	stepLine    = regexp.MustCompile(`^(?:- +(?:name|id|if|uses|with|run|env|shell|working-directory|continue-on-error|timeout-minutes)|uses|run|shell|working-directory):(?:\s|$)`)
 	jobLine     = regexp.MustCompile(`^(?:name|if|env|with|secrets|runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
@@ -41,19 +32,9 @@ func run(pass *analysis.Pass) (any, error) {
 	if pkg != workflow && (!strings.HasPrefix(pkg, workflow+"/") || pkg == workflow+"/actions") {
 		return nil, nil
 	}
-	check(pass, steps, jobs)
-	return nil, nil
-}
-
-func check(pass *analysis.Pass, stepList, jobList string) {
-	// Consume one matching entry per occurrence, including identical writes.
-	left := make(map[string]int)
-	dir := strings.TrimPrefix(strings.TrimPrefix(pass.Pkg.Path(), workflow), "/")
-	for line := range strings.Lines(stepList + "\n" + jobList) {
-		parts := strings.Fields(line)
-		if len(parts) == 4 && path.Dir(parts[1]) == path.Clean(dir) {
-			left[strings.TrimSpace(line)]++
-		}
+	dir := strings.TrimPrefix(strings.TrimPrefix(pkg, workflow), "/")
+	report := func(pos token.Pos, kind string) {
+		pass.Reportf(pos, "use actions.ActionStep, actions.RunStep or typed job fields instead of YAML: %s", kind)
 	}
 	ignored := nonYAMLText(pass)
 	for _, file := range pass.Files {
@@ -66,23 +47,10 @@ func check(pass *analysis.Pass, stepList, jobList string) {
 			if f, ok := decl.(*ast.FuncDecl); ok {
 				fn = f.Name.Name
 			}
-			report := func(pos token.Pos, kind, text string) {
-				hash := sha256.Sum256([]byte(text))
-				key := fmt.Sprintf("%s %s %s %x", kind, path.Join(dir, name), fn, hash[:8])
-				if left[key] > 0 {
-					left[key]--
-					return
-				}
-				pass.Reportf(pos, "use actions.ActionStep, actions.RunStep or typed job fields instead of YAML: %s", key)
-			}
 			inspect(pass.TypesInfo, decl, path.Join(dir, name)+":"+fn, ignored, report)
 		}
 	}
-	for key, count := range left {
-		if count > 0 {
-			pass.Reportf(pass.Files[0].Pos(), "remove %d stale stepyaml exception(s): %s", count, key)
-		}
-	}
+	return nil, nil
 }
 
 // Ignore only the payload or pattern, not calls nested inside its arguments.
@@ -165,13 +133,13 @@ func markScript(value ast.Expr, ignored map[ast.Expr]bool) {
 	})
 }
 
-func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr]bool, report func(token.Pos, string, string)) {
+func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr]bool, report func(token.Pos, string)) {
 	ast.Inspect(decl, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.AssignStmt:
 			for _, lhs := range x.Lhs {
 				if field, ok := lhs.(*ast.SelectorExpr); ok && field.Sel.Name == "Fields" && stepType(info.TypeOf(field.X)) == "RawStep" {
-					report(field.Pos(), "RawStep", field.Sel.Name)
+					report(field.Pos(), "RawStep")
 				}
 			}
 		case *ast.BinaryExpr:
@@ -186,7 +154,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 					return false
 				}
 				if rhs := info.Types[x.Y].Value; rhs != nil && rhs.Kind() == constant.String && jobLine.MatchString(constant.StringVal(rhs)) {
-					report(x.Y.Pos(), "job", constant.StringVal(rhs))
+					report(x.Y.Pos(), "job")
 					ignored[x.Y] = true
 				}
 			}
@@ -197,12 +165,12 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 		case *ast.CompositeLit:
 			kind := stepType(info.TypeOf(x))
 			if kind == "RawStep" || (kind != "" && len(x.Elts) != 0) {
-				report(x.Pos(), kind, types.ExprString(x))
+				report(x.Pos(), kind)
 			}
 		case *ast.CallExpr:
 			if info.Types[x.Fun].IsType() {
 				if kind := stepType(info.TypeOf(x)); kind != "" {
-					report(x.Pos(), kind, types.ExprString(x))
+					report(x.Pos(), kind)
 				}
 			}
 		case *ast.Ident:
@@ -213,21 +181,21 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 			switch obj.FullName() {
 			case workflow + ".ConvertStepToYAML", workflow + ".convertStepToYAML":
 				if owner != "compiler_yaml_step_conversion.go:authoredStep" && owner != "safe_outputs_authorization.go:authorizationStepFragment" {
-					report(x.Pos(), "map-to-step", x.Name)
+					report(x.Pos(), "map-to-step")
 				}
 			case "(*" + workflow + ".compilation).renderStepFromMap":
 				if owner != "redact_secrets.go:generateCustomSecretMaskingStep" {
-					report(x.Pos(), "renderStepFromMap", x.Name)
+					report(x.Pos(), "renderStepFromMap")
 				}
 			case workflow + "/actions.AuthoredStep":
 				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" && owner != "compiler_yaml_step_conversion.go:authoredStep" && owner != "jobsteps/actions.go:Authored" {
-					report(x.Pos(), "AuthoredStep", x.Name)
+					report(x.Pos(), "AuthoredStep")
 				}
 			case workflow + ".authoredStep":
 				if owner != "compiler_pre_activation_job.go:extractPreActivationJobSteps" && owner != "compiler_pre_activation_job.go:buildPreActivationJob" && owner != "compiler_job_step_helpers.go:extractPinnedJobSteps" &&
 					owner != "safe_jobs.go:prepareSafeJobSteps" && owner != "compiler_safe_outputs_job.go:buildSafeOutputsUserProvidedSteps" &&
 					owner != "compiler_work_queue_claim_adapters.go:renderWorkQueuePreparedCustomSteps" && owner != "safe_outputs_actions.go:buildActionStep" {
-					report(x.Pos(), "AuthoredStep", x.Name)
+					report(x.Pos(), "AuthoredStep")
 				}
 
 			}
@@ -236,7 +204,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 	})
 }
 
-func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string, string)) bool {
+func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string)) bool {
 	value := info.Types[expr].Value
 	if value == nil || value.Kind() != constant.String {
 		return false
@@ -248,7 +216,7 @@ func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string, s
 	}
 	for line := range strings.SplitSeq(text, "\n") {
 		if kind := yamlKind(line); kind != "" {
-			report(expr.Pos(), kind, line)
+			report(expr.Pos(), kind)
 		}
 	}
 	return true
