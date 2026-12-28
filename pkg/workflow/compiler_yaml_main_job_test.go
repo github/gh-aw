@@ -42,6 +42,21 @@ func TestExternalEngineStepList(t *testing.T) {
 	require.Contains(t, result.steps.Secrets().Static, "ENGINE_KEY")
 }
 
+func TestWindowsAgentSetupStepLayout(t *testing.T) {
+	fields := stepList{{"name": "Prepare", "env": map[string]any{"KEY": "value"}, "run": "echo ready"}}
+	var result agentResult
+	require.NoError(t, writeCustomSteps(&result, fields, customStepLayout{}, NewCompiler().report.Warning))
+	render := func(list jobsteps.List) string {
+		steps, err := windowsSteps(&Job{Name: "agent", RunsOn: "windows-latest", steps: list})
+		require.NoError(t, err)
+		return renderAgentSteps(t, &agentResult{steps: steps})
+	}
+	want := render(jobsteps.LegacyText([]string{"      - name: Prepare\n        env:\n          KEY: value\n        run: echo ready\n"}, nil))
+	require.Contains(t, want, "shell: pwsh")
+	require.Equal(t, want, render(result.steps))
+	require.Equal(t, want, render(setupSection(fields)))
+}
+
 func TestAgentEvidenceKeepsFollowingCacheNamesInternal(t *testing.T) {
 	var result agentResult
 	result.add(executionEvidenceStep("agent", agentExecutionEvidencePath))

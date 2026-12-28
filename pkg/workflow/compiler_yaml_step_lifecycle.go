@@ -83,10 +83,30 @@ func (result *agentResult) addAgentSection(data *WorkflowData, name string, step
 	if data.SandboxedInstallSection == name {
 		result.add(sandboxedRunAWFInstallStep(data))
 	}
-	result.steps.Append(jobsteps.AuthoredSection(steps))
+	if name == "pre-steps" {
+		result.steps.Append(setupSection(steps))
+	} else {
+		result.steps.Append(jobsteps.AuthoredSection(steps))
+	}
 	if name == "pre-steps" && data.Triggers.PullRequestMaxStack > 1 {
 		result.add(stackGateStep(data.Triggers.PullRequestMaxStack))
 	}
+}
+
+// Agent and detector setup share the agent's quoting until a Windows rewrite.
+func setupSection(steps stepList) jobsteps.List {
+	var section jobsteps.List
+	for i, step := range steps {
+		last := i == len(steps)-1
+		section.Append(jobsteps.SourceStep(step, func(_ actions.Step, fields map[string]any) (string, error) {
+			text, err := renderAuthoredStep(fields)
+			if last {
+				text += "\n"
+			}
+			return text, err
+		}))
+	}
+	return section.AsFragment()
 }
 
 // writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,

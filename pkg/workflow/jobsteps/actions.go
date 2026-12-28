@@ -84,6 +84,13 @@ func AuthoredWithRenderer(fields map[string]any, render Renderer) List {
 	}}}
 }
 
+// SourceStep keeps the original layout only until a runner rewrites the fields.
+func SourceStep(fields map[string]any, render Renderer) List {
+	list := AuthoredWithRenderer(fields, render)
+	list.steps[0].sourceLayout = true
+	return list
+}
+
 func Generated(input actions.Step, opts *GeneratedOptions) List {
 	if _, raw := input.(actions.RawStep); raw {
 		return List{err: errors.New("cannot use an authored mapping as a generated step")}

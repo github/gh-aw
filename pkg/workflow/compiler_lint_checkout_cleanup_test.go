@@ -119,8 +119,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			result := new(agentResult)
 			_, _, err := compiler.generateInitialAndCheckoutSteps(result, new(appTokenOrigins), &WorkflowData{Checkout: checkout.Resolved{Entries: configs}}, nil)
 			require.NoError(t, err)
-			list := result.steps
-			job := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: list}
+			job := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: result.steps.AsFragment()}
 			jobs := NewJobManager()
 			require.NoError(t, jobs.AddJob(job))
 			require.NoError(t, jobs.ValidateDuplicateSteps())

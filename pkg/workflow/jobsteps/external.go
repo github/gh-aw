@@ -1,8 +1,8 @@
 package jobsteps
 
 import (
+	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -30,11 +30,11 @@ func External[T ~[]string](blocks []T) List {
 		return List{err: fmt.Errorf("external engine steps: %w", err)}
 	}
 	if len(doc.Docs) != 1 {
-		return List{err: fmt.Errorf("expected one external engine step sequence")}
+		return List{err: errors.New("expected one external engine step sequence")}
 	}
 	sequence, ok := doc.Docs[0].Body.(*ast.SequenceNode)
 	if !ok || sequence.IsFlowStyle {
-		return List{err: fmt.Errorf("external engine steps must be a sequence")}
+		return List{err: errors.New("external engine steps must be a sequence")}
 	}
 	var mappings []map[string]any
 	if err := yaml.NodeToValue(sequence, &mappings); err != nil {
@@ -50,11 +50,8 @@ func External[T ~[]string](blocks []T) List {
 		}
 		text := strings.Join(lines[start:end], "")
 		start = end
-		list.Append(AuthoredWithRenderer(fields, func(_ actions.Step, updated map[string]any) (string, error) {
-			if reflect.DeepEqual(fields, updated) {
-				return text, nil
-			}
-			return actions.RenderStep(actions.RunStep{}, updated)
+		list.Append(SourceStep(fields, func(_ actions.Step, _ map[string]any) (string, error) {
+			return text, nil
 		}))
 	}
 	return list.AsFragment()

@@ -107,7 +107,10 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		Jobs:           map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
 		EnginePrerequisites: map[string]enginePrerequisites{id: {
 			Runtimes: map[string]runtimes.Entry{"node": {Version: "${{ needs.RUNTIME.outputs.node }}"}},
-			Steps:    stepList{{"name": "Prepare detector", "if": false, "env": map[string]any{"VERSION": "${{ needs['prepare'].outputs.version }}"}, "run": "echo needs.unused.outputs.is_literal"}},
+			Steps: stepList{
+				{"name": "Prepare detector", "if": false, "env": map[string]any{"VERSION": "${{ needs['prepare'].outputs.version }}"}, "run": "echo needs.unused.outputs.is_literal"},
+				{"name": "Prepare detector", "if": false, "run": "echo done"},
+			},
 		}},
 	}
 	for _, override := range []string{"", "4.5.6"} {
@@ -119,6 +122,8 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		job, err := c.assembleDetectionJob(engines, data, activationResult{hasActivation: true}, nil)
 		require.NoError(t, err)
 		require.ElementsMatch(t, []string{"agent", "activation", "prepare", "Runtime"}, job.Needs)
+		duplicate, _, _ := job.steps.DuplicateName()
+		require.Empty(t, duplicate)
 		var steps []struct {
 			Name string
 			ID   string
