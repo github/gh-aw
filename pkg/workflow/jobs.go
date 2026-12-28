@@ -144,7 +144,7 @@ func (jm *JobManager) AddJob(job *Job) error {
 	}
 
 	if err := job.steps.Err(); err != nil {
-		return fmt.Errorf("indexing legacy steps in job %q: %w", job.Name, err)
+		return fmt.Errorf("building steps in job %q: %w", job.Name, err)
 	}
 	jobLog.Printf("Adding job: %s", job.Name)
 	jm.jobs[job.Name] = job

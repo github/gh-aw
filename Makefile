@@ -1354,34 +1354,26 @@ shellcheck-setup-sh:
 	fi
 
 # Validate all project files
-.PHONY: check-stepyaml-exceptions lint-stepyaml check-broadparam-exceptions lint-broadparam check-workflowwrite-exceptions lint-workflowwrite
+.PHONY: lint-stepyaml check-broadparam-exceptions lint-broadparam lint-workflowwrite
 lint-broadparam: check-broadparam-exceptions
 	@$(MAKE) golint-custom LINTER_FLAGS="-broadparam -test=false" LINTER_PACKAGES=./pkg/workflow/...
 
-check-broadparam-exceptions: lists = pkg/linters/broadparam/exceptions.txt
-check-broadparam-exceptions: file_column = 1
-check-broadparam-exceptions: fields = 2
-check-stepyaml-exceptions: lists = pkg/linters/stepyaml/steps.txt pkg/linters/stepyaml/jobs.txt
-check-stepyaml-exceptions: file_column = 2
-check-stepyaml-exceptions: fields = 4
-check-workflowwrite-exceptions: lists = pkg/linters/workflowwrite/writes.txt
-check-workflowwrite-exceptions: file_column = 2
-check-workflowwrite-exceptions: fields = 4
-check-stepyaml-exceptions check-broadparam-exceptions check-workflowwrite-exceptions:
+check-broadparam-exceptions:
 	@set -e; \
+	list=pkg/linters/broadparam/exceptions.txt; \
 	for base in HEAD "$(BASE_REF)"; do \
-		changes=$$(git diff --diff-filter=M --numstat "$$base" -- $(lists)); \
+		changes=$$(git diff --diff-filter=M --numstat "$$base" -- $$list); \
 		printf '%s\n' "$$changes" | awk 'NF && $$1 != 0 { print "Remove new exceptions from " $$3; exit 1 }'; \
 	done; \
-	files=$$(awk -v col=$(file_column) 'NF != $(fields) { print "Invalid exception: " $$0 > "/dev/stderr"; exit 1 } !seen[$$col]++ { print $$col }' $(lists)); \
+	files=$$(awk 'NF != 2 { print "Invalid exception: " $$0 > "/dev/stderr"; exit 1 } !seen[$$1]++ { print $$1 }' $$list); \
 	for file in $$files; do \
 		test -f "pkg/workflow/$$file" || { echo "Remove stale exceptions for $$file"; exit 1; }; \
 	done
 
-lint-workflowwrite: check-workflowwrite-exceptions
+lint-workflowwrite:
 	@$(MAKE) golint-custom LINTER_FLAGS="-workflowwrite -test=false" LINTER_PACKAGES=./pkg/workflow/...
 
-lint-stepyaml: check-stepyaml-exceptions
+lint-stepyaml:
 	@$(MAKE) golint-custom LINTER_FLAGS="-stepyaml -test=false" LINTER_PACKAGES=./pkg/workflow/...
 
 .PHONY: lint

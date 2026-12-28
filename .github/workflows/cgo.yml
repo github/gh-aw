@@ -284,9 +284,9 @@ jobs:
         go-version-file: go.mod
         cache: true
 
-    - name: Check compiler exceptions against the PR base
+    - name: Check broad parameter exceptions against the PR base
       if: github.event_name == 'pull_request'
-      run: make check-stepyaml-exceptions check-broadparam-exceptions check-workflowwrite-exceptions BASE_REF=HEAD^
+      run: make check-broadparam-exceptions BASE_REF=HEAD^
 
     - name: Check compiler boundaries when the selector omits custom lint
       if: github.event_name == 'pull_request' && needs.front-door-decision.result == 'success' && needs.front-door-decision.outputs.suite_ids && !contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lint-go-custom')

@@ -326,7 +326,7 @@ else
 fi
 chmod 600 "$CONFIG"`, config.Path, config.Path, shellcheckDirective, config.Content)
 	if config.MergeStrategy != behaviorConfigMergeJSON {
-		//nolint:generatedyamlheredoc // Legacy behavior config rendering remains to be migrated to the JavaScript renderer.
+		//nolint:generatedyamlheredoc // Quoted delimiter keeps shell expressions in the config literal.
 		command = fmt.Sprintf(`umask 077
 mkdir -p "$(dirname "$GITHUB_WORKSPACE/%s")"
 cat <<'EOF' > "$GITHUB_WORKSPACE/%s"

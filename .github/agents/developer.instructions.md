@@ -95,6 +95,9 @@ the sections below are detailed reference, not mandatory startup context.
 #### 1. Compiler changes
 
 Start with [Where compiler behavior belongs](../../DEVGUIDE.md#1-where-compiler-behavior-belongs).
+Build generated steps and job settings as data. Return results instead of
+changing a resolved workflow. Pass only the inputs a helper uses.
+The [compiler checks](../../pkg/linters/README.md) ignore `//nolint`.
 Use [file organization principles](../skills/developer-code-organization/SKILL.md#file-organization-principles)
 to choose a package. File length is a readability hint, not a splitting rule.
 
