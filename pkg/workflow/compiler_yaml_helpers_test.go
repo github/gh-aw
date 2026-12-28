@@ -382,7 +382,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 
 			var yaml strings.Builder
 			generateWorkflowPreamble(&yaml, tt.data, tt.data.Triggers.YAML, false)
-			generateWorkflowJobsBody(&yaml, tt.data, NewJobManager())
+			generateWorkflowJobsBody(&yaml, tt.data, NewJobManager(), nil)
 			result := yaml.String()
 
 			for _, expected := range tt.expectInStr {

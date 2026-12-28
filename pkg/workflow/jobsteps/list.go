@@ -4,6 +4,7 @@ package jobsteps
 import (
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -223,7 +224,7 @@ func (job *List) Fields() ([]map[string]any, error) {
 	if len(indexes) == 0 {
 		return fields, nil
 	}
-	var steps []map[string]any
+	var steps []yaml.Node
 	if err := yaml.Unmarshal([]byte(source.String()), &steps); err != nil {
 		return nil, err
 	}
@@ -231,9 +232,51 @@ func (job *List) Fields() ([]map[string]any, error) {
 		return nil, fmt.Errorf("expected %d legacy steps, got %d", len(indexes), len(steps))
 	}
 	for i, index := range indexes {
-		fields[index] = steps[i]
+		node := &steps[i]
+		if err := node.Decode(&fields[index]); err != nil {
+			return nil, err
+		}
+		for k := 0; k+1 < len(node.Content); k += 2 {
+			if node.Content[k].Value == "uses" && node.Content[k+1].LineComment != "" {
+				fields[index]["uses"] = node.Content[k+1].Value + " " + node.Content[k+1].LineComment
+			}
+		}
 	}
+
 	return fields, nil
+}
+
+func (job *List) FixedRetention(i int) bool {
+	action, _ := job.steps[i].typed.(actions.ActionStep)
+	return action.FixedRetention
+}
+
+func (job *List) Transform(change func(int, map[string]any) error, render Renderer) (List, error) {
+	if job.err != nil {
+		return List{}, job.err
+	}
+	fields, err := job.Fields()
+	if err != nil {
+		return List{}, err
+	}
+	out := *job
+	out.steps = slices.Clone(job.steps)
+	for i, original := range fields {
+		updated := maps.Clone(original)
+		if err := change(i, updated); err != nil {
+			return List{}, err
+		}
+		if reflect.DeepEqual(original, updated) {
+			continue
+		}
+		changed := job.WithFields(i, original, updated, render)
+		s := changed.steps[0]
+		if s.render == nil {
+			s.render = render
+		}
+		out.steps[i] = s
+	}
+	return out, nil
 }
 
 // WithFields preserves the step's renderer, spacing and checkout provenance.

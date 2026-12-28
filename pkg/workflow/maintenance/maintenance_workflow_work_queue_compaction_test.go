@@ -1,6 +1,7 @@
 package maintenance
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strings"
 	"testing"
 
@@ -52,7 +53,7 @@ func renderMaintenanceJob(t *testing.T, opts buildMaintenanceWorkflowYAMLOptions
 	for _, j := range jobs {
 		if j.id == id {
 			var out strings.Builder
-			require.NoError(t, j.write(&out))
+			require.NoError(t, j.write(&out, workflowyaml.StepChanges{}))
 			return out.String()
 		}
 	}

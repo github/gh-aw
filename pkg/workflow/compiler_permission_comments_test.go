@@ -163,9 +163,9 @@ func TestEmptyPermissionCommentGetsReason(t *testing.T) {
 func TestAuxiliaryWorkflowPermissionComments(t *testing.T) {
 	commands, err := buildCentralSlashCommandWorkflowYAML(nil, nil, map[string]map[string]struct{}{
 		"issue_comment": {}, "pull_request": {}, "discussion": {},
-	}, "ubuntu-latest", "./actions/setup", getActionPin("actions/checkout"), getActionPin("actions/github-script"), nil, true, false)
+	}, "ubuntu-latest", "./actions/setup", getActionPin("actions/checkout"), getActionPin("actions/github-script"), nil, true, false, workflowyaml.StepChanges{})
 	require.NoError(t, err)
-	queue, err := buildWorkQueueEventWorkflowYAML(ActionModeDev, "./actions/setup", getActionPin("actions/github-script"), false, "", nil)
+	queue, err := buildWorkQueueEventWorkflowYAML(ActionModeDev, "./actions/setup", getActionPin("actions/github-script"), false, "", nil, workflowyaml.StepChanges{})
 	require.NoError(t, err)
 	for name, content := range map[string]string{"commands": commands, "queue": queue} {
 		t.Run(name, func(t *testing.T) {

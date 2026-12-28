@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/stretchr/testify/require"
 
@@ -56,28 +57,21 @@ func TestYAMLFinalizationInventories(t *testing.T) {
 	compiler.settings.repositoryPins.prefixes = map[string]string{"actions/": "mirror/actions-"}
 	checkout := getActionPin("actions/checkout")
 	mapped := strings.Replace(checkout, "actions/", "mirror/actions-", 1)
+	jobs := NewJobManager()
+	require.NoError(t, jobs.AddJob(&Job{Name: "build", RunsOn: "ubuntu-latest", steps: authoredStep(map[string]any{
+		"uses": checkout, "env": map[string]any{"OTEL_ENDPOINT": "${{ secrets.TRACE_ONLY }}", "KEEP": "${{ secrets.JOB_ONLY }}"},
+	})}))
+	var body strings.Builder
+	body.WriteString("env:\n  KEEP: ${{ secrets.ENV_ONLY }}\n")
+	_, err := jobs.writeChangedJobs(&body, &jobChanges{steps: workflowyaml.StepChanges{Pins: compiler.finalPinContext()}, stripTelemetry: true})
+	require.NoError(t, err)
 	doc := yamlFinalization{
-		pins:           compiler.finalPinContext(),
-		stripTelemetry: true,
 		data: &WorkflowData{
 			DisplayName: "Reusable",
 			Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:"},
 			Redirect:    "https://example.org/secrets.HEADER_ONLY",
 		},
-		content: `env:
-  KEEP: ${{ secrets.ENV_ONLY }}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: ` + checkout + `
-        env:
-          OTEL_ENDPOINT: ${{ secrets.TRACE_ONLY }}
-          KEEP: ${{ secrets.JOB_ONLY }}
-
-
-
-`,
+		content: body.String() + "\n\n\n",
 	}
 	content, secrets, refs, err := doc.finalize("reusable.md")
 	require.NoError(t, err)
