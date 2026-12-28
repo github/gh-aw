@@ -101,7 +101,7 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 				if err != nil {
 					return "", err
 				}
-				if quoted && entry.Style == yaml.LiteralStyle {
+				if quoted && entry.Style == yaml.LiteralStyle && token.IsNeedQuoted(entry.Value) {
 					entry.Style = yaml.DoubleQuotedStyle
 				}
 				addStepField(child, name, entry, opts.Before[key+"."+name])
@@ -139,7 +139,7 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if quoted && child.Style == yaml.LiteralStyle {
+			if quoted && child.Style == yaml.LiteralStyle && token.IsNeedQuoted(child.Value) {
 				child.Style = yaml.DoubleQuotedStyle
 			}
 			child.LineComment = comment
