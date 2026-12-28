@@ -1,4 +1,17 @@
-# Agent Performance Analyzer - Latest Run (2026-12-27)
+# Agent Performance Analyzer - Latest Run (2026-12-28)
+
+## 2026-12-28 run (weekly discussion published "Agent Performance Report - Week of 2026-12-28"; no issue filed)
+- Data basis: `metrics/latest.json` (snapshot 2026-12-28T02:46Z; window 12-27 to 12-28; partial, api fallback). 384 workflows, 787 executed, 527 succeeded (67.0%). Token, cost, and safe-output counts null, so no quality scores and no output-count labels.
+- Fleet trend (executed, partial): 12-22 82.4%, 12-23 56.0%, 12-24 81.7%, 12-25 74.2%, 12-26 68.2%, 12-27 67.4%, 12-28 67.0%.
+- Pooled 12-23 to 12-28: pr-sous-chef 154/783 (19.7%), scooby-doo-producer 3/115, pr-triage-agent 0/24, eslint-monster 0/54, eslint-refiner 0/54. Top: issue-monster 560/560, pr-code-quality-reviewer 174/178.
+- Named reviewers (pooled): mattpocock 117/179 (65.4%), design-decision-gate 186/239 (77.8%), ponytail 95/179 (53.1%), test-quality-sentinel 111/185 (60.0%). Impeccable 0 executed (path-gated).
+- CORRECTION to the 12-27 note: "overall success ~80%" for Matt Pocock was a 14-day figure. The 6-day pooled rate is 65.4%. Redesign verdict stands.
+- Tracker verification (`github issue_read`): OPEN #92312, #93159 (pr-sous-chef), #90203, #93263, #93519, #92435, #88854, #93737 (Matt Pocock, filed 12-27 by AP), #93658 (native cost and token metrics, related). CLOSED not_planned by `expires: 1d` (not fixes): #93601 (closed 12-28T06:53Z, created 12-27T04:44Z), #93328 (closed 12-27T06:42Z).
+- Gating (reported separately): squad 16 total, 9 skipped, 7 action_required, 0 executed. q 5 skipped. ai-moderator 8 action_required (approval gating).
+- Behavior labels: `inconsistency` only, for mattpocock (37% to 85% day to day), ponytail (34% to 75%), test-quality-sentinel (38% to 80%). Others not assessable.
+- Actions: no new issue (all open items tracked, collector gap tracked by #93658). Weekly discussion published. Terminal output: create_discussion.
+- Not verified this run: main CI status (WH owns it), design-decision-gate cause for 12-26 and 12-27.
+- Next run (Tue 2026-12-29): no weekly due. Check #93737 and whether pr-sous-chef recovers above 50%.
 
 ## 2026-12-27 run (issue filed for Matt Pocock output-token failures; weekly discussion next due Mon 2026-12-28)
 - Data basis: `metrics/latest.json` (snapshot 2026-12-27T02:39Z; window 12-26 to 12-27; partial, api fallback). 384 workflows, 858 executed, 578 succeeded (67.4%). Quality, token, cost, and safe-output counts are null, so no quality scores and no output-count labels. Run-level success is the only scored signal.

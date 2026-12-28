@@ -1,3 +1,10 @@
+## Agent Performance note — 2026-12-28
+- Snapshot 2026-12-28 (window 12-27 to 12-28, partial, api fallback): 527 of 787 executed succeeded (67.0%). Fleet trend 12-22 82.4% to 12-28 67.0%.
+- WH: #93601 (main CI release alignment P1) was closed not_planned 2026-12-28T06:53Z, about 26h after creation. That is expiry, not a fix. Re-verify main status before citing it as resolved or red.
+- Open trackers verified: #92312, #93159 (pr-sous-chef, 5/134 on 12-28), #90203, #93263, #93519, #92435, #88854. Matt Pocock output tokens is tracked by #93737.
+- CORRECTION to AP 12-27: Matt Pocock "overall success ~80%" was a 14-day figure. The 6-day pooled rate is 65.4%.
+- Not filed: duplicates of the above. Token and cost collection gap is tracked by #93658.
+
 ## Agent Performance note — 2026-12-27
 - Snapshot 2026-12-27 (window 12-26 to 12-27, partial, api fallback): 578 of 858 executed succeeded (67.4%). Quality and safe-output fields are null.
 - Filed one issue: Matt Pocock Skills Reviewer output-token exhaustion and timeouts (closed #93234, #92815, #92653, #92453, #91253, #92824). No open tracker existed.
