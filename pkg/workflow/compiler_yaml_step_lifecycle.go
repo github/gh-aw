@@ -79,23 +79,13 @@ func renderStepSection(name string, steps stepList) (string, error) {
 	return unquoteUsesWithComments(string(out)), nil
 }
 
-func (result *agentResult) writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
+func (result *agentResult) writeAgentSection(data *WorkflowData, name string, steps stepList) error {
 	if data.SandboxedInstallSection == name {
-		result.insert(out, "sandboxed-run-install", sandboxedRunAWFInstallStep(data))
+		result.add(sandboxedRunAWFInstallStep(data))
 	}
-	if name == "pre-agent-steps" || name == "post-steps" {
-		if len(steps) > 0 {
-			result.insertList(out, name, jobsteps.AuthoredSection(steps))
-		}
-		return nil
-	}
-	text, err := renderStepSection(name, steps)
-	if err != nil {
-		return err
-	}
-	writeStepsSection(out, text)
+	result.steps.Append(jobsteps.AuthoredSection(steps))
 	if name == "pre-steps" && data.Triggers.PullRequestMaxStack > 1 {
-		result.addGenerated(out, []actions.Step{stackGateStep(data.Triggers.PullRequestMaxStack)})
+		result.add(stackGateStep(data.Triggers.PullRequestMaxStack))
 	}
 	return nil
 }

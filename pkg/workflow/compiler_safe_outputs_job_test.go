@@ -1915,11 +1915,10 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 			assert.Contains(t, stepsContent, "token: ${{ steps.safe-outputs-app-token.outputs.token }}")
 			assert.Contains(t, stepsContent, "persist-credentials: true")
 
-			var agentSteps strings.Builder
 			result := new(agentResult)
-			_, _, err = compiler.generateInitialAndCheckoutSteps(result, new(appTokenOrigins), &agentSteps, data, nil)
+			_, _, err = compiler.generateInitialAndCheckoutSteps(result, new(appTokenOrigins), data, nil)
 			require.NoError(t, err)
-			assembled := renderAgentSteps(t, result, agentSteps.String())
+			assembled := renderAgentSteps(t, result)
 			assert.Contains(t, assembled, "persist-credentials: false")
 			assert.NotContains(t, assembled, "steps.safe-outputs-app-token.outputs.token")
 		})

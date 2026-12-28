@@ -100,40 +100,40 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		traceSourceJob = constants.AgentJobName
 	}
 	setup := c.workflowSetup(engines, data, jobSetup{jobName: "detection", traceFrom: traceSourceJob})
-	var steps []string
+	var steps jobsteps.List
 	hasSetup := len(setup.stepSlots) > 0
-	slots := setup.preStepSlots()
+	setupSlots := setup.preStepSlots()
+	steps.Reserve(setupSlots...)
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.
 	if prompt.hasActivation {
-		slots = append(slots, generatedAt(len(steps), buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data.Triggers.YAML), c.getActionPin)...))
+		steps.Append(generatedSteps(buildDetectionActivationArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data.Triggers.YAML), c.getActionPin)))
 	}
 
 	// Download agent output artifact to access output files (agent_output.json, patches).
 	// Use agent-downstream prefix since this job depends on the agent job.
 	agentArtifactPrefix := artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML)
-	slots = append(slots, generatedAt(len(steps), buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...))
+	steps.Append(generatedSteps(buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)))
 	// Do not attribute the agent's usage to detection, even when its scan is skipped.
 	clear := actions.RunStep{Run: "rm -f /tmp/gh-aw/agent_usage.json"}
 	clear.Name = "Clear agent token usage"
 	clear.If = actions.Context("always()")
-	slots = append(slots, generatedAt(len(steps), clear))
+	steps.Append(jobsteps.Generated(clear, nil))
 	if prompt.hasActivation {
-		slots = append(slots, generatedAt(len(steps), buildDetectionActivationMetadataRestoreStep(hasSetup)))
+		steps.Append(jobsteps.Generated(buildDetectionActivationMetadataRestoreStep(hasSetup), nil))
 		// Download experiment artifact so the detection agent can read the current variant assignments.
 		// The experiment artifact is uploaded by the activation job.
-		slots = append(slots, generatedAt(len(steps), buildExperimentArtifactDownloadSteps(data, c.getActionPin)...))
+		steps.Append(generatedSteps(buildExperimentArtifactDownloadSteps(data, c.getActionPin)))
 	}
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
 	var appTokens appTokenOrigins
 	checkoutSteps, checkoutNeeds := renderDetectionCheckouts(c.jobRefs(), c.getActionPin, &appTokens, data.Permissions, checkouts)
-	slots = append(slots, generatedAt(len(steps), checkoutSteps...))
+	steps.Append(generatedSteps(checkoutSteps))
 
 	// Add all threat detection steps
-	detectionStepsContent, custom := c.assembleDetectionSteps(&slots, engines, data, detector, prompt, hasSetup, steps...)
-	steps = append(steps, detectionStepsContent...)
+	c.assembleDetectionSteps(&steps, engines, data, detector, prompt, hasSetup)
 
 	// Build job outputs
 	outputs := map[string]string{
@@ -256,7 +256,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 
 	brokeredInference := engineEnabled && usesTokenBrokerInference(detectionAuthData)
 	if engineEnabled {
-		slots = append(slots, jobsteps.Slot{Before: len(steps), Steps: c.jobRefs().buildTokenBrokerInvalidationStep(detectionAuthData)})
+		steps.Append(generatedSteps(c.jobRefs().buildTokenBrokerInvalidationStep(detectionAuthData)))
 	}
 	copilotRequestsEnabled := engineEnabled && data.Permissions.HasCopilotRequestsWrite() && !brokeredInference
 	perms := permissions.NewContentsRead()
@@ -296,16 +296,13 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		RunsOn:      runsOn,
 		Environment: environment,
 		Permissions: perms,
-		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: slots}),
+		steps:       steps,
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data.Jobs),
 	}
 
-	if err := custom.fill(&job.steps); err != nil {
-		return nil, err
-	}
 	threatLog.Printf("Built detection job with %d steps, depends on: %v", job.steps.Len(), needs)
 	return job, nil
 }
@@ -334,12 +331,6 @@ func buildDetectionActivationMetadataRestoreStep(hasSetup bool) actions.RunStep 
 // Inspect Actions expressions, not YAML source text: ordinary script text is
 // not a dependency, and a bare step condition is already an expression.
 func detectorPrerequisiteJobs(prereqs enginePrerequisites, version string, jobs map[string]any, needs []string) ([]string, error) {
-	var section struct {
-		Steps []map[string]any `yaml:"pre-agent-steps"`
-	}
-	if err := yamlparser.Unmarshal([]byte(prereqs.PreAgentSteps), &section); err != nil {
-		return nil, err
-	}
 	references := make(map[string]struct{})
 	var inspect func(any)
 	inspect = func(value any) {
@@ -370,7 +361,7 @@ func detectorPrerequisiteJobs(prereqs enginePrerequisites, version string, jobs 
 		inspect(entry.ActionVersion)
 	}
 	inspect(version)
-	for _, step := range section.Steps {
+	for _, step := range prereqs.Steps {
 		if condition, ok := step["if"].(string); ok && !conditions.IsExpression(condition) {
 			step["if"] = "${{ " + condition + " }}"
 		}

@@ -128,7 +128,6 @@ func TestCodexStandaloneWebSearchProvider(t *testing.T) {
 				Engine:  &EngineConfig{ID: "codex", LLMProvider: test.provider},
 				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}, HostedWeb: test.policy},
 			}
-			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
 			config := decodeCodexBootstrap(t, output.String())
 			proxy := config["model_providers"].(map[string]any)[codexOpenAIProxyProviderID].(map[string]any)
@@ -165,7 +164,6 @@ func TestCodexGitHubInferenceUsesDirectShellTools(t *testing.T) {
 				Engine:      &EngineConfig{ID: "codex", LLMProvider: test.provider},
 				Tools:       &Tools{BashDisabled: test.disableShell},
 			}
-			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
 
 			config := decodeCodexBootstrap(t, output.String())
@@ -578,11 +576,10 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 		Engine:      &EngineConfig{ID: "codex"},
 		Plugins:     testPlugins("octo-org/agent-plugin@" + testPluginSHA),
 	}
-	var generated strings.Builder
 	built := new(agentResult)
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(built, new(appTokenOrigins), compiler.builderInputs(), &generated, data, data.Steps, data.PreAgentSteps, false, nil)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(built, new(appTokenOrigins), compiler.builderInputs(), data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
-	output := renderAgentSteps(t, built, generated.String())
+	output := renderAgentSteps(t, built)
 	checkout := strings.Index(output, "name: Checkout agent plugin")
 	config := strings.Index(output, "name: Configure Codex")
 	registration := strings.Index(output, "name: Install agent plugin")

@@ -287,11 +287,10 @@ func TestExpandSandboxedRunStepsRemovesHostWorkingDirectoryAndKeepsOtherSteps(t 
 
 func TestWriteSandboxedInstallDoesNotChangeMergedSteps(t *testing.T) {
 	data := &WorkflowData{PreSteps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "pre-steps"}
-	var out strings.Builder
 	result := &agentResult{}
-	require.NoError(t, result.writeAgentSection(&out, data, "pre-steps", data.PreSteps))
+	require.NoError(t, result.writeAgentSection(data, "pre-steps", data.PreSteps))
 	install := sandboxedRunAWFInstallStep(data)
-	require.True(t, strings.HasPrefix(renderAgentSteps(t, result, out.String()), renderedSharedStep(install)))
+	require.True(t, strings.HasPrefix(renderAgentSteps(t, result), renderedSharedStep(install)))
 	require.Contains(t, out.String(), "echo hi")
 	require.Equal(t, stepList{{"run": "echo hi"}}, data.PreSteps)
 }
@@ -309,20 +308,19 @@ func TestSandboxedInstallerLayoutWithCustomizedRuntime(t *testing.T) {
 	require.Equal(t, data.Steps, steps)
 	var out, expected strings.Builder
 	result := new(agentResult)
-	require.NoError(t, emitCustomSteps(result, &out, steps, checkout, layout, c.report.Warning))
+	require.NoError(t, emitCustomSteps(result, steps, checkout, layout, c.report.Warning))
 	expected.WriteString(renderedSharedStep(sandboxedRunAWFInstallStep(data)))
 	writeStepsSection(&expected, testSection(t, "steps", data.Steps))
-	require.Equal(t, expected.String(), renderAgentSteps(t, result, out.String()))
+	require.Equal(t, expected.String(), renderAgentSteps(t, result))
 }
 
 func TestSandboxedInstallerKeepsStartupEnvironmentWithProxy(t *testing.T) {
 	data := &WorkflowData{Steps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "steps"}
-	var out strings.Builder
 	result := new(agentResult)
 	install := sandboxedRunAWFInstallStep(data)
-	require.NoError(t, writeCustomSteps(result, &out, data.Steps, customStepLayout{sandboxedInstall: &install, proxy: true}, NewCompiler().report.Warning))
+	require.NoError(t, writeCustomSteps(result, data.Steps, customStepLayout{sandboxedInstall: &install, proxy: true}, NewCompiler().report.Warning))
 	var written stepList
-	require.NoError(t, yaml.Unmarshal([]byte(renderAgentSteps(t, result, out.String())), &written))
+	require.NoError(t, yaml.Unmarshal([]byte(renderAgentSteps(t, result)), &written))
 	require.Len(t, written, 2)
 	env := written[0]["env"].(map[string]any)
 	for _, key := range sandboxedRunStepHostStartupEnvVarNames {

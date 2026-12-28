@@ -14,7 +14,7 @@ import (
 
 var mcpSetupScriptsLog = logger.New("workflow:mcp_setup_scripts")
 
-func generateMCPScriptsSetup(result *agentResult, yaml *strings.Builder, mcpScripts *MCPScriptsConfig) error {
+func generateMCPScriptsSetup(result *agentResult, mcpScripts *MCPScriptsConfig) error {
 	if !mcpScripts.Enabled() {
 		mcpSetupScriptsLog.Print("MCP scripts not enabled, skipping setup generation")
 		return nil
@@ -51,8 +51,8 @@ func generateMCPScriptsSetup(result *agentResult, yaml *strings.Builder, mcpScri
 	}
 	files := actions.RunStep{Run: script.String(), BlankLineAfter: true}
 	files.Name = "Write MCP Scripts Tool Files"
-	result.addGenerated(yaml, []actions.Step{actions.WithAuthorText(config), actions.WithAuthorText(files)})
-	result.addGenerated(yaml, mcpScriptsServerSteps(mcpScripts))
+	result.add(actions.WithAuthorText(config), actions.WithAuthorText(files))
+	result.addGenerated(mcpScriptsServerSteps(mcpScripts))
 	return nil
 }
 

@@ -39,7 +39,8 @@ func (data *Workflow) StructuralDiffCrossRunFingerprints() bool {
 }
 
 type EnginePrerequisites struct {
-	PreAgentSteps string
+	PreAgentSteps string // Raw imported sequence, before resolution.
+	Steps         StepList
 	Runtimes      map[string]runtimes.Entry
 }
 

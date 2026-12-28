@@ -44,8 +44,7 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 			activation, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
 
-			var steps strings.Builder
-			manager, _, err := compiler.generateInitialAndCheckoutSteps(new(agentResult), new(appTokenOrigins), &steps, data, data.PreSteps)
+			manager, _, err := compiler.generateInitialAndCheckoutSteps(new(agentResult), new(appTokenOrigins), data, data.PreSteps)
 			require.NoError(t, err)
 			if inlined {
 				assert.NotContains(t, activation.Outputs, "target_repo")

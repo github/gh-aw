@@ -172,10 +172,9 @@ func TestOTLPMetricsConclusionRunsBeforeArtifactUploadWithRuntimeGuard(t *testin
 				Engine: &EngineConfig{ID: "copilot"},
 				Tools:  &ToolsConfig{},
 			}
-			var yaml strings.Builder
-			built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, &yaml, data, nil, nil)
+			built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
 			require.NoError(t, err)
-			output := renderAgentSteps(t, built, yaml.String())
+			output := renderAgentSteps(t, built)
 
 			if tt.want {
 				emit := strings.Index(output, "action_conclusion_otlp.cjs")

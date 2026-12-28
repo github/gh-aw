@@ -34,7 +34,7 @@ var optionalPRHeadEnvVars = []string{
 	"GH_AW_PR_HEAD_REPO",
 }
 
-func generateMCPGatewaySetupWithPins(result *agentResult, yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
+func generateMCPGatewaySetupWithPins(result *agentResult, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
 	for _, name := range mcpTools {
 		config, ok := tools[name].(map[string]any)
 		if !ok {
@@ -50,14 +50,11 @@ func generateMCPGatewaySetupWithPins(result *agentResult, yaml *strings.Builder,
 	// gateway has produced its output configuration.
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
 		if step := imported.mcpConfigAdapterStep(); step != nil {
-			result.addGenerated(yaml, []actions.Step{step})
+			result.add(step)
 		}
 	} else if adapterProvider, ok := engine.(MCPConfigAdapterProvider); ok {
 		if adapterStep := adapterProvider.GetMCPConfigAdapterWriteStep(); len(adapterStep) > 0 {
-			for _, line := range adapterStep {
-				yaml.WriteString(line)
-				yaml.WriteByte('\n')
-			}
+			result.steps.Append(jobsteps.External([]GitHubActionStep{adapterStep}))
 		}
 	}
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
@@ -96,7 +93,7 @@ func generateMCPGatewaySetupWithPins(result *agentResult, yaml *strings.Builder,
 		body.WriteString(strings.TrimPrefix(line, "          "))
 	}
 	step.Run = body.String()
-	result.insertList(yaml, "gateway", gatewayStep(step, run))
+	result.steps.Append(gatewayStep(step, run))
 	return nil
 }
 

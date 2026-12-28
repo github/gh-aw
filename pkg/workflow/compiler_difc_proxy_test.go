@@ -408,7 +408,6 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 	c := withTestJobs(&Compiler{})
 
 	t.Run("no proxy when guard policy not configured", func(t *testing.T) {
-		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
@@ -421,7 +420,6 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 	})
 
 	t.Run("no proxy when no GH_TOKEN pre-agent steps", func(t *testing.T) {
-		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
@@ -433,7 +431,6 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 	})
 
 	t.Run("generates start step with guard policy and custom steps", func(t *testing.T) {
-		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{
@@ -468,7 +465,6 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 func TestGenerateStopDIFCProxyStep(t *testing.T) {
 
 	t.Run("no stop step when proxy not needed", func(t *testing.T) {
-		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
@@ -482,7 +478,6 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 	})
 
 	t.Run("generates stop step when proxy is needed", func(t *testing.T) {
-		var yaml strings.Builder
 		data := &WorkflowData{
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
@@ -811,8 +806,8 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
 		"env":  map[string]any{"GH_TOKEN": "${{ github.token }}"},
 		"run":  `echo "${{ github.event.issue.title }}"`,
 	}}
-	var out strings.Builder
-	require.NoError(t, writeCustomSteps(new(agentResult), &out, steps, customStepLayout{proxy: true}, NewCompiler().report.Warning))
+	customResult := new(agentResult)
+	require.NoError(t, writeCustomSteps(customResult, steps, customStepLayout{proxy: true}, NewCompiler().report.Warning))
 	assert.Equal(t, `      - env:
           GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
           GH_HOST: ${{ env.GH_HOST || 'github.com' }}
@@ -824,7 +819,7 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
         name: Print title
         run: echo "$GH_AW_GITHUB_EVENT_ISSUE_TITLE"
 
-`, out.String())
+`, renderAgentSteps(t, customResult))
 	assert.Equal(t, map[string]any{"GH_TOKEN": "${{ github.token }}"}, steps[0]["env"])
 	assert.Equal(t, `echo "${{ github.event.issue.title }}"`, steps[0]["run"])
 }

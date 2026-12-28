@@ -376,7 +376,6 @@ func TestRestoreEngineConfigFoldersForDynamicWorkflows(t *testing.T) {
 				}
 				data := &WorkflowData{Engine: &EngineConfig{ID: engine.id}}
 				folders, files := resolveAgentManifestPaths(NewEngineRegistry(), data)
-				var yaml strings.Builder
 				yaml.WriteString(renderedSharedStep(restoreBaseGitHubFoldersStep(folders, files, tt.afterPRCheckout)))
 				_, script, found := strings.Cut(yaml.String(), "        run: ")
 				require.True(t, found)
@@ -470,12 +469,11 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 				}
 				tt.data.Engine.ID = engineID
 				tt.data.PreAgentSteps = stepList{{"name": "Prepare extensions", "run": "echo prepare"}}
-				var yaml strings.Builder
 				compiler := newJobBuilderCompiler()
 				result := new(agentResult)
-				_, err := compiler.generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), compiler.builderInputs(), &yaml, tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
+				_, err := compiler.generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), compiler.builderInputs(), tt.data, tt.data.Steps, tt.data.PreAgentSteps, false, nil)
 				require.NoError(t, err)
-				steps := renderAgentSteps(t, result, yaml.String())
+				steps := renderAgentSteps(t, result)
 				const restoreStepName = "Restore agent config folders from base branch"
 				restore := strings.Index(steps, restoreStepName)
 				assert.Equal(t, tt.want, restore >= 0)
@@ -506,11 +504,10 @@ func TestEngineConfigRestoreUsesRegisteredEngineManifestFolders(t *testing.T) {
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: engine.GetID(), DynamicWorkflows: &enabled},
 	}
-	var yaml strings.Builder
 	result := new(agentResult)
-	_, err := compiler.generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), compiler.builderInputs(), &yaml, data, data.Steps, data.PreAgentSteps, false, nil)
+	_, err := compiler.generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), compiler.builderInputs(), data, data.Steps, data.PreAgentSteps, false, nil)
 	require.NoError(t, err)
-	steps := renderAgentSteps(t, result, yaml.String())
+	steps := renderAgentSteps(t, result)
 	restoreStep := extractWorkflowStepByName(t, steps, "Restore agent config folders from base branch")
 	assert.Contains(t, restoreStep, `GH_AW_AGENT_FOLDERS: ".agents .claude .github"`)
 	assert.Contains(t, restoreStep, `GH_AW_AGENT_FILES: "AGENTS.md CLAUDE.md"`)
@@ -559,7 +556,6 @@ func TestResolveAgentManifestPaths(t *testing.T) {
 
 func TestGeneratePRReadyForReviewCheckout_IncludesWorkflowDispatchIssueCommentContext(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	var yaml strings.Builder
 	data := &WorkflowData{
 		Permissions: tokenperms.NewContentsRead(),
 	}
@@ -577,7 +573,6 @@ func TestGeneratePRReadyForReviewCheckout_IncludesWorkflowDispatchIssueCommentCo
 
 func TestGeneratePRReadyForReviewCheckout_PassesAllowedBots(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	var yaml strings.Builder
 	testPRCheckout(&yaml, &WorkflowData{
 		Permissions: tokenperms.NewContentsRead(),
 		Triggers:    TriggerSummary{TriggerAccess: triggeraccess.Config{Bots: []string{"my-app[bot]", "other-app"}}},
@@ -586,7 +581,6 @@ func TestGeneratePRReadyForReviewCheckout_PassesAllowedBots(t *testing.T) {
 }
 
 func TestGeneratePRReadyForReviewCheckout_DirectTargetBinding(t *testing.T) {
-	var yaml strings.Builder
 	testPRCheckoutAction(&yaml, &WorkflowData{
 		Permissions: tokenperms.NewContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{
@@ -600,7 +594,6 @@ func TestGeneratePRReadyForReviewCheckout_DirectTargetBinding(t *testing.T) {
 }
 
 func TestGeneratePRReadyForReviewCheckout_DoesNotForwardUnrelatedTargetExpressions(t *testing.T) {
-	var yaml strings.Builder
 	testPRCheckoutAction(&yaml, &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{Target: "${{ needs.preflight.outputs.pr_number }}"}},
 	}, true)
@@ -609,7 +602,6 @@ func TestGeneratePRReadyForReviewCheckout_DoesNotForwardUnrelatedTargetExpressio
 
 func TestGeneratePRReadyForReviewCheckout_BindsAlternativeDirectTargets(t *testing.T) {
 	for _, target := range []string{"${{inputs['pull_request_number']}}", "${{ github.event.inputs.pull_request_number }}", "${{ github.event.inputs['pull_request_number'] }}", "#123"} {
-		var yaml strings.Builder
 		testPRCheckoutAction(&yaml, &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{Target: target}},
 		}, true)
@@ -618,7 +610,6 @@ func TestGeneratePRReadyForReviewCheckout_BindsAlternativeDirectTargets(t *testi
 }
 
 func TestGeneratePRReadyForReviewCheckout_BindsBracketRepoInput(t *testing.T) {
-	var yaml strings.Builder
 	testPRCheckoutAction(&yaml, &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{
 			Target: "${{ inputs.pull_request_number }}", TargetRepoSlug: "${{ inputs['target_repo'] }}",
@@ -628,7 +619,6 @@ func TestGeneratePRReadyForReviewCheckout_BindsBracketRepoInput(t *testing.T) {
 }
 
 func TestGeneratePRReadyForReviewCheckout_BindsTrialRepository(t *testing.T) {
-	var yaml strings.Builder
 	testPRCheckoutAction(&yaml, &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{Target: "${{ inputs.pull_request_number }}"}},
 	}, true, actionPinServices{trial: trialPolicy{Enabled: true, LogicalRepo: "owner/trial"}})
@@ -637,7 +627,6 @@ func TestGeneratePRReadyForReviewCheckout_BindsTrialRepository(t *testing.T) {
 }
 
 func TestGeneratePRReadyForReviewCheckout_DoesNotForwardUnrelatedRepoExpressions(t *testing.T) {
-	var yaml strings.Builder
 	testPRCheckoutAction(&yaml, &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{
 			Target: "${{ inputs.pull_request_number }}", TargetRepoSlug: "${{ needs.preflight.outputs.repo }}",

@@ -76,11 +76,11 @@ type GeneratedOptions struct {
 
 // AuthoredWithRenderer keeps user fields intact for the authored renderer. Only the ID
 // participates in the graph, just as it does for an authored YAML block.
-func AuthoredWithRenderer(input actions.RawStep, render Renderer) List {
-	id, ok := input.Fields["id"]
+func AuthoredWithRenderer(fields map[string]any, render Renderer) List {
+	id, ok := fields["id"]
 	return List{steps: []step{{
 		typed:  actions.IndexedStep{ID: id, HasID: ok},
-		fields: input.Fields, render: render,
+		fields: fields, render: render,
 	}}}
 }
 

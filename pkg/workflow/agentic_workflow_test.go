@@ -57,7 +57,6 @@ func TestAgenticWorkflowsActionModeOverride(t *testing.T) {
 	require.NoError(t, build.prepareWorkflow(data, "workflow.md"))
 	require.NoError(t, build.validateWorkflowData(build.engines, data, "workflow.md"))
 	renderer := buildMCPRendererFactory(data, "json", false, false, mcpRenderInputs{pins: build.pinServices()})(true)
-	var output strings.Builder
 	renderer.RenderAgenticWorkflowsMCP(&output)
 	require.Contains(t, output.String(), constants.DevModeGhAwImage)
 }
@@ -71,7 +70,6 @@ func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 					pins := actionPinServices{actionReferences: actionReferences{actionMode: mode}}
 					data.Tools.AgenticWorkflows.AllowWriteTools = allow
 					renderer := buildMCPRendererFactory(data, format, false, false, mcpRenderInputs{pins: pins})(true)
-					var output strings.Builder
 					renderer.RenderAgenticWorkflowsMCP(&output)
 					if allow {
 						assert.Contains(t, output.String(), `"mcp-server", "--validate-actor", "--allow-write-tools"`)
@@ -220,7 +218,6 @@ func TestAgenticWorkflowsMCPConfigGeneration(t *testing.T) {
 			workflowData := workflowDataWithAgenticWorkflows()
 
 			// Generate MCP config
-			var yaml strings.Builder
 			mcpTools := []string{"agentic-workflows"}
 
 			err := e.engine.RenderMCPConfig(&yaml, workflowData.Tools.ToMap(), mcpTools, workflowData)
@@ -258,7 +255,6 @@ func TestPiMCPConfig_SafeOutputs(t *testing.T) {
 		}),
 	}
 
-	var sb strings.Builder
 	err := NewPiEngine().RenderMCPConfig(&sb, workflowData.Tools.ToMap(), []string{"safe-outputs"}, workflowData)
 	require.NoError(t, err)
 
@@ -279,13 +275,12 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	c.version = "v0.72.1"
 
 	// Generate MCP setup
-	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
 	built := new(agentResult)
-	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), engine, workflowData, nil)
 	require.NoError(t, setupErr)
-	result := renderAgentSteps(t, built, yaml.String())
+	result := renderAgentSteps(t, built)
 
 	// Verify the install step is present
 	assert.Contains(t, result, "Install gh-aw extension",
@@ -319,13 +314,12 @@ func TestAgenticWorkflowsInstallStepPresentWithoutImport(t *testing.T) {
 	c.actionMode = ActionModeDev
 
 	// Generate MCP setup
-	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
 	built := new(agentResult)
-	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(built, c.standaloneSteps().builderInputs(), engine, workflowData, nil)
 	require.NoError(t, setupErr)
-	result := renderAgentSteps(t, built, yaml.String())
+	result := renderAgentSteps(t, built)
 
 	// Verify dev install step is present for agentic-workflows tool
 	assert.Contains(t, result, "Build and install gh-aw CLI from source",

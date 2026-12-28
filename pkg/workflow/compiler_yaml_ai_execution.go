@@ -54,20 +54,20 @@ func injectComponentExecutionStartedInShellScript(command, component, filePath s
 	return started.String() + command
 }
 
-func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins actionPinServices, yaml *strings.Builder, agent *preparedAgent, logFile string, useSamples bool) {
+func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins actionPinServices, agent *preparedAgent, logFile string, useSamples bool) {
 	engine := agent.engine
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
 	// through the safe-outputs MCP server. The engine is never invoked.
 	if useSamples {
 		compilerYamlLog.Printf("Replacing engine execution with samples replay driver: engine=%s", engine.GetID())
-		result.insert(yaml, "samples", samplesReplayStep(data.SafeOutputs, data.Checkout.Entries, logFile, agent.safeOutputInputs))
+		result.add(samplesReplayStep(data.SafeOutputs, data.Checkout.Entries, logFile, agent.safeOutputInputs))
 		return
 	}
 
 	var steps []GitHubActionStep
 	if agent.durablePlan != nil {
-		agent.durablePlan.setup.emit(result, yaml)
+		agent.durablePlan.setup.emit(result)
 		steps = agent.durablePlan.ExecutionSteps
 		if _, prepared := engine.(actionPinDurableEngine); !prepared {
 			steps = newMainLaunch(data).legacySteps(steps)
@@ -80,19 +80,19 @@ func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins acti
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {
-			p.prepareExecution(run, logFile, pins).prepared(main).emit(result, yaml)
+			p.prepareExecution(run, logFile, pins).prepared(main).emit(result)
 		} else {
 			steps = main.legacySteps(engine.GetExecutionSteps(run, logFile))
 		}
 	}
-	agentSteps(steps).writeTo(yaml)
+	result.steps.Append(jobsteps.External(steps))
 	if agent.durablePlan != nil {
-		result.addGenerated(yaml, agent.durablePlan.capture)
+		result.addGenerated(agent.durablePlan.capture)
 	}
 }
 
 // logParsingStep generates a step that parses the agent's logs and adds them to the step summary
-func (c *compilation) generateLogParsing(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, result *agentResult) actions.Step {
+func (c *compilation) generateLogParsing(data *WorkflowData, engine CodingAgentEngine, result *agentResult) actions.Step {
 	parserScriptName := engine.GetLogParserScriptId()
 	if parserScriptName == "" {
 		// Skip log parsing if engine doesn't provide a parser
@@ -130,7 +130,7 @@ func (c *compilation) generateLogParsing(yaml *strings.Builder, data *WorkflowDa
 	step.SetEnv("GH_AW_AGENT_OUTPUT", actions.Literal(logFileForParsing))
 	if id := protectedSessionCaptureParserID(engine); id != "" {
 		step.ID = actions.StepID(id)
-		setProtectedSessionCaptureEnv(&step, result.secrets(data.Env.YAML+yaml.String()+logFileForParsing).Static)
+		setProtectedSessionCaptureEnv(&step, result.steps.Secrets(data.Env.YAML, logFileForParsing).Static)
 	}
 	// GH_AW_SAFE_OUTPUTS lets the log parser detect safe-output entries written by the agent
 	// so it can downgrade a "no structured log entries" failure to a warning when the agent
@@ -307,7 +307,7 @@ func (c *compilation) generateDetectAgentErrorsStep(data *WorkflowData, engine C
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult, appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult, appTokens *appTokenOrigins, in jobInputs, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -315,11 +315,11 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// with "fatal: not a git repository" otherwise.
 	compilerYamlLog.Printf("Git credential configuration needed: %t", needsGitConfig)
 	if needsGitConfig {
-		result.insert(yaml, "git-before-agent", gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
+		result.add(gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout))
 	}
 	// Add step to checkout PR branch if the event is pull_request
 	if checkout := generatePRReadyForReviewCheckout(data, c.setupSource(data).ref != "", c.pinServices()); checkout != nil {
-		result.insert(yaml, "checkout-pr", checkout)
+		result.add(checkout)
 	}
 
 	// Add Node.js setup if the engine requires it and it's not already set up in custom steps
@@ -344,7 +344,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}
 	callback := in.callbackWorkflow(engine, data)
 	if guard := generateMicroVMRunnerGuard(installRun); guard != nil {
-		result.insert(yaml, "microvm-guard", guard)
+		result.add(guard)
 	}
 	routing := bindInlineRouting(workflowEngineSettings(data), engine.GetID(), pins.effectiveCache())
 	var plan *preparedDurablePlan
@@ -365,28 +365,28 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		installSteps = append(installSteps, plan.installation...)
 	}
 	compilerYamlLog.Printf("Adding %d engine installation steps for %s", len(installSteps), engine.GetID())
-	emitRuntimeSetupSteps(result, yaml, installSteps, false)
+	emitRuntimeSetupSteps(result, installSteps, false)
 	if plan != nil {
-		agentSteps(plan.InstallationSteps).writeTo(yaml)
+		result.steps.Append(jobsteps.External(plan.InstallationSteps))
 	}
 
-	for i, step := range buildLSPAgentSteps(data.EffectiveTools().LSP, lspInstallOptions{
+	for _, step := range buildLSPAgentSteps(data.EffectiveTools().LSP, lspInstallOptions{
 		windows:           isWindowsWSLRunner(data.RunsOn),
 		runInstallScripts: data.Runtimes.RunInstallScripts,
 		disableCooldown:   !resolveRuntimeCooldown(data.Runtimes, "node"),
 	}) {
-		result.insert(yaml, fmt.Sprintf("lsp-install-%d", i), step)
+		result.add(step)
 	}
 	if installer, ok := engine.(PluginInstallationProvider); ok {
-		result.addGenerated(yaml, c.jobRefs().generatePluginAuthTokenSteps(appTokens, data.Plugins))
+		result.addGenerated(c.jobRefs().generatePluginAuthTokenSteps(appTokens, data.Plugins))
 		if builtin, ok := engine.(actionPinPluginEngine); ok {
-			emitRuntimeSetupSteps(result, yaml, builtin.getPluginInstallationSteps(pins.settings(data), pins), false)
+			emitRuntimeSetupSteps(result, builtin.getPluginInstallationSteps(pins.settings(data), pins), false)
 		} else {
-			agentSteps(installer.GetPluginInstallationSteps(callback)).writeTo(yaml)
+			result.steps.Append(jobsteps.External(installer.GetPluginInstallationSteps(callback)))
 		}
 	}
 	// A custom engine command skips the engine's own Node.js setup.
-	result.addGenerated(yaml, buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
+	result.addGenerated(buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
 		cooldownEnabled: resolveRuntimeCooldown(data.Runtimes, "node"),
 	}))
@@ -399,20 +399,20 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// GitHub Actions runner silently drops masked values in job outputs (runner v2.308+).
 	// By minting the token here, the app-id / private-key secrets are accessed only
 	// within this job and the minted token is available as steps.github-mcp-app-token.outputs.token.
-	result.addGenerated(yaml, c.generateGitHubMCPAppTokenMintingSteps(appTokens, data))
+	result.addGenerated(c.generateGitHubMCPAppTokenMintingSteps(appTokens, data))
 
 	// Add GitHub MCP lockdown detection step if needed
-	if err := c.generateGitHubMCPLockdownDetectionStep(result, yaml, data); err != nil {
+	if err := c.generateGitHubMCPLockdownDetectionStep(result, data); err != nil {
 		return nil, err
 	}
 
 	// Add step to parse blocked-users and approval-labels guard variables into JSON arrays
-	result.addGenerated(yaml, parseGuardVarsSteps(data.EffectiveTools().GitHub))
+	result.addGenerated(parseGuardVarsSteps(data.EffectiveTools().GitHub))
 
 	// Stop DIFC proxy before starting the MCP gateway. The proxy must be stopped first
 	// to avoid double-filtering: the gateway uses the same guard policy for the agent phase.
 	if hasDIFCProxyNeeded(data.EffectiveTools().GitHub, customSteps) {
-		result.insert(yaml, "stop-difc-proxy", stopProxyStep("DIFC"))
+		result.add(stopProxyStep("DIFC"))
 	}
 
 	// Stop-time safety checks are now handled by a dedicated job (stop_time_check)
@@ -429,20 +429,20 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	hasPRCheckout := ShouldGeneratePRCheckoutStep(data)
 	if shouldRestoreAgentConfigFolders(data, engine) {
 		folders, files := resolveAgentManifestPaths(in.engineRegistry, data)
-		result.insert(yaml, "restore-base-folders", restoreBaseGitHubFoldersStep(folders, files, hasPRCheckout))
-		result.addGenerated(yaml, restoreAmbientFoldersStep(data.AmbientFolders.Folders))
+		result.add(restoreBaseGitHubFoldersStep(folders, files, hasPRCheckout))
+		result.addGenerated(restoreAmbientFoldersStep(data.AmbientFolders.Folders))
 	}
 
 	// Restore inline sub-agents written during the activation job.
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) {
-		result.insert(yaml, "restore-sub-agents", generateRestoreInlineSubAgentsStep(in.engineBinding, engineConfigID(data.Engine), routing))
+		result.add(generateRestoreInlineSubAgentsStep(in.engineBinding, engineConfigID(data.Engine), routing))
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data.WorkflowPolicy.Features) || data.Skills.Enabled() {
-		result.insert(yaml, "restore-skills", in.generateRestoreInlineSkillsStep(engineConfigID(data.Engine)))
+		result.add(in.generateRestoreInlineSkillsStep(engineConfigID(data.Engine)))
 	}
 
 	// Add pre-agent-steps (if any) after base-branch restore but before MCP setup.
@@ -450,29 +450,29 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	// overwritten by the restore step above in PR context.
 	// Running before MCP setup ensures pre-agent-steps can install/configure MCP
 	// dependencies that the gateway may reference when it starts.
-	if err := result.writeAgentSection(yaml, data, "pre-agent-steps", preAgentSteps); err != nil {
+	if err := result.writeAgentSection(data, "pre-agent-steps", preAgentSteps); err != nil {
 		return nil, err
 	}
 
 	var nvx agentStepSlots
 	if isNVXRuntime(data.Sandbox.Agent) {
 		nvx = buildNVXAgentSteps(data.Sandbox.Agent.NVX, getAWFVersionForSetup(effectiveFirewallConfig(data.Sandbox, data.Network)), c.settings.effectiveUseSamples(data))
-		result.insert(yaml, "nvx-setup", nvx.beforeMCPSetup)
+		result.add(nvx.beforeMCPSetup)
 	}
 
-	inputs, err := c.generateMCPSetup(result, in, yaml, engine, data, agentJobNeeds)
+	inputs, err := c.generateMCPSetup(result, in, engine, data, agentJobNeeds)
 	if err != nil {
 		return nil, fmt.Errorf("MCP setup could not be generated, expected valid tool configuration in the 'tools' section: %w", err)
 	}
 
 	if codex, ok := engine.(*CodexEngine); ok {
-		emitRuntimeSetupSteps(result, yaml, codex.postConfigPluginInstallation(pins.settings(data)), false)
+		emitRuntimeSetupSteps(result, codex.postConfigPluginInstallation(pins.settings(data)), false)
 	} else if installer, ok := engine.(PostConfigPluginInstallationProvider); ok {
-		agentSteps(installer.GetPostConfigPluginInstallationSteps(callback)).writeTo(yaml)
+		result.steps.Append(jobsteps.External(installer.GetPostConfigPluginInstallationSteps(callback)))
 	}
 
 	// Mount MCP servers as CLI tools (runs after gateway is started)
-	generateMCPCLIMountStep(result, yaml, workflowEngineSettings(data), c.getActionPin)
+	generateMCPCLIMountStep(result, workflowEngineSettings(data), c.getActionPin)
 
 	return &preparedAgent{
 		installedVersion: in.installedVersion, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
@@ -487,7 +487,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 // MCP gateway stop, secret redaction, agent step summary append, and output collection.
 // It returns the initial set of artifact paths (to be extended by the caller) and the
 // agent stdio log path constant.
-func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBinding, order *StepOrderTracker, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	run := workflowEngineSettings(data)
 	engine := agent.engine
 	// Collect artifact paths for unified upload at the end
@@ -496,7 +496,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 
 	logFileFull := constants.AgentStdioLogPath
 	if plan := agent.durablePlan; plan != nil {
-		result.insert(yaml, "durable-restore", plan.restoreStep(c.getActionPin("actions/github-script"), durableWorkflowID(data.WorkflowID, data.DisplayName), data.Engine.ID))
+		result.add(plan.restoreStep(c.getActionPin("actions/github-script"), durableWorkflowID(data.WorkflowID, data.DisplayName), data.Engine.ID))
 		result.storage.durableRestore = true
 	}
 
@@ -511,13 +511,13 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if err != nil {
 		return nil, "", err
 	}
-	result.insert(yaml, "clean-credentials", credentialsCleanerStep(cleanup))
+	result.add(credentialsCleanerStep(cleanup))
 
 	// Emit an audit step after credentials have been cleaned but before the agent begins
 	// execution. This captures a file listing of agent-related directories so the final
 	// pre-agent state (including any config written by MCP setup and engine config steps)
 	// is visible in the agent artifact without exposing raw credentials.
-	result.insert(yaml, "pre-agent-audit", generatePreAgentAuditStep())
+	result.add(generatePreAgentAuditStep())
 
 	// Emit engine config steps (from RenderConfig) before the AI execution step.
 	// These steps write runtime config files to disk (e.g. provider/model config files).
@@ -528,17 +528,17 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if err != nil {
 		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
 	}
-	for i, step := range configSteps {
-		result.insertList(yaml, fmt.Sprintf("engine-config-%d", i), jobsteps.Authored(step))
+	for _, step := range configSteps {
+		result.steps.Append(jobsteps.Authored(step))
 	}
 
 	if isModelRoutingEnabled(run) {
-		result.insert(yaml, "routing-conversation", generateModelRoutingConversationStep(isModelRoutingRuntimeGuarded(run)))
+		result.add(generateModelRoutingConversationStep(isModelRoutingRuntimeGuarded(run)))
 	}
 	if c.adaptiveRoutingActive(data) {
 		step := routingInput(data).prepare(c.getCachedActionPin("actions/github-script"), data.Engine.ModelRouting.Mode,
 			adaptiveRoutingConcurrencyMode(data), adaptiveRoutingPullRequestPrepareCondition(data))
-		result.insert(yaml, prepareRoutingHistoryStepID, step)
+		result.add(step)
 	}
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
@@ -548,12 +548,12 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	proxyRun := pins.settings(data)
 	cliProxy := isCliProxyNeeded(proxyRun)
 	if cliProxy {
-		result.insert(yaml, "start-cli-proxy", startProxyStep(pins, proxyRun, "CLI", isGitHubAppTokenForCLIProxy(data)))
+		result.add(startProxyStep(pins, proxyRun, "CLI", isGitHubAppTokenForCLIProxy(data)))
 	}
 
 	rateLimits := c.buildAgentRateLimitSteps(data)
 	if rateLimits.before != nil {
-		result.insert(yaml, "rate-limit-before", rateLimits.before)
+		result.add(rateLimits.before)
 	}
 
 	if err := validateEnclaveDiagnostics(data); err != nil {
@@ -561,11 +561,11 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	}
 
 	if enclaveDiagnosticsEnabled(data.Sandbox.Agent) {
-		result.insert(yaml, "prepare-diagnostics", generateEnclaveDiagnosticsPrepare())
+		result.add(generateEnclaveDiagnosticsPrepare())
 	}
 
 	// Add AI execution step using the agentic engine
-	if err := c.generateStructuralSnapshotStep(result, yaml, data, "before"); err != nil {
+	if err := c.generateStructuralSnapshotStep(result, data, "before"); err != nil {
 		return nil, "", err
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
@@ -573,27 +573,27 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	var install, cleanupSkills actions.RunStep
 	if systemPromptMode(data.WorkflowPolicy.Features) != "" && lazySystemPromptSupported(data, useSamples) {
 		install, cleanupSkills = buildSystemPromptSkillSteps(data.Engine.ID, systemPromptIsolation(data, useSamples))
-		result.insert(yaml, "install-system-prompt-skills", install)
+		result.add(install)
 	}
-	emitEngineExecutionSteps(data, result, c.pinServicesFor(engines), yaml, agent, logFileFull, useSamples)
+	emitEngineExecutionSteps(data, result, c.pinServicesFor(engines), agent, logFileFull, useSamples)
 	if cleanupSkills.Run != "" {
-		result.insert(yaml, "cleanup-system-prompt-skills", cleanupSkills)
+		result.add(cleanupSkills)
 	}
 	if rateLimits.after != nil {
-		result.insert(yaml, "rate-limit-after", rateLimits.after)
+		result.add(rateLimits.after)
 	}
 
 	for _, step := range agent.afterAgent {
-		result.insert(yaml, step.Name, step)
+		result.add(step)
 	}
 
-	if err := c.generateStructuralSnapshotStep(result, yaml, data, "after"); err != nil {
+	if err := c.generateStructuralSnapshotStep(result, data, "after"); err != nil {
 		return nil, "", err
 	}
 
 	// Stop CLI proxy after AWF execution (always runs to ensure cleanup)
 	if cliProxy {
-		result.insert(yaml, "stop-cli-proxy", stopProxyStep("CLI"))
+		result.add(stopProxyStep("CLI"))
 	}
 
 	// Detect agent errors on the host runner immediately after the AWF container exits.
@@ -601,7 +601,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	// (on the host runner) rather than from within the container. Engines that provide a
 	// detection script via GetErrorDetectionScriptId will emit this step.
 	if step := c.generateDetectAgentErrorsStep(data, engine); step != nil {
-		result.insert(yaml, "detectAgentErrorsStep", step)
+		result.add(step)
 	}
 
 	// Mark that we've completed agent execution - step order validation starts from here
@@ -617,45 +617,45 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if needsGitConfig {
 		step := gitConfigurationStep(c.settings.effectiveTrial(), data.Checkout)
 		step.Name = "Configure Git credentials after agent execution"
-		result.insert(yaml, "git-after-agent", step)
+		result.add(step)
 	}
 
 	// Collect firewall logs BEFORE secret redaction so secrets in logs can be redacted
 	if _, ok := engine.(*CopilotEngine); ok {
-		result.addGenerated(yaml, copilotSessionSteps(data.Engine))
+		result.addGenerated(copilotSessionSteps(data.Engine))
 	} else {
-		agentSteps(engine.GetFirewallLogsCollectionStep(callback)).writeTo(yaml)
+		result.steps.Append(jobsteps.External(engine.GetFirewallLogsCollectionStep(callback)))
 	}
 
 	// Run engine pre-bundle steps to relocate files before secret redaction.
 	// This ensures all artifact paths share a common ancestor under /tmp/gh-aw/.
 	if _, ok := engine.(*GeminiEngine); ok {
-		result.insert(yaml, "gemini-pre-bundle", geminiPreBundleStep())
+		result.add(geminiPreBundleStep())
 	} else {
-		agentSteps(engine.GetPreBundleSteps(callback)).writeTo(yaml)
+		result.steps.Append(jobsteps.External(engine.GetPreBundleSteps(callback)))
 	}
 
 	// Stop MCP gateway after agent execution and before secret redaction
 	// This ensures the gateway process is properly cleaned up
 	// The MCP gateway is always enabled, even when agent sandbox is disabled
-	result.insert(yaml, "stop-gateway", stopGatewayStep(data.Enclaves.Enabled()))
+	result.add(stopGatewayStep(data.Enclaves.Enabled()))
 	if data.EffectiveTools().LSP.MCPEnabled() {
-		result.insert(yaml, "lsp-cleanup", removeLSPSnapshotStep())
+		result.add(removeLSPSnapshotStep())
 	}
 	if usesArcDindSafeOutputsExchange(data) {
-		result.insert(yaml, "arc-handoff", arcDindSafeOutputsHandoff())
+		result.add(arcDindSafeOutputsHandoff())
 	}
 
 	protectedSessionCapture := protectedSessionCaptureParserID(engine) != ""
 	if protectedSessionCapture {
 		// Verify and replace shared session evidence before any consumer can read it.
-		if step := c.generateLogParsing(yaml, data, engine, result); step != nil {
-			result.insert(yaml, "logParsingStep", step)
+		if step := c.generateLogParsing(data, engine, result); step != nil {
+			result.add(step)
 		}
 	}
 
 	if data.EffectiveTools().WorkQueue.Enabled() {
-		result.insert(yaml, "work-queue-intents", workQueueStep{
+		result.add(workQueueStep{
 			Name: "Collect work queue intents", If: "always()", Uses: c.getCachedActionPin("actions/github-script"),
 			Token: workQueueDefaultToken, Step: "collect-intents",
 		}.Action())
@@ -663,44 +663,44 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
-	result.addFirewallRecovery(data, yaml, "Prepare firewall logs for redaction")
+	result.addFirewallRecovery(data, "Prepare firewall logs for redaction")
 	var staged *DurableExecutionPlan
 	if plan := agent.durablePlan; plan != nil {
 		staged = plan.DurableExecutionPlan
-		result.insert(yaml, "durable-stage", plan.stageStep(c.getActionPin("actions/github-script"), data.Engine.ID))
+		result.add(plan.stageStep(c.getActionPin("actions/github-script"), data.Engine.ID))
 	}
-	redactionSources := yaml.String()
+	var redactionSources string
 	if data.EffectiveTools().LSP.StructuralDiffs {
-		redactionSources += data.Env.YAML
+		redactionSources = data.Env.YAML
 	}
-	result.insertList(yaml, "redaction", c.writeTrackedSecretRedactionStep(order, result.secrets(redactionSources), data, staged))
+	result.steps.Append(c.writeTrackedSecretRedactionStep(order, result.steps.Secrets(redactionSources), data, staged))
 	if upload := c.structuralSnapshotUploadStep(data); upload != nil {
 		order.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
-		result.insert(yaml, "structural-snapshot-upload", upload)
+		result.add(upload)
 	}
 	if plan := agent.durablePlan; plan != nil {
-		result.insert(yaml, "durable-validate", plan.validateStep(c.getActionPin("actions/github-script"), data.Engine.ID, secretRedactionSuccessCondition(data)))
+		result.add(plan.validateStep(c.getActionPin("actions/github-script"), data.Engine.ID, secretRedactionSuccessCondition(data)))
 		upload := durableUploadStep(c.getActionPin("actions/upload-artifact"), data.Engine.Durable.RetentionDays)
 		order.RecordArtifactUpload(upload.Name, []string{durableBundle})
-		result.insert(yaml, "durable-upload", upload)
+		result.add(upload)
 	}
 
 	// Append the agent step summary to the real $GITHUB_STEP_SUMMARY after secrets are redacted.
 	// The agent writes its GITHUB_STEP_SUMMARY content to AgentStepSummaryPath (a file inside
 	// /tmp/gh-aw/ that is reachable in both AWF sandbox and non-sandbox modes).
 	// Publication requires successful redaction and a symlink-safe regular-file read.
-	result.insert(yaml, "append-summary", appendAgentSummary(secretMaskingSuccessCondition(data), data.Runner.IsArcDind()))
+	result.add(appendAgentSummary(secretMaskingSuccessCondition(data), data.Runner.IsArcDind()))
 
 	// Add output collection step only if safe-outputs feature is used (GH_AW_SAFE_OUTPUTS functionality)
 	if data.SafeOutputs != nil {
 		// Merge redacted ledger audit entries before the safe-output file is copied and ingested.
-		result.addGenerated(yaml, ledgerAuditMergeSteps(data.EffectiveTools().Memory.Repo, c.getCachedActionPin))
-		result.addGenerated(yaml, outputCopySteps(data.EffectiveTools().WorkQueue.Enabled()))
+		result.addGenerated(ledgerAuditMergeSteps(data.EffectiveTools().Memory.Repo, c.getCachedActionPin))
+		result.addGenerated(outputCopySteps(data.EffectiveTools().WorkQueue.Enabled()))
 		step, err := c.generateOutputCollectionStep(data, protectedSessionCapture)
 		if err != nil {
 			return nil, "", err
 		}
-		result.insert(yaml, "collect-output", step)
+		result.add(step)
 	}
 
 	return artifactPaths, logFileFull, nil

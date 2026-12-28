@@ -79,10 +79,9 @@ func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	node := *findRuntimeByID("node")
 	node.Name = "JavaScript"
 	steps := runtimeInstallation([]RuntimeRequirement{{Runtime: &node, IfCondition: "${{ success() || cancelled() }}"}}, actionPinServices{}.pinContext(&WorkflowDocument{}), actionPinServices{}, detectionStepCondition)
-	var yaml strings.Builder
 	result := new(agentResult)
-	emitRuntimeSetupSteps(result, &yaml, steps, true)
-	rendered := strings.Join(testPrepared(preparedJobSteps{steps: []string{yaml.String()}, stepSlots: result.generatedSlots(0)}), "")
+	emitRuntimeSetupSteps(result, steps, true)
+	rendered := renderAgentSteps(t, &result)
 	require.Contains(t, rendered, "Ensure Node.js is at daemon-visible path")
 	require.Equal(t, 2, strings.Count(rendered, "if: "+detectionStepCondition+" && (success() || cancelled())"))
 }
@@ -108,13 +107,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 		Jobs:           map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
 		EnginePrerequisites: map[string]enginePrerequisites{id: {
 			Runtimes: map[string]runtimes.Entry{"node": {Version: "${{ needs.RUNTIME.outputs.node }}"}},
-			PreAgentSteps: `pre-agent-steps:
-  - name: Prepare detector
-    if: false
-    env:
-      VERSION: ${{ needs['prepare'].outputs.version }}
-    run: echo needs.unused.outputs.is_literal
-`,
+			Steps:    stepList{{"name": "Prepare detector", "if": false, "env": map[string]any{"VERSION": "${{ needs['prepare'].outputs.version }}"}, "run": "echo needs.unused.outputs.is_literal"}},
 		}},
 	}
 	for _, override := range []string{"", "4.5.6"} {

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
@@ -19,21 +19,21 @@ import (
 // The credentials check then fails fast when the enterprise default OTLP endpoint is
 // configured without the matching credentials secret; it is a no-op when the endpoint
 // variable is unset.
-func generateOTLPTelemetrySteps(result *agentResult, yaml *strings.Builder, data *WorkflowData) {
+func generateOTLPTelemetrySteps(result *agentResult, data *WorkflowData) {
 	if isOTLPHeadersPresent(data) {
-		result.addGenerated(yaml, []actions.Step{generateOTLPHeadersMaskStep()})
+		result.add(generateOTLPHeadersMaskStep())
 	}
 	if isOTLPDefaultCredentialsCheckNeeded(data) {
-		result.addGenerated(yaml, []actions.Step{generateOTLPDefaultCredentialsCheckStep()})
+		result.add(generateOTLPDefaultCredentialsCheckStep())
 	}
 	// Mask custom OTLP attribute values so user-supplied values cannot leak into runner logs.
 	if isOTLPAttributesPresent(data) {
-		result.addGenerated(yaml, []actions.Step{generateOTLPAttributesMaskStep()})
+		result.add(generateOTLPAttributesMaskStep())
 	}
 }
 
-func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTokens *appTokenOrigins, yaml *strings.Builder, data *WorkflowData, preSteps stepList) (*CheckoutManager, bool, error) {
-	generateOTLPTelemetrySteps(result, yaml, data)
+func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTokens *appTokenOrigins, data *WorkflowData, preSteps stepList) (*CheckoutManager, bool, error) {
+	generateOTLPTelemetrySteps(result, data)
 
 	// Add pre-steps before checkout and the subsequent built-in steps in this agent job.
 	// This allows users to mint short-lived tokens (via custom actions) in the same
@@ -42,7 +42,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 	// Step outputs are available as ${{ steps.<id>.outputs.<name> }} and can be
 	// referenced directly in checkout.token. Some compiler-injected setup steps may
 	// still be emitted earlier than these pre-steps.
-	if err := result.writeAgentSection(yaml, data, "pre-steps", preSteps); err != nil {
+	if err := result.writeAgentSection(data, "pre-steps", preSteps); err != nil {
 		return nil, false, err
 	}
 
@@ -63,28 +63,22 @@ func (c *compilation) generateInitialAndCheckoutSteps(result *agentResult, appTo
 
 	checkoutMgr.SetSkipDefaultCheckout(!needsCheckout)
 	if checkoutMgr.HasAppAuth() {
-		result.addGenerated(yaml, checkoutMgr.generateCheckoutAppTokenStepsForJob(appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions), "agent"))
+		result.addGenerated(checkoutMgr.generateCheckoutAppTokenStepsForJob(appTokens, c.jobRefs(), resolveCheckoutAppTokenPermissions(data.Permissions), "agent"))
 	}
 	if needsCheckout {
-		result.insertCheckout(yaml, "default-checkout", checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).appendSharedPRCheckoutLayout())
+		result.steps.Append(checkoutMgr.defaultCheckoutSteps(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin).appendSharedPRCheckoutLayout())
 		if c.settings.GetActionMode().IsDev() && data.Tools.HasTool("agentic-workflows") {
-			result.addGenerated(yaml, devModeCLIBuildSteps(c.getActionPin))
+			result.addGenerated(devModeCLIBuildSteps(c.getActionPin))
 		}
 	}
-	result.insertCheckout(yaml, "additional-checkouts", checkoutMgr.additionalCheckoutSteps(c.getActionPin).appendSharedPRCheckoutLayout())
-	result.insertCheckout(yaml, "checkout-manifest", checkoutMgr.checkoutManifest(c.getActionPin))
+	result.steps.Append(checkoutMgr.additionalCheckoutSteps(c.getActionPin).appendSharedPRCheckoutLayout())
+	result.steps.Append(checkoutMgr.checkoutManifest(c.getActionPin))
 	imports, err := importCheckoutAndMergeSteps(c.getActionPin, c.getCachedActionPin, data)
 	if err != nil {
 		return nil, false, err
 	}
-	result.addGenerated(yaml, imports)
+	result.addGenerated(imports)
 	return checkoutMgr, needsCheckout, nil
-}
-
-func (result *agentResult) insertCheckout(yaml *strings.Builder, name string, steps jobsteps.List) {
-	if steps.Len() != 0 || steps.Err() != nil {
-		result.insertions = append(result.insertions, agentInsertion{name: name, offset: yaml.Len(), steps: steps.AsFragment()})
-	}
 }
 
 func importCheckoutAndMergeSteps(pin, cached func(string) string, data *WorkflowData) ([]actions.Step, error) {

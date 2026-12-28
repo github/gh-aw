@@ -108,7 +108,7 @@ func githubLockdownStepConfiguredGuardValues(githubTool any) (minIntegrity strin
 // repos to "all" if they are not already configured.
 // This applies regardless of whether a GitHub App token is configured, because repo-scoping
 // is not a substitute for author-integrity filtering inside a repository.
-func (c *compilation) generateGitHubMCPLockdownDetectionStep(result *agentResult, yaml *strings.Builder, data *WorkflowData) error {
+func (c *compilation) generateGitHubMCPLockdownDetectionStep(result *agentResult, data *WorkflowData) error {
 	githubTool := data.EffectiveTools().GitHub.ToMap()
 	if !githubLockdownDetectionStepEnabled(data) {
 		githubConfigLog.Print("Skipping GitHub MCP lockdown detection step: GitHub tool not enabled")
@@ -153,7 +153,7 @@ func (c *compilation) generateGitHubMCPLockdownDetectionStep(result *agentResult
 	if privateToPublicFlowsAllow {
 		step.SetEnv("GH_AW_PRIVATE_TO_PUBLIC_FLOWS", actions.Literal("allow"))
 	}
-	result.insert(yaml, "github-lockdown", step)
+	result.add(step)
 	return nil
 }
 

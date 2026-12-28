@@ -20,14 +20,15 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 	input := actions.ActionStep{StepOptions: actions.StepOptions{ID: "deploy", Name: "Deploy"}, Uses: "actions/checkout@v4"}
 	input.SetEnv("KEY", actions.Secret("DEPLOY_KEY"))
 	input.SetWith("token", actions.Context("secrets[inputs.key]"))
-	result := agentResult{insertions: []agentInsertion{{name: "checkout", offset: len(first), steps: jobsteps.Generated(input, &jobsteps.GeneratedOptions{Checkout: true})}}}
+	result := agentResult{steps: jobsteps.Generated(input, &jobsteps.GeneratedOptions{Checkout: true})}
 	legacy := jobsteps.LegacyText([]string{first, middle, last}, &jobsteps.Legacy{Checkouts: []jobsteps.CheckoutStart{{Fragment: 1}}})
-	require.Equal(t, legacy.Secrets(), result.secrets(first+last))
+	require.Equal(t, legacy.Secrets(), result.steps.Secrets(first+last))
 	capture := actions.ActionStep{Uses: "actions/github-script@v1"}
-	setProtectedSessionCaptureEnv(&capture, result.secrets("").Static)
+	setProtectedSessionCaptureEnv(&capture, result.steps.Secrets("").Static)
 	require.Contains(t, renderedSharedStep(capture), "SECRET_DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}")
-	mixed := jobsteps.LegacyText([]string{first, last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
-	require.NoError(t, result.fillSteps(&mixed))
+	mixed := jobsteps.LegacyText([]string{first}, nil)
+	mixed.Append(result.steps)
+	mixed.Append(jobsteps.LegacyText([]string{last}, nil))
 	for _, list := range []jobsteps.List{legacy, mixed} {
 		require.Equal(t, legacy.Secrets(), list.Secrets())
 		require.ElementsMatch(t, legacy.InterpolationReferences(), list.InterpolationReferences())
@@ -39,23 +40,11 @@ func TestActionsASTMixedAgentReaders(t *testing.T) {
 		require.NoError(t, jm.AddJob(&Job{Name: "agent", RunsOn: "ubuntu-latest", steps: list}))
 		require.NoError(t, jm.resolveActions())
 		job, _ := jm.GetJob("agent")
-		var out strings.Builder
 		origins := make([]int, job.steps.Len())
 		require.NoError(t, job.steps.WriteWithOrigins(&out, origins))
 		require.Equal(t, []int{0, 3, 0}, origins)
 		require.Contains(t, out.String(), "id: deploy")
 	}
-}
-
-func TestActionsASTAgentInsertionPreservesFragmentDiagnostics(t *testing.T) {
-	const first = "      - name: Setup\n        run: echo setup\n"
-	const last = "      - name: Deploy\n        run: echo done\n"
-	input := actions.RunStep{StepOptions: actions.StepOptions{Name: "Deploy"}, Run: "echo middle"}
-	result := agentResult{insertions: []agentInsertion{{name: "middle", offset: len(first), steps: jobsteps.Generated(input, nil)}}}
-	list := jobsteps.LegacyText([]string{first + last}, &jobsteps.Legacy{Slots: result.stepSlots(0)})
-	require.NoError(t, result.fillSteps(&list))
-	name, _, _ := list.DuplicateName()
-	require.Empty(t, name)
 }
 
 func TestActionsASTPendingTokenValidation(t *testing.T) {
@@ -158,7 +147,6 @@ echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
 	}
 	var list jobsteps.List
 	require.NoError(t, list.Lower("build", []actions.Step{cache, uv, coverage, host}, &actions.Workflow{}, renderGeneratedStep))
-	var out strings.Builder
 	require.NoError(t, list.WriteYAML(&out))
 	require.Equal(t, `      # Cache memory file share configuration from frontmatter processed below
       - name: Create cache-memory directory
@@ -200,7 +188,6 @@ func TestActionsASTGitHubScript(t *testing.T) {
 	step.Before = map[string]string{"env.ENGINE": "Engine\nrun: not a field"}
 	var list jobsteps.List
 	require.NoError(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}, renderGeneratedStep))
-	var out strings.Builder
 	require.NoError(t, list.WriteYAML(&out))
 	require.Equal(t, `      - if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''
         uses: actions/github-script@v9
@@ -492,7 +479,6 @@ func TestActionsASTRejectsConflictingContributions(t *testing.T) {
 }
 
 func renderActionsASTJobs(jm *JobManager) string {
-	var b strings.Builder
 	jm.WriteJobsYAML(&b)
 	return b.String()
 }

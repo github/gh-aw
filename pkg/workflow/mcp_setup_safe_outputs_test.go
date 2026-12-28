@@ -18,13 +18,12 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 		Tools:       NewTools(tools),
 		SafeOutputs: &SafeOutputsConfig{AddComments: &AddCommentsConfig{}},
 	}
-	var yaml strings.Builder
 	compiler := withTestJobs(&Compiler{})
 	mixed := new(agentResult)
-	inputs, err := compiler.generateMCPSetup(mixed, compiler.builderInputs(), &yaml, NewCopilotEngine(), workflowData, nil)
+	inputs, err := compiler.generateMCPSetup(mixed, compiler.builderInputs(), NewCopilotEngine(), workflowData, nil)
 	require.NoError(t, err)
 	require.Nil(t, inputs)
-	output := renderAgentSteps(t, mixed, yaml.String())
+	output := renderAgentSteps(t, mixed)
 	const export = `export GH_AW_TARGET_REPO_SLUG="${GH_AW_TARGET_REPO_SLUG:-}"`
 	require.Contains(t, output, export)
 	assert.Contains(t, output, `"GH_AW_TARGET_REPO_SLUG": "\${GH_AW_TARGET_REPO_SLUG}"`)
@@ -66,19 +65,17 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 			},
 		},
 	}
-	var setup strings.Builder
 	built := new(agentResult)
-	agent, err := c.generateEngineInstallAndPreAgentSteps(built, new(appTokenOrigins), c.builderInputs(), &setup, data, nil, nil, false, nil)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(built, new(appTokenOrigins), c.builderInputs(), data, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{
 		"GH_AW_INPUT_OWNER": "${{ inputs.owner }}",
 		"GH_AW_INPUT_REPO":  "${{ inputs.repo }}",
 	}, agent.safeOutputInputs)
-	rendered := renderAgentSteps(t, built, setup.String())
+	rendered := renderAgentSteps(t, built)
 	require.NotContains(t, rendered, "GH_AW_INPUT_HIDDEN")
 	require.Contains(t, rendered, "-e GH_AW_INPUT_OWNER -e GH_AW_INPUT_REPO")
 	require.Contains(t, rendered, `"GH_AW_INPUT_REPO": "\${GH_AW_INPUT_REPO}"`)
-	var toml strings.Builder
 	renderer := buildMCPRendererFactory(data, "toml", false, false, mcpRenderInputs{safeOutputInputs: agent.safeOutputInputs})(true)
 	renderer.RenderSafeOutputsMCP(&toml, data)
 	require.Contains(t, toml.String(), `"GH_AW_INPUT_OWNER", "GH_AW_INPUT_REPO"]`)
@@ -89,13 +86,12 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 		Engine:      &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{TargetRepoSlug: "org/${{ inputs.other }}"}},
 	}
-	other, err := c.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), c.builderInputs(), &strings.Builder{}, durable, nil, nil, false, nil)
+	other, err := c.generateEngineInstallAndPreAgentSteps(new(agentResult), new(appTokenOrigins), c.builderInputs(), durable, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.NotNil(t, other.durablePlan)
 	require.NotContains(t, stepsToString(other.durablePlan.setup.actions()), "GH_AW_INPUT_")
 	for _, samples := range []bool{false, true} {
 		c.settings.useSamples = samples
-		var execution strings.Builder
 		c.generateEngineExecutionSteps(data, c.engines, &execution, agent, "test.log")
 		step := execution.String()
 		require.Equal(t, samples, strings.Contains(step, "Replay safe-outputs samples (deterministic)"))
