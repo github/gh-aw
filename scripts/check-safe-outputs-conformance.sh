@@ -4,8 +4,8 @@ set +o histexpand
 # Safe Outputs Specification Conformance Checker
 # This script implements automated checks for the Safe Outputs specification
 # Specification: docs/src/content/docs/specs/safe-outputs-specification.md
-# Spec Version: 1.44.1 (2026-12-20)
-# Script Version: 1.44.1 (2026-12-21)
+# Spec Version: 1.46.1 (2026-12-23)
+# Script Version: 1.46.1 (2026-12-28)
 
 set -euo pipefail
 
@@ -5385,6 +5385,244 @@ check_builtin_backend_rootless_identity() {
     fi
 }
 check_builtin_backend_rootless_identity
+
+# TYPE-038: File-Selection Zero-Directory Glob Semantics and Pathspec Bound (Section 5.4, v1.44.2-1.44.3)
+# A whole "**/" segment MUST match zero or more directories for allowed-files, excluded-files,
+# repo-memory file-glob, upload_artifact filters, and memory schema targets; generated
+# excluded-files Git pathspecs MUST cover the same paths, add no variant for a trailing "**/",
+# and fail closed (no truncation) when more than 64 variants are needed.
+echo "Running TYPE-038: File-Selection Zero-Directory Glob Semantics..."
+check_file_selection_glob_semantics() {
+    local glob_helper="actions/setup/js/glob_pattern_helpers.cjs"
+    local failed=0
+
+    if [ ! -f "$glob_helper" ]; then
+        log_high "TYPE-038: Glob helper missing: $glob_helper"
+        return
+    fi
+    if ! grep -qE 'MAX_PATHSPEC_VARIANTS = 64;' "$glob_helper"; then
+        log_high "TYPE-038: excluded-files pathspec expansion is not bounded to 64 variants (Section 5.4 v1.44.3)"
+        failed=1
+    fi
+    if ! grep -qF 'excludePathspecs(' actions/setup/js/git_patch_utils.cjs 2>/dev/null; then
+        log_high "TYPE-038: Patch generation does not use zero-directory excluded-files pathspecs"
+        failed=1
+    fi
+    if ! grep -qF 'excludePathspecs(' actions/setup/js/create_pull_request_helpers.cjs 2>/dev/null; then
+        log_high "TYPE-038: Linearized commit exclusion does not use zero-directory excluded-files pathspecs"
+        failed=1
+    fi
+    local f
+    for f in manifest_file_helpers.cjs memory_custom_validation.cjs memory_file_eligibility.cjs upload_artifact.cjs; do
+        if ! grep -qF 'zeroDirectorySegments: true' "actions/setup/js/$f" 2>/dev/null; then
+            log_high "TYPE-038: $f does not apply zero-directory **/ file-selection semantics"
+            failed=1
+        fi
+    done
+
+    if command -v node >/dev/null 2>&1; then
+        if ! node -e '
+            const g = require("./actions/setup/js/glob_pattern_helpers.cjs");
+            const m = (p, s) => g.globPatternToRegex(p, { zeroDirectorySegments: true }).test(s);
+            let ok = m("**/package.json", "package.json") && m("**/package.json", "src/package.json") &&
+                m("src/**/*.go", "src/main.go") && m("src/**/*.go", "src/pkg/main.go") && !m("docs**/x", "docsx");
+            const specs = g.zeroDirectoryPathspecs(["src/**/*.lock", "a/**/"]);
+            ok = ok && specs.includes("src/*.lock") && specs.includes("a/**/") && !specs.includes("a/");
+            ok = ok && g.zeroDirectoryPathspecs(["a/**/b/**/c/**/d/**/e/**/f/**/g"]).length === 64;
+            let threw = false;
+            try { g.zeroDirectoryPathspecs(["a/**/b/**/c/**/d/**/e/**/f/**/g/**/h"]); } catch { threw = true; }
+            process.exit(ok && threw ? 0 : 1);
+        ' 2>/dev/null; then
+            log_high "TYPE-038: Zero-directory **/ semantics or 64-variant fail-closed bound violate Section 5.4"
+            failed=1
+        fi
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-038: File-selection **/ matches zero directories and excluded-files pathspecs fail closed above 64 variants"
+    fi
+}
+check_file_selection_glob_semantics
+
+# USE-004: Queue Attribution Footer (Section 6 FA8-FA11, v1.45.0)
+# Outside a native Claim, nonblank GH_AW_WORK_QUEUE_WORK_ID and GH_AW_WORK_QUEUE_CLAIM_ID add
+# one inert "Work `id` · Claim `id`" line; native Claim identity takes precedence; both IDs
+# MUST be nonblank; footer: false suppresses attribution (FA6/FA11).
+echo "Running USE-004: Queue Attribution Footer..."
+check_queue_attribution_footer() {
+    local footer="actions/setup/js/messages_footer.cjs"
+    local failed=0
+
+    local fn
+    fn=$(sed -n '/^function buildWorkQueueClaimFooter(/,/^}/p' "$footer" 2>/dev/null)
+    if [ -z "$fn" ]; then
+        log_high "USE-004: buildWorkQueueClaimFooter missing from $footer (FA8)"
+        return
+    fi
+    if ! grep -qF 'handle ? claimIdentity(handle) :' <<< "$fn"; then
+        log_high "USE-004: Native Claim identity does not take precedence over environment IDs (FA9)"
+        failed=1
+    fi
+    if ! grep -qF 'GH_AW_WORK_QUEUE_WORK_ID?.trim()' <<< "$fn" || ! grep -qF 'GH_AW_WORK_QUEUE_CLAIM_ID?.trim()' <<< "$fn"; then
+        log_high "USE-004: Environment Work/Claim IDs are not trimmed before the nonblank check (FA8/FA10)"
+        failed=1
+    fi
+    if ! grep -qF 'if (!work_id || !claim_id) return [];' <<< "$fn"; then
+        log_high "USE-004: Queue attribution is not omitted when either identifier is blank (FA10)"
+        failed=1
+    fi
+    if [ "$(grep -cE 'type: "code", value: (work_id|claim_id)' <<< "$fn")" -ne 2 ]; then
+        log_high "USE-004: Work and Claim identifiers are not rendered as inert code spans (FA8)"
+        failed=1
+    fi
+    if [ ! -f actions/setup/js/messages_footer_work_queue.test.cjs ]; then
+        log_medium "USE-004: Missing queue attribution conformance tests (Section 6 Test Cases 4-7)"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "USE-004: Queue attribution footer follows FA8-FA11"
+    fi
+}
+check_queue_attribution_footer
+
+# TYPE-039: Agent Label Filtering with allowed-labels (Section 7.3 create_issue item 4a,
+# create_pull_request item 18, create_discussion item 7, v1.46.0)
+# Each agent label is matched independently (exact or simple glob); unmatched labels are logged
+# and skipped; workflow/framework labels are unaffected; creation continues; an empty list permits
+# none; omission permits any; staged previews report the filtered set.
+echo "Running TYPE-039: Agent Label Filtering with allowed-labels..."
+check_allowed_labels_filtering() {
+    local validator="actions/setup/js/safe_output_validator.cjs"
+    local failed=0
+
+    if ! grep -q '^function creationLabels(' "$validator" 2>/dev/null; then
+        log_high "TYPE-039: Shared creationLabels filter missing from $validator"
+        return
+    fi
+    local h
+    for h in create_issue create_discussion create_pull_request; do
+        if ! grep -qE "creationLabels\([^)]*\"$h\"\)" "actions/setup/js/$h.cjs" 2>/dev/null; then
+            log_high "TYPE-039: $h does not apply the shared allowed-labels filter"
+            failed=1
+        fi
+    done
+    if ! grep -qF 'previewInfo: { labels: creationLabels(' actions/setup/js/safe_output_handler_manager.cjs 2>/dev/null; then
+        log_medium "TYPE-039: Staged previews do not report the filtered label set"
+        failed=1
+    fi
+    for h in issues discussions pull_requests; do
+        if ! grep -qF 'AddCreateAllowedLabels(c.AllowedLabels)' "pkg/workflow/safeoutputs/safe_outputs_handler_registry_$h.go" 2>/dev/null; then
+            log_high "TYPE-039: Compiler does not propagate allowed-labels for the $h creation handler"
+            failed=1
+        fi
+    done
+
+    if command -v node >/dev/null 2>&1; then
+        if ! node -e '
+            global.core = { info() {} };
+            const { creationLabels } = require("./actions/setup/js/safe_output_validator.cjs");
+            const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+            const ok = eq(creationLabels({ labels: ["wf"], allowed_labels: ["team-*", "bug"] }, ["team-a", "bug", "x"], "create_issue"), ["wf", "team-a", "bug"]) &&
+                eq(creationLabels({ labels: ["wf"], allowed_labels: [] }, ["x"], "create_discussion"), ["wf"]) &&
+                eq(creationLabels({}, ["x"], "create_pull_request"), ["x"]);
+            process.exit(ok ? 0 : 1);
+        ' 2>/dev/null; then
+            log_high "TYPE-039: allowed-labels filtering violates exact/glob, empty-list, or omission semantics"
+            failed=1
+        fi
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-039: allowed-labels filters only agent-supplied labels for create_issue/discussion/pull_request"
+    fi
+}
+check_allowed_labels_filtering
+
+# TYPE-040: close_discussion required-category (Section 7.3 close_discussion items 7-8, v1.46.0)
+# Category MUST match by exact ID or case-insensitive name/slug before commenting or closing,
+# including staged mode; staged validation MUST be read-only.
+echo "Running TYPE-040: close_discussion required-category..."
+check_close_discussion_required_category() {
+    local handler="actions/setup/js/close_discussion.cjs"
+    local failed=0
+
+    if ! grep -qF 'const requiredCategory = config.required_category;' "$handler" 2>/dev/null; then
+        log_high "TYPE-040: close_discussion does not read required_category"
+        return
+    fi
+    if ! grep -qF 'category?.id !== requiredCategory && category?.name?.toLowerCase() !== expected && category?.slug?.toLowerCase() !== expected' "$handler"; then
+        log_high "TYPE-040: Category match is not exact ID or case-insensitive name/slug"
+        failed=1
+    fi
+    if ! sed -n '/category {/,/}/p' "$handler" | grep -q 'slug'; then
+        log_high "TYPE-040: Discussion query does not fetch category id, name, and slug"
+        failed=1
+    fi
+    local check_line preview_line
+    check_line=$(grep -n 'if (requiredCategory) {' "$handler" | head -1 | cut -d: -f1)
+    preview_line=$(grep -n 'if (preview) {' "$handler" | head -1 | cut -d: -f1)
+    if [ -z "$check_line" ] || [ -z "$preview_line" ] || [ "$check_line" -ge "$preview_line" ]; then
+        log_critical "TYPE-040: Category validation does not precede staged preview, commenting, and closing"
+        failed=1
+    fi
+    if ! grep -qF 'type === "close_discussion" && config[type]?.required_category' actions/setup/js/safe_output_handler_manager.cjs 2>/dev/null; then
+        log_medium "TYPE-040: Staged previews do not perform read-only required-category validation"
+        failed=1
+    fi
+    if ! grep -qF 'AddIfNotEmpty("required_category", c.RequiredCategory)' pkg/workflow/safeoutputs/safe_outputs_handler_registry_discussions.go 2>/dev/null; then
+        log_high "TYPE-040: Compiler does not propagate required-category to discussion handlers"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-040: close_discussion validates required-category before any comment or close"
+    fi
+}
+check_close_discussion_required_category
+
+# TYPE-041: create_check_run Captured Revision Binding (Section 7.3 create_check_run, v1.46.1)
+# A configured target MUST be fetched from the Pulls API; matching triggering PRs MUST use the
+# event-captured revision (review commit_id, workflow_run.head_sha, router snapshot) and fail
+# closed when missing; workflow_run without PR association and floating-head checkout fail closed.
+echo "Running TYPE-041: create_check_run Captured Revision Binding..."
+check_create_check_run_captured_revision() {
+    local handler="actions/setup/js/create_check_run.cjs"
+    local failed=0
+
+    if [ ! -f "$handler" ]; then
+        log_high "TYPE-041: create_check_run handler missing: $handler"
+        return
+    fi
+    if ! grep -qF 'GH_AW_PULL_REQUEST_FLOATING_HEAD === "true"' "$handler"; then
+        log_critical "TYPE-041: Floating-head checkout does not fail closed for PR-bound check runs"
+        failed=1
+    fi
+    if ! grep -qF 'githubClient.rest.pulls.get(' "$handler"; then
+        log_high "TYPE-041: Configured target is not fetched from the Pulls API"
+        failed=1
+    fi
+    if ! grep -qF 'workflow_run has no trusted pull request association' "$handler"; then
+        log_critical "TYPE-041: workflow_run without PR association does not fail closed"
+        failed=1
+    fi
+    local src
+    for src in 'context.payload?.workflow_run?.head_sha' 'context.payload?.review?.commit_id' 'context.payload?.comment?.commit_id' 'routerSnapshot(context)'; do
+        if ! grep -qF "$src" "$handler"; then
+            log_high "TYPE-041: Captured revision source missing: $src"
+            failed=1
+        fi
+    done
+    if ! grep -qF 'triggering pull request has no captured head SHA' "$handler"; then
+        log_critical "TYPE-041: Missing captured head SHA does not fail closed"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-041: create_check_run binds triggering PR targets to captured revisions and fails closed"
+    fi
+}
+check_create_check_run_captured_revision
 
 # Summary
 echo ""
