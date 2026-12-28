@@ -29,10 +29,11 @@ var unverifiedCreatorActionPrefixes = []string{
 }
 
 func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
-	if _, authored := step.(actions.RawStep); authored {
-		return ConvertStepToYAML(fields)
-	}
-	if action, ok := step.(actions.ActionStep); ok {
+	if uses, ok := fields["uses"].(string); ok {
+		action, generated := step.(actions.ActionStep)
+		if !generated {
+			action.Uses = uses
+		}
 		const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
 		for _, prefix := range unverifiedCreatorActionPrefixes {
 			if strings.HasPrefix(action.Uses, prefix) && !strings.Contains(action.Before["uses"], annotation) {
@@ -76,5 +77,5 @@ func authoredStep(fields map[string]any) jobsteps.List {
 // ConvertStepToYAML converts a step map to YAML string with proper indentation.
 // This is a shared utility function used by all engines and the compiler.
 func ConvertStepToYAML(stepMap map[string]any) (string, error) {
-	return actions.RenderStep(actions.AuthoredStep(stepMap), stepMap)
+	return renderGeneratedStep(actions.IndexedStep{}, stepMap)
 }

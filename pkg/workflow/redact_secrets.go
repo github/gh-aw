@@ -265,7 +265,7 @@ func generateCustomSecretMaskingStep(step map[string]any, report *diagnostics.Re
 	// env: variables to prevent shell injection attacks.  A compiler warning is emitted
 	// for every expression that is moved so that authors know their script was changed.
 	if sanitized, warnings, changed := sanitizeRunStepExpressions(step); changed {
-		stepConversionLog.Printf("Sanitized run-step expressions: %d warning(s) emitted", len(warnings))
+		secretMaskingLog.Printf("Sanitized run-step expressions: %d warning(s) emitted", len(warnings))
 		for _, w := range warnings {
 			report.Warning(console.FormatWarningMessageStderr(w))
 		}

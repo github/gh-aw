@@ -87,9 +87,7 @@ func setupSection(steps stepList) jobsteps.List {
 	var section jobsteps.List
 	for i, step := range steps {
 		last := i == len(steps)-1
-		section.Append(jobsteps.SourceStep(step, last, func(_ actions.Step, fields map[string]any) (string, error) {
-			return ConvertStepToYAML(fields)
-		}))
+		section.Append(jobsteps.SourceStep(step, last, renderGeneratedStep))
 	}
 	return section.AsFragment()
 }
