@@ -364,31 +364,18 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	require.Nil(t, c.engineCatalog.Get("local-alias"))
 
 	// Fail after generating the agent, retaining the first graph and its steps.
-	first, firstOrder := NewJobManager(), NewStepOrderTracker()
+	first := NewJobManager()
 	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: jobsteps.LegacyText([]string{"      - run: echo existing\n"}, nil)}
 	require.NoError(t, first.AddJob(existing))
-	_, _, err = build.buildInitialJobs(in, data, first, firstOrder)
+	_, _, err = build.buildInitialJobs(in, data, first)
 	require.ErrorContains(t, err, "job 'agent' already exists")
 	activation, ok := first.GetJob("activation")
 	require.True(t, ok)
-	require.True(t, firstOrder.secretRedactionAdded)
-	require.Greater(t, len(firstOrder.steps), firstOrder.secretRedactionOrder+1)
-
-	// A checkpoint uploaded too early cannot rely on the failed build's redaction.
-	early := NewStepOrderTracker()
-	early.MarkAgentExecutionComplete()
-	early.RecordArtifactUpload("Upload durable checkpoint artifact", []string{durableStateDirectory + "/bundle/"})
-	_, _, err = build.buildInitialJobs(in, data, NewJobManager(), early)
-	require.ErrorContains(t, err, "must happen before artifact uploads")
-	require.ErrorContains(t, err, "Upload durable checkpoint artifact")
-
-	next, order := NewJobManager(), NewStepOrderTracker()
-	_, result, err := build.buildInitialJobs(in, data, next, order)
+	next := NewJobManager()
+	_, result, err := build.buildInitialJobs(in, data, next)
 	require.NoError(t, err)
 	require.True(t, result.hasActivation)
 	require.Equal(t, "local-alias", data.Engine.ID)
-	require.Equal(t, firstOrder.steps, order.steps)
-	require.NoError(t, order.ValidateStepOrdering())
 	require.Same(t, existing, first.GetAllJobs()["agent"])
 	require.Same(t, activation, first.GetAllJobs()["activation"])
 	require.NotSame(t, activation, next.GetAllJobs()["activation"])

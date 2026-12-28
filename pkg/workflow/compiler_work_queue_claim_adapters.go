@@ -83,7 +83,7 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 	if err != nil {
 		return nil, err
 	}
-	job := c.newWorkQueuePreparedAdapterJob(in.order, data, name, threatDetectionEnabled, access, adapterSteps{setup: setup, scripts: scriptSetup, gate: gate, authored: authored})
+	job := c.newWorkQueuePreparedAdapterJob(data, name, threatDetectionEnabled, access, adapterSteps{setup: setup, scripts: scriptSetup, gate: gate, authored: authored})
 	return job, nil
 }
 
@@ -184,7 +184,7 @@ func workQueueAdapterJob(name string, access adapterAccess, threatDetectionEnabl
 	return job
 }
 
-func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, data *WorkflowData, name string, threatDetectionEnabled bool, access adapterAccess, parts adapterSteps) *Job {
+func (c *compilation) newWorkQueuePreparedAdapterJob(data *WorkflowData, name string, threatDetectionEnabled bool, access adapterAccess, parts adapterSteps) *Job {
 	job := workQueueAdapterJob(name, access, threatDetectionEnabled, len(data.SecretMasking.Steps) > 0)
 	job.setup = parts.setup.requirements
 	job.steps.Reserve(parts.setup.stepSlots...)
@@ -196,7 +196,7 @@ func (c *compilation) newWorkQueuePreparedAdapterJob(order *StepOrderTracker, da
 	}
 	job.steps.Append(parts.authored)
 	sources := job.stepsForInspection()
-	job.steps.Append(c.writeTrackedSecretRedactionStep(order, sources.Secrets(), data, nil))
+	job.steps.Append(c.writeTrackedSecretRedactionStep(sources.Secrets(), data, nil))
 	job.steps.Append(jobsteps.Generated(c.workQueueAdapterUploadStep(name, secretRedactionSuccessCondition(data)), nil))
 	if parts.gate != nil {
 		job.steps.Append(jobsteps.Generated(c.buildAuthorizationEvidenceUploadStep(data, job.Name), nil))

@@ -20,7 +20,7 @@ func isBuiltinJobName(jobName string) bool {
 // This job depends on the activation job if it exists, and handles the main workflow logic.
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
-func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
+func (in jobInputs) buildMainJob(c *compilation, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
 	run := workflowEngineSettings(data)
 	var appTokens appTokenOrigins
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
@@ -38,7 +38,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	warnBuiltinJobEnvReferences(c.settings.report.Warning, depends, engineEnvContent)
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
-	result, err := c.generateMainJobSteps(&appTokens, in, order, data, depends, activation.bindings)
+	result, err := c.generateMainJobSteps(&appTokens, in, data, depends, activation.bindings)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
@@ -66,6 +66,10 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
 		list.Append(jobsteps.Generated(generateScriptModeCleanupStep(data), nil))
+	}
+
+	if err := validateAgentUploads(list); err != nil {
+		return nil, nil, fmt.Errorf("failed to generate main job steps: step ordering validation failed: %w", err)
 	}
 
 	cacheMode := ""

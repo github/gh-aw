@@ -279,7 +279,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 		}
 	}
 
-	c.appendFinalSafeOutputSteps(opts.in.order, data, job, agentArtifactPrefix)
+	c.appendFinalSafeOutputSteps(data, job, agentArtifactPrefix)
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
 	needs := buildSafeOutputsJobNeeds(opts.in.jobs, data, mainJobName, threatDetectionEnabled)

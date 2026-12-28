@@ -289,7 +289,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 			"env": map[string]any{"VALUE": "${{ secrets.CAPTURE_TEST_SECRET }}"},
 		}})
 		result.add(compiler.generateLogParsing(&WorkflowData{}, protectedEngine, &result))
-		result.steps.Append(compiler.writeTrackedSecretRedactionStep(NewStepOrderTracker(), result.steps.Secrets(), &WorkflowData{}, nil))
+		result.steps.Append(compiler.writeTrackedSecretRedactionStep(result.steps.Secrets(), &WorkflowData{}, nil))
 		parserStepYAML := renderAgentSteps(t, &result)
 		assert.Contains(t, parserStepYAML, "GH_AW_AGENT_OUTPUT: "+protectedSessionCaptureLogPath)
 		assert.Contains(t, parserStepYAML, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)

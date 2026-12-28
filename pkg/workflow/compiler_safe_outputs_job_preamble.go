@@ -70,7 +70,7 @@ func (c *compilation) buildPreambleTokenSteps(appTokens *appTokenOrigins, data *
 
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode
 // cleanup steps that must come after all safe-output handler steps.
-func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, job *Job, agentArtifactPrefix string) {
+func (c *compilation) appendFinalSafeOutputSteps(data *WorkflowData, job *Job, agentArtifactPrefix string) {
 	run := workflowEngineSettings(data)
 	hasMasks := false
 	isStaged := c.settings.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
@@ -79,7 +79,7 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		claimArtifacts := data.EffectiveTools().WorkQueue.IsWorker()
 		if claimArtifacts || hasMergeDecisions {
 			sources := job.stepsForInspection()
-			job.steps.Append(c.writeTrackedSecretRedactionStep(order, sources.Secrets(), data, nil))
+			job.steps.Append(c.writeTrackedSecretRedactionStep(sources.Secrets(), data, nil))
 			hasMasks = len(data.SecretMasking.Steps) > 0
 		}
 		job.steps.Append(generatedSteps(buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)))

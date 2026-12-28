@@ -18,7 +18,6 @@ type outputJobInputs struct {
 	routes       connectorRoutes
 	checkouts    []detectionCheckout
 	jobs         *JobManager
-	order        *StepOrderTracker
 	engines      engineBinding
 	markdownPath string
 }

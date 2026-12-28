@@ -126,8 +126,7 @@ func agentStepEnvValue(t *testing.T, lock, key string) string {
 // Standalone builders share a fixture graph, never a graph on the host.
 type jobBuilder struct {
 	*compilation
-	jobManager       *JobManager
-	stepOrderTracker *StepOrderTracker
+	jobManager *JobManager
 }
 
 func newJobBuilderCompiler(opts ...CompilerOption) *jobBuilder {
@@ -135,12 +134,12 @@ func newJobBuilderCompiler(opts ...CompilerOption) *jobBuilder {
 }
 
 func withTestJobs(c *Compiler) *jobBuilder {
-	return &jobBuilder{compilation: c.standaloneSteps(), jobManager: NewJobManager(), stepOrderTracker: NewStepOrderTracker()}
+	return &jobBuilder{compilation: c.standaloneSteps(), jobManager: NewJobManager()}
 }
 
 // Standalone output fixtures supply the graph and adapters they configured.
 func (c *jobBuilder) outputInputs(path string) outputJobInputs {
-	return outputJobInputs{jobs: c.jobManager, order: c.stepOrderTracker, engines: c.engines, markdownPath: path}
+	return outputJobInputs{jobs: c.jobManager, engines: c.engines, markdownPath: path}
 }
 
 func (c *jobBuilder) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
@@ -233,7 +232,7 @@ func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool,
 func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, string, error) {
 	in := c.builderInputs()
 	in.routes = c.settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)
-	job, result, err := in.buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
+	job, result, err := in.buildMainJob(c.compilation, data, activation)
 	if err != nil {
 		return nil, "", err
 	}
@@ -513,20 +512,20 @@ func (c *compilation) generateCredentialsCleanerStep(env map[string]struct{}) []
 	return strings.SplitAfter(renderedSharedStep(credentialsCleanerStep(env)), "\n")
 }
 
-func (c *compilation) generateUnifiedArtifactUpload(order *StepOrderTracker, out *strings.Builder, paths []string, prefix string, data *WorkflowData, protected bool) {
+func (c *compilation) generateUnifiedArtifactUpload(out *strings.Builder, paths []string, prefix string, data *WorkflowData, protected bool) {
 	if len(paths) == 0 {
 		return
 	}
-	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.step("Upload agent artifacts", "agent", paths)))
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: prefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(strings.Join(testRenderedList(upload.step("Upload agent artifacts", "agent", paths)), ""))
 }
 
-func (c *compilation) generateAgentOutputFallbackUpload(order *StepOrderTracker, out *strings.Builder, data *WorkflowData, prefix string, protected bool) {
+func (c *compilation) generateAgentOutputFallbackUpload(out *strings.Builder, data *WorkflowData, prefix string, protected bool) {
 	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !c.adaptiveRoutingActive(data) {
 		return
 	}
-	upload := agentUpload{order, c.getActionPin("actions/upload-artifact"), prefix, agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
-	out.WriteString(renderedSharedStep(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())))
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: prefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protected)}
+	out.WriteString(strings.Join(testRenderedList(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())), ""))
 }
 
 func (c *compilation) checkoutActionsFolder(tag string, _ []string) []string {
@@ -712,11 +711,11 @@ func (c *compilation) testLockdown(out *strings.Builder, data *WorkflowData) err
 	out.WriteString(strings.Join(testRenderedList(result.steps), ""))
 	return nil
 }
-func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
-	out.WriteString(strings.Join(testRenderedList(c.writeTrackedSecretRedactionStep(order, jobsteps.ScanSecrets(source), data, plan)), ""))
+func (c *compilation) generateTrackedSecretRedactionStep(out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
+	out.WriteString(strings.Join(testRenderedList(c.writeTrackedSecretRedactionStep(jobsteps.ScanSecrets(source), data, plan)), ""))
 }
-func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
-	out.WriteString(strings.Join(testRenderedList(c.writeSecretRedactionStep(order, jobsteps.ScanSecrets(source), data, plan)), ""))
+func (c *compilation) generateSecretRedactionStep(out *strings.Builder, source string, data *WorkflowData, plan *DurableExecutionPlan) {
+	out.WriteString(strings.Join(testRenderedList(c.writeSecretRedactionStep(jobsteps.ScanSecrets(source), data, plan)), ""))
 }
 func testPRCheckout(out *strings.Builder, data *WorkflowData, useRequire bool, pins actionPinServices) {
 	if step := generatePRReadyForReviewCheckout(data, useRequire, pins); step != nil {

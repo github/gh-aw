@@ -2,12 +2,34 @@ package jobsteps
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/stretchr/testify/require"
 )
+
+func TestFragmentNameIgnoresScriptAndInternalSteps(t *testing.T) {
+	list := LegacyText([]string{"- run: |\n    name: same\n- name: same\n  run: true\n", "- name: same\n  run: true\n"}, nil)
+	require.NoError(t, list.Err())
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+	list.Append(Authored(map[string]any{"name": "same"}))
+	name, first, second := list.DuplicateName()
+	require.Equal(t, "same", name)
+	require.Equal(t, 1, first)
+	require.Equal(t, 2, second)
+}
+
+func TestTokenUsesMultilineInput(t *testing.T) {
+	list := Authored(map[string]any{"with": map[string]any{
+		"script": "doWork()\nconsole.log('${{ steps.mint.outputs.token }}')",
+	}})
+	require.Empty(t, slices.Collect(list.TokenUses([]string{"mint"})))
+	list.Append(Authored(map[string]any{"env": map[string]any{"TOKEN": "${{ steps.mint.outputs.token }}"}}))
+	require.Equal(t, []TokenUse{{ID: "mint"}}, slices.Collect(list.TokenUses([]string{"mint"})))
+}
 
 func TestIndexRejectsExplicitNullID(t *testing.T) {
 	list := LegacyText([]string{"- run: echo ok\n- id: null\n  run: echo invalid\n"}, nil)

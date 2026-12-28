@@ -798,7 +798,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 
 			data := tt.setupData()
 
-			agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+			agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 
 			if tt.shouldError {
 				require.Error(t, err, "expected error but got none")
@@ -821,7 +821,6 @@ func TestGenerateMainJobSteps(t *testing.T) {
 func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	compiler.settings.actionMode = ActionModeDev
-	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -834,7 +833,7 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 		}),
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built)
 
@@ -865,7 +864,7 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 		Tools:  NewTools(nil),
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built)
 	assert.Contains(t, result, "- name: Redirect tool cache and install paths for ARC/DinD")
@@ -902,7 +901,7 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 		Tools:    NewTools(nil),
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built)
 	// Tool cache redirect is always emitted on ARC/DinD regardless of checkout placement.
@@ -946,7 +945,7 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 		Tools:    NewTools(nil),
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built)
 	assert.Contains(t, result, "- name: Setup Node.js")
@@ -987,7 +986,7 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 		Tools:    NewTools(nil),
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built)
 	// User-owned setup-node remains in custom steps; no generated Setup Node.js means no ARC relocation step.
@@ -1016,7 +1015,7 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built)
 	assert.Contains(t, result, "- name: Setup Node.js")
@@ -1037,7 +1036,7 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 		Tools:    NewTools(nil),
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built)
 	redirectIndex := strings.Index(result, "- name: Redirect tool cache and install paths for ARC/DinD")
@@ -1072,7 +1071,7 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 		Tools:    NewTools(nil),
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err)
 	result := renderAgentSteps(t, built)
 	setupNodeIndex := strings.Index(result, "- name: Setup Node.js")
@@ -1094,7 +1093,6 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 
 	compiler := newJobBuilderCompiler()
 	compiler.settings.actionMode = ActionModeDev
-	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -1106,7 +1104,7 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"gh-aw": {}}},
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode with gh-aw runtime")
 
 	result := renderAgentSteps(t, built)
@@ -1398,12 +1396,10 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 		},
 	}
 
-	agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
-
-	// Should not error - step ordering should be valid
+	job, _, err := compiler.buildMainJob(data, activationResult{})
 	require.NoError(t, err, "step ordering validation should pass")
 
-	output := renderAgentSteps(t, agent)
+	output := strings.Join(job.stepFragments(), "")
 	start := strings.Index(output, "- name: Log GitHub rate limits at agent start")
 	execution := strings.Index(output, "id: agentic_execution")
 	end := strings.Index(output, "- name: Log GitHub rate limits at agent end")
@@ -1602,13 +1598,12 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	t.Run("restore step added in dev mode with external root checkout", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
 		compiler.settings.actionMode = ActionModeDev
-		compiler.stepOrderTracker = NewStepOrderTracker()
 
 		data := makeData([]*CheckoutConfig{
 			{Repository: "githubnext/gh-aw-side-repo", GitHubToken: "${{ secrets.SIDE_REPO_PAT }}"},
 		})
 
-		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := renderAgentSteps(t, agent)
@@ -1621,13 +1616,12 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	t.Run("restore step NOT added in dev mode with external subdirectory checkout only", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
 		compiler.settings.actionMode = ActionModeDev
-		compiler.stepOrderTracker = NewStepOrderTracker()
 
 		data := makeData([]*CheckoutConfig{
 			{Repository: "other/repo", Path: "libs/other"},
 		})
 
-		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := renderAgentSteps(t, agent)
@@ -1637,11 +1631,10 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	t.Run("restore step NOT added in dev mode with no external checkouts", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
 		compiler.settings.actionMode = ActionModeDev
-		compiler.stepOrderTracker = NewStepOrderTracker()
 
 		data := makeData(nil)
 
-		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := renderAgentSteps(t, agent)
@@ -1651,13 +1644,12 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	t.Run("restore step NOT added in action mode even with external root checkout", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()
 		compiler.settings.actionMode = ActionModeAction
-		compiler.stepOrderTracker = NewStepOrderTracker()
 
 		data := makeData([]*CheckoutConfig{
 			{Repository: "githubnext/gh-aw-side-repo"},
 		})
 
-		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+		agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := renderAgentSteps(t, agent)
@@ -1694,7 +1686,7 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
     run: echo "hello"`),
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error")
 
 	result := renderAgentSteps(t, built)

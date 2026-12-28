@@ -31,7 +31,7 @@ func TestCustomSecretMaskingStepIDs(t *testing.T) {
 	require.Equal(t, []string{"redact_secrets_custom_0_", "redact_secrets_custom_0", "explicit-hook"}, ids)
 	compiler := newJobBuilderCompiler()
 	var generated strings.Builder
-	compiler.generateTrackedSecretRedactionStep(compiler.stepOrderTracker, &generated, "", data, nil)
+	compiler.generateTrackedSecretRedactionStep(&generated, "", data, nil)
 	for _, id := range ids {
 		assert.Contains(t, generated.String(), "id: "+id+"\n")
 		assert.Contains(t, secretRedactionSuccessCondition(data), "steps."+id+".outcome == 'success'")
@@ -208,7 +208,7 @@ func TestCustomSecretMaskingWorkQueueUploadGates(t *testing.T) {
 		},
 	}
 	compiler := newJobBuilderCompiler()
-	job := compiler.newWorkQueuePreparedAdapterJob(NewStepOrderTracker(), data, "test", false, adapterAccess{}, adapterSteps{})
+	job := compiler.newWorkQueuePreparedAdapterJob(data, "test", false, adapterAccess{}, adapterSteps{})
 	adapter := strings.Join(job.stepFragments(), "")
 	assert.NotContains(t, adapter, "GH_AW_DURABLE_")
 	assert.Contains(t, adapter, "steps.claim_adapter_context.outputs.active == 'true' && steps.redact_secrets.outcome == 'success' && steps.custom_mask.outcome == 'success'")
