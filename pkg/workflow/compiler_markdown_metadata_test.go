@@ -271,7 +271,7 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	job.steps.Append(jobsteps.Generated(info, nil))
 	job.steps = job.loweredTestSteps()
 	require.NoError(t, compiler.jobManager.AddJob(job))
-	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: authored\n        run: echo authored\n"
+	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: \"authored\"\n        run: echo authored\n"
 	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, testStepList([]string{authored})))
 	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
