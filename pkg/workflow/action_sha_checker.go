@@ -80,15 +80,21 @@ func ExtractActionsFromLockFile(lockFilePath string) ([]ActionUsage, error) {
 	for i := 1; i < len(jobs); i += 2 {
 		job := jobs[i]
 		collect(job)
-		if steps := workflowyaml.MappingValue(job, "steps"); steps != nil {
-			for _, step := range steps.Content {
-				collect(step)
-			}
-		}
+		collectLockSteps(workflowyaml.MappingValue(job, "steps"), collect)
 	}
 
 	actionSHACheckerLog.Printf("Extracted %d unique actions", len(result))
 	return result, nil
+}
+
+func collectLockSteps(steps *yamlv3.Node, collect func(*yamlv3.Node)) {
+	if steps == nil || steps.Kind != yamlv3.SequenceNode {
+		return
+	}
+	for _, step := range steps.Content {
+		collect(step)
+		collectLockSteps(workflowyaml.MappingValue(step, "parallel"), collect)
+	}
 }
 
 func resolveActionUsageVersion(repo, sha, comment string) string {

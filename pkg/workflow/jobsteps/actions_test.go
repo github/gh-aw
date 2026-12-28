@@ -2,6 +2,7 @@ package jobsteps
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +20,15 @@ func TestFragmentNameIgnoresScriptAndInternalSteps(t *testing.T) {
 	require.Equal(t, "same", name)
 	require.Equal(t, 1, first)
 	require.Equal(t, 2, second)
+}
+
+func TestTokenUsesMultilineInput(t *testing.T) {
+	list := Authored(map[string]any{"with": map[string]any{
+		"script": "doWork()\nconsole.log('${{ steps.mint.outputs.token }}')",
+	}})
+	require.Empty(t, slices.Collect(list.TokenUses([]string{"mint"})))
+	list.Append(Authored(map[string]any{"env": map[string]any{"TOKEN": "${{ steps.mint.outputs.token }}"}}))
+	require.Equal(t, []TokenUse{{ID: "mint"}}, slices.Collect(list.TokenUses([]string{"mint"})))
 }
 
 func TestIndexRejectsExplicitNullID(t *testing.T) {

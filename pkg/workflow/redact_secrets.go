@@ -167,6 +167,7 @@ func (c *compilation) writeSecretRedactionStep(refs jobsteps.References, data *W
 			}
 		}
 	}
+	list.MarkRedaction()
 	return list
 }
 

@@ -24,6 +24,12 @@ func TestAgentUploadsUseFinishedOrderAndPaths(t *testing.T) {
 	require.ErrorContains(t, validateAgentUploads(list), "before secret redaction: Upload logs")
 	redaction.Append(postAgentUpload(upload.step("Upload files", "files", []string{"/tmp/gh-aw/logs.txt", "/tmp/gh-aw/data.bin"})))
 	require.ErrorContains(t, validateAgentUploads(redaction), "/tmp/gh-aw/data.bin")
+
+	data := &WorkflowData{}
+	data.SecretMasking.Steps = []map[string]any{{"run": "echo masking"}}
+	custom := newJobBuilderCompiler().writeSecretRedactionStep(jobsteps.References{}, data, nil)
+	require.NoError(t, custom.Insert("agent", 1, logs))
+	require.ErrorContains(t, validateAgentUploads(custom), "before secret redaction: Upload logs")
 }
 
 // TestStepOrderingValidationCatchesBugs verifies that the validation system

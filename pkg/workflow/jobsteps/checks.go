@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
@@ -24,7 +23,7 @@ func (job *List) CheckAgentUploads(redact func(string), upload func(string, []st
 				return fmt.Errorf("missing upload paths for %q", name)
 			}
 			upload(name, strings.Split(strings.TrimSuffix(paths, "\n"), "\n"))
-		} else if _, generated := s.typed.(actions.ActionStep); generated && s.fields["id"] == "redact_secrets" {
+		} else if s.redaction {
 			redact(name)
 		}
 	}
@@ -140,10 +139,16 @@ func DeclarationIndex(jobYAML string, stepID string) int {
 // consume the step output. Free-form occurrences inside run scripts or prompt text are
 // ignored so documentation-like content does not trigger false positives.
 func ConsumptionIndex(jobYAML string, stepID string) int {
-	spans, _ := actionslanguageservice.ExtractExpressions(jobYAML)
+	return consumptionIndex(jobYAML, stepID, false)
+}
+
+func consumptionIndex(text, stepID string, fieldValue bool) int {
+	spans, _ := actionslanguageservice.ExtractExpressions(text)
 	for _, span := range spans {
-		lineStart := strings.LastIndex(jobYAML[:span.Start], "\n") + 1
-		if !yamlAssignmentPattern.MatchString(jobYAML[lineStart:span.Start]) {
+		lineStart := strings.LastIndex(text[:span.Start], "\n") + 1
+		// A field already supplies the assignment on its first line. Keep
+		// ignoring free-form lines in multiline scripts and prompts.
+		if !(fieldValue && lineStart == 0) && !yamlAssignmentPattern.MatchString(text[lineStart:span.Start]) {
 			continue
 		}
 		expression, err := actionslanguageservice.ParseSyntax(span.Content)
@@ -193,7 +198,7 @@ func (job *List) TokenUses(ids []string) iter.Seq[TokenUse] {
 						continue
 					}
 					visitStrings(value, func(text string) {
-						if strings.Contains(text, "${{") && referencesOutput(conditions.InterpolationReferences(text), id) {
+						if strings.Contains(text, "${{") && consumptionIndex(text, id, true) >= 0 {
 							use = i
 						}
 					})

@@ -27,6 +27,7 @@ type step struct {
 	render         Renderer
 	checkout       bool
 	agentUpload    bool
+	redaction      bool
 	tokens         map[string]TokenField
 	internal       bool
 	blankLineAfter bool
@@ -53,6 +54,13 @@ type Slot struct {
 
 func (job *List) Len() int   { return len(job.steps) }
 func (job *List) Err() error { return job.err }
+
+// MarkRedaction includes custom masking steps, not just the built-in action.
+func (job *List) MarkRedaction() {
+	for i := range job.steps {
+		job.steps[i].redaction = true
+	}
+}
 
 // AsFragment keeps duplicate-name diagnostics on the first step of a producer
 // block, including when that block starts at offset zero in the agent job.
