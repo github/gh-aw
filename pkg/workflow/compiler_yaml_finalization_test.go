@@ -119,11 +119,26 @@ func TestLateChangesParallelChildren(t *testing.T) {
 		"env": map[string]any{"TRACEPARENT": "${{ secrets.TRACE }}"},
 	}}}
 	changes := jobChanges{stripTelemetry: true, steps: workflowyaml.StepChanges{Pins: &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": "mirror/"}}}}
-	require.NoError(t, changes.applyStep(fields))
+	require.NoError(t, changes.applyStep(fields, false))
 	children := fields["parallel"].([]any)
 	require.Equal(t, ref, children[0].(map[string]any)["uses"])
 	require.Equal(t, ref+" "+exactPinMappingMarker, child["uses"])
 	require.Equal(t, map[string]any{"run": `node "${RUNNER_TEMP}/gh-aw/actions/test.cjs"`}, children[1])
+}
+
+func TestLateChangesEmptyEnvAndLegacyNotes(t *testing.T) {
+	for _, note := range []string{"#v4", "#\tv4", "# v4"} {
+		const ref = "actions/checkout@0123456789012345678901234567890123456789"
+		job := &Job{Container: map[string]any{"env": nil}, steps: jobsteps.LegacyText([]string{"      - uses: " + ref + " " + note + "\n        env:\n"}, nil)}
+		changes := jobChanges{stripTelemetry: true, steps: workflowyaml.StepChanges{Pins: &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": "mirror/"}}}}
+		require.NoError(t, changes.apply(job))
+		var body strings.Builder
+		require.NoError(t, job.steps.WriteYAML(&body))
+		var steps []map[string]any
+		require.NoError(t, yaml.Unmarshal([]byte(body.String()), &steps))
+		require.Equal(t, strings.Replace(ref, "actions/", "mirror/", 1), steps[0]["uses"])
+		require.Contains(t, body.String(), " # v4")
+	}
 }
 
 func TestLateChangesLegacyAliasesAndSpacing(t *testing.T) {

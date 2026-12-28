@@ -238,7 +238,9 @@ func (job *List) Fields() ([]map[string]any, error) {
 		}
 		for k := 0; k+1 < len(node.Content); k += 2 {
 			if node.Content[k].Value == "uses" && node.Content[k+1].LineComment != "" {
-				fields[index]["uses"] = node.Content[k+1].Value + " " + node.Content[k+1].LineComment
+				value := node.Content[k+1]
+				note := strings.TrimLeft(strings.TrimPrefix(value.LineComment, "#"), " \t")
+				fields[index]["uses"] = value.Value + " # " + note
 			}
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
@@ -39,7 +40,7 @@ func (c jobChanges) apply(job *Job) error {
 	}
 	steps, err := job.steps.Transform(func(i int, fields map[string]any) error {
 		c.steps.Retention = !job.steps.FixedRetention(i)
-		return c.applyStep(fields)
+		return c.applyStep(fields, false)
 	}, renderGeneratedStep)
 	if err != nil {
 		return err
@@ -48,19 +49,26 @@ func (c jobChanges) apply(job *Job) error {
 	return nil
 }
 
-func (c jobChanges) applyStep(fields map[string]any) error {
+func (c jobChanges) applyStep(fields map[string]any, parallel bool) error {
 	if children, ok := fields["parallel"].([]any); ok {
 		updated := slices.Clone(children)
 		for i, child := range children {
 			if step, ok := child.(map[string]any); ok {
-				copy := maps.Clone(step)
-				if err := c.applyStep(copy); err != nil {
+				nested := maps.Clone(step)
+				if err := c.applyStep(nested, true); err != nil {
 					return err
 				}
-				updated[i] = copy
+				updated[i] = nested
 			}
 		}
 		fields["parallel"] = updated
+	}
+	// Parallel children already received their pins during authoring.
+	if parallel {
+		if pins := c.steps.Pins; pins != nil && (len(pins.Mappings) > 0 || len(pins.PrefixMappings) > 0) {
+			actionrefs.ClearExactPinMarker(fields)
+		}
+		c.steps = workflowyaml.StepChanges{}
 	}
 	if err := c.steps.Apply(fields); err != nil {
 		return err
@@ -82,7 +90,7 @@ func dryRunContainer(value any) (any, error) {
 
 func stripTelemetryFields(fields map[string]any) error {
 	value, present := fields["env"]
-	if !present {
+	if !present || value == nil {
 		return nil
 	}
 	var env map[string]any

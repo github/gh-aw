@@ -69,10 +69,7 @@ func ValidateYAMLActionPin(actionPin string) error {
 	return nil
 }
 
-func MapStepPin(fields map[string]any, ctx *actionpins.PinContext) error {
-	if len(ctx.Mappings) == 0 && len(ctx.PrefixMappings) == 0 {
-		return nil
-	}
+func ClearExactPinMarker(fields map[string]any) bool {
 	exact := false
 	for _, key := range []string{"name", "uses"} {
 		value, _ := fields[key].(string)
@@ -86,9 +83,19 @@ func MapStepPin(fields map[string]any, ctx *actionpins.PinContext) error {
 			fields[key] = value
 		}
 	}
+	return exact
+}
+
+func MapStepPin(fields map[string]any, ctx *actionpins.PinContext) error {
+	if len(ctx.Mappings) == 0 && len(ctx.PrefixMappings) == 0 {
+		return nil
+	}
+	if ClearExactPinMarker(fields) {
+		return nil
+	}
 	uses, _ := fields["uses"].(string)
 	ref, comment, found := strings.Cut(uses, " #")
-	if exact || !plainActionPinReference.MatchString(ref) {
+	if !plainActionPinReference.MatchString(ref) {
 		return nil
 	}
 	if found {
