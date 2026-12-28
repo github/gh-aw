@@ -110,8 +110,8 @@ func TestActivationUsesExternalSecretValidationOverride(t *testing.T) {
 	ctx.engine = externalSecretValidator{NewCopilotEngine()}
 	require.True(t, EngineHasValidateSecretStep(ctx.engine, data))
 	addActivationSecretValidationStep(data, ctx)
-	assert.Contains(t, strings.Join(ctx.steps, ""), "Validate external credential")
-	assert.Empty(t, ctx.stepSlots)
+	assert.Contains(t, activationTestSteps(ctx), "Validate external credential")
+	assert.Equal(t, 1, ctx.steps.Len())
 }
 
 func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
@@ -794,5 +794,5 @@ func TestActivationStepsEnsureActivationCommentOutputs(t *testing.T) {
 }
 
 func activationTestSteps(ctx *activationJobBuildContext) string {
-	return strings.Join(testPrepared(preparedJobSteps{steps: ctx.steps, stepSlots: ctx.stepSlots}), "")
+	return strings.Join(testRenderedList(ctx.steps), "")
 }

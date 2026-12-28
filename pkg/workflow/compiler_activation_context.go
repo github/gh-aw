@@ -23,8 +23,8 @@ type activationJobBuildContext struct {
 	preActivationJob       bool
 	workflowRunRepoSafety  string
 	lockFilename           string
-	steps                  []string
-	stepSlots              []jobsteps.Slot
+	steps                  jobsteps.List
+	external               jobsteps.External[GitHubActionStep]
 	setup                  setupRequirements
 	outputs                map[string]string
 	engine                 CodingAgentEngine
@@ -54,11 +54,11 @@ type activationJobBuildContext struct {
 // defaulting to the repository-wide default engine when frontmatter leaves it unset.
 // This keeps skill installation and activation artifact uploads on the same engine-specific directory.
 func (ctx *activationJobBuildContext) addGenerated(steps ...actions.Step) {
-	ctx.stepSlots = append(ctx.stepSlots, jobsteps.Slot{Before: len(ctx.steps), Steps: steps})
+	ctx.steps.Append(generatedSteps(steps))
 }
 
 func (ctx *activationJobBuildContext) reserve(name string) {
-	ctx.stepSlots = append(ctx.stepSlots, jobsteps.Slot{Name: name, Before: len(ctx.steps)})
+	ctx.steps.Reserve(jobsteps.Slot{Name: name, Before: ctx.steps.Len()})
 }
 
 func resolveActivationEngineID(workflowData *WorkflowData) string {
@@ -154,7 +154,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(data *WorkflowData,
 		request.artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
 	setup := c.workflowSetup(ctx.inputs.engineBinding, data, request)
-	ctx.stepSlots = append(ctx.stepSlots, setup.slotsAt(len(ctx.steps))...)
+	ctx.steps.Reserve(setup.stepSlots...)
 	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
 	ctx.outputs["setup-span-id"] = "${{ steps.setup.outputs.span-id }}"

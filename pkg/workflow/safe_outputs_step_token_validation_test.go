@@ -216,10 +216,10 @@ func TestSameJobStepTokenMintedAfterConsumerFails(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.jobManager.AddJob(&Job{
 		Name: "safe_outputs",
-		steps: jobsteps.LegacyText([]string{
+		steps: testStepList([]string{
 			"      - name: Consume token\n        env:\n          GH_TOKEN: ${{ steps.octosts.outputs.token }}\n        run: echo consuming\n",
 			"      - name: Mint token\n        id: octosts\n        uses: " + stsMintStep + "\n",
-		}, nil),
+		}),
 	}))
 	err := compiler.jobManager.validateSafeOutputStepTokenReferences(&SafeOutputsConfig{GitHubToken: "${{ steps.octosts.outputs.token }}"})
 	require.Error(t, err)
@@ -254,9 +254,9 @@ func TestReviewStepTokenReferences(t *testing.T) {
 			case "late":
 				steps = append(steps, mint)
 			}
-			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "safe_outputs", steps: jobsteps.LegacyText(steps, nil)}))
+			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "safe_outputs", steps: testStepList(steps)}))
 			if tc.agent {
-				require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", steps: jobsteps.LegacyText([]string{mint}, nil)}))
+				require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", steps: testStepList([]string{mint})}))
 			}
 			err := compiler.jobManager.validateSafeOutputStepTokenReferences(data.SafeOutputs)
 			if tc.wantErr == "" {

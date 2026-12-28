@@ -55,29 +55,25 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler(WithLint(true))
 			manager := NewCheckoutManager([]*CheckoutConfig{{Path: tc.path, CleanGitCredentials: true}})
-			steps := manager.GenerateDefaultCheckoutStep(false, "", compiler.getActionPin)
-			steps = append(steps, manager.GenerateAdditionalCheckoutSteps(compiler.getActionPin)...)
-			if tc.old != "" {
-				for i, step := range steps {
-					steps[i] = strings.Replace(step, tc.old, tc.replacement, 1)
-				}
-			}
-			block := strings.Join(steps, "")
+			steps := manager.defaultCheckoutSteps(false, "", compiler.getActionPin)
+			steps = append(steps, manager.additionalCheckoutSteps(compiler.getActionPin)...)
+			block := strings.Join(steps.standalone(), "")
 			job := tc.job
 			if job == "" {
 				job = "agent"
 			}
-			assembled := &Job{Name: job, RunsOn: "ubuntu-latest", steps: jobsteps.LegacyText([]string{tc.before}, nil)}
+			assembled := &Job{Name: job, RunsOn: "ubuntu-latest", steps: testStepList([]string{tc.before})}
 			if tc.duplicate {
-				assembled.steps.Append(jobsteps.LegacyText([]string{block}, nil))
+				assembled.steps.Append(testStepList([]string{block}))
 			}
-			if tc.noProvenance {
-				assembled.steps.Append(jobsteps.LegacyText([]string{block}, nil))
-			} else {
-				assembled.steps.Append(jobsteps.LegacyText(steps, &jobsteps.Legacy{CheckoutFragments: true}))
+			for _, step := range steps {
+				assembled.steps.Append(jobsteps.Generated(step, &jobsteps.GeneratedOptions{Checkout: !tc.noProvenance}))
 			}
-			assembled.steps.Append(jobsteps.LegacyText([]string{tc.after}, nil))
+			assembled.steps.Append(testStepList([]string{tc.after}))
 			source, positions := renderCheckoutLintTestJob(t, assembled)
+			if tc.old != "" {
+				source = strings.Replace(source, tc.old, tc.replacement, 1)
+			}
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
 			exempt, err := artipackedCheckoutLintPaths(graph, positions)

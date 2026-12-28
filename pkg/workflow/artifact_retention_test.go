@@ -63,7 +63,7 @@ func renderRetentionSteps(list jobsteps.List, config *RepoConfig) (string, error
 
 func renderRetentionFixture(source string, config *RepoConfig) (string, error) {
 	_, steps, _ := strings.Cut(source, "    steps:\n")
-	return renderRetentionSteps(jobsteps.LegacyText([]string{steps}, nil), config)
+	return renderRetentionSteps(testStepList([]string{steps}), config)
 }
 
 func TestApplyArtifactRetention(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
@@ -254,7 +255,7 @@ func TestActivationPreStepsPrecedeOTLPMasks(t *testing.T) {
 	data.Env.YAML = "env:\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}\n"
 	job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
-	pre := jobsteps.LegacyText([]string{"      - run: echo authored\n"}, nil)
+	pre := testStepList([]string{"      - run: echo authored\n"})
 	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, pre))
 	steps := strings.Join(job.stepFragments(), "")
 	preAt := strings.Index(steps, "echo authored")
@@ -264,21 +265,18 @@ func TestActivationPreStepsPrecedeOTLPMasks(t *testing.T) {
 
 func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"
-	job := &Job{
-		Name: "activation",
-		steps: jobsteps.LegacyText([]string{
-			"      - name: Setup\n        id: setup\n        run: echo setup\n",
-			header + "          ENGINE: copilot\n        run: echo info\n",
-		}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: 1}, {Name: activationRunInfoSlot, Before: 1}}}),
-	}
+	info := actions.RunStep{StepOptions: actions.StepOptions{ID: "generate_aw_info", Name: "Run info"}, Run: "echo info"}
+	info.SetEnv("ENGINE", actions.Literal("copilot"))
+	job := &Job{Name: "activation", steps: testStepList([]string{"      - name: Setup\n        id: setup\n        run: echo setup\n"}, jobsteps.Slot{Name: builtinPreStepsSlot, Before: 1}, jobsteps.Slot{Name: activationRunInfoSlot, Before: 1})}
+	job.steps.Append(jobsteps.Generated(info, nil))
+	job.steps = job.loweredTestSteps()
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: authored\n        run: echo authored\n"
-	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, jobsteps.LegacyText([]string{authored}, nil)))
+	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, testStepList([]string{authored})))
 	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
 	require.Equal(t, authored, job.stepFragments()[1])
-	require.Contains(t, job.stepFragments()[2], "          GH_AW_INFO_MARKDOWN_METADATA: '")
+	require.Contains(t, job.stepFragments()[2], "          GH_AW_INFO_MARKDOWN_METADATA: ")
 }
 
 func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {

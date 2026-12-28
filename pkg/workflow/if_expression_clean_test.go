@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // TestIfExpressionCleanHandling tests that if expressions are handled cleanly
@@ -56,7 +55,7 @@ github.event_name == 'issue_comment'`,
 				Name:   "test-job",
 				If:     tt.expression, // Should store just the expression, not prefixed
 				RunsOn: "ubuntu-latest",
-				steps:  jobsteps.LegacyText([]string{"      - name: Test Step\n        run: echo test\n"}, nil),
+				steps:  testStepList([]string{"      - name: Test Step\n        run: echo test\n"}),
 			}
 
 			// Create job manager and render
@@ -122,7 +121,7 @@ func TestMultilineExpressionYAMLFolding(t *testing.T) {
 		Name:   "multiline-job",
 		If:     rendered,
 		RunsOn: "ubuntu-latest",
-		steps:  jobsteps.LegacyText([]string{"      - name: Test Step\n        run: echo test\n"}, nil),
+		steps:  testStepList([]string{"      - name: Test Step\n        run: echo test\n"}),
 	}
 
 	jm := NewJobManager()
@@ -307,7 +306,7 @@ func TestLongExpressionBreaking(t *testing.T) {
 				Name:   "test-job",
 				If:     tt.expression,
 				RunsOn: "ubuntu-latest",
-				steps:  jobsteps.LegacyText([]string{"      - name: Test Step\n        run: echo test\n"}, nil),
+				steps:  testStepList([]string{"      - name: Test Step\n        run: echo test\n"}),
 			}
 
 			// Create job manager and render

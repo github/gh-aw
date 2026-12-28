@@ -88,7 +88,7 @@ func TestWindowsAgentSetupStepLayout(t *testing.T) {
 		require.NoError(t, err)
 		return renderAgentSteps(t, &agentResult{steps: steps})
 	}
-	want := render(jobsteps.LegacyText([]string{"      - name: Prepare\n        env:\n          KEY: value\n        run: echo ready\n"}, nil))
+	want := render(testStepList([]string{"      - name: Prepare\n        env:\n          KEY: value\n        run: echo ready\n"}))
 	require.Contains(t, want, "shell: pwsh")
 	require.Equal(t, want, render(result.steps))
 	require.Equal(t, want, render(setupSection(fields)))

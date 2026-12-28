@@ -14,7 +14,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // ========================================
@@ -310,8 +309,8 @@ func TestInsertSetupStepsAtStart(t *testing.T) {
 		"        run: echo setup",
 	}
 
-	job := Job{steps: jobsteps.LegacyText([]string{strings.Join(steps, "\n") + "\n"}, nil)}
-	if err := job.steps.Insert(job.Name, 0, jobsteps.LegacyText([]string{strings.Join(setupSteps, "\n") + "\n"}, nil)); err != nil {
+	job := Job{steps: testStepList([]string{strings.Join(steps, "\n") + "\n"})}
+	if err := job.steps.Insert(job.Name, 0, testStepList([]string{strings.Join(setupSteps, "\n") + "\n"})); err != nil {
 		t.Fatal(err)
 	}
 	got := job.stepFragments()

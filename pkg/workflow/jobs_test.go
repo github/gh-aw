@@ -239,7 +239,7 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 				{
 					Name:    "build",
 					RunsOn:  "ubuntu-latest",
-					steps:   jobsteps.LegacyText([]string{"      - name: Build\n        run: make build\n"}, nil),
+					steps:   testStepList([]string{"      - name: Build\n        run: make build\n"}),
 					Outputs: map[string]string{"sha": "${{ steps.build.outputs.sha }}"},
 				},
 			},
@@ -262,13 +262,13 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 				{
 					Name:   "test",
 					RunsOn: "ubuntu-latest",
-					steps:  jobsteps.LegacyText([]string{"      - name: Test\n        run: echo test\n"}, nil),
+					steps:  testStepList([]string{"      - name: Test\n        run: echo test\n"}),
 				},
 				{
 					Name:   "deploy",
 					RunsOn: "ubuntu-latest",
 					Needs:  []string{"test"},
-					steps:  jobsteps.LegacyText([]string{"      - name: Deploy\n        run: echo deploy\n"}, nil),
+					steps:  testStepList([]string{"      - name: Deploy\n        run: echo deploy\n"}),
 				},
 			},
 			expected: []string{
@@ -310,7 +310,7 @@ func TestReportExperimentsJobRendering(t *testing.T) {
 		job := &Job{
 			Name:                      "report_experiments",
 			RunsOn:                    "windows-latest",
-			steps:                     jobsteps.LegacyText([]string{"      - run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\"\n"}, nil),
+			steps:                     testStepList([]string{"      - run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\"\n"}),
 			experimentsBrokerReporter: reporter,
 		}
 		manager := NewJobManager()
@@ -1068,7 +1068,7 @@ func renderStepForRunner(text, runsOn, name string) string {
 	if !ok {
 		panic("missing steps")
 	}
-	job := &Job{Name: name, RunsOn: runsOn, Env: doc.Agent.Env, steps: jobsteps.LegacyText([]string{body}, nil)}
+	job := &Job{Name: name, RunsOn: runsOn, Env: doc.Agent.Env, steps: testStepList([]string{body})}
 	steps, err := windowsSteps(job)
 	if err != nil {
 		panic(err)

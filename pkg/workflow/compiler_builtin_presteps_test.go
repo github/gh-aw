@@ -38,7 +38,7 @@ func TestBuiltinPreStepsAfterGeneratedSetup(t *testing.T) {
 			require.Equal(t, "setup", steps[len(steps)-3]["id"])
 			require.Equal(t, "Prepare", steps[len(steps)-2]["name"])
 			require.Equal(t, "Work", steps[len(steps)-1]["name"])
-			job.steps = jobsteps.LegacyText(job.stepFragments(), nil)
+			job.steps = testStepList(job.stepFragments())
 			require.ErrorContains(t, c.applyBuiltinJobPreSteps(c.jobManager, data), "missing step slot")
 		})
 	}

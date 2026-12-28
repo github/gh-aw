@@ -54,12 +54,6 @@ func visitStrings(value any, visit func(string)) {
 func (job *List) InterpolationReferences() [][]string {
 	var paths [][]string
 	for _, step := range job.steps {
-		if step.legacy != nil {
-			for _, f := range step.legacy.fields {
-				paths = append(paths, conditions.InterpolationReferences(f.prefix+f.value+f.suffix)...)
-			}
-			continue
-		}
 		visitStrings(step.fields, func(text string) { paths = append(paths, conditions.InterpolationReferences(text)...) })
 	}
 	return paths
@@ -99,12 +93,7 @@ func (job *List) DuplicateName() (string, int, int) {
 		}
 		i := position
 		stepName, _ := step.fields["name"].(string)
-		if step.legacy != nil {
-			position += step.legacy.fragmentCount
-			stepName = step.legacy.diagnosticName
-		} else {
-			position++
-		}
+		position++
 		if stepName == "" {
 			// Steps without names can't be checked for duplicates
 			continue
@@ -184,14 +173,6 @@ func (job *List) TokenUses(ids []string) iter.Seq[TokenUse] {
 			for i, step := range job.steps {
 				if declared < 0 && step.fields["id"] == id {
 					declared = i
-				}
-				if step.legacy != nil {
-					for _, f := range step.legacy.fields {
-						if use < 0 && ConsumptionIndex(f.prefix+f.value+f.suffix, id) >= 0 {
-							use = i
-						}
-					}
-					continue
 				}
 				for key, value := range step.fields {
 					if key == "run" || use >= 0 {

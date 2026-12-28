@@ -2139,7 +2139,7 @@ func TestMapPinnedUsesMatchesExactMappingSourceVersion(t *testing.T) {
 	const sha = "0123456789012345678901234567890123456789"
 	const pin = "actions/upload-artifact@" + sha
 	for _, quote := range []string{"", "'", `"`} {
-		list := jobsteps.LegacyText([]string{"      - uses: " + quote + pin + quote + " # v7.0.1 (source v4)\n"}, nil)
+		list := testStepList([]string{"      - uses: " + quote + pin + quote + " # v7.0.1 (source v4)\n"})
 		fields, err := list.Fields()
 		require.NoError(t, err)
 		ctx := &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": "mirror/actions-"}}

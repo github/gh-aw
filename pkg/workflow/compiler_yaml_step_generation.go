@@ -3,7 +3,7 @@ package workflow
 import (
 	"cmp"
 	"fmt"
-	"slices"
+
 	"strconv"
 	"strings"
 
@@ -118,14 +118,6 @@ func (setup setupResult) generatedSteps() []actions.Step {
 		steps = append(steps, slot.Steps...)
 	}
 	return steps
-}
-
-func (setup setupResult) slotsAt(start int) []jobsteps.Slot {
-	slots := slices.Clone(setup.stepSlots)
-	for i := range slots {
-		slots[i].Before += start
-	}
-	return slots
 }
 
 func preStepsAt(before int) []jobsteps.Slot {

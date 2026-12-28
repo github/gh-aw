@@ -6,50 +6,25 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/goccy/go-yaml"
-	"github.com/goccy/go-yaml/ast"
 )
 
 func (list *List) Index(job *actions.Job) error {
 	if list.err != nil {
-		return fmt.Errorf("indexing legacy steps in job %q: %w", job.ID, list.err)
-	}
-	// Resolve aliases across contributions without serializing the job.
-	var sequence ast.SequenceNode
-	for _, s := range list.steps {
-		if s.legacy != nil && s.legacy.node != nil {
-			sequence.Values = append(sequence.Values, s.legacy.node)
-		}
-	}
-	var decoded []map[string]any
-	if len(sequence.Values) > 0 {
-		sequence.Start = sequence.Values[0].GetToken()
-		if err := yaml.NodeToValue(&sequence, &decoded); err != nil {
-			return fmt.Errorf("indexing legacy steps in job %q: %w", job.ID, err)
-		}
+		return fmt.Errorf("indexing steps in job %q: %w", job.ID, list.err)
 	}
 	for _, slot := range list.slots {
 		if len(slot.Steps) != 0 && slot.err != nil {
-			return fmt.Errorf("job %q has invalid legacy steps after the last slot: %w", job.ID, slot.err)
+			return fmt.Errorf("job %q has invalid steps: %w", job.ID, slot.err)
 		}
 	}
 	for _, s := range list.steps {
-		if s.legacy == nil {
-			job.Steps = append(job.Steps, s.typed)
-			continue
-		}
-		fields := s.fields
-		if s.legacy.node != nil {
-			fields, decoded = decoded[0], decoded[1:]
-		}
-		id, ok := fields["id"]
-		job.Steps = append(job.Steps, actions.IndexedStep{ID: id, HasID: ok})
+		job.Steps = append(job.Steps, s.typed)
 	}
 	return nil
 }
 
 func (job *List) HasTypedSteps() bool {
-	return slices.ContainsFunc(job.steps, func(s step) bool { return s.legacy == nil && s.render == nil }) ||
+	return slices.ContainsFunc(job.steps, func(s step) bool { return s.render == nil }) ||
 		slices.ContainsFunc(job.slots, func(s Slot) bool { return len(s.Steps) != 0 })
 }
 
@@ -127,7 +102,7 @@ func (job List) ForInspection(name string, trailing []actions.Step) List {
 	}
 	for i := range job.steps {
 		s := &job.steps[i]
-		if s.legacy != nil || s.render != nil || job.err != nil {
+		if s.render != nil || job.err != nil {
 			continue
 		}
 		s.fields, job.err = actions.PendingStepFields(s.typed, actions.JobID(name))
@@ -142,7 +117,7 @@ func (job *List) Lower(name string, trailing []actions.Step, resolved *actions.W
 	job.slots = slices.Clone(job.slots)
 	for i := range job.steps {
 		s := &job.steps[i]
-		if s.legacy != nil || s.render != nil {
+		if s.render != nil {
 			continue
 		}
 		if err := s.lower(name, resolved, render); err != nil {

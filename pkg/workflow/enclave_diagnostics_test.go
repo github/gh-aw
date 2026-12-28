@@ -179,7 +179,7 @@ func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 		assert.Contains(t, rewritten, "retention-days: 1\n")
 		assert.NotContains(t, rewritten, "GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS")
 		spoofed := renderedSharedStep(enclaveDiagnosticsUploadStep())
-		rewritten = render(jobsteps.LegacyText([]string{spoofed}, nil))
+		rewritten = render(testStepList([]string{spoofed}))
 		assert.NotContains(t, rewritten, "retention-days: 1\n")
 	}
 	data.Sandbox.Agent.EnclaveDebugPublic = nil
