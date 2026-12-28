@@ -479,10 +479,11 @@ func stepScalar(value any, env, run bool) (*yaml.Node, error) {
 	var node yaml.Node
 	text, isString := value.(string)
 	// Encode writes and reparses a whole YAML document. Only probe the
-	// style of single-line strings for commands and ambiguous prefixes
-	// (e.g. 1:20, ? and document markers).
+	// style of single-line strings for commands, ambiguous prefixes
+	// (e.g. 1:20, ? and document markers) and YAML line separators.
 	multiline := strings.Contains(text, "\n")
-	if isString && (multiline || !run && strings.IndexAny(text, "?+-0123456789.") != 0) {
+	probeStyle := !multiline && (run || strings.IndexAny(text, "?+-0123456789.") == 0 || strings.ContainsAny(text, "\u2028\u2029"))
+	if isString && !probeStyle {
 		node.SetString(text)
 	} else if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
