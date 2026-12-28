@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-28",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/blog/2026-09-25-agent-of-the-day.md",
+      "docs/src/content/docs/gallery/multi-repo.md"
+    ],
+    "cli": [
+      "gh aw (root help, help-output/main.txt)",
+      "gh aw compile (help output)",
+      "gh aw run (help output)"
+    ],
+    "messages": [
+      ".github/workflows/smoke-kiro.md",
+      ".github/workflows/smoke-temporary-id.md"
+    ],
+    "validation": [
+      "pkg/workflow/schema_validation.go (substituted: sampled pkg/workflow/schema_validation_test.go is a test file with no user-facing strings)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "pkg/workflow/engine.go:284-288: invalid engine error lists registry engines, suggests the closest match, gives an example and a docs link",
+    "compile help: action-mode section defines each value and its mutual-exclusion rule",
+    "run help: examples cover repeat, dry-run, raw-field and push with inline comments"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/blog/2026-09-25-agent-of-the-day.md",
+      "priority": "high",
+      "issue": "Line 3 description says 'reviewed 41 ranked candidates'; Sept 24 run reviewed 25 of 41 (line 18) and Sept 25 run reviewed 40 (line 20). Filed as Task 1 in issue so_mvNl35NfQJ6u"
+    },
+    {
+      "file": "docs/src/content/docs/gallery/multi-repo.md",
+      "priority": "medium",
+      "issue": "Line 32 'Learn More' is one 36-word sentence with six links; 'Security Best Practices' label points to introduction/architecture. Filed as Task 2 in issue so_mvNl35NfQJ6u"
+    }
+  ],
+  "other_observations": [
+    "schema_validation.go:167 engine hint lists copilot, claude, codex only; built-in registry (agentic_engine.go:635-642) also has gemini, agy, pi. enhanceSchemaValidationError (schema_validation.go:115) wraps only GitHub Actions schema errors on compiled YAML, so the hint is probably unreachable. Not tasked; verify reachability first",
+    "pkg/cli/pr_command.go:58 Short 'Pull request utilities' is pinned by pr_command_test.go:702-703 and repeated at docs/src/content/docs/setup/cli.md:1743; fixing it needs more than one file. Not tasked",
+    "Root help 'lint' summary uses 'ASTs' without explanation (source not checked)",
+    "trial-ops.md:153 uses the same 'Security Best Practices' label for introduction/architecture (cross-file; not tasked)",
+    "smoke-temporary-id run-success 'Temporary ID validation passed' fires on agent success; same shared root cause as notify_comment_error.cjs entries already pending",
+    "Blog 2026-09-25 line 24 alt text 'gh-aw workflow activity chart' matches the alt text tracked for 2026-08-25; image not checked",
+    "Blog 2026-09-25 line 20 'Phase 2b' and line 18 'CWE-88' are unexplained jargon for general readers; minor"
+  ],
+  "issue_filed": "so_mvNl35NfQJ6u"
+}

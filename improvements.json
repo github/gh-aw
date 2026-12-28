@@ -1,6 +1,30 @@
 {
-  "last_updated": "2026-12-27",
+  "last_updated": "2026-12-28",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/blog/2026-09-25-agent-of-the-day.md",
+      "created": "2026-12-28",
+      "status": "pending",
+      "issue": "Filed in 2026-12-28 issue (so_mvNl35NfQJ6u), Task 1. Line 3 description 'reviewed 41 ranked candidates' should say 'reviewed 25 of 41' (Sept 24 run, line 18); Sept 25 run reviewed 40 (line 20). Docs-only change"
+    },
+    {
+      "file": "docs/src/content/docs/gallery/multi-repo.md",
+      "created": "2026-12-28",
+      "status": "pending",
+      "issue": "Filed in 2026-12-28 issue (so_mvNl35NfQJ6u), Task 2. Line 32 Learn More sentence (36 words, six links) to bullets. 'Security Best Practices' label points to introduction/architecture (trial-ops.md:153 calls the same target 'Authentication and security'). Confirm the page covers security before relabeling, or retarget to guides/network-configuration.md#security-best-practices"
+    },
+    {
+      "file": "pkg/workflow/schema_validation.go",
+      "created": "2026-12-28",
+      "status": "pending",
+      "issue": "Not tasked. Line 167 engine hint lists 'copilot, claude, codex' only; built-in engines (agentic_engine.go:635-642) also include gemini, agy, pi. enhanceSchemaValidationError (line 115) wraps only GitHub Actions schema errors on compiled YAML, so the hint is probably unreachable. Verify before changing"
+    },
+    {
+      "file": "pkg/cli/pr_command.go",
+      "created": "2026-12-28",
+      "status": "pending",
+      "issue": "Not tasked. Short 'Pull request utilities' (line 58) says nothing about the subcommands. pr_command_test.go:702-703 pins the string and docs/src/content/docs/setup/cli.md:1743 repeats it, so a fix needs test and docs edits (not single-file)"
+    },
     {
       "file": "docs/src/content/docs/blog/2026-08-31-weekly-update.md",
       "created": "2026-12-27",
