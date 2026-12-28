@@ -48,6 +48,25 @@ func InsertStepEnv(step Step, env map[string]any, key, value, before string) (St
 	return step, nil
 }
 
+// unverifiedCreatorActionPrefixes lists action owner/repo prefixes whose publishers are not
+// GitHub-verified on the Marketplace. The compiler injects a zizmor suppression comment before
+// any uses: line whose action reference starts with one of these prefixes so that the
+// informational github_action_from_unverified_creator_used finding is acknowledged in the
+// compiled output. All such actions are already SHA-pinned by the compiler, so the residual
+// risk is publisher-identity compromise rather than mutable-ref tampering.
+//
+// Runtimes handled in generateSetupStep (erlef/, astral-sh/) emit the annotation inline in
+// the GitHubActionStep slice and do not rely on this list; they are included here as a
+// belt-and-suspenders fallback for any code path that emits those uses: lines outside of
+// generateSetupStep.
+var unverifiedCreatorActionPrefixes = []string{
+	"safedep/",
+	"super-linter/",
+	"actions-ecosystem/",
+	"erlef/",
+	"astral-sh/",
+}
+
 // RenderStep writes a lowered compiler step. Keep the semantic maps intact for
 // reference checks and token binding; order and comments belong only to emission.
 func RenderStep(step Step, fields map[string]any) (string, error) {
@@ -135,7 +154,7 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 			if strings.ContainsAny(comment, "\r\n") {
 				return "", fmt.Errorf("step %s comment must be a single line", key)
 			}
-			child, err = stepScalar(value, !authored && key == "working-directory", key == "run")
+			child, err = stepScalar(value, !authored && key == "working-directory", !authored && key == "run")
 			if err != nil {
 				return "", err
 			}
@@ -144,7 +163,17 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 			}
 			child.LineComment = comment
 		}
-		addStepField(node, key, child, opts.Before[key])
+		before := opts.Before[key]
+		if key == "uses" {
+			const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
+			for _, prefix := range unverifiedCreatorActionPrefixes {
+				if strings.HasPrefix(child.Value, prefix) && !strings.Contains(before, annotation) {
+					before = strings.TrimPrefix(before+"\n"+annotation, "\n")
+					break
+				}
+			}
+		}
+		addStepField(node, key, child, before)
 	}
 	var out strings.Builder
 	encoder := yaml.NewEncoder(&out)

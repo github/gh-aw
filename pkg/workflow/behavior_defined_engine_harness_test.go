@@ -161,10 +161,12 @@ func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {
 	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/test.log")
 	steps[0] = append(steps[0], "          id: agentic_execution")
 	steps[1][1] = "        id: agentic_execution # adapter launch"
-	legacy := newMainLaunch(data).legacySteps(steps)
-	require.Len(t, legacy, 2)
-	legacySetup := strings.Join(legacy[0], "\n")
-	legacyLaunch := strings.Join(legacy[1], "\n")
+	var result agentResult
+	result.steps = result.external.Execution(steps, newMainLaunch(data).decorateExternal)
+	require.NoError(t, result.steps.Err())
+	rendered := testRenderedList(result.steps)
+	require.Len(t, rendered, 2)
+	legacySetup, legacyLaunch := rendered[0], rendered[1]
 	require.Contains(t, legacySetup, "// id: agentic_execution")
 	require.NotContains(t, legacySetup, agentExecutionEvidencePath)
 	require.Equal(t, 1, strings.Count(legacyLaunch, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))

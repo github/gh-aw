@@ -2,49 +2,14 @@ package workflow
 
 import (
 	"fmt"
-	"maps"
+
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
-// unverifiedCreatorActionPrefixes lists action owner/repo prefixes whose publishers are not
-// GitHub-verified on the Marketplace. The compiler injects a zizmor suppression comment before
-// any uses: line whose action reference starts with one of these prefixes so that the
-// informational github_action_from_unverified_creator_used finding is acknowledged in the
-// compiled output. All such actions are already SHA-pinned by the compiler, so the residual
-// risk is publisher-identity compromise rather than mutable-ref tampering.
-//
-// Runtimes handled in generateSetupStep (erlef/, astral-sh/) emit the annotation inline in
-// the GitHubActionStep slice and do not rely on this list; they are included here as a
-// belt-and-suspenders fallback for any code path that emits those uses: lines outside of
-// generateSetupStep.
-var unverifiedCreatorActionPrefixes = []string{
-	"safedep/",
-	"super-linter/",
-	"actions-ecosystem/",
-	"erlef/",
-	"astral-sh/",
-}
-
 func renderGeneratedStep(step actions.Step, fields map[string]any) (string, error) {
-	if uses, ok := fields["uses"].(string); ok {
-		action, generated := step.(actions.ActionStep)
-		if !generated {
-			action.Uses = uses
-		}
-		const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
-		for _, prefix := range unverifiedCreatorActionPrefixes {
-			if strings.HasPrefix(action.Uses, prefix) && !strings.Contains(action.Before["uses"], annotation) {
-				before := make(map[string]string)
-				maps.Copy(before, action.Before)
-				before["uses"] = strings.TrimPrefix(before["uses"]+"\n"+annotation, "\n")
-				action.Before = before
-				return actions.RenderStep(action, fields)
-			}
-		}
-	}
 	text, err := actions.RenderStep(step, fields)
 	if err != nil {
 		return "", err

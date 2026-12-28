@@ -104,14 +104,7 @@ func (step installStep) withCondition(gate string) installStep {
 		step.condition = combineInstallCondition(gate, value.If)
 		value.If = actions.Context(step.condition)
 		step.typed = value
-	case nil:
-		return acceptConditionalAction(step.lines, gate)
+
 	}
 	return step
-}
-
-// Expression-bearing commands still have a text header without a condition.
-func acceptConditionalAction(action GitHubActionStep, gate string) installStep {
-	lines := slices.Insert(slices.Clone(action), 1, stepIndent(action)+"if: "+gate)
-	return installStep{lines: lines, condition: gate}
 }

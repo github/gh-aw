@@ -3,6 +3,8 @@ package jobsteps
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"reflect"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -20,6 +22,12 @@ type External[T ~[]string] struct {
 // Steps decodes the line-based engine API once. Keep each mapping's source
 // for unchanged steps, including comments, scalar styles and block scripts.
 func (external *External[T]) Steps(blocks []T) List {
+	return external.Execution(blocks, nil)
+}
+
+// Execution attaches launch settings after decoding, preserving the engine's
+// comments and scalar layout for unchanged fields.
+func (external *External[T]) Execution(blocks []T, decorate func(map[string]any) error) List {
 	var source strings.Builder
 	for _, block := range blocks {
 		for _, line := range block {
@@ -72,6 +80,23 @@ func (external *External[T]) Steps(blocks []T) List {
 		}
 		text := strings.Join(lines[start:end], "")
 		start = end
+		if decorate != nil {
+			updated := maps.Clone(fields)
+			if err := decorate(updated); err != nil {
+				return List{err: err}
+			}
+			if !reflect.DeepEqual(updated, fields) {
+				if len(ast.Filter(ast.AliasType, sequence.Values[i])) > 0 {
+					list.Append(AuthoredWithRenderer(updated, actions.RenderStep))
+					continue
+				}
+				text, err = actions.EditSource(text, []map[string]any{fields}, []map[string]any{updated})
+				if err != nil {
+					return List{err: fmt.Errorf("editing external engine launch: %w", err)}
+				}
+				fields = updated
+			}
+		}
 		item := SourceStep(fields, false, func(_ actions.Step, _ map[string]any) (string, error) {
 			return text, nil
 		})

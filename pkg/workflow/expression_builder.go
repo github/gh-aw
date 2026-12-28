@@ -492,16 +492,3 @@ func BuildDisjunction(multiline bool, terms ...cond.ConditionNode) *cond.Disjunc
 func RenderCondition(node cond.ConditionNode) string {
 	return cond.RenderCondition(node)
 }
-
-// RenderConditionAsIf renders a ConditionNode as an 'if' condition with proper YAML indentation.
-// The condition is automatically optimised with OptimizeExpression before rendering.
-func RenderConditionAsIf(yaml *strings.Builder, condition cond.ConditionNode, indent string) {
-	yaml.WriteString("        if: |\n")
-	conditionStr := RenderCondition(condition)
-
-	// Format the condition with proper indentation
-	lines := strings.SplitSeq(conditionStr, "\n")
-	for line := range lines {
-		yaml.WriteString(indent + line + "\n")
-	}
-}

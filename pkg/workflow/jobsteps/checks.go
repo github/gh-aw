@@ -110,34 +110,13 @@ func (job *List) DuplicateName() (string, int, int) {
 
 var yamlAssignmentPattern = regexp.MustCompile(`^\s*[A-Za-z0-9_.-]+:\s*`)
 
-// DeclarationIndex returns the byte offset of the first step declaring
-// `id: <stepID>` in the rendered job, or -1 when no such step exists.
-func DeclarationIndex(jobYAML string, stepID string) int {
-	//nolint:regexpdynamicpattern // The step id is escaped with regexp.QuoteMeta before compilation.
-	pattern := regexp.MustCompile(`(?m)^\s*(?:-\s+)?id:\s*["']?` + regexp.QuoteMeta(stepID) + `["']?\s*$`)
-	loc := pattern.FindStringIndex(jobYAML)
-	if loc == nil {
-		return -1
-	}
-	return loc[0]
-}
-
-// ConsumptionIndex returns the byte offset of the first place where the
-// rendered job assigns a `${{ steps.<stepID>.outputs.* }}` expression to a YAML key (for
-// example `token:`, `github-token:` or an env variable), or -1 when the job does not
-// consume the step output. Free-form occurrences inside run scripts or prompt text are
-// ignored so documentation-like content does not trigger false positives.
-func ConsumptionIndex(jobYAML string, stepID string) int {
-	return consumptionIndex(jobYAML, stepID, false)
-}
-
-func consumptionIndex(text, stepID string, fieldValue bool) int {
+func consumesOutput(text, stepID string) bool {
 	spans, _ := actionslanguageservice.ExtractExpressions(text)
 	for _, span := range spans {
 		lineStart := strings.LastIndex(text[:span.Start], "\n") + 1
 		// A field already supplies the assignment on its first line. Keep
 		// ignoring free-form lines in multiline scripts and prompts.
-		if (!fieldValue || lineStart != 0) && !yamlAssignmentPattern.MatchString(text[lineStart:span.Start]) {
+		if lineStart != 0 && !yamlAssignmentPattern.MatchString(text[lineStart:span.Start]) {
 			continue
 		}
 		expression, err := actionslanguageservice.ParseSyntax(span.Content)
@@ -145,11 +124,11 @@ func consumptionIndex(text, stepID string, fieldValue bool) int {
 			continue
 		}
 		if referencesOutput(actionslanguageservice.References(expression), stepID) {
-			return lineStart
+			return true
 		}
 	}
 
-	return -1
+	return false
 }
 
 func referencesOutput(paths [][]string, id string) bool {
@@ -179,7 +158,7 @@ func (job *List) TokenUses(ids []string) iter.Seq[TokenUse] {
 						continue
 					}
 					visitStrings(value, func(text string) {
-						if strings.Contains(text, "${{") && consumptionIndex(text, id, true) >= 0 {
+						if strings.Contains(text, "${{") && consumesOutput(text, id) {
 							use = i
 						}
 					})
