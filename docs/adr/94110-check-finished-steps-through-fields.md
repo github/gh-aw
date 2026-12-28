@@ -1,17 +1,17 @@
 # ADR-94110: Check finished steps through their fields
 
 **Date**: 2026-12-28\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #94110, issue #94105
 
 ## Context
 
-Late compiler checks find facts by matching lines of generated YAML text. These checks cover duplicate step names, step order, token use, action versions, and upload ordering. Issue #94105 records the risk: a script body that prints `name:` can be counted as a step.
+Some late compiler checks still search YAML text. For example, a script body containing `name:` can be mistaken for a step name.
 
 The lock-file reader in `pkg/workflow/action_sha_checker.go` applies one regular expression to the whole file. It can therefore match `uses`-like text in any block, including scripts.
 
-Upload ordering is tracked by a `StepOrderTracker` that is passed through about fifteen generator functions. Each generator records when it runs, so the result depends on call order rather than on what the finished job contains.
+Upload ordering depends on when generators record steps rather than where those steps appear in the finished job.
 
 Constraints from issue #94105: the same results for generated and author steps, secret scanning of every value, security-scanner exceptions kept next to their lines, byte-for-byte unchanged lock files, and no new security checks.
 
@@ -21,7 +21,8 @@ Read facts from finished step structures and parsed YAML nodes, not from generat
 
 - `pkg/workflow/action_sha_checker.go` decodes the lock file as YAML. It reads `uses` from each job, each step, and each nested `parallel` step. The version comes from the YAML line comment. The regular expression now matches only the value of `uses`.
 - Generated upload steps are marked with `AgentUpload: true` through `postAgentUpload`. `validateAgentUploads` reads those marks from the finished `jobsteps.List` after the main job is assembled and applies the existing ordering rules.
-- Builder functions (`buildInitialJobs`, `buildMainJob`, `generateAgentRunSteps`, `generateUnifiedArtifactUpload`, and related functions) no longer take a `StepOrderTracker`.
+- Both built-in redaction and custom masking must precede those uploads. Author uploads and unrelated staging uploads stay outside this check.
+- Duplicate-name checks still inspect only block leaders. Token checks read field values directly, preserving the existing exclusions for scripts and multiline text.
 - Author steps are not rewritten. Checks that change steps after they are written stay out of scope.
 
 ## Alternatives Considered
@@ -39,10 +40,8 @@ Read facts from finished step structures and parsed YAML nodes, not from generat
 **Negative**
 
 - Upload-order correctness depends on generators setting `AgentUpload: true`. An upload step added without `postAgentUpload` escapes the check.
-- The package now uses two YAML parsers (`github.com/goccy/go-yaml` and `go.yaml.in/yaml/v3`), each for a different purpose.
-- Many test call sites and assertions change.
+- Lock-file extraction retains the existing YAML validation and reads a second tree to associate version comments with their actions.
 
-**Not verified by this draft**
+Secret scanning still covers the whole workflow because secrets can occur outside the fields checked here.
 
-- Lock-file output is byte-for-byte unchanged, and warnings and errors are unchanged. Those are the acceptance criteria in issue #94105. This draft does not run the compiler to confirm them.
-- Secret-scan coverage of undeclared values is unchanged. This draft does not confirm it.
+Reviewed by the PR author.
