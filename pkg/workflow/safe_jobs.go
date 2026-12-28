@@ -518,31 +518,33 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 					return safeJobSteps{}, fmt.Errorf("safe-outputs.jobs.%s.steps[%d]: %w", normalizedJobName, i, err)
 				}
 				// Convert to typed step for action pinning
-				typedStep, err := MapToStep(stepMap)
+				typedStep, err := normalizeSourceStep(stepMap, false)
 				if err != nil {
 					return safeJobSteps{}, fmt.Errorf("failed to convert step to typed step for safe job %s: %w", normalizedJobName, err)
 				}
-				if typedStep.EnvExpression != "" {
+				if _, expression := typedStep["env"].(string); expression {
 					return safeJobSteps{}, fmt.Errorf("safe-outputs.jobs.%s.steps[%d].env must be a mapping to receive compiler-managed bindings", normalizedJobName, i)
 				}
 
 				// Inject setup env vars so user steps can access GH_AW_AGENT_OUTPUT
 				// and job-specific env vars (previously available via GITHUB_ENV).
-				if typedStep.Env == nil {
-					typedStep.Env = make(map[string]string)
+				env, _ := typedStep["env"].(map[string]string)
+				if env == nil {
+					env = make(map[string]string)
+					typedStep["env"] = env
 				}
 				for k, v := range setupEnvVars {
-					if _, exists := typedStep.Env[k]; !exists {
-						typedStep.Env[k] = v
+					if _, exists := env[k]; !exists {
+						env[k] = v
 					}
 				}
-				typedStep.Env["GH_AW_JOB_CHECK_RUN_ID"] = "${{ job.check_run_id }}"
+				env["GH_AW_JOB_CHECK_RUN_ID"] = "${{ job.check_run_id }}"
 				if condition != "" {
 					stepCondition := condition
-					if typedStep.If != "" {
-						stepCondition += " && (" + cond.StripExpressionWrapper(extractExpressionFromIfString(typedStep.If)) + ")"
+					if existing, _ := typedStep["if"].(string); existing != "" {
+						stepCondition += " && (" + cond.StripExpressionWrapper(extractExpressionFromIfString(existing)) + ")"
 					}
-					typedStep.If = stepCondition
+					typedStep["if"] = stepCondition
 				}
 
 				// Apply action pinning using type-safe version
@@ -551,10 +553,11 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 					return safeJobSteps{}, fmt.Errorf("failed to pin action for step in safe job %s: %w", normalizedJobName, err)
 				}
 
-				if !authorizationRequired && preStepPosition < 0 && (isCheckoutAction(pinnedStep.Uses) || strings.HasPrefix(strings.ToLower(pinnedStep.Uses), "actions/create-github-app-token@")) {
+				uses, _ := pinnedStep["uses"].(string)
+				if !authorizationRequired && preStepPosition < 0 && (isCheckoutAction(uses) || strings.HasPrefix(strings.ToLower(uses), "actions/create-github-app-token@")) {
 					preStepPosition = authored.Len()
 				}
-				fields := pinnedStep.ToMap()
+				fields := pinnedStep
 				authored.Append(authoredStep(fields))
 				if authorizationRequired {
 					text, err := authorizationStepFragment(fields)

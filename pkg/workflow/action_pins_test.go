@@ -267,7 +267,7 @@ func TestApplyActionPinToStep(t *testing.T) {
 			data := &WorkflowData{}
 
 			// Convert to typed step
-			typedStep, err := MapToStep(tt.stepMap)
+			typedStep, err := normalizeSourceStep(tt.stepMap, false)
 			if err != nil {
 				t.Fatalf("Failed to convert step to typed step: %v", err)
 			}
@@ -282,7 +282,7 @@ func TestApplyActionPinToStep(t *testing.T) {
 			}
 
 			// Convert back to map for comparison
-			result := pinnedStep.ToMap()
+			result := pinnedStep
 
 			// Check if uses field exists in result
 			if uses, hasUses := result["uses"]; hasUses {
@@ -390,26 +390,26 @@ func TestGetLatestActionPinByRepo(t *testing.T) {
 func TestApplyActionPinToTypedStep(t *testing.T) {
 	tests := []struct {
 		name         string
-		step         *WorkflowStep
+		step         map[string]any
 		expectPinned bool
 		expectedUses string
 		wantErr      bool
 	}{
 		{
 			name: "step with pinned action (checkout)",
-			step: &WorkflowStep{
-				Name: "Checkout code",
-				Uses: "actions/checkout@v6",
+			step: map[string]any{
+				"name": "Checkout code",
+				"uses": "actions/checkout@v6",
 			},
 			expectPinned: true,
 			expectedUses: checkoutV6ExpectedUsesPlaceholder,
 		},
 		{
 			name: "step with pinned action (setup-node)",
-			step: &WorkflowStep{
-				Name: "Setup Node",
-				Uses: "actions/setup-node@v6",
-				With: map[string]any{
+			step: map[string]any{
+				"name": "Setup Node",
+				"uses": "actions/setup-node@v6",
+				"with": map[string]any{
 					"node-version": "24",
 				},
 			},
@@ -418,79 +418,79 @@ func TestApplyActionPinToTypedStep(t *testing.T) {
 		},
 		{
 			name: "step with unpinned action",
-			step: &WorkflowStep{
-				Name: "Custom action",
-				Uses: "my-org/my-action@v1",
+			step: map[string]any{
+				"name": "Custom action",
+				"uses": "my-org/my-action@v1",
 			},
 			expectPinned: false,
 			expectedUses: "my-org/my-action@v1",
 		},
 		{
 			name: "step with unversioned action in embedded pins",
-			step: &WorkflowStep{
-				Name: "Checkout",
-				Uses: "actions/checkout",
+			step: map[string]any{
+				"name": "Checkout",
+				"uses": "actions/checkout",
 			},
 			expectPinned: true,
 			expectedUses: checkoutLatestExpectedUsesPlaceholder,
 		},
 		{
 			name: "step with unversioned action not in pins returns error",
-			step: &WorkflowStep{
-				Name: "Custom action",
-				Uses: "my-org/my-unpinned-action",
+			step: map[string]any{
+				"name": "Custom action",
+				"uses": "my-org/my-unpinned-action",
 			},
 			wantErr: true,
 		},
 		{
 			name: "local action ref (./) is passed through unchanged",
-			step: &WorkflowStep{
-				Name: "Local action",
-				Uses: "./.github/actions/my-setup",
+			step: map[string]any{
+				"name": "Local action",
+				"uses": "./.github/actions/my-setup",
 			},
 			expectPinned: false,
 			expectedUses: "./.github/actions/my-setup",
 		},
 		{
 			name: "self-repository action ref ($/) is passed through unchanged",
-			step: &WorkflowStep{
-				Name: "Self-repository action",
-				Uses: "$/.github/actions/my-setup",
+			step: map[string]any{
+				"name": "Self-repository action",
+				"uses": "$/.github/actions/my-setup",
 			},
 			expectPinned: false,
 			expectedUses: "$/.github/actions/my-setup",
 		},
 		{
 			name: "local action ref (../) returns error",
-			step: &WorkflowStep{
-				Name: "Parent local action",
-				Uses: "../other-repo/.github/actions/shared",
+			step: map[string]any{
+				"name": "Parent local action",
+				"uses": "../other-repo/.github/actions/shared",
 			},
 			wantErr: true,
 		},
 		{
 			name: "docker image ref is passed through unchanged",
-			step: &WorkflowStep{
-				Name: "Docker action",
-				Uses: "docker://alpine:3.20",
+			step: map[string]any{
+				"name": "Docker action",
+				"uses": "docker://alpine:3.20",
 			},
 			expectPinned: false,
 			expectedUses: "docker://alpine:3.20",
 		},
 		{
 			name: "docker image ref with digest is passed through unchanged",
-			step: &WorkflowStep{
-				Name: "Docker action with digest",
-				Uses: "docker://alpine@sha256:abc123",
+			step: map[string]any{
+				"name": "Docker action with digest",
+				"uses": "docker://alpine@sha256:abc123",
 			},
 			expectPinned: false,
 			expectedUses: "docker://alpine@sha256:abc123",
 		},
 		{
 			name: "step without uses field",
-			step: &WorkflowStep{
-				Name: "Run command",
-				Run:  "echo hello",
+			step: map[string]any{
+				"name": "Run command",
+				"run":  "echo hello",
 			},
 			expectPinned: false,
 			expectedUses: "",
@@ -503,14 +503,14 @@ func TestApplyActionPinToTypedStep(t *testing.T) {
 		},
 		{
 			name: "step preserves other fields",
-			step: &WorkflowStep{
-				Name: "Complex step",
-				ID:   "test-id",
-				Uses: "actions/checkout@v6",
-				With: map[string]any{
+			step: map[string]any{
+				"name": "Complex step",
+				"id":   "test-id",
+				"uses": "actions/checkout@v6",
+				"with": map[string]any{
 					"fetch-depth": "0",
 				},
-				Env: map[string]string{
+				"env": map[string]string{
 					"TEST": "value",
 				},
 			},
@@ -562,29 +562,29 @@ func TestApplyActionPinToTypedStep(t *testing.T) {
 			if expectedUses == checkoutLatestExpectedUsesPlaceholder {
 				expectedUses = latestPinnedUsesForRepo(t, "actions/checkout")
 			}
-			if result.Uses != expectedUses {
-				t.Errorf("applyActionPinToTypedStep() uses = %q, want %q", result.Uses, expectedUses)
+			if sourceUses(result) != expectedUses {
+				t.Errorf("applyActionPinToTypedStep() uses = %q, want %q", sourceUses(result), expectedUses)
 			}
 
 			// Verify other fields are preserved
-			if result.Name != tt.step.Name {
-				t.Errorf("applyActionPinToTypedStep() changed name from %q to %q", tt.step.Name, result.Name)
+			if result["name"] != tt.step["name"] {
+				t.Errorf("applyActionPinToTypedStep() changed name from %q to %q", tt.step["name"], result["name"])
 			}
-			if result.ID != tt.step.ID {
-				t.Errorf("applyActionPinToTypedStep() changed id from %q to %q", tt.step.ID, result.ID)
+			if result["id"] != tt.step["id"] {
+				t.Errorf("applyActionPinToTypedStep() changed id from %q to %q", tt.step["id"], result["id"])
 			}
-			if result.Run != tt.step.Run {
-				t.Errorf("applyActionPinToTypedStep() changed run from %q to %q", tt.step.Run, result.Run)
+			if result["run"] != tt.step["run"] {
+				t.Errorf("applyActionPinToTypedStep() changed run from %q to %q", tt.step["run"], result["run"])
 			}
 
 			// Verify original step is not modified
-			if tt.expectPinned && tt.step.Uses == result.Uses {
+			if tt.expectPinned && sourceUses(tt.step) == sourceUses(result) {
 				// For pinned actions, the uses should be different
 				// But this doesn't apply if the step is already pinned or doesn't have uses
-				if tt.step.Uses != "" && !isValidSHA(extractActionVersion(tt.step.Uses)) {
+				if sourceUses(tt.step) != "" && !isValidSHA(extractActionVersion(sourceUses(tt.step))) {
 					// Original uses is not a SHA, so it should be different from pinned result
-					if tt.step.Uses == result.Uses {
-						t.Errorf("applyActionPinToTypedStep() did not create a copy, original uses still %q", tt.step.Uses)
+					if sourceUses(tt.step) == sourceUses(result) {
+						t.Errorf("applyActionPinToTypedStep() did not create a copy, original uses still %q", sourceUses(tt.step))
 					}
 				}
 			}
@@ -594,16 +594,16 @@ func TestApplyActionPinToTypedStep(t *testing.T) {
 
 // TestApplyActionPinToTypedStep_Immutability verifies that the original step is not modified
 func TestApplyActionPinToTypedStep_Immutability(t *testing.T) {
-	originalStep := &WorkflowStep{
-		Name: "Test step",
-		Uses: "actions/checkout@v5",
-		With: map[string]any{
+	originalStep := map[string]any{
+		"name": "Test step",
+		"uses": "actions/checkout@v5",
+		"with": map[string]any{
 			"fetch-depth": "0",
 		},
 	}
 
 	// Keep a copy of the original uses value
-	originalUses := originalStep.Uses
+	originalUses := sourceUses(originalStep)
 
 	data := &WorkflowData{}
 	result, err := applyActionPinToTypedStep(originalStep, &data.Document)
@@ -612,26 +612,26 @@ func TestApplyActionPinToTypedStep_Immutability(t *testing.T) {
 	}
 
 	// Verify the original step was not modified
-	if originalStep.Uses != originalUses {
-		t.Errorf("applyActionPinToTypedStep() modified original step uses: %q -> %q", originalUses, originalStep.Uses)
+	if sourceUses(originalStep) != originalUses {
+		t.Errorf("applyActionPinToTypedStep() modified original step uses: %q -> %q", originalUses, sourceUses(originalStep))
 	}
 
 	// Verify the result is different
-	if result.Uses == originalUses {
+	if sourceUses(result) == originalUses {
 		t.Errorf("applyActionPinToTypedStep() did not pin the action")
 	}
 
 	// Verify modifying result doesn't affect original
-	result.Name = "Modified name"
-	if originalStep.Name == "Modified name" {
+	result["name"] = "Modified name"
+	if originalStep["name"] == "Modified name" {
 		t.Errorf("applyActionPinToTypedStep() did not return an independent copy")
 	}
 }
 
 func TestApplyActionPinToTypedStep_ParallelPinErrorIncludesChildIndex(t *testing.T) {
-	step := &WorkflowStep{
-		Parallel: []*WorkflowStep{
-			{Uses: "gh-aw-test/unversioned-action"},
+	step := map[string]any{
+		"parallel": stepList{
+			{"uses": "gh-aw-test/unversioned-action"},
 		},
 	}
 
@@ -819,8 +819,8 @@ func TestApplyActionPinsToTypedSteps(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		steps   []*WorkflowStep
-		want    []*WorkflowStep
+		steps   stepList
+		want    stepList
 		wantErr bool
 	}{
 		{
@@ -830,77 +830,77 @@ func TestApplyActionPinsToTypedSteps(t *testing.T) {
 		},
 		{
 			name:  "empty steps",
-			steps: []*WorkflowStep{},
-			want:  []*WorkflowStep{},
+			steps: stepList{},
+			want:  stepList{},
 		},
 		{
 			name: "step with uses - should be pinned",
-			steps: []*WorkflowStep{
+			steps: stepList{
 				{
-					Name: "Checkout",
-					Uses: "actions/checkout@v4",
+					"name": "Checkout",
+					"uses": "actions/checkout@v4",
 				},
 			},
-			want: []*WorkflowStep{
+			want: stepList{
 				{
-					Name: "Checkout",
+					"name": "Checkout",
 					// SHA will be pinned by the function, we just check structure
-					Uses: "actions/checkout@",
+					"uses": "actions/checkout@",
 				},
 			},
 		},
 		{
 			name: "step with run - should not change",
-			steps: []*WorkflowStep{
+			steps: stepList{
 				{
-					Name: "Run tests",
-					Run:  "npm test",
+					"name": "Run tests",
+					"run":  "npm test",
 				},
 			},
-			want: []*WorkflowStep{
+			want: stepList{
 				{
-					Name: "Run tests",
-					Run:  "npm test",
+					"name": "Run tests",
+					"run":  "npm test",
 				},
 			},
 		},
 		{
 			name: "mixed steps",
-			steps: []*WorkflowStep{
+			steps: stepList{
 				{
-					Name: "Checkout",
-					Uses: "actions/checkout@v4",
+					"name": "Checkout",
+					"uses": "actions/checkout@v4",
 				},
 				{
-					Name: "Run tests",
-					Run:  "npm test",
+					"name": "Run tests",
+					"run":  "npm test",
 				},
 				{
-					Name: "Setup Node",
-					Uses: "actions/setup-node@v4",
+					"name": "Setup Node",
+					"uses": "actions/setup-node@v4",
 				},
 			},
-			want: []*WorkflowStep{
+			want: stepList{
 				{
-					Name: "Checkout",
-					Uses: "actions/checkout@",
+					"name": "Checkout",
+					"uses": "actions/checkout@",
 				},
 				{
-					Name: "Run tests",
-					Run:  "npm test",
+					"name": "Run tests",
+					"run":  "npm test",
 				},
 				{
-					Name: "Setup Node",
-					Uses: "actions/setup-node@",
+					"name": "Setup Node",
+					"uses": "actions/setup-node@",
 				},
 			},
 		},
 		{
 			name: "unversioned action not in pins returns error",
-			steps: []*WorkflowStep{
+			steps: stepList{
 				{
-					Name: "Unknown action",
-					Uses: "my-org/my-unpinned-action",
+					"name": "Unknown action",
+					"uses": "my-org/my-unpinned-action",
 				},
 			},
 			wantErr: true,
@@ -938,26 +938,26 @@ func TestApplyActionPinsToTypedSteps(t *testing.T) {
 				}
 
 				// Check basic fields
-				if got[i].Name != tt.want[i].Name {
+				if got[i]["name"] != tt.want[i]["name"] {
 					t.Errorf("applyActionPinsToTypedSteps() step %d name = %s, want %s",
-						i, got[i].Name, tt.want[i].Name)
+						i, got[i]["name"], tt.want[i]["name"])
 				}
-				if got[i].Run != tt.want[i].Run {
+				if got[i]["run"] != tt.want[i]["run"] {
 					t.Errorf("applyActionPinsToTypedSteps() step %d run = %s, want %s",
-						i, got[i].Run, tt.want[i].Run)
+						i, got[i]["run"], tt.want[i]["run"])
 				}
 
 				// For uses steps, check that pinning occurred (contains @ symbol and SHA)
-				if tt.want[i].Uses != "" {
-					if !strings.Contains(got[i].Uses, "@") {
+				if sourceUses(tt.want[i]) != "" {
+					if !strings.Contains(sourceUses(got[i]), "@") {
 						t.Errorf("applyActionPinsToTypedSteps() step %d uses = %s, expected to contain @",
-							i, got[i].Uses)
+							i, sourceUses(got[i]))
 					}
 					// If the original step had a known action, verify it was pinned
-					if strings.HasPrefix(tt.want[i].Uses, "actions/checkout@") ||
-						strings.HasPrefix(tt.want[i].Uses, "actions/setup-node@") {
+					if strings.HasPrefix(sourceUses(tt.want[i]), "actions/checkout@") ||
+						strings.HasPrefix(sourceUses(tt.want[i]), "actions/setup-node@") {
 						// Verify the result has a SHA (40 hex chars after @)
-						parts := strings.Split(got[i].Uses, "@")
+						parts := strings.Split(sourceUses(got[i]), "@")
 						if len(parts) == 2 {
 							shaAndComment := parts[1]
 							before, _, ok := strings.Cut(shaAndComment, " # ")
@@ -1341,9 +1341,9 @@ func TestFormatActionCacheKey(t *testing.T) {
 	}
 }
 
-// TestMapToStepWithActionPinning tests the integration of MapToStep and applyActionPinToTypedStep
+// TestNormalizeSourceStepWithActionPinning tests the integration of NormalizeSourceStep and applyActionPinToTypedStep
 // This verifies the migration pattern used in compiler_jobs.go, safe_jobs.go, and custom_engine.go
-func TestMapToStepWithActionPinning(t *testing.T) {
+func TestNormalizeSourceStepWithActionPinning(t *testing.T) {
 	tests := []struct {
 		name         string
 		stepMap      map[string]any
@@ -1391,9 +1391,9 @@ func TestMapToStepWithActionPinning(t *testing.T) {
 			data := &WorkflowData{}
 
 			// Convert to typed step (as done in migration)
-			typedStep, err := MapToStep(tt.stepMap)
+			typedStep, err := normalizeSourceStep(tt.stepMap, false)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("MapToStep() error = %v, wantErr %v", err, tt.wantErr)
+				t.Fatalf("NormalizeSourceStep() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if err != nil {
 				return
@@ -1417,13 +1417,13 @@ func TestMapToStepWithActionPinning(t *testing.T) {
 				expectedUses = expectedPinnedUses(t, "actions/checkout", "v6")
 			}
 			if expectedUses != "" {
-				if pinnedStep.Uses != expectedUses {
-					t.Errorf("pinnedStep.Uses = %q, want %q", pinnedStep.Uses, expectedUses)
+				if sourceUses(pinnedStep) != expectedUses {
+					t.Errorf("sourceUses(pinnedStep) = %q, want %q", sourceUses(pinnedStep), expectedUses)
 				}
 			}
 
 			// Verify step can be converted back to map
-			resultMap := pinnedStep.ToMap()
+			resultMap := pinnedStep
 			if resultMap == nil {
 				t.Fatal("ToMap() returned nil")
 			}
@@ -1438,9 +1438,9 @@ func TestMapToStepWithActionPinning(t *testing.T) {
 	}
 }
 
-// TestSliceToStepsWithActionPinning tests the integration of SliceToSteps and applyActionPinsToTypedSteps
+// TestNormalizeSourceStepsWithActionPinning tests the integration of NormalizeSourceSteps and applyActionPinsToTypedSteps
 // This verifies the migration pattern used in compiler_orchestrator_workflow.go
-func TestSliceToStepsWithActionPinning(t *testing.T) {
+func TestNormalizeSourceStepsWithActionPinning(t *testing.T) {
 	tests := []struct {
 		name      string
 		steps     []any
@@ -1494,16 +1494,16 @@ func TestSliceToStepsWithActionPinning(t *testing.T) {
 			data := &WorkflowData{}
 
 			// Convert to typed steps (as done in migration)
-			typedSteps, err := SliceToSteps(tt.steps)
+			typedSteps, err := normalizeSourceSteps(tt.steps, false)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("SliceToSteps() error = %v, wantErr %v", err, tt.wantErr)
+				t.Fatalf("NormalizeSourceSteps() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if err != nil {
 				return
 			}
 
 			if len(typedSteps) != tt.wantCount {
-				t.Errorf("SliceToSteps() returned %d steps, want %d", len(typedSteps), tt.wantCount)
+				t.Errorf("NormalizeSourceSteps() returned %d steps, want %d", len(typedSteps), tt.wantCount)
 			}
 
 			// Apply action pinning using typed version
@@ -1515,21 +1515,12 @@ func TestSliceToStepsWithActionPinning(t *testing.T) {
 				t.Errorf("applyActionPinsToTypedSteps() returned %d steps, want %d", len(pinnedSteps), len(typedSteps))
 			}
 
-			// Verify steps can be converted back to slice
-			resultSlice := StepsToSlice(pinnedSteps)
-			if len(resultSlice) != len(pinnedSteps) {
-				t.Errorf("StepsToSlice() returned %d steps, want %d", len(resultSlice), len(pinnedSteps))
-			}
-
 			// Verify action steps were pinned
 			for i, step := range pinnedSteps {
-				if step.Uses != "" && !step.IsUsesStep() {
-					t.Errorf("Step %d: Uses field set but IsUsesStep() is false", i)
-				}
-				if step.Uses != "" {
+				if sourceUses(step) != "" {
 					// Verify the uses field contains either @ or is a local action
-					if !strings.Contains(step.Uses, "@") && !strings.Contains(step.Uses, "./") {
-						t.Errorf("Step %d: Uses field %q should contain @ or be a local action", i, step.Uses)
+					if !strings.Contains(sourceUses(step), "@") && !strings.Contains(sourceUses(step), "./") {
+						t.Errorf("Step %d: Uses field %q should contain @ or be a local action", i, sourceUses(step))
 					}
 				}
 			}
@@ -1537,8 +1528,8 @@ func TestSliceToStepsWithActionPinning(t *testing.T) {
 	}
 }
 
-// TestMapToStepErrorHandling tests error handling for invalid step maps
-func TestMapToStepErrorHandling(t *testing.T) {
+// TestNormalizeSourceStepErrorHandling tests error handling for invalid step maps
+func TestNormalizeSourceStepErrorHandling(t *testing.T) {
 	tests := []struct {
 		name    string
 		stepMap map[string]any
@@ -1571,16 +1562,16 @@ func TestMapToStepErrorHandling(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := MapToStep(tt.stepMap)
+			_, err := normalizeSourceStep(tt.stepMap, false)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("MapToStep() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("NormalizeSourceStep() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
 	}
 }
 
-// TestSliceToStepsErrorHandling tests error handling for invalid step slices
-func TestSliceToStepsErrorHandling(t *testing.T) {
+// TestNormalizeSourceStepsErrorHandling tests error handling for invalid step slices
+func TestNormalizeSourceStepsErrorHandling(t *testing.T) {
 	tests := []struct {
 		name    string
 		steps   []any
@@ -1623,9 +1614,9 @@ func TestSliceToStepsErrorHandling(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := SliceToSteps(tt.steps)
+			_, err := normalizeSourceSteps(tt.steps, false)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("SliceToSteps() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("NormalizeSourceSteps() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
 	}
@@ -2037,7 +2028,7 @@ func TestWarnIfOutdatedActionVersion(t *testing.T) {
 
 func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 	output := captureStderrOutput(t, func() {
-		_, err := applyActionPinToTypedStep(&WorkflowStep{Uses: "actions/checkout@v5.0.0"}, nil)
+		_, err := applyActionPinToTypedStep(map[string]any{"uses": "actions/checkout@v5.0.0"}, nil)
 		require.NoError(t, err)
 	})
 
@@ -2068,9 +2059,9 @@ func TestApplyActionPinToTypedStep_OutdatedWarning(t *testing.T) {
 	}
 	outdatedVersion := fmt.Sprintf("v%d.0.0", latestSemver.Major-1)
 
-	step := &WorkflowStep{
-		Name: "Checkout",
-		Uses: "actions/checkout@" + outdatedVersion,
+	step := map[string]any{
+		"name": "Checkout",
+		"uses": "actions/checkout@" + outdatedVersion,
 	}
 
 	data := &WorkflowData{}
@@ -2097,9 +2088,9 @@ func TestApplyActionPinToTypedStep_OutdatedWarning(t *testing.T) {
 // outdated warning is emitted when the step uses the latest available version.
 func TestApplyActionPinToTypedStep_NoOutdatedWarningForCurrentVersion(t *testing.T) {
 	latestVersion := latestActionVersionForRepo(t, "actions/checkout")
-	step := &WorkflowStep{
-		Name: "Checkout",
-		Uses: "actions/checkout@" + latestVersion,
+	step := map[string]any{
+		"name": "Checkout",
+		"uses": "actions/checkout@" + latestVersion,
 	}
 
 	data := &WorkflowData{}
@@ -2229,7 +2220,7 @@ func TestMapPinnedUsesPreservesExactMappingPerStepThroughSanitization(t *testing
 
 func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
 	pins := actionPinServices{actionReferences: actionReferences{actions: map[string]string{"actions/github-script@v9": "internal/missing@v1"}}}
-	step := &WorkflowStep{Uses: "actions/github-script@v9"}
+	step := map[string]any{"uses": "actions/github-script@v9"}
 	_, err := applyActionPinToTypedStepWithPins(step, &WorkflowDocument{}, pins)
 	if err == nil {
 		t.Fatal("expected unresolved exact mapping to fail")
@@ -2244,3 +2235,5 @@ type unsafeActionPinResolver string
 func (r unsafeActionPinResolver) ResolveSHA(context.Context, string, string) (string, error) {
 	return string(r), nil
 }
+
+func sourceUses(step map[string]any) string { uses, _ := step["uses"].(string); return uses }

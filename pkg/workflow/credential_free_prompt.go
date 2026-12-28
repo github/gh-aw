@@ -102,7 +102,7 @@ func promptEnvironmentVariableUsesCredentials(env map[string]any, name string) b
 	return false
 }
 
-func configureCredentialFreePromptAction(step *WorkflowStep) error {
+func configureCredentialFreePromptAction(step *promptStep) error {
 	script, ok := step.With["script"].(string)
 	if !ok || !strings.HasPrefix(step.Uses, "actions/github-script@") {
 		return fmt.Errorf("prompt step %q requires an unsupported action", step.Name)
@@ -129,7 +129,7 @@ func configureCredentialFreePromptAction(step *WorkflowStep) error {
 	return nil
 }
 
-func preparePromptStep(step *WorkflowStep, envNames []string) error {
+func preparePromptStep(step *promptStep, envNames []string) error {
 	if step.Env == nil {
 		step.Env = make(map[string]string)
 	}
@@ -153,10 +153,10 @@ func preparePromptStep(step *WorkflowStep, envNames []string) error {
 	return nil
 }
 
-func credentialFreePromptSteps(sources []WorkflowStep, envNames []string, rewrite func(string) string) ([]actions.Step, error) {
+func credentialFreePromptSteps(sources []promptStep, envNames []string, rewrite func(string) string) ([]actions.Step, error) {
 	// The original prompt was encoded as one sequence. Protecting whitespace
 	// in any value introduced separators after leading-newline blocks throughout.
-	separate := sliceutil.Any(sources, func(source WorkflowStep) bool {
+	separate := sliceutil.Any(sources, func(source promptStep) bool {
 		for _, value := range source.Env {
 			if model.NeedsScalarWhitespaceProtection(value) {
 				return true
@@ -175,7 +175,7 @@ func credentialFreePromptSteps(sources []WorkflowStep, envNames []string, rewrit
 	return steps, nil
 }
 
-func credentialFreePromptStep(source WorkflowStep, envNames []string, rewrite func(string) string, separate bool) (actions.Step, error) {
+func credentialFreePromptStep(source promptStep, envNames []string, rewrite func(string) string, separate bool) (actions.Step, error) {
 	if err := preparePromptStep(&source, envNames); err != nil {
 		return nil, err
 	}
@@ -202,7 +202,7 @@ func credentialFreePromptStep(source WorkflowStep, envNames []string, rewrite fu
 }
 
 func validatePromptContentRoundTrip(encoded []byte, count int, intendedPromptContent map[string]string) error {
-	var decoded []WorkflowStep
+	var decoded []promptStep
 	if err := yaml.Unmarshal(encoded, &decoded); err != nil {
 		return fmt.Errorf("parse encoded prompt steps: %w", err)
 	}

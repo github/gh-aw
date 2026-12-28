@@ -39,7 +39,7 @@ func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *
 		}
 		anySteps[i] = s //nolint:uncheckedsliceindex // anySteps is allocated with len(steps).
 	}
-	typedSteps, convErr := SliceToSteps(anySteps)
+	typedSteps, convErr := normalizeSourceSteps(anySteps, false)
 	if convErr != nil {
 		return nil, fmt.Errorf("on.steps: %w", convErr)
 	}
@@ -47,11 +47,7 @@ func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *
 	if convErr != nil {
 		return nil, fmt.Errorf("on.steps: %w", convErr)
 	}
-	pinned := make([]map[string]any, len(typedSteps))
-	for i, s := range typedSteps {
-		pinned[i] = s.ToMap() //nolint:uncheckedsliceindex // pinned is allocated with len(typedSteps).
-	}
-	return pinned, nil
+	return typedSteps, nil
 }
 
 func applyActivationHooksPreActivationPermissions(hooks activationhooks.Config, perms *Permissions) *Permissions {

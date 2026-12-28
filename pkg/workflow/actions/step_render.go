@@ -51,6 +51,15 @@ func InsertStepEnv(step Step, env map[string]any, key, value, before string) (St
 // RenderStep writes a lowered compiler step. Keep the semantic maps intact for
 // reference checks and token binding; order and comments belong only to emission.
 func RenderStep(step Step, fields map[string]any) (string, error) {
+	return renderStep(step, fields, false)
+}
+
+// RenderQuotedStep keeps multiline author values on one line in agent sections.
+func RenderQuotedStep(step Step, fields map[string]any) (string, error) {
+	return renderStep(step, fields, true)
+}
+
+func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 	opts, err := options(step)
 	if err != nil {
 		return "", err
@@ -92,7 +101,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 				if err != nil {
 					return "", err
 				}
-				if authored && entry.Style == yaml.LiteralStyle {
+				if quoted && entry.Style == yaml.LiteralStyle {
 					entry.Style = yaml.DoubleQuotedStyle
 				}
 				addStepField(child, name, entry, opts.Before[key+"."+name])
@@ -126,11 +135,11 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 			if strings.ContainsAny(comment, "\r\n") {
 				return "", fmt.Errorf("step %s comment must be a single line", key)
 			}
-			child, err = stepScalar(value, key == "working-directory", key == "run")
+			child, err = stepScalar(value, !authored && key == "working-directory", key == "run")
 			if err != nil {
 				return "", err
 			}
-			if authored && child.Style == yaml.LiteralStyle {
+			if quoted && child.Style == yaml.LiteralStyle {
 				child.Style = yaml.DoubleQuotedStyle
 			}
 			child.LineComment = comment

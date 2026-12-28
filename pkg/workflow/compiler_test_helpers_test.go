@@ -40,8 +40,8 @@ func (c *compilation) testPrompt(in jobInputs, out *strings.Builder, data *Workf
 	return bindings, err
 }
 
-func writePromptTestStep(out *strings.Builder, step WorkflowStep) {
-	text, err := marshalYAMLWithOptions([]WorkflowStep{step}, DefaultMarshalOptions...)
+func writePromptTestStep(out *strings.Builder, step promptStep) {
+	text, err := marshalYAMLWithOptions([]promptStep{step}, DefaultMarshalOptions...)
 	if err != nil {
 		panic(err)
 	}
@@ -627,7 +627,7 @@ func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData
 
 func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
 	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
-	prepared, err := credentialFreePromptSteps([]WorkflowStep{step}, nil, func(value string) string { return value })
+	prepared, err := credentialFreePromptSteps([]promptStep{step}, nil, func(value string) string { return value })
 	if err != nil {
 		panic(err)
 	}
