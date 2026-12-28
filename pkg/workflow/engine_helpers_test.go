@@ -446,9 +446,10 @@ func TestYamlStringValue(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := yamlStringValue(tt.input)
+			lines := FormatStepWithCommandAndEnv(nil, "echo test", map[string]string{"VALUE": tt.input})
+			result := strings.TrimPrefix(lines[len(lines)-1], "          VALUE: ")
 			if result != tt.expected {
-				t.Errorf("yamlStringValue(%q) = %q, want %q", tt.input, result, tt.expected)
+				t.Errorf("engine environment value (%q) = %q, want %q", tt.input, result, tt.expected)
 			}
 		})
 	}
@@ -624,7 +625,7 @@ func TestAppendEnvVarLine(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := appendEnvVarLine([]string{}, tt.key, tt.value)
+			result := FormatStepWithCommandAndEnv(nil, "echo test", map[string]string{tt.key: tt.value})
 			output := strings.Join(result, "\n")
 
 			for _, expected := range tt.expectedContent {

@@ -366,3 +366,57 @@ func needsStepQuotes(text string) bool {
 	plain := yaml.Node{Kind: yaml.ScalarNode, Value: text}
 	return plain.ShortTag() != "!!str"
 }
+
+// AppendEngineCommand preserves the public engine API's partial header,
+// command-first ordering and historical scalar spelling. Jobs use RenderStep.
+func AppendEngineCommand(lines []string, command *string, env map[string]string, trailing ...string) []string {
+	if command != nil {
+		lines = append(lines, "        run: |")
+		for line := range strings.SplitSeq(*command, "\n") {
+			if line != "" {
+				line = "          " + line
+			}
+			lines = append(lines, line)
+		}
+	}
+	if len(env) == 0 && len(trailing) == 0 {
+		return lines
+	}
+	lines = append(lines, "        env:")
+	for _, key := range slices.Sorted(maps.Keys(env)) {
+		value := strings.TrimSuffix(env[key], "\n")
+		prefix := "          " + key + ": "
+		if strings.Contains(value, "\n") {
+			lines = append(lines, prefix+"|")
+			for line := range strings.SplitSeq(value, "\n") {
+				lines = append(lines, "            "+line)
+			}
+			continue
+		}
+		lines = append(lines, prefix+engineScalar(key, value))
+	}
+	return append(lines, trailing...)
+}
+
+func engineScalar(key, value string) string {
+	if key == "COPILOT_PROVIDER_WIRE_MODEL" || key == "GH_AW_ASSETS_BRANCH" || key == "GH_AW_ASSETS_ALLOWED_EXTS" {
+		return strconv.Quote(value)
+	}
+	if value == "" || value == "true" || value == "false" {
+		return value
+	}
+	switch value[0] {
+	case '{', '[':
+		return "'" + strings.ReplaceAll(value, "'", "''") + "'"
+	case '"', '\'', '|', '>':
+		return value
+	}
+	switch strings.ToLower(value) {
+	case "true", "false", "yes", "no", "on", "off", "y", "n", "null", "~":
+		return strconv.Quote(value)
+	}
+	if strings.Contains(value, ": ") {
+		return strconv.Quote(value)
+	}
+	return value
+}

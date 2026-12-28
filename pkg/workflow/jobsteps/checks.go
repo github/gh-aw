@@ -59,29 +59,6 @@ func (job *List) InterpolationReferences() [][]string {
 	return paths
 }
 
-// ExtractStepName extracts the step name from a YAML step string
-// Returns empty string if no name is found
-func ExtractStepName(stepYAML string) string {
-	// Look for "name: " in the step YAML
-	// Format is typically "      - name: Step Name" with various indentation
-	lines := strings.SplitSeq(stepYAML, "\n")
-	for line := range lines {
-		trimmed := strings.TrimSpace(line)
-		// Remove leading dash if present
-		trimmed = strings.TrimPrefix(trimmed, "-")
-		trimmed = strings.TrimSpace(trimmed)
-
-		if after, ok := strings.CutPrefix(trimmed, "name:"); ok {
-			// Extract the name value after "name:"
-			name := strings.TrimSpace(after)
-			// Remove quotes if present
-			name = strings.Trim(name, "\"'")
-			return name
-		}
-	}
-	return ""
-}
-
 func (job *List) DuplicateName() (string, int, int) {
 	// Track seen steps to detect duplicates
 	seen := make(map[string]int)

@@ -33,13 +33,12 @@ func collectSafeOutputStepTokenIDs(config *SafeOutputsConfig) map[string]struct{
 	return ids
 }
 
-// stepMintingHint returns the frontmatter field an author should use to inject a
-// token-minting step into the given job, ahead of every token consumer.
-func stepMintingHint(jobName string, stepID string) string {
+func tokenValidationError(field, jobName, stepID, reason, hint string) error {
+	value := fmt.Sprintf("${{ steps.%s.outputs.* }}", stepID)
 	if jobName == string(constants.AgentJobName) {
-		return fmt.Sprintf("pre-steps:\n  - id: %s\n    uses: some-org/token-minting-action@v1", stepID)
+		return NewValidationError(field, value, reason, fmt.Sprintf("%s\n\npre-steps:\n  - id: %s\n    uses: some-org/token-minting-action@v1", hint, stepID))
 	}
-	return fmt.Sprintf("jobs:\n  %s:\n    pre-steps:\n      - id: %s\n        uses: some-org/token-minting-action@v1", jobName, stepID)
+	return NewValidationError(field, value, reason, fmt.Sprintf("%s\n\njobs:\n  %s:\n    pre-steps:\n      - id: %s\n        uses: some-org/token-minting-action@v1", hint, jobName, stepID))
 }
 
 // validateSafeOutputStepTokenReferences verifies that every generated job consuming a
@@ -91,19 +90,15 @@ func (jm *JobManager) validateSafeOutputStepTokenReferences(outputs *SafeOutputs
 			}
 			if !use.Declared {
 				safeOutputsStepTokenValidationLog.Printf("Job %q consumes steps.%s.outputs.* without declaring the step", jobName, stepID)
-				return NewValidationError(
-					field,
-					fmt.Sprintf("${{ steps.%s.outputs.* }}", stepID),
+				return tokenValidationError(field, jobName, stepID,
 					fmt.Sprintf("job %q has no step with id %q; step outputs are only available inside the job that produced them, so this token would be empty at runtime and requires the minting step to run in that job", jobName, stepID),
-					fmt.Sprintf("Add the token-minting step to job %q:\n\n%s", jobName, stepMintingHint(jobName, stepID)),
+					fmt.Sprintf("Add the token-minting step to job %q:", jobName),
 				)
 			}
 			safeOutputsStepTokenValidationLog.Printf("Job %q consumes steps.%s.outputs.* before the step that declares it", jobName, stepID)
-			return NewValidationError(
-				field,
-				fmt.Sprintf("${{ steps.%s.outputs.* }}", stepID),
+			return tokenValidationError(field, jobName, stepID,
 				fmt.Sprintf("job %q runs the step with id %q after the first step that consumes the token, so the token would be empty at runtime and requires the minting step to run before its first consumer", jobName, stepID),
-				fmt.Sprintf("Move the token-minting step earlier in job %q, for example using its pre-steps:\n\n%s", jobName, stepMintingHint(jobName, stepID)),
+				fmt.Sprintf("Move the token-minting step earlier in job %q, for example using its pre-steps:", jobName),
 			)
 		}
 	}

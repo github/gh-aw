@@ -127,6 +127,11 @@ func nonYAMLText(pass *analysis.Pass) map[ast.Expr]bool {
 					script(key, x.Value)
 				}
 			case *ast.CallExpr:
+				if id, ok := x.Fun.(*ast.Ident); ok {
+					if fn, ok := info.Uses[id].(*types.Func); ok && fn.FullName() == workflow+".NewValidationError" && len(x.Args) == 4 {
+						markScript(x.Args[3], ignored)
+					}
+				}
 				sel, ok := x.Fun.(*ast.SelectorExpr)
 				if !ok {
 					break
@@ -136,7 +141,7 @@ func nonYAMLText(pass *analysis.Pass) map[ast.Expr]bool {
 					case "strings.HasPrefix", "strings.TrimPrefix", "strings.Contains", "strings.Cut", "strings.CutPrefix":
 						ignored[x.Args[1]] = true
 					case "fmt.Errorf", "errors.New":
-						ignored[x.Args[0]] = true
+						markScript(x.Args[0], ignored)
 					}
 				}
 			}
@@ -224,10 +229,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 					owner != "compiler_work_queue_claim_adapters.go:renderWorkQueuePreparedCustomSteps" && owner != "safe_outputs_actions.go:buildActionStep" {
 					report(x.Pos(), "AuthoredStep", x.Name)
 				}
-			case workflow + "/jobsteps.LegacyText":
-				if owner != "engine_execution.go:legacySteps" {
-					report(x.Pos(), "LegacyText", x.Name)
-				}
+
 			}
 		}
 		return true

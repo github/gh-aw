@@ -61,7 +61,7 @@ func (services *compilerServices) buildJobLevelSafeOutputEnvVars(root string, re
 	}
 	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
 		if plan := data.Connectors.Resolved[alias].SafeOutputPlan; plan != "" {
-			envVars[connectorEnvPrefix(alias)+"PLAN"] = quoteYAMLEnvValue(plan)
+			envVars[connectorEnvPrefix(alias)+"PLAN"] = "'" + escapeYAMLSingleQuoted(plan) + "'"
 		}
 	}
 	return envVars

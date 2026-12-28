@@ -107,3 +107,31 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 	}
 	return list.AsFragment()
 }
+
+// InstallationFields reads only the external callback's scalar metadata.
+// Aliases are resolved when the full job is assembled, not during planning.
+func InstallationFields(lines []string) (name, condition, command string) {
+	doc, err := parser.ParseBytes([]byte(strings.Join(lines, "\n")), 0)
+	if err != nil || len(doc.Docs) != 1 {
+		return
+	}
+	sequence, ok := doc.Docs[0].Body.(*ast.SequenceNode)
+	if !ok || len(sequence.Values) == 0 {
+		return
+	}
+	mapping, ok := sequence.Values[0].(*ast.MappingNode)
+	if !ok {
+		return
+	}
+	for _, pair := range mapping.Values {
+		switch pair.Key.GetToken().Value {
+		case "name":
+			name = pair.Value.GetToken().Value
+		case "if":
+			condition = pair.Value.GetToken().Value
+		case "run":
+			command = pair.Value.String()
+		}
+	}
+	return
+}

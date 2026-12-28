@@ -34,7 +34,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"strconv"
+
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -43,7 +43,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
-	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var engineHelpersLog = logger.New("workflow:engine_helpers")
@@ -406,34 +405,7 @@ func collectCommonMCPSecrets(workflowData *EngineRun) []string {
 // Returns:
 //   - []string: Complete step lines including run command and env section
 func FormatStepWithCommandAndEnv(stepLines []string, command string, env map[string]string) []string {
-	return formatExecutionStep(stepLines, &command, env)
-}
-
-// Preserve the public line-oriented engine API, not used by compiled jobs.
-func formatExecutionStep(stepLines []string, command *string, env map[string]string, bindings ...launchBinding) []string {
-	if command != nil {
-		stepLines = append(stepLines, "        run: |")
-		for line := range strings.SplitSeq(*command, "\n") {
-			if line != "" {
-				line = "          " + line
-			}
-			stepLines = append(stepLines, line)
-		}
-	}
-
-	// Add environment variables
-	if len(env) > 0 || len(bindings) > 0 {
-		stepLines = append(stepLines, "        env:")
-		for _, key := range sliceutil.SortedKeys(env) {
-			value := env[key]
-			stepLines = appendEnvVarLine(stepLines, key, value)
-		}
-		for _, binding := range bindings {
-			stepLines = append(stepLines, binding.line())
-		}
-	}
-
-	return stepLines
+	return actions.AppendEngineCommand(stepLines, &command, env)
 }
 
 func filteredExecutionEnv(data *EngineRun, env map[string]string, allowedSecrets []string) map[string]string {
@@ -469,86 +441,6 @@ func wrapAgentExecutionCommand(command string) string {
 		return pipefailSetup + buildAgentExecutionExitCodeTrap() + commandWithoutPipefail
 	}
 	return buildAgentExecutionExitCodeTrap() + command
-}
-
-// appendEnvVarLine appends a YAML env var entry to lines.
-// If the value contains embedded newlines (e.g. from a multi-line YAML block scalar
-// like >- with extra-indented continuation lines), it is emitted as a YAML literal
-// block scalar (|) with proper indentation. At most one trailing newline (produced
-// by block scalars) is trimmed before processing; multiple intentional trailing
-// newlines are preserved.
-func appendEnvVarLine(lines []string, key, value string) []string {
-	// Trim at most one trailing newline added by YAML | or > block scalars.
-	// Using TrimSuffix (not TrimRight) to avoid stripping multiple trailing
-	// newlines that may be intentional in the value.
-	value = strings.TrimSuffix(value, "\n")
-
-	if !strings.Contains(value, "\n") {
-		if key == "COPILOT_PROVIDER_WIRE_MODEL" {
-			return append(lines, fmt.Sprintf("          %s: %s", key, strconv.Quote(value)))
-		}
-		// Single-line: emit inline with YAML-safe quoting
-		return append(lines, fmt.Sprintf("          %s: %s", key, yamlStringValue(value)))
-	}
-
-	// Multi-line: emit as a literal block scalar so embedded newlines are preserved
-	lines = append(lines, fmt.Sprintf("          %s: |", key))
-	for line := range strings.SplitSeq(value, "\n") {
-		lines = append(lines, "            "+line)
-	}
-	return lines
-}
-
-// yamlStringValue returns a YAML-safe representation of a string value.
-// If the value starts with a YAML flow indicator ('{' or '[') or other characters
-// that would cause it to be misinterpreted by YAML parsers, it wraps the value
-// in single quotes. Any embedded single quotes are escaped by doubling them (' becomes ”).
-func yamlStringValue(value string) string {
-	if value == "" {
-		return value
-	}
-	if quoted := quoteYAMLValueContainingColonSpace(value); quoted != value {
-		return quoted
-	}
-	// Values that are YAML boolean/null keywords (e.g. "True", "yes", "off", "~")
-	// would otherwise be parsed as a non-string scalar, silently changing the
-	// value GitHub Actions exposes to the step (and tripping yamllint's truthy
-	// rule). Quote them so they round-trip as the literal string.
-	if isYAMLAmbiguousPlainScalar(value) {
-		return strconv.Quote(value)
-	}
-	// Values starting with YAML flow indicators need quoting to be treated as strings.
-	// '{' would be parsed as a YAML flow mapping, '[' as a YAML flow sequence.
-	if !strings.HasPrefix(value, "{") && !strings.HasPrefix(value, "[") {
-		return value
-	}
-	// Single-quote the value, escaping any embedded single quotes by doubling them.
-	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
-}
-
-// yamlAmbiguousPlainScalars lists case-insensitive plain scalars that YAML
-// parsers (including go-yaml, used by this project's test harness, and
-// GitHub Actions' own YAML parser) resolve to a boolean or null value rather
-// than a string.
-var yamlAmbiguousPlainScalars = map[string]bool{
-	"true": true, "false": true,
-	"yes": true, "no": true,
-	"on": true, "off": true,
-	"y": true, "n": true,
-	"null": true, "~": true,
-}
-
-// isYAMLAmbiguousPlainScalar reports whether value, if emitted unquoted,
-// would be resolved by a YAML parser as something other than the literal string.
-// Canonical lowercase "true"/"false" are excluded: they already round-trip
-// correctly unquoted and are the only values this project's yamllint config
-// allows for the truthy rule, so quoting them would only add unnecessary diff
-// noise without fixing anything.
-func isYAMLAmbiguousPlainScalar(value string) bool {
-	if value == "true" || value == "false" {
-		return false
-	}
-	return yamlAmbiguousPlainScalars[strings.ToLower(value)]
 }
 
 // FilterEnvForSecrets filters environment variables to only include allowed secrets.

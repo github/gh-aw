@@ -5,8 +5,6 @@ package workflow
 import (
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func TestJobManager_ValidateDuplicateSteps_NoDuplicates(t *testing.T) {
@@ -264,80 +262,6 @@ func TestJobManager_ValidateDuplicateSteps_MultipleIdenticalSteps(t *testing.T) 
 	// Should report the first duplicate found
 	if !strings.Contains(err.Error(), "Setup Scripts") {
 		t.Errorf("Error should mention 'Setup Scripts', got: %v", err)
-	}
-}
-
-func TestExtractStepName(t *testing.T) {
-	tests := []struct {
-		name     string
-		stepYAML string
-		want     string
-	}{
-		{
-			name: "simple step with name",
-			stepYAML: `      - name: Checkout code
-        uses: actions/checkout@v4
-`,
-			want: "Checkout code",
-		},
-		{
-			name: "step with quoted name",
-			stepYAML: `      - name: "Setup Node.js"
-        uses: actions/setup-node@v4
-`,
-			want: "Setup Node.js",
-		},
-		{
-			name: "step with single quoted name",
-			stepYAML: `      - name: 'Run tests'
-        run: npm test
-`,
-			want: "Run tests",
-		},
-		{
-			name: "step without name",
-			stepYAML: `      - uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-`,
-			want: "",
-		},
-		{
-			name:     "empty step",
-			stepYAML: "",
-			want:     "",
-		},
-		{
-			name: "name with special characters",
-			stepYAML: `      - name: Upload artifact (logs)
-        uses: actions/upload-artifact@v4
-`,
-			want: "Upload artifact (logs)",
-		},
-		{
-			name: "multiline step with name on second line",
-			stepYAML: `      - id: test-step
-        name: Run integration tests
-        run: npm test
-`,
-			want: "Run integration tests",
-		},
-		{
-			name: "name with GitHub expression",
-			stepYAML: `      - name: Upload ${{ matrix.os }} logs
-        uses: actions/upload-artifact@v4
-`,
-			want: "Upload ${{ matrix.os }} logs",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := jobsteps.ExtractStepName(tt.stepYAML)
-			if got != tt.want {
-				t.Errorf("jobsteps.ExtractStepName() = %q, want %q", got, tt.want)
-			}
-		})
 	}
 }
 

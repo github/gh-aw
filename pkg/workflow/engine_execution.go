@@ -60,10 +60,6 @@ type launchBinding struct {
 	key, value string
 }
 
-func (b launchBinding) line() string {
-	return strings.TrimSuffix(formatYAMLEnv("          ", b.key, b.value), "\n")
-}
-
 // A nil main launch preserves the public engine and detector output.
 type mainLaunch struct {
 	bindings []launchBinding
@@ -89,11 +85,15 @@ func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
 	}
 	// The public API keeps the original env quoting and ordered trailing bindings.
 	e.header.Run = e.values.finish(e.command, nil) + "\n"
-	var bindings []launchBinding
+	var trailing []string
 	if e.values != nil {
-		bindings = e.values.bindings
+		for _, binding := range e.values.bindings {
+			trailing = append(trailing, strings.TrimSuffix(formatYAMLEnv("          ", binding.key, binding.value), "\n"))
+		}
 	}
-	return append(e.setup.actions(), formatExecutionStep(workflowyaml.EngineStep(e.header), nil, e.env, bindings...))
+	lines := actions.AppendEngineCommand(workflowyaml.EngineStep(e.header), nil, e.env, trailing...)
+	return append(e.setup.actions(), lines)
+
 }
 
 func (e engineExecution) prepared(main *mainLaunch) installation {

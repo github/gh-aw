@@ -31,14 +31,6 @@ func TestSerializeEnvStringValue(t *testing.T) {
 	}
 }
 
-func TestQuoteYAMLEnvValue(t *testing.T) {
-	t.Parallel()
-
-	assert.Equal(t, "'hello'", quoteYAMLEnvValue("hello"))
-	assert.Equal(t, "'it''s'", quoteYAMLEnvValue("it's"))
-	assert.Equal(t, `'["a","b"]'`, quoteYAMLEnvValue(`["a","b"]`))
-}
-
 func TestGenerateGitHubMCPLockdownDetectionStepGeneratedWithExplicitGuardPolicy(t *testing.T) {
 	t.Parallel()
 
