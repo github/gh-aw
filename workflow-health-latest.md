@@ -1,6 +1,20 @@
 # Workflow Health Manager — 2026-12-26 (metrics snapshot 2026-12-26T02:48Z)
 
-## Run 2026-12-27 (current)
+## Run 2026-12-28 (current)
+
+- Snapshot 2026-12-28T02:46:16Z (metrics/latest.json). Window 2026-12-27T02:40:19Z to 2026-12-28T02:40:19Z (24h). `collection_status: partial`, github_api_fallback. Run logs unavailable, so root causes are unverified.
+- Inventory 384 executable, 384 metrics records, 384 lock files, 0 missing. `compile-validate.txt` is install-only, so compile validation is unavailable.
+- Totals: 908 runs, 787 executed (527 successful, 260 failed), 99 skipped, 22 action-required. Success on executed 67.0%.
+- Tiers (sum 384 = measured, 0 unavailable): Healthy 47, Warning 3, Critical 11, Low-sample 153, Inactive 141, Command gating (expected) 29. Command-activated sub-tiers (inside the totals): Healthy 1, Critical 1 (pr-sous-chef 5/134), Low-sample 37.
+- Non-command Critical (10): eslint-monster 0/9, eslint-refiner 0/9, scooby-doo-producer 1/24, pr-triage-agent 0/4, ai-moderator 2/4, daily-security-observability 1/3, daily-squid-image-scan 1/3, daily-workflow-security-model 1/3, squad-game-planner 1/3, spec-extractor 1/2.
+- Non-command Warning: auditor 15/24, docs-noob-tester 2/3, eslint-miner 2/3.
+- Trends: 7-day and 30-day unavailable. Daily snapshots 2026-12-13 to 2026-12-28 are all `partial` with cohorts 379 to 402, so they are not comparable.
+- Expiry closures are not fixes: #93328 (scooby-doo-producer and pr-triage-agent P1) closed NOT_PLANNED 2026-12-27T06:42Z by `expires: 1d`. #93330 closed the same way. The `expires: 1d` setting at workflow-health-manager.md line 28 is still in place. Recommendation only: remove it from P1 tracker creation (source change, then make recompile). Not changed in this run.
+- Main CI red: `Validate latest release alignment` (step `Compare latest releases`) fails on the latest runs at head 35bed6a23, including run 52222385855 at 2026-12-28T04:12Z. Tracked by #93601 (open).
+- Open trackers verified: #88854 (eslint P1), #90203 (pr-triage request rejected), #93263 (scooby driver_exit), #93519 (daily security-observability and squid-image-scan), #92435, #92312, #93159.
+- Untracked Critical, filed as one grouped P1 this run: squad-game-planner 1/3, spec-extractor 1/2, daily-workflow-security-model 1/3, ai-moderator 2/4 (8 action-required runs are approval gating).
+
+## Run 2026-12-27 (superseded)
 
 - Snapshot 2026-12-27T02:39:37Z. Window 2026-12-26T02:39:37Z to 2026-12-27T02:39:37Z (24h). `collection_status: partial`, github_api_fallback, 23 API pages, logs_batches 0. Run logs HTTP 403 (DIFC), so root causes are unverified.
 - Inventory 384 executable; 384 lock files present (verified by file check). Compile validation unavailable (install-only output).
