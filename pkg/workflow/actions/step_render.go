@@ -162,6 +162,23 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 		}
 		lines := strings.Split(text, "\n")
 		quoteStepValues(lines, &doc)
+		if authored {
+			mapping := doc.Content[0].Content[0]
+			for i := 0; i < len(mapping.Content); i += 2 {
+				key, value := mapping.Content[i], mapping.Content[i+1]
+				if key.Value == "run" && (!quoted || !token.IsNeedQuoted(value.Value)) {
+					formatQuotedBlock(lines, key, value)
+				}
+				if key.Value == "with" && value.Kind == yaml.MappingNode {
+					for j := 0; j < len(value.Content); j += 2 {
+						input := value.Content[j+1]
+						if !quoted || !token.IsNeedQuoted(input.Value) {
+							formatQuotedBlock(lines, value.Content[j], input)
+						}
+					}
+				}
+			}
+		}
 		if len(opts.blockEnv) > 0 || run.authorText {
 			formatStepBlocks(lines, doc.Content[0].Content[0], opts, run.authorText)
 		}
