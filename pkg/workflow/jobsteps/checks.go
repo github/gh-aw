@@ -155,15 +155,16 @@ func ConsumptionIndex(jobYAML string, stepID string) int {
 		}
 	}
 
-	func referencesOutput(paths [][]string, id string) bool {
-		for _, path := range paths {
-			if len(path) >= 4 && strings.EqualFold(path[0], "steps") && path[1] == id && strings.EqualFold(path[2], "outputs") {
-				return true
-			}
-		}
-		return false
-	}
 	return -1
+}
+
+func referencesOutput(paths [][]string, id string) bool {
+	for _, path := range paths {
+		if len(path) >= 4 && strings.EqualFold(path[0], "steps") && path[1] == id && strings.EqualFold(path[2], "outputs") {
+			return true
+		}
+	}
+	return false
 }
 
 type TokenUse struct {
