@@ -1389,14 +1389,13 @@ func TestAgentRuntimeStepSlots(t *testing.T) {
 			}
 			if tc.docker {
 				data.Sandbox.Agent.Runtime = AgentRuntimeDocker
-				var yaml strings.Builder
 			}
 			builder := NewCompiler()
 			result := new(agentResult)
 			agent, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), builder.standaloneSteps().builderInputs(), data, nil, nil, false, nil)
 			require.NoError(t, err)
 			assert.Equal(t, !tc.docker, strings.Contains(renderAgentSteps(t, result), "Verify and stage trusted NVX artifacts"))
-			yaml.Reset()
+			var yaml strings.Builder
 			for _, step := range agent.afterAgent {
 				yaml.WriteString(renderedSharedStep(step))
 			}
