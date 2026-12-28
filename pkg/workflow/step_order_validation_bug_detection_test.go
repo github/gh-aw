@@ -4,7 +4,27 @@ package workflow
 
 import (
 	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
+
+func TestAgentUploadsUseFinishedOrderAndPaths(t *testing.T) {
+	upload := agentUpload{pin: "actions/upload-artifact@v4"}
+	logs := postAgentUpload(upload.step("Upload logs", "logs", []string{"/tmp/gh-aw/logs.txt"}))
+	redaction := newJobBuilderCompiler().writeSecretRedactionStep(jobsteps.References{}, &WorkflowData{}, nil)
+	list := jobsteps.Authored(map[string]any{"uses": upload.pin, "with": map[string]any{"path": "author.bin"}})
+	list.Append(jobsteps.Generated(actions.ActionStep{Uses: upload.pin}, nil))
+	list.Append(redaction)
+	list.Append(logs)
+	require.NoError(t, validateAgentUploads(list))
+	require.NoError(t, list.Insert("agent", 0, logs))
+	require.ErrorContains(t, validateAgentUploads(list), "before secret redaction: Upload logs")
+	redaction.Append(postAgentUpload(upload.step("Upload files", "files", []string{"/tmp/gh-aw/logs.txt", "/tmp/gh-aw/data.bin"})))
+	require.ErrorContains(t, validateAgentUploads(redaction), "/tmp/gh-aw/data.bin")
+}
 
 // TestStepOrderingValidationCatchesBugs verifies that the validation system
 // would catch a compiler bug where uploads happen before secret redaction

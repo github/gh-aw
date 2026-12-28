@@ -70,8 +70,9 @@ func AuthoredSection(mappings []map[string]any) List {
 }
 
 type GeneratedOptions struct {
-	Checkout bool
-	Tokens   map[string]TokenField // Only producer-owned env keys may be rebound.
+	Checkout    bool
+	AgentUpload bool                  // Only compiler-owned post-agent uploads require redaction coverage.
+	Tokens      map[string]TokenField // Only producer-owned env keys may be rebound.
 }
 
 // AuthoredWithRenderer keeps user fields intact for the authored renderer. Only the ID
@@ -103,6 +104,7 @@ func Generated(input actions.Step, opts *GeneratedOptions) List {
 	s := step{typed: input, fields: fields}
 	if opts != nil {
 		s.checkout, s.tokens = opts.Checkout, opts.Tokens
+		s.agentUpload = opts.AgentUpload
 		for key, token := range s.tokens {
 			env, _ := fields["env"].(map[string]any)
 			if env[key] != token.Fallback {

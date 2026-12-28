@@ -224,7 +224,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - run: |
+          echo "uses: example/not-an-action@93cb6efe18208431cddfb8368fd83d5badbf9bfd"
+      - uses: "actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd" # v5
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       - name: Run tests

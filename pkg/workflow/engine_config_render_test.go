@@ -99,7 +99,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data.Engine.ID = engine.GetID()
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error with config steps")
 
 	result := renderAgentSteps(t, built)
@@ -140,7 +140,7 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 		Tools:       &ToolsConfig{},
 	}
 
-	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), compiler.stepOrderTracker, data, nil, nil)
+	built, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error without config steps")
 
 	result := renderAgentSteps(t, built)

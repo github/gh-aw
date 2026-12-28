@@ -1,13 +1,32 @@
 package jobsteps
 
 import (
+	"fmt"
 	"iter"
 	"regexp"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
+
+func (job *List) CheckAgentUploads(redact func(string), upload func(string, []string)) error {
+	for _, s := range job.steps {
+		name, _ := s.fields["name"].(string)
+		if s.agentUpload {
+			with, _ := s.fields["with"].(map[string]any)
+			paths, ok := with["path"].(string)
+			if !ok {
+				return fmt.Errorf("missing upload paths for %q", name)
+			}
+			upload(name, strings.Split(strings.TrimSuffix(paths, "\n"), "\n"))
+		} else if _, generated := s.typed.(actions.ActionStep); generated && s.fields["id"] == "redact_secrets" {
+			redact(name)
+		}
+	}
+	return nil
+}
 
 func visitStrings(value any, visit func(string)) {
 	switch v := value.(type) {
@@ -163,8 +182,11 @@ func (job *List) TokenUses(ids []string) iter.Seq[TokenUse] {
 						continue
 					}
 					visitStrings(value, func(text string) {
-						if strings.Contains(text, "${{") && ConsumptionIndex("value: "+text, id) >= 0 {
-							use = i
+						for _, path := range conditions.InterpolationReferences(text) {
+							if len(path) >= 4 && strings.EqualFold(path[0], "steps") && path[1] == id && strings.EqualFold(path[2], "outputs") {
+								use = i
+								break
+							}
 						}
 					})
 				}

@@ -252,7 +252,7 @@ func otlpConclusion() actions.RunStep {
 	return step
 }
 
-func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, order *StepOrderTracker, result *agentResult, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
+func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, result *agentResult, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
 	if enclaveDiagnosticsEnabled(data.Sandbox.Agent) {
 		result.add(generateEnclaveDiagnosticsCollect())
@@ -367,12 +367,12 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, o
 	if data.SafeOutputs != nil && safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 		result.add(generateContinuationEvidenceStep(c.getActionPin("actions/github-script"), secretRedactionSuccessCondition(data), data.Runner.IsArcDind(), protectedSessionCapture))
 	}
-	upload := agentUpload{order: order, pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protectedSessionCapture)}
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protectedSessionCapture)}
 	if (data.SafeOutputs != nil && !data.SafeOutputs.AutoInjectedCreateIssue) || c.adaptiveRoutingActive(data) {
-		result.add(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind()))
+		result.steps.Append(postAgentUpload(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind())))
 	}
 	if len(artifactPaths) != 0 {
-		result.add(upload.step("Upload agent artifacts", "agent", artifactPaths))
+		result.steps.Append(postAgentUpload(upload.step("Upload agent artifacts", "agent", artifactPaths)))
 	}
 
 	// In dev mode the setup action is referenced via a local path (./actions/setup), so its files
@@ -388,11 +388,6 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, o
 		compilerYamlLog.Print("Added restore actions folder step to agent job (dev mode with external root checkout)")
 	}
 
-	// Validate step ordering - this is a compiler check to ensure security
-	if err := order.ValidateStepOrdering(); err != nil {
-		// This is a compiler bug if validation fails
-		return false, fmt.Errorf("step ordering validation failed: %w", err)
-	}
 	return commitsDrive, nil
 }
 

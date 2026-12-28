@@ -26,6 +26,7 @@ type step struct {
 	typed          actions.Step
 	render         Renderer
 	checkout       bool
+	agentUpload    bool
 	tokens         map[string]TokenField
 	internal       bool
 	blankLineAfter bool

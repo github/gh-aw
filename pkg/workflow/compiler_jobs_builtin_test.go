@@ -163,8 +163,6 @@ func TestBuildActivationJobLockFilename(t *testing.T) {
 // TestBuildMainJobWithActivation tests building the main job with activation dependency
 func TestBuildMainJobWithActivation(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	// Initialize stepOrderTracker
-	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",

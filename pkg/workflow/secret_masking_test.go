@@ -9,7 +9,7 @@ import (
 
 func TestWindowsCustomSecretMaskingBindings(t *testing.T) {
 	c := newJobBuilderCompiler()
-	step := generateCustomSecretMaskingStep(NewStepOrderTracker(), map[string]any{
+	step := generateCustomSecretMaskingStep(map[string]any{
 		"name": "Mask title",
 		"run":  `echo "${{ github.event.issue.title }}"`,
 	}, &c.settings.report)
@@ -71,8 +71,7 @@ func TestGenerateCustomSecretMaskingStep(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := newJobBuilderCompiler()
-			c.stepOrderTracker = NewStepOrderTracker()
-			result := strings.Join(testRenderedList(generateCustomSecretMaskingStep(c.stepOrderTracker, tt.step, &c.settings.report)), "")
+			result := strings.Join(testRenderedList(generateCustomSecretMaskingStep(tt.step, &c.settings.report)), "")
 
 			for _, expected := range tt.expectedContains {
 				if !strings.Contains(result, expected) {

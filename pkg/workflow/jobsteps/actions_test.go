@@ -9,6 +9,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestFragmentNameIgnoresScriptAndInternalSteps(t *testing.T) {
+	list := LegacyText([]string{"- run: |\n    name: same\n- name: same\n  run: true\n", "- name: same\n  run: true\n"}, nil)
+	require.NoError(t, list.Err())
+	name, _, _ := list.DuplicateName()
+	require.Empty(t, name)
+	list.Append(Authored(map[string]any{"name": "same"}))
+	name, first, second := list.DuplicateName()
+	require.Equal(t, "same", name)
+	require.Equal(t, 1, first)
+	require.Equal(t, 2, second)
+}
+
 func TestIndexRejectsExplicitNullID(t *testing.T) {
 	list := LegacyText([]string{"- run: echo ok\n- id: null\n  run: echo invalid\n"}, nil)
 	job := &actions.Job{ID: "build"}

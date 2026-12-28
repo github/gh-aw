@@ -136,7 +136,7 @@ func actionReferenceFromLine(line string) (string, bool) {
 	return ref, true
 }
 
-func (c *compilation) writeSecretRedactionStep(order *StepOrderTracker, refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) jobsteps.List {
+func (c *compilation) writeSecretRedactionStep(refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) jobsteps.List {
 	secretReferences := refs.Static
 	secretReferences = append(secretReferences, workflowCallSecretNames(data.Triggers.YAML)...)
 	secretReferences = sliceutil.Deduplicate(secretReferences)
@@ -144,10 +144,6 @@ func (c *compilation) writeSecretRedactionStep(order *StepOrderTracker, refs job
 	dynamicSecretReferences = append(dynamicSecretReferences, c.compileState.dynamicSecretReferences...)
 	slices.Sort(dynamicSecretReferences)
 	dynamicSecretReferences = slices.Compact(dynamicSecretReferences)
-
-	// Always record that we're adding a secret redaction step, even if no secrets found
-	// This is important for validation to ensure the step ordering is correct
-	order.RecordSecretRedaction("Redact secrets in logs")
 
 	secretMaskingLog.Printf("Generating redaction step for %d secret(s)", len(secretReferences))
 	durableCopilot := stagedPlan != nil && data.Engine != nil && data.Engine.ID == "copilot"
@@ -167,7 +163,7 @@ func (c *compilation) writeSecretRedactionStep(order *StepOrderTracker, refs job
 			if i >= 0 && i < len(steps) {
 				trackedStep := maps.Clone(steps[i])
 				trackedStep["id"] = id
-				list.Append(generateCustomSecretMaskingStep(order, trackedStep, &c.settings.report))
+				list.Append(generateCustomSecretMaskingStep(trackedStep, &c.settings.report))
 			}
 		}
 	}
@@ -263,14 +259,7 @@ func secretMaskingSuccessCondition(data *WorkflowData) string {
 }
 
 // generateCustomSecretMaskingStep generates a custom secret masking step from configuration
-func generateCustomSecretMaskingStep(order *StepOrderTracker, step map[string]any, report *diagnostics.Reporter) jobsteps.List {
-	// Record the custom secret masking step for validation
-	stepName := "Custom secret masking"
-	if name, ok := step["name"].(string); ok {
-		stepName = name
-	}
-	order.RecordSecretRedaction(stepName)
-
+func generateCustomSecretMaskingStep(step map[string]any, report *diagnostics.Reporter) jobsteps.List {
 	// Before rendering, extract any ${{ ... }} expressions from the run: field into
 	// env: variables to prevent shell injection attacks.  A compiler warning is emitted
 	// for every expression that is moved so that authors know their script was changed.

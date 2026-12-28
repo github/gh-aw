@@ -485,7 +485,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 // MCP gateway stop, secret redaction, agent step summary append, and output collection.
 // It returns the initial set of artifact paths (to be extended by the caller) and the
 // agent stdio log path constant.
-func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBinding, order *StepOrderTracker, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBinding, agent *preparedAgent, needsGitConfig bool, result *agentResult) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	run := workflowEngineSettings(data)
 	engine := agent.engine
 	// Collect artifact paths for unified upload at the end
@@ -602,10 +602,6 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 		result.add(step)
 	}
 
-	// Mark that we've completed agent execution - step order validation starts from here
-	compilerYamlLog.Print("Marking agent execution as complete for step order tracking")
-	order.MarkAgentExecutionComplete()
-
 	// Regenerate git credentials after agent execution
 	// This allows safe-outputs operations (like create_pull_request) to work properly
 	// We regenerate the credentials rather than restoring from backup.
@@ -671,16 +667,14 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if data.EffectiveTools().LSP.StructuralDiffs {
 		redactionSources = data.Env.YAML
 	}
-	result.steps.Append(c.writeTrackedSecretRedactionStep(order, result.steps.Secrets(redactionSources), data, staged))
+	result.steps.Append(c.writeTrackedSecretRedactionStep(result.steps.Secrets(redactionSources), data, staged))
 	if upload := c.structuralSnapshotUploadStep(data); upload != nil {
-		order.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
-		result.add(upload)
+		result.steps.Append(postAgentUpload(upload))
 	}
 	if plan := agent.durablePlan; plan != nil {
 		result.add(plan.validateStep(c.getActionPin("actions/github-script"), data.Engine.ID, secretRedactionSuccessCondition(data)))
 		upload := durableUploadStep(c.getActionPin("actions/upload-artifact"), data.Engine.Durable.RetentionDays)
-		order.RecordArtifactUpload(upload.Name, []string{durableBundle})
-		result.add(upload)
+		result.steps.Append(postAgentUpload(upload))
 	}
 
 	// Append the agent step summary to the real $GITHUB_STEP_SUMMARY after secrets are redacted.

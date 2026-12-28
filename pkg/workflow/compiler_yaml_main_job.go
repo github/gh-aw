@@ -50,7 +50,7 @@ func (result *agentResult) add(steps ...actions.Step) {
 	}
 }
 
-func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, order *StepOrderTracker, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping) (*agentResult, error) {
+func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping) (*agentResult, error) {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
 	stepSections := prepareDetectionCheckoutStepSections(data)
 
@@ -111,14 +111,14 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 		}
 		result.add(captureCheckoutStateStep(c.getActionPin, result.checkouts))
 	}
-	artifactPaths, logFileFull, err := c.generateAgentRunSteps(data, in.engineBinding, order, agent, needsGitConfig, result)
+	artifactPaths, logFileFull, err := c.generateAgentRunSteps(data, in.engineBinding, agent, needsGitConfig, result)
 	if err != nil {
 		return nil, err
 	}
 
 	// Phase 5: Artifact collection, log parsing, upload, and cleanup
 	compilerYamlLog.Printf("Main job steps generation complete for workflow: %s", data.DisplayName)
-	commitsDrive, err := c.generatePostAgentCollectionAndUpload(data, order, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
+	commitsDrive, err := c.generatePostAgentCollectionAndUpload(data, result, agent.engine, artifactPaths, logFileFull, checkoutMgr)
 	if err != nil {
 		return nil, err
 	}

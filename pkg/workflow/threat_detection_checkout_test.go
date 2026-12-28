@@ -42,7 +42,7 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: other\n"),
 		SafeOutputs:   &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
+	job, result, err := c.builderInputs().buildMainJob(c.compilation, data, activationResult{})
 	require.NoError(t, err)
 	require.Len(t, result.checkouts, 3)
 	agent := strings.Join(job.stepFragments(), "")
@@ -69,7 +69,7 @@ func TestDetectionTrialRootMatchesAgent(t *testing.T) {
 		}}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
+	job, result, err := c.builderInputs().buildMainJob(c.compilation, data, activationResult{})
 	require.NoError(t, err)
 	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "repository: org/trial")

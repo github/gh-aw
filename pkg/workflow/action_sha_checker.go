@@ -5,18 +5,21 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
-	"github.com/goccy/go-yaml"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var actionSHACheckerLog = logger.New("workflow:action_sha_checker")
 
 // actionUsesPattern matches action references in lock files:
 // owner/repo@40-char-hex-sha with optional version comment
-var actionUsesPattern = regexp.MustCompile(`([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*)@([0-9a-f]{40})(?:\s*#\s*([^\s]+))?`)
+var actionUsesPattern = regexp.MustCompile(`^([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*)@([0-9a-f]{40})$`)
 
 // ActionUsage represents an action used in a workflow with its SHA
 type ActionUsage struct {
@@ -46,59 +49,46 @@ func ExtractActionsFromLockFile(lockFilePath string) ([]ActionUsage, error) {
 	if err := ValidateLockSchemaCompatibility(string(content), lockFilePath); err != nil {
 		return nil, err
 	}
-	if err := validateLockYAML(content); err != nil {
-		return nil, err
+	var workflowData struct {
+		Jobs yaml.Node `yaml:"jobs"`
 	}
-	return extractActionsFromContent(string(content)), nil
-}
-
-func validateLockYAML(content []byte) error {
-	var workflowData map[string]any
 	if err := yaml.Unmarshal(content, &workflowData); err != nil {
-		return fmt.Errorf("failed to parse lock file YAML: %w", err)
+		return nil, fmt.Errorf("failed to parse lock file YAML: %w", err)
 	}
-	return nil
-}
-
-func extractActionsFromContent(content string) []ActionUsage {
-	actions := make(map[string]ActionUsage) // Use map to deduplicate
-	matches := actionUsesPattern.FindAllStringSubmatch(content, -1)
-
-	for _, match := range matches {
-		action, ok := parseActionUsageMatch(match)
-		if !ok {
-			continue
+	seen := make(map[string]bool)
+	result := []ActionUsage{}
+	collect := func(node *yaml.Node) {
+		uses := workflowyaml.MappingValue(node, "uses")
+		if uses == nil || seen[uses.Value] {
+			return
 		}
-		actionKey := action.Repo + "@" + action.SHA
-		if _, exists := actions[actionKey]; exists {
-			continue
+		match := actionUsesPattern.FindStringSubmatch(uses.Value)
+		if match == nil {
+			return
 		}
-		actions[actionKey] = action
+		seen[uses.Value] = true
+		repo, sha := match[1], match[2]
+		result = append(result, ActionUsage{Repo: repo, SHA: sha, Version: resolveActionUsageVersion(repo, sha, uses.LineComment)})
 	}
-
-	result := make([]ActionUsage, 0, len(actions))
-	for _, action := range actions {
-		result = append(result, action)
+	jobs := workflowData.Jobs.Content
+	for i := 1; i < len(jobs); i += 2 {
+		job := jobs[i]
+		collect(job)
+		if steps := workflowyaml.MappingValue(job, "steps"); steps != nil {
+			for _, step := range steps.Content {
+				collect(step)
+			}
+		}
 	}
 
 	actionSHACheckerLog.Printf("Extracted %d unique actions", len(result))
-	return result
+	return result, nil
 }
 
-func parseActionUsageMatch(match []string) (ActionUsage, bool) {
-	if len(match) < 3 {
-		return ActionUsage{}, false
-	}
-	repo := match[1]
-	sha := match[2]
-	version := resolveActionUsageVersion(repo, sha, match)
-	return ActionUsage{Repo: repo, SHA: sha, Version: version}, true
-}
-
-func resolveActionUsageVersion(repo, sha string, match []string) string {
-	if len(match) >= 4 && match[3] != "" {
-		actionSHACheckerLog.Printf("Found action: %s@%s (version: %s)", repo, sha, match[3])
-		return match[3]
+func resolveActionUsageVersion(repo, sha, comment string) string {
+	if words := strings.Fields(strings.TrimPrefix(comment, "#")); len(words) > 0 {
+		actionSHACheckerLog.Printf("Found action: %s@%s (version: %s)", repo, sha, words[0])
+		return words[0]
 	}
 	if pin, found := getLatestActionPinByRepo(repo); found {
 		actionSHACheckerLog.Printf("Found action: %s@%s (version from pins: %s)", repo, sha, pin.Version)

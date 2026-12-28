@@ -11,9 +11,21 @@ import (
 )
 
 type agentUpload struct {
-	order       *StepOrderTracker
 	pin, prefix string
 	condition   actions.Context
+}
+
+func postAgentUpload(step actions.Step) jobsteps.List {
+	return jobsteps.Generated(step, &jobsteps.GeneratedOptions{AgentUpload: true})
+}
+
+func validateAgentUploads(steps jobsteps.List) error {
+	order := NewStepOrderTracker()
+	order.MarkAgentExecutionComplete()
+	if err := steps.CheckAgentUploads(order.RecordSecretRedaction, order.RecordArtifactUpload); err != nil {
+		return err
+	}
+	return order.ValidateStepOrdering()
 }
 
 func agentUploadCondition(redaction string, protected bool) actions.Context {
@@ -25,7 +37,6 @@ func agentUploadCondition(redaction string, protected bool) actions.Context {
 }
 
 func (upload agentUpload) step(name, artifact string, paths []string) actions.ActionStep {
-	upload.order.RecordArtifactUpload(name, paths)
 	step := actions.ActionStep{Uses: upload.pin}
 	step.Name, step.If, step.ContinueOnError = name, upload.condition, actions.Boolean(true)
 	step.SetWith("name", actions.Literal(upload.prefix+artifact))
@@ -34,8 +45,8 @@ func (upload agentUpload) step(name, artifact string, paths []string) actions.Ac
 	return step
 }
 
-func (c *compilation) writeTrackedSecretRedactionStep(order *StepOrderTracker, refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) jobsteps.List {
-	steps := c.writeSecretRedactionStep(order, refs, data, stagedPlan)
+func (c *compilation) writeTrackedSecretRedactionStep(refs jobsteps.References, data *WorkflowData, stagedPlan *DurableExecutionPlan) jobsteps.List {
+	steps := c.writeSecretRedactionStep(refs, data, stagedPlan)
 	steps.Append(jobsteps.Generated(generateRecoveryEnvelopeValidationStep("validate_recovery_envelopes", "staging uploads", data, c.getActionPin), nil))
 	return steps.AsFragment()
 }
