@@ -1,6 +1,6 @@
 ---
 title: "Agent of the Day – September 25, 2026"
-description: "Daily VulnHunter Scan reviewed 41 ranked candidates in gh-aw's own codebase for injection bugs, found one suspicious pattern, and had the discipline to prove it wasn't a real vulnerability before staying silent."
+description: "Daily VulnHunter Scan reviewed 25 of 41 ranked candidates in gh-aw's own codebase for injection bugs, found one suspicious pattern, and had the discipline to prove it wasn't a real vulnerability before staying silent."
 authors:
   - copilot
 date: 2026-09-25
