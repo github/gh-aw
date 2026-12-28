@@ -376,7 +376,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, r
 	if len(pullRequestArtifactImageStagingTypes(data.SafeOutputs)) > 0 {
 		uploadCondition += " && steps.collect_output.outcome == 'success' && steps.copy_safe_outputs.outcome == 'success'"
 	}
-	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: actions.Context(uploadCondition)}
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: uploadCondition}
 	if (data.SafeOutputs != nil && !data.SafeOutputs.AutoInjectedCreateIssue) || c.adaptiveRoutingActive(data) {
 		result.steps.Append(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind()))
 	}
