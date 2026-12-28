@@ -1,5 +1,6 @@
 {
   "last_updated": "2026-12-27T00:00:00Z",
+  "tool_change_R170": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash). make fmt OK; make test-unit exit 0 (sampled unrelated). Direct go test DENIED.",
   "tool_change_R169": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash). make fmt OK; make test-unit exit 0 (sampled unrelated). Direct go test DENIED.",
   "tool_change_R166": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash). make fmt OK; make test-unit exit 0 (sampled). Direct go test, compound Bash and heredoc append DENIED.",
   "tool_change_R165": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash). make fmt OK; make test-unit exit 0 (sampled). git log and direct go test DENIED.",
