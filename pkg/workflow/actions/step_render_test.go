@@ -10,6 +10,16 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+func TestRenderStepScannerCommentRequiresPin(t *testing.T) {
+	for _, ref := range []string{"v1", strings.Repeat("g", 40), strings.Repeat("a", 40) + " # v1"} {
+		fields := map[string]any{"name": "Setup", "uses": "astral-sh/setup-uv@" + ref}
+		text, err := RenderStep(AuthoredStep(fields), fields)
+		if err != nil || strings.Contains(text, "zizmor: ignore") != strings.Contains(ref, " # v1") {
+			t.Fatalf("rendering %s: %q, error %v", ref, text, err)
+		}
+	}
+}
+
 func TestRenderStepAuthoredBooleanCondition(t *testing.T) {
 	fields := map[string]any{"if": false, "run": "echo skipped"}
 	text, err := RenderStep(AuthoredStep(fields), fields)

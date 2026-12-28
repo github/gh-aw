@@ -125,6 +125,22 @@ func TestLateChangesParallelChildren(t *testing.T) {
 	require.Equal(t, map[string]any{"run": `node "${RUNNER_TEMP}/gh-aw/actions/test.cjs"`}, children[1])
 }
 
+func TestLateChangesMaterializeUnchangedAlias(t *testing.T) {
+	job := &Job{steps: testStepList([]string{`      - uses: actions/upload-artifact@v4
+        with: &shared
+          path: file.txt
+      - uses: example/read@v1
+        with: *shared
+`})}
+	require.NoError(t, (jobChanges{}).apply(job))
+	var body strings.Builder
+	require.NoError(t, job.steps.WriteYAML(&body))
+	var steps []map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(body.String()), &steps))
+	require.Contains(t, steps[0]["with"], "retention-days")
+	require.Equal(t, map[string]any{"path": "file.txt"}, steps[1]["with"])
+}
+
 func TestLateChangesEmptyEnvAndLegacyNotes(t *testing.T) {
 	for _, note := range []string{"#v4", "#\tv4", "# v4"} {
 		const ref = "actions/checkout@0123456789012345678901234567890123456789"

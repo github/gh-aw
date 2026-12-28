@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
@@ -212,6 +213,30 @@ func TestExternalLaunchBindingsWithoutBash(t *testing.T) {
 		require.Contains(t, out.String(), `NEW_VALUE: "added"`)
 		require.NotContains(t, out.String(), agentExecutionEvidencePath)
 	}
+}
+
+func TestExternalLaunchMaterializesDependentAliases(t *testing.T) {
+	var result agentResult
+	main := mainLaunch{bindings: []launchBinding{{"ONLY_LAUNCH", "added"}}}
+	list := result.external.Execution([]GitHubActionStep{{
+		"      - name: Setup",
+		"        env:",
+		"          KEY: &value original",
+		"        run: echo setup",
+		"      - id: agentic_execution",
+		"        env: &launch_env",
+		"          KEY: *value",
+		"        run: echo launch",
+		"      - run: echo done",
+		"        env: *launch_env",
+	}}, main.decorateExternal)
+	var out strings.Builder
+	require.NoError(t, list.WriteYAML(&out))
+	var steps []struct{ Env map[string]string }
+	require.NoError(t, yaml.Unmarshal([]byte(out.String()), &steps))
+	require.Len(t, steps, 3)
+	require.Equal(t, "added", steps[1].Env["ONLY_LAUNCH"])
+	require.Equal(t, map[string]string{"KEY": "original"}, steps[2].Env)
 }
 
 func TestExternalNodeOverridesOnlyActionInputs(t *testing.T) {

@@ -2220,6 +2220,8 @@ func TestMapPinnedUsesPreservesExactMappingPerStepThroughSanitization(t *testing
 func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
 	pins := actionPinServices{actionReferences: actionReferences{actions: map[string]string{"actions/github-script@v9": "internal/missing@v1"}}}
 	step := map[string]any{"uses": "actions/github-script@v9"}
+	_, parallelErr := applyActionPinToTypedStepWithPins(map[string]any{"parallel": []any{step}}, &WorkflowDocument{}, pins)
+	require.ErrorContains(t, parallelErr, "action pin mapping")
 	_, err := applyActionPinToTypedStepWithPins(step, &WorkflowDocument{}, pins)
 	if err == nil {
 		t.Fatal("expected unresolved exact mapping to fail")

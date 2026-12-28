@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestSafeJobGitHubAppCompilation(t *testing.T) {

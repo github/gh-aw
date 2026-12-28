@@ -9,9 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
-	"github.com/stretchr/testify/require"
 )
 
 func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -313,8 +314,9 @@ func stepNode(step Step, fields map[string]any, opts StepOptions, layout stepLay
 		before := opts.Before[key]
 		if key == "uses" {
 			const annotation = "zizmor: ignore[github_action_from_unverified_creator_used]"
+			_, ref, _ := strings.Cut(child.Value, "@")
 			for _, prefix := range unverifiedCreatorActionPrefixes {
-				if strings.HasPrefix(child.Value, prefix) && !strings.Contains(before, annotation) {
+				if strings.HasPrefix(child.Value, prefix) && gitutil.IsValidFullSHACaseInsensitive(ref) && !strings.Contains(before, annotation) {
 					before = strings.TrimPrefix(before+"\n"+annotation, "\n")
 					break
 				}

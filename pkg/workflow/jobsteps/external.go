@@ -87,11 +87,16 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 			if err := decorate(updated); err != nil {
 				return List{err: err}
 			}
-			if !reflect.DeepEqual(updated, fields) {
-				if aliased {
-					list.Append(AuthoredWithRenderer(updated, actions.RenderStep))
-					continue
+			// Launch decoration can remove an anchor used by a later step.
+			// Resolve aliases from the original callback before changing it.
+			if aliased {
+				if ref, ok := updated["uses"].(string); ok && pinComment != "" {
+					updated["uses"] = ref + " # " + pinComment
 				}
+				list.Append(AuthoredWithRenderer(updated, actions.RenderStep))
+				continue
+			}
+			if !reflect.DeepEqual(updated, fields) {
 				text, err = actions.EditSource(text, []map[string]any{fields}, []map[string]any{updated})
 				if err != nil {
 					return List{err: fmt.Errorf("editing external engine launch: %w", err)}

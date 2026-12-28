@@ -240,7 +240,7 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 		if err := change(i, updated); err != nil {
 			return List{}, err
 		}
-		if reflect.DeepEqual(original, updated) {
+		if input.sourceLayout != aliasedSource && reflect.DeepEqual(original, updated) {
 			continue
 		}
 		if input.sourceLayout == externalSource {

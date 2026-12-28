@@ -452,7 +452,19 @@ func (c *compilation) applyActionPinToTypedStep(step map[string]any, data *Workf
 }
 
 func applyActionPinToTypedStepWithPins(step map[string]any, data *WorkflowDocument, pins actionPinServices) (map[string]any, error) {
-	if children, ok := step["parallel"].(stepList); ok {
+	if raw, exists := step["parallel"]; exists {
+		children, ok := raw.(stepList)
+		if !ok {
+			inputs, ok := raw.([]any)
+			if !ok {
+				return nil, errors.New("parallel must be a sequence of steps")
+			}
+			var err error
+			children, err = normalizeSourceSteps(inputs, true)
+			if err != nil {
+				return nil, fmt.Errorf("parallel: %w", err)
+			}
+		}
 		pinned, err := pinTypedSteps(children, data, pins, true)
 		if err != nil {
 			return nil, err
