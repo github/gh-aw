@@ -1,11 +1,5 @@
 [
   {
-    "date": "2026-06-17",
-    "total_aic": 0.0,
-    "total_runs": 94,
-    "total_action_minutes": 976.0
-  },
-  {
     "date": "2026-06-18",
     "total_aic": 0,
     "total_runs": 97,
@@ -572,5 +566,13 @@
     "total_tokens": 43954790,
     "total_action_minutes": 1211,
     "active_workflows": 100
+  },
+  {
+    "date": "2026-12-28",
+    "total_runs": 97,
+    "total_ai_credits": 1096.695205,
+    "total_tokens": 26296041,
+    "total_action_minutes": 1001,
+    "active_workflows": 88
   }
 ]
