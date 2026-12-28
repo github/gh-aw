@@ -144,10 +144,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			policy:         policy,
 			issues:         opts.WorkQueuePolicies.IssueMirroringEnabled(),
 		}
-		pinWarnings := opts.PinWarnings
-		if pinWarnings == nil {
-			pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
-		}
+		build.changes = workflowyaml.CompanionChanges(opts.RepoConfig, opts.PinWarnings, resolver)
 		for _, dispatcher := range dispatchers {
 			id := workQueueDispatcherWorkflowID(dispatcher.pool)
 			file := id + ".yml"
@@ -161,11 +158,6 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			}
 			if err != nil {
 				return fmt.Errorf("%w: %s: %w", ErrWorkQueueDispatcherWorkflow, file, err)
-			}
-			if opts.RepoConfig != nil {
-				if content, err = mapPinnedUsesInYAML(content, opts.RepoConfig.ActionPins, opts.RepoConfig.ActionPinPrefixes, pinWarnings, resolver); err != nil {
-					return fmt.Errorf("%w: %s: %w", ErrWorkQueueDispatcherWorkflow, file, err)
-				}
 			}
 			if requireSelfHosted {
 				var parsed map[string]any
@@ -269,6 +261,7 @@ func isGeneratedWorkQueueDispatcherWorkflow(path string) (bool, error) {
 
 // workQueueDispatcherWorkflowBuild holds the inputs every dispatcher workflow shares.
 type workQueueDispatcherWorkflowBuild struct {
+	changes        workflowyaml.StepChanges
 	resolver       SHAResolver
 	actionMode     ActionMode
 	version        string
@@ -369,11 +362,11 @@ concurrency:
 		Env:   env,
 		Step:  "dispatch",
 	}.Action())
-	if err := j.Write(&b); err != nil {
+	if err := j.WriteWithChanges(&b, build.changes); err != nil {
 		return "", err
 	}
-	finalized, err := finalizeRunnerTempSafety(b.String())
-	if err != nil {
+	finalized := b.String()
+	if err := workflowyaml.ValidateNoRunnerTempInExecutableBodies(finalized); err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
 	return workflowyaml.DocumentPermissionComments(finalized, "")

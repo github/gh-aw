@@ -44,6 +44,10 @@ func (w JobWriter) Section(key string, values ...JobEntry) {
 }
 
 func (j CompanionJob) Write(b *strings.Builder) error {
+	return j.WriteWithChanges(b, StepChanges{})
+}
+
+func (j CompanionJob) WriteWithChanges(b *strings.Builder, changes StepChanges) error {
 	fmt.Fprintf(b, "  %s:\n", j.ID)
 	w := JobWriter{Builder: b}
 	if j.ConditionFirst {
@@ -91,6 +95,9 @@ func (j CompanionJob) Write(b *strings.Builder) error {
 			fields, err := actions.LowerStep(step, actions.JobID(j.ID), &actions.Workflow{})
 			if err != nil {
 				return fmt.Errorf("%s: %w", j.ID, err)
+			}
+			if err := changes.Apply(fields); err != nil {
+				return err
 			}
 			text, err := actions.RenderStep(step, fields)
 			if err != nil {

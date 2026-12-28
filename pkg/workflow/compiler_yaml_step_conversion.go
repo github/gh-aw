@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -202,19 +203,22 @@ func unquoteUsesWithComments(yamlStr string) string {
 		// Extract the part before uses: (indentation)
 		prefix := line[:usesIdx]
 
-		// Find the opening and closing quotes
-		quoteStart := usesIdx + 7 // len("uses: \"")
-		quoteEnd := strings.Index(line[quoteStart:], "\"")
-		if quoteEnd == -1 {
+		quoted := line[usesIdx+strings.IndexByte(line[usesIdx:], '"'):]
+		scalar, err := strconv.QuotedPrefix(quoted)
+		if err != nil {
 			continue
 		}
-		quoteEnd += quoteStart
-
-		// Extract the quoted content
-		quotedContent := line[quoteStart:quoteEnd]
+		quotedContent, err := strconv.Unquote(scalar)
+		if err != nil || strings.ContainsAny(quotedContent, "\r\n") {
+			continue
+		}
+		ref, note := actions.SplitUsesComment(quotedContent)
+		if note != "" && strings.ContainsAny(ref, " \t:'\"\\") {
+			quotedContent = "'" + strings.ReplaceAll(ref, "'", "''") + "' # " + note
+		}
 
 		// Extract any content after the closing quote
-		suffix := line[quoteEnd+1:]
+		suffix := quoted[len(scalar):]
 
 		// Reconstruct the line without quotes
 		lines[i] = prefix + "uses: " + quotedContent + suffix

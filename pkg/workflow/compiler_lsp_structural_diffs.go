@@ -93,7 +93,7 @@ func (c *compilation) structuralSnapshotUploadStep(data *WorkflowData) actions.S
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.settings.effectiveUseSamples(data) {
 		return nil
 	}
-	step := actions.ActionStep{Uses: c.getActionPin("actions/upload-artifact")}
+	step := actions.ActionStep{Uses: c.getActionPin("actions/upload-artifact"), FixedRetention: true}
 	step.Name = "Upload structural diff snapshots"
 	step.ID = "upload_structural_snapshots"
 	step.If = actions.Context("always() && !cancelled() && steps.capture_structural_snapshots.outcome == 'success' && " + secretRedactionSuccessCondition(data))
