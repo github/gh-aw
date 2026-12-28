@@ -20,6 +20,13 @@ var Analyzer = analyzerutil.New("stepyaml", "reject hand-written workflow steps 
 
 const workflow = "github.com/github/gh-aw/pkg/workflow"
 
+var (
+	stepLine    = regexp.MustCompile(`^(?:- +(?:name|id|if|uses|with|run|env|shell|working-directory|continue-on-error|timeout-minutes)|uses|run|shell|working-directory):(?:\s|$)`)
+	jobLine     = regexp.MustCompile(`^(?:name|if|env|with|secrets|runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
+	fieldLine   = regexp.MustCompile(`^(?:name|id|if|with|env|timeout-minutes|continue-on-error):(?:\s|$)`)
+	jobFragment = regexp.MustCompile(`^(?:(?:runs-on|needs|environment|concurrency|timeout-minutes|continue-on-error): +|(?:strategy|services|container):(?:\s|$))`)
+)
+
 func run(pass *analysis.Pass) (any, error) {
 	pkg := pass.Pkg.Path()
 	if pkg != workflow && (!strings.HasPrefix(pkg, workflow+"/") || pkg == workflow+"/actions") {
