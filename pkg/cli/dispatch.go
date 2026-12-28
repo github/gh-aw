@@ -282,203 +282,6 @@ func fetchDownloadedWorkflowFrontmatterImports(ctx context.Context, workflowCont
 	}
 }
 
-// fetchAndSaveDispatchWorkflowsFromParsedFile parses a locally-saved workflow file to obtain
-// the fully merged safe-outputs configuration (including dispatch workflows that originate
-// from imported shared workflows), then fetches any referenced dispatch workflow files that
-// don't already exist locally.
-//
-// This is needed because import-derived dispatch workflows cannot be discovered by static
-// frontmatter inspection alone — they only become visible after the compiler processes all
-// imports and merges the safe-outputs configuration.
-//
-// All early returns (empty RepoSlug, invalid slug, parse failure, no dispatch workflows) are
-// intentional no-ops: this function is best-effort and must never block the add workflow flow.
-// Parse failures are logged at debug level so they can be investigated when needed.
-// Source conflicts are reported as warnings (not errors) because the main file is already written.
-func fetchAndSaveDispatchWorkflowsFromParsedFile(ctx context.Context, destFile string, spec *WorkflowSpec, targetDir string, verbose bool, force bool, tracker *FileTracker) {
-	remoteWorkflowLog.Printf("Fetching import-derived dispatch workflows from parsed file: %s, repo=%s", destFile, spec.RepoSlug)
-	if spec.RepoSlug == "" {
-		return
-	}
-
-	parts := strings.SplitN(spec.RepoSlug, "/", 2)
-	if len(parts) != 2 {
-		return
-	}
-	owner, repo := parts[0], parts[1]
-	ref := spec.Version
-	if ref == "" {
-		ref = "main"
-	}
-
-	// Parse the locally-saved workflow to get the full merged safe-outputs config.
-	compiler := workflow.NewCompiler(workflow.WithWorkflowIdentifier(destFile))
-	data, err := compiler.ParseWorkflowFile(destFile)
-	if err != nil {
-		remoteWorkflowLog.Printf("Failed to parse workflow file %s for import-derived dispatch workflows: %v", destFile, err)
-		return
-	}
-	if data == nil || data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
-		return
-	}
-
-	workflowNames := data.SafeOutputs.DispatchWorkflow.Workflows
-	if len(workflowNames) == 0 {
-		return
-	}
-
-	// Filter out GitHub Actions expression syntax
-	filtered := make([]string, 0, len(workflowNames))
-	for _, name := range workflowNames {
-		if !strings.Contains(name, "${{") {
-			filtered = append(filtered, name)
-		}
-	}
-	if len(filtered) == 0 {
-		return
-	}
-
-	remoteWorkflowLog.Printf("Processing %d import-derived dispatch workflow(s) (filtered from %d)", len(filtered), len(workflowNames))
-
-	workflowBaseDir := getParentDir(spec.WorkflowPath)
-
-	absTargetDir, absErr := filepath.Abs(targetDir)
-	if absErr != nil {
-		remoteWorkflowLog.Printf("Failed to resolve absolute path for target directory %s: %v", targetDir, absErr)
-		return
-	}
-
-	for _, workflowName := range filtered {
-		// Early rejection of path traversal patterns (authoritative check is filepath.Rel below).
-		if strings.Contains(workflowName, "..") {
-			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Skipping dispatch workflow with unsafe name: %q", workflowName)))
-			}
-			continue
-		}
-
-		var remoteFilePath string
-		if workflowBaseDir != "" {
-			remoteFilePath = path.Join(workflowBaseDir, workflowName+".md")
-		} else {
-			remoteFilePath = workflowName + ".md"
-		}
-		remoteFilePath = path.Clean(remoteFilePath)
-
-		localRelPath := filepath.Clean(workflowName + ".md")
-		targetPath := filepath.Join(targetDir, localRelPath)
-
-		absTargetPath, absErr2 := filepath.Abs(targetPath)
-		if absErr2 != nil {
-			remoteWorkflowLog.Printf("Failed to resolve absolute path for dispatch workflow %s: %v", workflowName, absErr2)
-			continue
-		}
-		if rel, relErr := filepath.Rel(absTargetDir, absTargetPath); relErr != nil || strings.HasPrefix(rel, "..") {
-			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Refusing to write dispatch workflow outside target directory: %q", workflowName)))
-			}
-			continue
-		}
-
-		// Check whether the target file already exists.
-		fileExists := false
-		if _, statErr := os.Stat(targetPath); statErr == nil {
-			fileExists = true
-			if !force {
-				existingSourceRepo := readSourceRepoFromFile(targetPath)
-				if existingSourceRepo == spec.RepoSlug {
-					if verbose {
-						fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Dispatch workflow (from import) from same source already exists, skipping: "+targetPath))
-					}
-					continue
-				}
-				// Different or missing source — warn and skip (post-write best-effort).
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf(
-					"Dispatch workflow %q already exists at %s from a different source (existing: %q, needed: %q); use --force to overwrite",
-					workflowName, targetPath, sourceRepoLabel(existingSourceRepo), spec.RepoSlug,
-				)))
-				continue
-			}
-		}
-
-		// Download from source repository — try .md first, then .yml as fallback
-		workflowContent, err := parser.DownloadFileFromGitHub(ctx, owner, repo, remoteFilePath, ref)
-		if err != nil {
-			// .md not found — try .yml fallback
-			ymlRemotePath := path.Clean(strings.TrimSuffix(remoteFilePath, ".md") + ".yml")
-			ymlLocalPath := filepath.Join(targetDir, filepath.Clean(workflowName+".yml"))
-
-			ymlContent, ymlErr := parser.DownloadFileFromGitHub(ctx, owner, repo, ymlRemotePath, ref)
-			if ymlErr != nil {
-				if verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to fetch dispatch workflow %s: %v", remoteFilePath, err)))
-				}
-				continue
-			}
-			if mkErr := os.MkdirAll(filepath.Dir(ymlLocalPath), constants.DirPermPublic); mkErr != nil {
-				if verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to create directory for dispatch workflow %s: %v", ymlRemotePath, mkErr)))
-				}
-				continue
-			}
-			// Capture whether file exists before writing (for correct tracker classification).
-			_, ymlFileExistsErr := os.Stat(ymlLocalPath)
-			ymlFileExists := ymlFileExistsErr == nil
-			if writeErr := os.WriteFile(ymlLocalPath, ymlContent, constants.FilePermSensitive); writeErr != nil {
-				if verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to write dispatch workflow %s: %v", ymlRemotePath, writeErr)))
-				}
-				continue
-			}
-			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Fetched dispatch workflow (.yml, from import): "+ymlLocalPath))
-			}
-			if tracker != nil {
-				if ymlFileExists {
-					tracker.TrackModified(ymlLocalPath)
-				} else {
-					tracker.TrackCreated(ymlLocalPath)
-				}
-			}
-			continue
-		}
-
-		// Embed the source field for future conflict detection.
-		depSourceString := spec.RepoSlug + "/" + remoteFilePath + "@" + ref
-		if updated, srcErr := addSourceToWorkflow(string(workflowContent), depSourceString); srcErr == nil {
-			workflowContent = []byte(updated)
-		}
-
-		if err := os.MkdirAll(filepath.Dir(targetPath), constants.DirPermPublic); err != nil {
-			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to create directory for dispatch workflow %s: %v", remoteFilePath, err)))
-			}
-			continue
-		}
-
-		if err := os.WriteFile(targetPath, workflowContent, constants.FilePermSensitive); err != nil {
-			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to write dispatch workflow %s: %v", remoteFilePath, err)))
-			}
-			continue
-		}
-
-		if verbose {
-			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Fetched dispatch workflow (from import): "+targetPath))
-		}
-
-		if tracker != nil {
-			if fileExists {
-				tracker.TrackModified(targetPath)
-			} else {
-				tracker.TrackCreated(targetPath)
-			}
-		}
-
-		fetchDownloadedWorkflowFrontmatterImports(ctx, workflowContent, spec, remoteFilePath, targetDir, verbose, force, tracker)
-	}
-}
-
 // fetchAndSaveRemoteCallWorkflows fetches and saves the worker workflow files referenced in the
 // safe-outputs.call-workflow configuration of a remote workflow. Each listed workflow name
 // (without extension) is resolved as a sibling file ("<name>.md") in the same directory as
@@ -654,6 +457,68 @@ func fetchAndSaveRemoteCallWorkflows(ctx context.Context, content string, spec *
 	return nil
 }
 
+// importDerivedWorkflowKind describes a kind of safe-outputs workflow reference
+// (dispatch-workflow or call-workflow) whose targets may originate from imported shared
+// workflows. It carries the only points where the two kinds differ.
+type importDerivedWorkflowKind struct {
+	// label is the lower-case noun used in messages (e.g. "dispatch workflow").
+	label string
+	// title is the capitalized noun used at the start of messages.
+	title string
+	// workflows returns the configured workflow names from the merged workflow data.
+	workflows func(data *workflow.WorkflowData) []string
+	// existingSource reads the source recorded in an existing local file and reports
+	// whether it matches the source being installed.
+	existingSource func(targetPath, repoSlug, expectedSource string) (existing string, same bool)
+}
+
+var dispatchImportDerivedWorkflowKind = importDerivedWorkflowKind{
+	label: "dispatch workflow",
+	title: "Dispatch workflow",
+	workflows: func(data *workflow.WorkflowData) []string {
+		if data.SafeOutputs.DispatchWorkflow == nil {
+			return nil
+		}
+		return data.SafeOutputs.DispatchWorkflow.Workflows
+	},
+	existingSource: func(targetPath, repoSlug, _ string) (string, bool) {
+		existing := readSourceRepoFromFile(targetPath)
+		return existing, existing == repoSlug
+	},
+}
+
+var callImportDerivedWorkflowKind = importDerivedWorkflowKind{
+	label: "call-workflow worker",
+	title: "Call-workflow worker",
+	workflows: func(data *workflow.WorkflowData) []string {
+		if data.SafeOutputs.CallWorkflow == nil {
+			return nil
+		}
+		return data.SafeOutputs.CallWorkflow.Workflows
+	},
+	existingSource: func(targetPath, _, expectedSource string) (string, bool) {
+		existing := readFullSourceFromFile(targetPath)
+		return existing, existing == expectedSource
+	},
+}
+
+// fetchAndSaveDispatchWorkflowsFromParsedFile parses a locally-saved workflow file to obtain
+// the fully merged safe-outputs configuration (including dispatch workflows that originate
+// from imported shared workflows), then fetches any referenced dispatch workflow files that
+// don't already exist locally.
+//
+// This is needed because import-derived dispatch workflows cannot be discovered by static
+// frontmatter inspection alone — they only become visible after the compiler processes all
+// imports and merges the safe-outputs configuration.
+//
+// All early returns (empty RepoSlug, invalid slug, parse failure, no dispatch workflows) are
+// intentional no-ops: this function is best-effort and must never block the add workflow flow.
+// Parse failures are logged at debug level so they can be investigated when needed.
+// Source conflicts are reported as warnings (not errors) because the main file is already written.
+func fetchAndSaveDispatchWorkflowsFromParsedFile(ctx context.Context, destFile string, spec *WorkflowSpec, targetDir string, verbose bool, force bool, tracker *FileTracker) {
+	fetchAndSaveImportDerivedWorkflows(ctx, dispatchImportDerivedWorkflowKind, destFile, spec, targetDir, verbose, force, tracker)
+}
+
 // fetchAndSaveCallWorkflowsFromParsedFile parses a locally-saved workflow file to obtain
 // the fully merged safe-outputs configuration (including call-workflow workers that originate
 // from imported shared workflows), then fetches any referenced worker files that
@@ -666,7 +531,13 @@ func fetchAndSaveRemoteCallWorkflows(ctx context.Context, content string, spec *
 // All early returns (empty RepoSlug, invalid slug, parse failure, no call workflows) are
 // intentional no-ops: this function is best-effort and must never block the add workflow flow.
 func fetchAndSaveCallWorkflowsFromParsedFile(ctx context.Context, destFile string, spec *WorkflowSpec, targetDir string, verbose bool, force bool, tracker *FileTracker) {
-	remoteWorkflowLog.Printf("Fetching import-derived call-workflow workers from parsed file: %s, repo=%s", destFile, spec.RepoSlug)
+	fetchAndSaveImportDerivedWorkflows(ctx, callImportDerivedWorkflowKind, destFile, spec, targetDir, verbose, force, tracker)
+}
+
+// fetchAndSaveImportDerivedWorkflows is the shared implementation behind
+// fetchAndSaveDispatchWorkflowsFromParsedFile and fetchAndSaveCallWorkflowsFromParsedFile.
+func fetchAndSaveImportDerivedWorkflows(ctx context.Context, kind importDerivedWorkflowKind, destFile string, spec *WorkflowSpec, targetDir string, verbose bool, force bool, tracker *FileTracker) {
+	remoteWorkflowLog.Printf("Fetching import-derived %ss from parsed file: %s, repo=%s", kind.label, destFile, spec.RepoSlug)
 	if spec.RepoSlug == "" {
 		return
 	}
@@ -681,21 +552,23 @@ func fetchAndSaveCallWorkflowsFromParsedFile(ctx context.Context, destFile strin
 		ref = "main"
 	}
 
+	// Parse the locally-saved workflow to get the full merged safe-outputs config.
 	compiler := workflow.NewCompiler(workflow.WithWorkflowIdentifier(destFile))
 	data, err := compiler.ParseWorkflowFile(destFile)
 	if err != nil {
-		remoteWorkflowLog.Printf("Failed to parse workflow file %s for import-derived call-workflow workers: %v", destFile, err)
+		remoteWorkflowLog.Printf("Failed to parse workflow file %s for import-derived %ss: %v", destFile, kind.label, err)
 		return
 	}
-	if data == nil || data.SafeOutputs == nil || data.SafeOutputs.CallWorkflow == nil {
+	if data == nil || data.SafeOutputs == nil {
 		return
 	}
 
-	workflowNames := data.SafeOutputs.CallWorkflow.Workflows
+	workflowNames := kind.workflows(data)
 	if len(workflowNames) == 0 {
 		return
 	}
 
+	// Filter out GitHub Actions expression syntax
 	filtered := make([]string, 0, len(workflowNames))
 	for _, name := range workflowNames {
 		if !strings.Contains(name, "${{") {
@@ -706,7 +579,7 @@ func fetchAndSaveCallWorkflowsFromParsedFile(ctx context.Context, destFile strin
 		return
 	}
 
-	remoteWorkflowLog.Printf("Processing %d import-derived call-workflow worker(s) (filtered from %d)", len(filtered), len(workflowNames))
+	remoteWorkflowLog.Printf("Processing %d import-derived %s(s) (filtered from %d)", len(filtered), kind.label, len(workflowNames))
 
 	workflowBaseDir := getParentDir(spec.WorkflowPath)
 
@@ -716,10 +589,22 @@ func fetchAndSaveCallWorkflowsFromParsedFile(ctx context.Context, destFile strin
 		return
 	}
 
+	track := func(filePath string, fileExists bool) {
+		if tracker == nil {
+			return
+		}
+		if fileExists {
+			tracker.TrackModified(filePath)
+		} else {
+			tracker.TrackCreated(filePath)
+		}
+	}
+
 	for _, workflowName := range filtered {
+		// Early rejection of path traversal patterns (authoritative check is filepath.Rel below).
 		if strings.Contains(workflowName, "..") {
 			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Skipping call-workflow worker with unsafe name: %q", workflowName)))
+				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Skipping %s with unsafe name: %q", kind.label, workflowName)))
 			}
 			continue
 		}
@@ -737,12 +622,12 @@ func fetchAndSaveCallWorkflowsFromParsedFile(ctx context.Context, destFile strin
 
 		absTargetPath, absErr2 := filepath.Abs(targetPath)
 		if absErr2 != nil {
-			remoteWorkflowLog.Printf("Failed to resolve absolute path for call-workflow worker %s: %v", workflowName, absErr2)
+			remoteWorkflowLog.Printf("Failed to resolve absolute path for %s %s: %v", kind.label, workflowName, absErr2)
 			continue
 		}
 		if rel, relErr := filepath.Rel(absTargetDir, absTargetPath); relErr != nil || strings.HasPrefix(rel, "..") {
 			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Refusing to write call-workflow worker outside target directory: %q", workflowName)))
+				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Refusing to write %s outside target directory: %q", kind.label, workflowName)))
 			}
 			continue
 		}
@@ -750,98 +635,86 @@ func fetchAndSaveCallWorkflowsFromParsedFile(ctx context.Context, destFile strin
 		// Build expected full source string now so it can be used in the conflict check below.
 		expectedSource := spec.RepoSlug + "/" + remoteFilePath + "@" + ref
 
+		// Check whether the target file already exists.
 		fileExists := false
 		if _, statErr := os.Stat(targetPath); statErr == nil {
 			fileExists = true
 			if !force {
-				// Allow if the existing file was installed from the exact same source path.
-				existingSource := readFullSourceFromFile(targetPath)
-				if existingSource == expectedSource {
+				existingSource, same := kind.existingSource(targetPath, spec.RepoSlug, expectedSource)
+				if same {
 					if verbose {
-						fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Call-workflow worker (from import) from same source already exists, skipping: "+targetPath))
+						fmt.Fprintln(os.Stderr, console.FormatInfoMessage(kind.title+" (from import) from same source already exists, skipping: "+targetPath))
 					}
 					continue
 				}
 				// Different or missing source — warn and skip (post-write best-effort).
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf(
-					"Call-workflow worker %q already exists at %s from a different source (existing: %q, needed: %q); use --force to overwrite",
-					workflowName, targetPath, sourceRepoLabel(existingSource), spec.RepoSlug,
+					"%s %q already exists at %s from a different source (existing: %q, needed: %q); use --force to overwrite",
+					kind.title, workflowName, targetPath, sourceRepoLabel(existingSource), spec.RepoSlug,
 				)))
 				continue
 			}
 		}
 
 		// Download from source repository — try .md first, then .yml as fallback
+		// (e.g. plain GitHub Actions reusable workflow).
 		workflowContent, err := parser.DownloadFileFromGitHub(ctx, owner, repo, remoteFilePath, ref)
 		if err != nil {
-			// .md not found — try .yml fallback (e.g. plain GitHub Actions reusable workflow)
 			ymlRemotePath := path.Clean(strings.TrimSuffix(remoteFilePath, ".md") + ".yml")
 			ymlLocalPath := filepath.Join(targetDir, filepath.Clean(workflowName+".yml"))
 
 			ymlContent, ymlErr := parser.DownloadFileFromGitHub(ctx, owner, repo, ymlRemotePath, ref)
 			if ymlErr != nil {
 				if verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to fetch call-workflow worker %s: %v", remoteFilePath, err)))
+					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to fetch %s %s: %v", kind.label, remoteFilePath, err)))
 				}
 				continue
 			}
 			if mkErr := os.MkdirAll(filepath.Dir(ymlLocalPath), constants.DirPermPublic); mkErr != nil {
 				if verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to create directory for call-workflow worker %s: %v", ymlRemotePath, mkErr)))
+					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to create directory for %s %s: %v", kind.label, ymlRemotePath, mkErr)))
 				}
 				continue
 			}
 			_, ymlFileExistsErr := os.Stat(ymlLocalPath)
-			ymlFileExists := ymlFileExistsErr == nil
 			// Track before writing so rollback captures the original content.
-			if tracker != nil {
-				if ymlFileExists {
-					tracker.TrackModified(ymlLocalPath)
-				} else {
-					tracker.TrackCreated(ymlLocalPath)
-				}
-			}
+			track(ymlLocalPath, ymlFileExistsErr == nil)
 			if writeErr := os.WriteFile(ymlLocalPath, ymlContent, constants.FilePermSensitive); writeErr != nil {
 				if verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to write call-workflow worker %s: %v", ymlRemotePath, writeErr)))
+					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to write %s %s: %v", kind.label, ymlRemotePath, writeErr)))
 				}
 				continue
 			}
 			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Fetched call-workflow worker (.yml, from import): "+ymlLocalPath))
+				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("Fetched %s (.yml, from import): %s", kind.label, ymlLocalPath)))
 			}
 			continue
 		}
 
+		// Embed the source field for future conflict detection.
 		if updated, srcErr := addSourceToWorkflow(string(workflowContent), expectedSource); srcErr == nil {
 			workflowContent = []byte(updated)
 		}
 
 		if err := os.MkdirAll(filepath.Dir(targetPath), constants.DirPermPublic); err != nil {
 			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to create directory for call-workflow worker %s: %v", remoteFilePath, err)))
+				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to create directory for %s %s: %v", kind.label, remoteFilePath, err)))
 			}
 			continue
 		}
 
 		// Track before writing so rollback captures the original content.
-		if tracker != nil {
-			if fileExists {
-				tracker.TrackModified(targetPath)
-			} else {
-				tracker.TrackCreated(targetPath)
-			}
-		}
+		track(targetPath, fileExists)
 
 		if err := os.WriteFile(targetPath, workflowContent, constants.FilePermSensitive); err != nil {
 			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to write call-workflow worker %s: %v", remoteFilePath, err)))
+				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to write %s %s: %v", kind.label, remoteFilePath, err)))
 			}
 			continue
 		}
 
 		if verbose {
-			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Fetched call-workflow worker (from import): "+targetPath))
+			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("Fetched %s (from import): %s", kind.label, targetPath)))
 		}
 
 		fetchDownloadedWorkflowFrontmatterImports(ctx, workflowContent, spec, remoteFilePath, targetDir, verbose, force, tracker)
