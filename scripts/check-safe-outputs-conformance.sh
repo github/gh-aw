@@ -5408,8 +5408,12 @@ check_file_selection_glob_semantics() {
         log_high "TYPE-038: Patch generation does not use zero-directory excluded-files pathspecs"
         failed=1
     fi
-    if ! grep -qF 'zeroDirectoryPathspecs(excludedFiles)' actions/setup/js/git_helpers.cjs 2>/dev/null ||
-        ! grep -qF '...excludedPathspecs' actions/setup/js/git_helpers.cjs 2>/dev/null; then
+    local linearization
+    linearization=$(sed -n '/^async function linearizeRangeAsCommit(/,/^}/p' actions/setup/js/git_helpers.cjs 2>/dev/null || true)
+    if ! grep -qF 'const excludedPathspecs = zeroDirectoryPathspecs(excludedFiles);' <<< "$linearization" ||
+        ! grep -qF '["diff", "--cached", "--name-only", "--", ...excludedPathspecs]' <<< "$linearization" ||
+        ! grep -qF '["reset", "HEAD", "--", ...excludedPathspecs]' <<< "$linearization" ||
+        ! grep -qF '["diff", "--name-only", "--", ...excludedPathspecs]' <<< "$linearization"; then
         log_high "TYPE-038: Commit linearization does not apply zero-directory excluded-files pathspecs"
         failed=1
     fi
@@ -5435,7 +5439,9 @@ check_file_selection_glob_semantics() {
         log_high "TYPE-038: Memory persistence file matcher does not use zero-directory **/ semantics"
         failed=1
     fi
-    if ! grep -qF 'const filterOptions = { zeroDirectorySegments: true };' actions/setup/js/upload_artifact.cjs 2>/dev/null; then
+    if ! grep -qF 'const filterOptions = { zeroDirectorySegments: true };' actions/setup/js/upload_artifact.cjs 2>/dev/null ||
+        ! grep -qF 'matchesAnyPattern(f, include, filterOptions)' actions/setup/js/upload_artifact.cjs 2>/dev/null ||
+        ! grep -qF 'matchesAnyPattern(f, exclude, filterOptions)' actions/setup/js/upload_artifact.cjs 2>/dev/null; then
         log_high "TYPE-038: upload_artifact filters do not use zero-directory **/ semantics"
         failed=1
     fi
@@ -5517,7 +5523,7 @@ check_queue_attribution_footer() {
             const { withClaimExecution } = require("./actions/setup/js/work_queue_client.cjs");
             const { formatIssueBody } = require("./actions/setup/js/issue_body.cjs");
             const footerContext = { workflowName: "Worker", runUrl: "https://github.com/owner/repo/actions/runs/1" };
-            const issueOptions = { repo: { owner: "owner", repo: "repo" }, footer: false };
+            const issueOptions = { repo: { owner: "owner", repo: "repo" }, runUrl: footerContext.runUrl };
             const assignment = { dispatch_id: "dispatch", claims: [{ handle: "handle", claim_id: "native-claim", work_id: "native-work", work: {}, result_refs: [] }] };
             Object.assign(process.env, {
                 GITHUB_REPOSITORY: "owner/repo",
@@ -5531,12 +5537,15 @@ check_queue_attribution_footer() {
             process.env.GH_AW_WORK_QUEUE_WORK_ID = "env-work";
             process.env.GH_AW_WORK_QUEUE_CLAIM_ID = "env-claim";
             const environmentFooter = getFooterMessage(footerContext);
-            const environmentDisabled = formatIssueBody("Issue content", issueOptions);
+            const environmentIssue = formatIssueBody("Issue content", { ...issueOptions, footer: true });
+            const environmentDisabled = formatIssueBody("Issue content", { ...issueOptions, footer: false });
             const nativeFooter = withClaimExecution({ assignment, claim_handle: "handle" }, () => getFooterMessage(footerContext));
-            const nativeDisabled = withClaimExecution({ assignment, claim_handle: "handle" }, () => formatIssueBody("Issue content", issueOptions));
+            const nativeIssue = withClaimExecution({ assignment, claim_handle: "handle" }, () => formatIssueBody("Issue content", { ...issueOptions, footer: true }));
+            const nativeDisabled = withClaimExecution({ assignment, claim_handle: "handle" }, () => formatIssueBody("Issue content", { ...issueOptions, footer: false }));
             const includes = (body, work, claim) => body.includes(`Work \`${work}\` · Claim \`${claim}\``);
-            const ok = includes(environmentFooter, "env-work", "env-claim") && !environmentDisabled.includes("> Work") &&
-                includes(nativeFooter, "native-work", "native-claim") && !nativeDisabled.includes("> Work");
+            const ok = includes(environmentFooter, "env-work", "env-claim") && includes(environmentIssue, "env-work", "env-claim") &&
+                !environmentDisabled.includes("> Work") && includes(nativeFooter, "native-work", "native-claim") &&
+                includes(nativeIssue, "native-work", "native-claim") && !nativeDisabled.includes("> Work");
             process.exit(ok ? 0 : 1);
         ' 2>/dev/null; then
             log_high "USE-004: Queue attribution output is missing when enabled or remains when footer is disabled"
