@@ -1,10 +1,10 @@
-# NLP Analysis - 2026-12-25
+# NLP Analysis - 2026-12-28
 
-- PRs analyzed: 53 merged 2026-12-18 to 2026-12-25 (49 with discussion; 4 without)
-- Messages: 1494 collected; 818 automation excluded; 434 scored (276 Copilot, 158 human); 7 duplicates removed
-- Sentiment (TextBlob, n=434): mean +0.046, median +0.044; positive 45.9%, neutral 41.7%, negative 12.4%
-- Group means: Copilot +0.056, human +0.029
-- Stage means early/mid/late: +0.052 / +0.027 / +0.056
-- Topics: keyword buckets led by Testing & CI (74.9%), then Bug fixes & regressions (55.1%); K-means k=8, silhouette 0.067 (weak)
-- Sensitivity: excluding 56 templated Copilot "prep" messages moves the mean from +0.046 to +0.044
-- Coverage caveat: pre-fetched comment files were empty (0/53); comments, reviews and review comments were fetched live. 6 PRs had at least one integrity-filtered endpoint. The 7-day window (53 PRs) is smaller than the prior 12-24 window (80 PRs), so window-level counts are not directly comparable.
+- PRs analyzed: 31 merged 2026-12-21 to 2026-12-27 (30 with scored discussion; 1 automation-only)
+- Messages: 428 collected; 425 automation excluded; 286 scored (184 Copilot, 102 human); 142 empty review containers unscored
+- Sentiment (TextBlob, n=286): mean +0.043, median +0.011; positive 42.0%, neutral 39.5%, negative 18.5%
+- Group means: Copilot +0.056, human +0.019
+- Stage means early/mid/late: +0.016 / +0.064 / +0.058
+- Topics: keyword buckets led by Testing & CI (69.6%), then Compiler & validation (52.8%) and Bug fixes & regressions (52.1%); K-means k=8, silhouette 0.057 (weak)
+- Sensitivity: dropping 61 templated Copilot status messages moves the mean from +0.043 to +0.034
+- Coverage caveat: pre-fetched comment files were empty ({} for all PRs); comments, reviews and review threads were fetched live. PR 91444 reviews endpoint errored (its comments were automation-only). Prior 2026-12-25 run covered Dec 18-25 (53 PRs), so counts are not directly comparable.

@@ -2,12 +2,12 @@
 
 This directory contains historical NLP analysis results of Copilot-authored PRs.
 
-## Latest Analysis: 2026-12-25
+## Latest Analysis: 2026-12-28
 
-- **PRs analyzed**: 53 merged in the last 7 days (49 with discussion)
-- **Messages**: 1494 collected; 818 automation excluded; 434 scored (276 Copilot, 158 human)
-- **Average sentiment**: 0.046 (median 0.044); 45.9% positive, 41.7% neutral, 12.4% negative
-- **Coverage caveat**: pre-fetched comment files were empty (0/53); comments were fetched live. 6 PRs had integrity-filtered endpoints. Window counts are not directly comparable with the prior 80-PR window.
+- **PRs analyzed**: 31 merged in the last 7 days (30 with scored discussion)
+- **Messages**: 428 collected; 425 automation excluded; 286 scored (184 Copilot, 102 human)
+- **Average sentiment**: 0.043 (median 0.011); 42.0% positive, 39.5% neutral, 18.5% negative
+- **Coverage caveat**: pre-fetched comment files were empty; comments fetched live. Window overlaps the 2026-12-25 run, so counts are not directly comparable.
 
 ## Files
 

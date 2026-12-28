@@ -1,0 +1,363 @@
+{
+ "date": "2026-12-28",
+ "run_id": "52273502604",
+ "window": {
+  "prs_in_window": 31,
+  "prs_with_scored_messages": 30,
+  "prs_without_discussion": 1,
+  "collected_messages": 428,
+  "collected_by_type": {
+   "review_comment": 156,
+   "review": 142,
+   "comment": 130
+  },
+  "scored_messages": 286,
+  "scored_by_type_nonempty": {
+   "review_comment": 156,
+   "comment": 130
+  },
+  "copilot_scored": 184,
+  "human_scored": 102,
+  "empty_container_messages": 142
+ },
+ "comment_source": "live (GitHub MCP); pre-fetched comment files were empty",
+ "prs_partial_access": 1,
+ "scorer": "TextBlob pattern lexicon; neutral band +/-0.05",
+ "sentiment_overall": {
+  "n": 286,
+  "mean": 0.043,
+  "median": 0.011,
+  "std": 0.148,
+  "pos_pct": 42.0,
+  "neu_pct": 39.5,
+  "neg_pct": 18.5
+ },
+ "sentiment_by_role": {
+  "copilot": {
+   "n": 184,
+   "mean": 0.056,
+   "median": 0.025,
+   "std": 0.168,
+   "pos_pct": 47.8,
+   "neu_pct": 33.2,
+   "neg_pct": 19.0
+  },
+  "human": {
+   "n": 102,
+   "mean": 0.019,
+   "median": 0.001,
+   "std": 0.099,
+   "pos_pct": 31.4,
+   "neu_pct": 51.0,
+   "neg_pct": 17.6
+  }
+ },
+ "sentiment_by_stage": {
+  "early": {
+   "n": 111,
+   "mean": 0.016,
+   "median": 0.0,
+   "std": 0.129,
+   "pos_pct": 29.7,
+   "neu_pct": 46.8,
+   "neg_pct": 23.4
+  },
+  "mid": {
+   "n": 52,
+   "mean": 0.064,
+   "median": 0.026,
+   "std": 0.174,
+   "pos_pct": 48.1,
+   "neu_pct": 25.0,
+   "neg_pct": 26.9
+  },
+  "late": {
+   "n": 123,
+   "mean": 0.058,
+   "median": 0.05,
+   "std": 0.15,
+   "pos_pct": 50.4,
+   "neu_pct": 39.0,
+   "neg_pct": 10.6
+  }
+ },
+ "sensitivity": {
+  "baseline_mean": 0.043,
+  "drop_templated_copilot_status": 0.034,
+  "drop_under_4_words": 0.043,
+  "templated_status_count": 61,
+  "under_4_words_count": 0
+ },
+ "topic_buckets": [
+  {
+   "topic": "Testing & CI",
+   "messages": 199,
+   "pct_messages": 69.6,
+   "prs": 29,
+   "pct_prs": 93.5,
+   "mean_polarity": 0.048
+  },
+  {
+   "topic": "Compiler & validation",
+   "messages": 151,
+   "pct_messages": 52.8,
+   "prs": 29,
+   "pct_prs": 93.5,
+   "mean_polarity": 0.051
+  },
+  {
+   "topic": "Bug fixes & regressions",
+   "messages": 149,
+   "pct_messages": 52.1,
+   "prs": 30,
+   "pct_prs": 96.8,
+   "mean_polarity": 0.02
+  },
+  {
+   "topic": "Security & permissions",
+   "messages": 68,
+   "pct_messages": 23.8,
+   "prs": 16,
+   "pct_prs": 51.6,
+   "mean_polarity": 0.02
+  },
+  {
+   "topic": "Dependencies & releases",
+   "messages": 63,
+   "pct_messages": 22.0,
+   "prs": 16,
+   "pct_prs": 51.6,
+   "mean_polarity": 0.064
+  },
+  {
+   "topic": "Docs & wording",
+   "messages": 45,
+   "pct_messages": 15.7,
+   "prs": 18,
+   "pct_prs": 58.1,
+   "mean_polarity": 0.021
+  },
+  {
+   "topic": "Observability & telemetry",
+   "messages": 36,
+   "pct_messages": 12.6,
+   "prs": 10,
+   "pct_prs": 32.3,
+   "mean_polarity": 0.06
+  },
+  {
+   "topic": "Refactor & code quality",
+   "messages": 31,
+   "pct_messages": 10.8,
+   "prs": 14,
+   "pct_prs": 45.2,
+   "mean_polarity": 0.029
+  }
+ ],
+ "kmeans": {
+  "k": 8,
+  "silhouette": 0.057,
+  "weak": true,
+  "clusters": [
+   {
+    "size": 118,
+    "top_terms": [
+     "fixed",
+     "checks",
+     "main",
+     "tests"
+    ]
+   },
+   {
+    "size": 54,
+    "top_terms": [
+     "final",
+     "passed",
+     "final validation",
+     "codeql"
+    ]
+   },
+   {
+    "size": 30,
+    "top_terms": [
+     "addressed",
+     "awf",
+     "merge conflicts",
+     "resolve merge"
+    ]
+   },
+   {
+    "size": 24,
+    "top_terms": [
+     "test passes",
+     "restored",
+     "passes",
+     "custom job"
+    ]
+   },
+   {
+    "size": 16,
+    "top_terms": [
+     "summary",
+     "details",
+     "schema",
+     "details summary"
+    ]
+   },
+   {
+    "size": 15,
+    "top_terms": [
+     "fix",
+     "fix failing",
+     "failing",
+     "checks"
+    ]
+   },
+   {
+    "size": 15,
+    "top_terms": [
+     "added",
+     "coverage",
+     "regression",
+     "verified"
+    ]
+   },
+   {
+    "size": 14,
+    "top_terms": [
+     "codex",
+     "pinned",
+     "version",
+     "test"
+    ]
+   }
+  ]
+ },
+ "top_phrases": [
+  {
+   "phrase": "validation",
+   "messages": 82
+  },
+  {
+   "phrase": "tests",
+   "messages": 82
+  },
+  {
+   "phrase": "test",
+   "messages": 75
+  },
+  {
+   "phrase": "schema",
+   "messages": 63
+  },
+  {
+   "phrase": "job",
+   "messages": 62
+  },
+  {
+   "phrase": "passed",
+   "messages": 54
+  },
+  {
+   "phrase": "fixed",
+   "messages": 54
+  },
+  {
+   "phrase": "merged",
+   "messages": 51
+  },
+  {
+   "phrase": "final",
+   "messages": 50
+  },
+  {
+   "phrase": "workflow",
+   "messages": 48
+  },
+  {
+   "phrase": "pass",
+   "messages": 47
+  },
+  {
+   "phrase": "run",
+   "messages": 47
+  },
+  {
+   "phrase": "main",
+   "messages": 46
+  },
+  {
+   "phrase": "gate",
+   "messages": 45
+  },
+  {
+   "phrase": "custom",
+   "messages": 40
+  }
+ ],
+ "exchange": {
+  "avg_collected_msgs_per_pr": 13.8,
+  "avg_copilot_msgs_per_pr": 9.2,
+  "avg_human_msgs_per_pr": 4.6,
+  "prs_gt3_scored_msgs": 22,
+  "prs_no_human_message": 5,
+  "prs_no_discussion_scored": 1
+ },
+ "human_to_copilot_latency_min": {
+  "n": 96,
+  "median": 36.5,
+  "p75": 52.7
+ },
+ "rapid_swings": {
+  "prs_flagged": 4,
+  "flagged": [
+   {
+    "pr": 91375,
+    "swings": 2,
+    "max_swing": 0.75
+   },
+   {
+    "pr": 91330,
+    "swings": 1,
+    "max_swing": 0.6
+   },
+   {
+    "pr": 91895,
+    "swings": 1,
+    "max_swing": 0.6
+   },
+   {
+    "pr": 92105,
+    "swings": 1,
+    "max_swing": 0.67
+   }
+  ]
+ },
+ "highlights": {
+  "most_positive_pr": {
+   "pr": 91375,
+   "mean_polarity": 0.141,
+   "n_scored": 12,
+   "title": "Fix Codex startup in bundled threat detection"
+  },
+  "most_discussed_pr": {
+   "pr": 91313,
+   "n_scored": 36,
+   "title": "Preserve parallel step syntax and env expressions in custom steps"
+  },
+  "notable_topics_pr": {
+   "pr": 91394,
+   "topics": {
+    "Testing & CI": 14,
+    "Bug fixes & regressions": 11,
+    "Compiler & validation": 13,
+    "Security & permissions": 12,
+    "Docs & wording": 7,
+    "Refactor & code quality": 2,
+    "Observability & telemetry": 3,
+    "Dependencies & releases": 5
+   }
+  }
+ },
+ "pr_body_sentiment_mean": -0.018
+}
