@@ -85,10 +85,11 @@ func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
 func (c *compilation) generateExperimentSteps(data *WorkflowData) []actions.Step {
 	ctx := &activationJobBuildContext{}
 	c.addActivationExperimentSteps(data, ctx)
-	if len(ctx.stepSlots) == 0 {
-		return nil
+	var job actions.Job
+	if err := ctx.steps.Index(&job); err != nil {
+		panic(err)
 	}
-	return ctx.stepSlots[0].Steps
+	return job.Steps
 }
 
 func TestGenerateExperimentSteps_Empty(t *testing.T) {

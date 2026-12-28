@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/goccy/go-yaml/token"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -280,4 +281,12 @@ func stepScalar(value any, env, run bool) (*yaml.Node, error) {
 		}
 	}
 	return &node, nil
+}
+
+func needsStepQuotes(text string) bool {
+	if strings.HasPrefix(text, "? ") || strings.ContainsAny(text, "\r\n\t") || token.IsNeedQuoted(text) {
+		return true
+	}
+	plain := yaml.Node{Kind: yaml.ScalarNode, Value: text}
+	return plain.ShortTag() != "!!str"
 }

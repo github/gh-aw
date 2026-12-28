@@ -600,15 +600,10 @@ func (doc *yamlFinalization) validateRunnerTemp() error {
 }
 
 func (doc *yamlFinalization) formatWorkflow() error {
-	documentedYAML, err := formatWorkflow(doc.content, doc.frontmatter)
+	documentedYAML, err := documentPermissionComments(doc.content, doc.frontmatter)
 	if err != nil {
-		// As before, permission annotation is best-effort. Do not make step
-		// formatting depend on parsing unrelated triggers or job settings.
 		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", doc.data.DisplayName, err)
-		documentedYAML, err = actions.FormatStepSections(doc.content)
-		if err != nil {
-			return err
-		}
+		return nil
 	}
 	doc.content = documentedYAML
 	return nil
