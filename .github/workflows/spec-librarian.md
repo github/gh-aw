@@ -8,6 +8,8 @@ permissions:
   issues: read
   pull-requests: read
   copilot-requests: write
+checkout:
+  fetch-depth: 0
 network:
   allowed:
   - defaults
