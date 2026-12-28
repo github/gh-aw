@@ -78,7 +78,7 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	node, err := stepNode(step, fields, opts, quoted)
+	node, err := stepNode(step, fields, opts, stepLayout{quoted: quoted})
 	if err != nil {
 		return "", err
 	}
@@ -129,7 +129,11 @@ func renderStep(step Step, fields map[string]any, quoted bool) (string, error) {
 	return indentStep(text), nil
 }
 
-func stepNode(step Step, fields map[string]any, opts StepOptions, quoted bool) (*yaml.Node, error) {
+type stepLayout struct {
+	quoted, parallel bool
+}
+
+func stepNode(step Step, fields map[string]any, opts StepOptions, layout stepLayout) (*yaml.Node, error) {
 	var err error
 	action, isAction := step.(ActionStep)
 	run, isRun := step.(RunStep)
@@ -150,7 +154,7 @@ func stepNode(step Step, fields map[string]any, opts StepOptions, quoted bool) (
 				if !ok {
 					return nil, fmt.Errorf("parallel[%d] must be a mapping", i)
 				}
-				nested, err := stepNode(AuthoredStep(fields), fields, StepOptions{}, quoted)
+				nested, err := stepNode(AuthoredStep(fields), fields, StepOptions{}, stepLayout{parallel: true})
 				if err != nil {
 					return nil, fmt.Errorf("parallel[%d]: %w", i, err)
 				}
@@ -181,11 +185,11 @@ func stepNode(step Step, fields map[string]any, opts StepOptions, quoted bool) (
 			}
 			child.Kind = yaml.MappingNode
 			for _, name := range orderedKeys(entries, order) {
-				entry, err := stepScalar(entries[name], key == "env" && !opts.blockEnv[name], false)
+				entry, err := stepScalar(entries[name], key == "env" && !layout.parallel && !opts.blockEnv[name], false)
 				if err != nil {
 					return nil, err
 				}
-				if quoted && entry.Style == yaml.LiteralStyle && token.IsNeedQuoted(entry.Value) {
+				if layout.quoted && entry.Style == yaml.LiteralStyle && token.IsNeedQuoted(entry.Value) {
 					entry.Style = yaml.DoubleQuotedStyle
 				}
 				addStepField(child, name, entry, opts.Before[key+"."+name])
@@ -223,7 +227,7 @@ func stepNode(step Step, fields map[string]any, opts StepOptions, quoted bool) (
 			if err != nil {
 				return nil, err
 			}
-			if quoted && child.Style == yaml.LiteralStyle && token.IsNeedQuoted(child.Value) {
+			if layout.quoted && child.Style == yaml.LiteralStyle && token.IsNeedQuoted(child.Value) {
 				child.Style = yaml.DoubleQuotedStyle
 			}
 			child.LineComment = comment
