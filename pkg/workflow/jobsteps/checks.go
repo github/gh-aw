@@ -148,7 +148,7 @@ func consumptionIndex(text, stepID string, fieldValue bool) int {
 		lineStart := strings.LastIndex(text[:span.Start], "\n") + 1
 		// A field already supplies the assignment on its first line. Keep
 		// ignoring free-form lines in multiline scripts and prompts.
-		if !(fieldValue && lineStart == 0) && !yamlAssignmentPattern.MatchString(text[lineStart:span.Start]) {
+		if (!fieldValue || lineStart != 0) && !yamlAssignmentPattern.MatchString(text[lineStart:span.Start]) {
 			continue
 		}
 		expression, err := actionslanguageservice.ParseSyntax(span.Content)
