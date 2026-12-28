@@ -529,7 +529,7 @@ describe("replace_label", () => {
     expect(Object.keys(result.after_state).sort()).toEqual(["assignees", "body_hash", "labels", "state", "title"]);
   });
 
-  it("T-RL-060 does not call setLabels in staged mode", async () => {
+  it("T-RL-060–061 keeps staged mode read-only and logs the complete preview", async () => {
     const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
     const handler = await main({ staged: true });
     const result = await handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
@@ -538,6 +538,7 @@ describe("replace_label", () => {
     expect(result.staged).toBe(true);
     expect(result.previewInfo?.labelToRemove).toBe("in-progress");
     expect(result.previewInfo?.labelToAdd).toBe("done");
+    expect(mockCore.infos).toContain('🎭 Staged Mode Preview — Would replace label "in-progress" → "done" on issue #42 in test-owner/test-repo');
     expect(setLabels).not.toHaveBeenCalled();
   });
 

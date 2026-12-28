@@ -18,7 +18,8 @@ const { parseBoolTemplatable, parseIntTemplatable } = require("./templatable.cjs
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
 const { resolveDefaultMentions, resolveMentionsForItem } = require("./resolve_mentions_from_payload.cjs");
-const { renderSizedReport } = require("./report_size.cjs");
+const { MAX_BODY_LENGTH, renderSizedReport } = require("./report_size.cjs");
+const { reviewExecutionProvenance, stripReviewExecutionProvenance } = require("./execution_provenance.cjs");
 
 /**
  * Type constant for handler identification
@@ -179,15 +180,17 @@ async function main(config = {}) {
       }
 
       // Inject CAUTION at top of body unconditionally if threat detection warning was raised
-      const sanitizedBody = sanitizeContent(body, { allowedAliases: allowedMentionAliases, maxMentions });
+      const sanitizedBody = sanitizeContent(stripReviewExecutionProvenance(body, true), { allowedAliases: allowedMentionAliases, maxMentions });
       const children = [...getDetectionCautionBlocks(workflowName, runUrl), ...parseReportMarkdown(sanitizedBody, { minimumHeadingLevel: 2, allowMetadata: true, agentTainted: true, allowedMentions: allowedMentionAliases })];
 
       // Append footer with workflow information when enabled
       if (includeFooter) {
         children.push(...buildGeneratedFooterBlocks({ workflowName, runUrl, workflowSource, workflowSourceURL, triggeringPRNumber }));
       }
-      children.push(...getBodyFooterBlocks(config.body_footer, { workflowName, runUrl }));
-      const finalBody = renderSizedReport({ type: "report", title: "Review reply", children }).body;
+      children.push(...getBodyFooterBlocks(typeof config.body_footer === "string" ? stripReviewExecutionProvenance(config.body_footer, true) : config.body_footer, { workflowName, runUrl }));
+      const marker = reviewExecutionProvenance();
+      const rendered = renderSizedReport({ type: "report", title: "Review reply", children }, MAX_BODY_LENGTH - marker.length - 2).body;
+      const finalBody = `${rendered}\n\n${marker}`;
 
       core.info(`Replying to review comment ${numericCommentId} on PR #${targetPRNumber} (${owner}/${repo})`);
 

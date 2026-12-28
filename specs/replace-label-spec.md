@@ -661,7 +661,7 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 | RL-020 Wildcard target authorization | T-RL-018 | 1 | Required |
 | RL-024 required-labels gate | T-RL-030, T-RL-031 | 1 | Required |
 | RL-025 required-title-prefix gate | T-RL-032, T-RL-033 | 1 | Required |
-| RL-027 Staged mode no writes | T-RL-060 | 1 | Required |
+| RL-027 Staged mode no writes and preview logging | T-RL-060–061 | 1 | Required |
 | RL-029 Label set computation | T-RL-040 | 1 | Required |
 | RL-034 Missing label_to_remove proceeds | T-RL-044 | 1 | Required |
 | RL-036 Targeted GraphQL label mutations | T-RL-050 | 1 | Required |
@@ -707,7 +707,7 @@ records the implementation test or remaining gap.
 | RL-024 | T-RL-030–031; `TestFormalRequiredLabelsGate` |
 | RL-025 | T-RL-032–033; `TestFormalTitlePrefixGate` |
 | RL-026 | T-RL-030–033; handler tests for skipped gate results |
-| RL-027 | T-RL-060–061; **gap:** the staged-preview log text is not asserted directly. |
+| RL-027 | T-RL-060–061; `replace_label.test.cjs`: `T-RL-060–061 keeps staged mode read-only and logs the complete preview`. |
 | RL-028 | T-RL-062; `TestFormalReplaceLabelP9_StagedHandlerResult` |
 | RL-029 | T-RL-040; `TestFormalLabelSetComputation` |
 | RL-033 | T-RL-045 verifies that the pre-write REST reread, rather than the earlier Stage 5 gate-check response, determines label presence. |

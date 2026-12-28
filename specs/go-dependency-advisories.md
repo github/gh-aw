@@ -5,8 +5,9 @@ have no verified, eligible fix. It is maintained by the daily Go dependency
 security scan. An OSV match does not by itself show that vulnerable code is
 reachable or exploitable.
 
-**Checked 2026-12-22** (cooldown cutoff 2026-12-19T06:49:49Z): All four open
-monitor entries state removal conditions; the root `go.mod` specifies Go 1.27.5
+**Checked 2026-12-28** (cooldown cutoff 2026-12-25T16:20:50Z): All four entries
+remain open; the known eligible releases below do not meet their removal conditions.
+The root `go.mod` specifies Go 1.27.5
 and `gonum.org/v1/gonum` v0.17.0. `go mod why -m` reports that the main module
 does not need any of the four affected modules.
 
@@ -33,7 +34,7 @@ does not need any of the four affected modules.
 | Affected range | `introduced: 0`, `fixed: 1.7.8` |
 | Dependency chain | `github.com/anthropics/anthropic-sdk-go@v1.66.0` → `eventstream@v1.6.3` (module graph only; `anthropic-sdk-go` is an indirect requirement of `gosec`) |
 | Reachability | Not reachable. `go list -deps` for `./...` (with tests) and for the `tool` entries (`gosec`, `govulncheck`) lists no package from this module. |
-| Available fix | `eventstream` v1.7.8 or later exists, but no parent release brings it in: every `anthropic-sdk-go` release up to the latest checked (v1.84.0) and `anthropic-sdk-go/v2` v2.25.0 (required by `gosec` v2.31.0) still require `eventstream v1.6.3`, and `gosec` v2.30.0 and `openai-go/v3` v3.111.0 do not require it. |
+| Available fix | `eventstream` v1.7.8 or later exists, but no parent release brings it in: every `anthropic-sdk-go` release up to the latest checked (v1.84.0) and `anthropic-sdk-go/v2` v2.25.0 (required by `gosec` v2.31.0) and v2.27.0 still require `eventstream v1.6.3`, and `gosec` v2.30.0 and `openai-go/v3` v3.111.0 do not require it. |
 | Blocker | No parent upgrade supplies a fixed version. Directly pinning the transitive module is not permitted. |
 | Status | Open, monitor. Remove this entry when a parent release requiring `eventstream` >= v1.7.8 is published and passes the 72-hour cooldown. |
 

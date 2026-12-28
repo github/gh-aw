@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import path from "path";
+import { requiredExecutionEnvKeys, useExecutionProvenanceFixture } from "./test_execution_provenance.js";
+
+useExecutionProvenanceFixture();
 
 const mockCore = {
   debug: vi.fn(),
@@ -133,6 +136,13 @@ describe("create_pr_review_comment.cjs", () => {
     expect(result.success).toBe(true);
     expect(result).not.toHaveProperty("temporaryId");
     expect(addComment).toHaveBeenCalledWith(expect.objectContaining({ temporaryId: "aw_find1" }));
+  });
+
+  it.each(requiredExecutionEnvKeys)("does not buffer a comment without %s", async key => {
+    vi.stubEnv(key, undefined);
+    const handler = await createHandler();
+    await expect(handler({ path: "src/main.js", line: 10, body: "Finding" }, {})).rejects.toThrow(key);
+    expect(buffer.getBufferedCount()).toBe(0);
   });
 
   it("rejects duplicate review-local IDs without buffering the second comment", async () => {
