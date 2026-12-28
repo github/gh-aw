@@ -35,6 +35,7 @@ type sourceLayout uint8
 const (
 	noSource sourceLayout = iota
 	originalSource
+	externalSource
 	aliasedSource
 )
 
@@ -240,6 +241,10 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 			return List{}, err
 		}
 		if reflect.DeepEqual(original, updated) {
+			continue
+		}
+		if input.sourceLayout == externalSource {
+			out.steps[i].fields = updated
 			continue
 		}
 		changed := job.WithFields(i, original, updated, render)

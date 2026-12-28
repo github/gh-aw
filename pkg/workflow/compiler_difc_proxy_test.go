@@ -812,15 +812,15 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
 	}}
 	customResult := new(agentResult)
 	require.NoError(t, writeCustomSteps(customResult, steps, customStepLayout{proxy: true}, NewCompiler().report.Warning))
-	assert.Equal(t, `      - env:
+	assert.Equal(t, `      - name: Print title
+        env:
           GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
           GH_HOST: ${{ env.GH_HOST || 'github.com' }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          GITHUB_API_URL: https://localhost:18443/api/v3
-          GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql
-          NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt
-        name: Print title
+          GITHUB_API_URL: "https://localhost:18443/api/v3"
+          GITHUB_GRAPHQL_URL: "https://localhost:18443/api/graphql"
+          NODE_EXTRA_CA_CERTS: "/tmp/gh-aw/proxy-logs/proxy-tls/ca.crt"
         run: echo "$GH_AW_GITHUB_EVENT_ISSUE_TITLE"
 
 `, renderAgentSteps(t, customResult))

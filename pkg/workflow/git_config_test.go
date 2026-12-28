@@ -309,7 +309,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 		if !strings.Contains(fullContent, "Configure Git credentials") {
 			t.Error("Expected 'Configure Git credentials' step name")
 		}
-		if !strings.Contains(fullContent, `working-directory: "target"`) {
+		if !strings.Contains(fullContent, `working-directory: target`) {
 			t.Errorf("Expected working-directory to be 'target', got:\n%s", fullContent)
 		}
 		if !strings.Contains(fullContent, `GH_AW_GIT_REPOSITORY: "owner/public-target"`) {
@@ -337,7 +337,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 		steps := compiler.standaloneSteps().generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
 
-		if !strings.Contains(fullContent, `working-directory: "subdir"`) {
+		if !strings.Contains(fullContent, `working-directory: subdir`) {
 			t.Errorf("Expected working-directory to be 'subdir', got:\n%s", fullContent)
 		}
 		// When no custom repo, GH_AW_GIT_REPOSITORY should be the workflow expression
@@ -355,7 +355,7 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 		steps := compiler.standaloneSteps().generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
 
-		if !strings.Contains(fullContent, `working-directory: "nested/target"`) {
+		if !strings.Contains(fullContent, `working-directory: nested/target`) {
 			t.Errorf("Expected working-directory to be 'nested/target', got:\n%s", fullContent)
 		}
 	})

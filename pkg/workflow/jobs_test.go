@@ -383,7 +383,7 @@ func TestRenderStepForRunner(t *testing.T) {
 		t.Fatalf("WSL adapter changed the multiline POSIX script: %q", script)
 	}
 
-	withShell := "    steps:\n      - name: Run script\n        run: ./script.ps1\n        shell: pwsh\n"
+	withShell := "    steps:\n      - name: Run script\n        shell: pwsh\n        run: ./script.ps1\n"
 	got = renderStepForRunner(withShell, "windows-latest", "agent")
 	if got != withShell {
 		t.Fatalf("Windows step changed its explicit shell:\n%s", got)

@@ -194,10 +194,8 @@ func TestExternalLaunchPreservesSource(t *testing.T) {
         run: |
           set -o pipefail
 `
-	for _, line := range componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath) {
-		want += "          " + line + "\n"
-	}
-	require.Equal(t, want+"          echo 'id: other'\n", out.String())
+	evidence := componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath)
+	require.Equal(t, want+"          "+strings.Join(evidence, "\n          ")+"\n          echo 'id: other'\n", out.String())
 }
 
 func TestExternalLaunchBindingsWithoutBash(t *testing.T) {

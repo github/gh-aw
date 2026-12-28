@@ -71,7 +71,7 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 					comment = pair.GetComment()
 				}
 				if comment != nil {
-					pinComment = strings.TrimSpace(comment.String())
+					pinComment = strings.TrimSpace(strings.TrimPrefix(comment.String(), "#"))
 				}
 			}
 		}
@@ -100,17 +100,23 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 			}
 		}
 		if ref, ok := fields["uses"].(string); ok && pinComment != "" {
-			fields["uses"] = ref + " " + pinComment
+			fields["uses"] = ref + " # " + pinComment
 		}
-		if !aliased && len(ast.Filter(ast.AnchorType, sequence.Values[i])) == 0 {
-			text, err = actions.RenderExternalStep(text)
-			if err != nil {
-				return List{err: fmt.Errorf("external engine step %d: %w", i, err)}
+		anchored := len(ast.Filter(ast.AnchorType, sequence.Values[i])) != 0
+		blank := strings.HasSuffix(text, "\n\n")
+		item := SourceStep(fields, blank, func(_ actions.Step, current map[string]any) (string, error) {
+			if aliased || anchored && reflect.DeepEqual(fields, current) {
+				if blank {
+					return strings.TrimSuffix(text, "\n"), nil
+				}
+				return text, nil
 			}
-		}
-		item := SourceStep(fields, false, func(_ actions.Step, _ map[string]any) (string, error) {
-			return text, nil
+			if reflect.DeepEqual(fields, current) {
+				current = nil
+			}
+			return actions.RenderExternalStep(text, current)
 		})
+		item.steps[0].sourceLayout = externalSource
 		if aliased {
 			item.steps[0].sourceLayout = aliasedSource
 		}

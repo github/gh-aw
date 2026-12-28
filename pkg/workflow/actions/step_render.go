@@ -75,7 +75,7 @@ func RenderQuotedStep(step Step, fields map[string]any) (string, error) {
 
 // RenderExternalStep keeps callback comments and script styles on their source
 // nodes. Steps sharing anchors must retain their original declaration order.
-func RenderExternalStep(source string) (string, error) {
+func RenderExternalStep(source string, changed map[string]any) (string, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(source), &doc); err != nil {
 		return "", err
@@ -104,10 +104,24 @@ func RenderExternalStep(source string) (string, error) {
 			externalScalar(value, false)
 		}
 	}
-	step.Content = nil
-	for _, key := range append(slices.Clone(constants.PriorityStepFields), keys...) {
-		step.Content = append(step.Content, pairs[key]...)
-		delete(pairs, key)
+	if changed != nil {
+		updated, err := stepNode(AuthoredStep(changed), changed, StepOptions{}, stepLayout{})
+		if err != nil {
+			return "", err
+		}
+		for i := 0; i < len(updated.Content); i += 2 {
+			key := updated.Content[i]
+			if pair := pairs[key.Value]; pair != nil {
+				key.HeadComment = pair[0].HeadComment
+			}
+		}
+		step.Content = updated.Content
+	} else {
+		step.Content = nil
+		for _, key := range append(slices.Clone(constants.PriorityStepFields), keys...) {
+			step.Content = append(step.Content, pairs[key]...)
+			delete(pairs, key)
+		}
 	}
 	text, err := encodeStep(step)
 	if err != nil {
@@ -287,7 +301,7 @@ func stepNode(step Step, fields map[string]any, opts StepOptions, layout stepLay
 			if strings.ContainsAny(comment, "\r\n") {
 				return nil, fmt.Errorf("step %s comment must be a single line", key)
 			}
-			child, err = stepScalar(value, !authored && key == "working-directory", !authored && key == "run")
+			child, err = stepScalar(value, false, !authored && key == "run")
 			if err != nil {
 				return nil, err
 			}
