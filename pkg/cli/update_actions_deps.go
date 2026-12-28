@@ -188,7 +188,10 @@ func defaultActionUpdateDeps() actionUpdateDeps {
 			if client := updateGitHubClientFromContext(ctx); client != nil {
 				return client.releaseTags(ctx, baseRepo)
 			}
-			return ghcli.RunGHCombinedContext(ctx, "Fetching releases...", "api", "--paginate", fmt.Sprintf("/repos/%s/releases?per_page=100", baseRepo), "--jq", ".[].tag_name")
+			// Stdout-only: the --jq tag list is parsed line by line, so gh warnings
+			// or upgrade notices on stderr must not be spliced into it. Errors are
+			// enriched with stderr by RunGHContext for auth classification.
+			return ghcli.RunGHContext(ctx, "Fetching releases...", "api", "--paginate", fmt.Sprintf("/repos/%s/releases?per_page=100", baseRepo), "--jq", ".[].tag_name")
 		},
 		getActionSHAForTag:       getActionSHAForTag,
 		getActionSHAForTagViaGit: getActionSHAForTagViaGit,
