@@ -166,10 +166,52 @@ func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {
 	require.NoError(t, result.steps.Err())
 	rendered := testRenderedList(result.steps)
 	require.Len(t, rendered, 2)
-	legacySetup, legacyLaunch := rendered[0], rendered[1]
-	require.Contains(t, legacySetup, "// id: agentic_execution")
-	require.NotContains(t, legacySetup, agentExecutionEvidencePath)
-	require.Equal(t, 1, strings.Count(legacyLaunch, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+	require.Contains(t, rendered[0], "// id: agentic_execution")
+	require.NotContains(t, rendered[0], agentExecutionEvidencePath)
+	require.Equal(t, 1, strings.Count(rendered[1], `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+}
+
+func TestExternalLaunchPreservesSource(t *testing.T) {
+	var result agentResult
+	main := mainLaunch{bindings: []launchBinding{{"NEW_VALUE", "added"}}}
+	steps := []GitHubActionStep{{
+		"      - id: agentic_execution # adapter launch",
+		"        name: Custom engine",
+		"        run: |",
+		"          set -o pipefail",
+		"          echo 'id: other'",
+		"        env:",
+		"          EXISTING: 'keep me' # original",
+	}}
+	list := result.external.Execution(steps, main.decorateExternal)
+	var out strings.Builder
+	require.NoError(t, list.WriteYAML(&out))
+	require.Contains(t, out.String(), strings.Join(steps[0][:4], "\n"))
+	require.Contains(t, out.String(), strings.Join(steps[0][4:], "\n"))
+	require.Contains(t, out.String(), "NEW_VALUE: added")
+	require.Contains(t, out.String(), agentExecutionEvidencePath)
+}
+
+func TestExternalNodeOverridesOnlyActionInputs(t *testing.T) {
+	lines := GitHubActionStep{
+		"      - name: Setup Node.js",
+		"        if: runner.os == 'Linux'",
+		"        uses: actions/setup-node@v4 # old",
+		"        with:",
+		"          node-version: '20'",
+		"          cache: npm",
+		"          info: |",
+		"            node-version: untouched",
+	}
+	step := acceptInstallation([]GitHubActionStep{lines})[0]
+	require.Equal(t, "runner.os == 'Linux'", step.condition)
+	got := rewriteNodeSetupStep(step, "custom/setup@v1", "24")
+	text := strings.Join(got.lines, "\n")
+	require.Contains(t, text, "uses: custom/setup@v1")
+	require.NotContains(t, text, "# old")
+	require.Contains(t, text, "24")
+	require.Contains(t, text, strings.Join(lines[5:], "\n"))
+	require.Contains(t, text, lines[1])
 }
 
 // TestBehaviorDefinedEngineHarnessScript verifies that harness-script is wired correctly

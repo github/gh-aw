@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -120,23 +119,14 @@ func rewriteNodeSetupStep(step installStep, actionRef, version string) installSt
 	}
 	// Public engine steps can carry their own conditions and additional inputs.
 	// Only replace the two overridden fields, using the same renderer as setup.
-	ref := actionRef
-	if ref == "" {
-		ref = getActionPin("actions/setup-node")
+	overrides := actions.ActionStep{Uses: actionRef}
+	if version != "" {
+		overrides.SetWith("node-version", actions.Literal(version))
 	}
-	rewritten := slices.Clone(step.lines)
-	for _, field := range workflowyaml.EngineStep(nodeSetupStep(ref, version)) {
-		key, _, found := strings.Cut(strings.TrimSpace(field), ":")
-		replace := key == "uses" && actionRef != "" || key == "node-version" && version != ""
-		if !found || !replace {
-			continue
-		}
-		for i, line := range rewritten {
-			trimmed := strings.TrimLeft(line, " ")
-			if strings.HasPrefix(trimmed, key+":") {
-				rewritten[i] = line[:len(line)-len(trimmed)] + strings.TrimSpace(field)
-			}
-		}
+	rewritten, err := actions.OverrideEngineAction(step.lines, workflowyaml.EngineStep(overrides))
+	if err != nil {
+		nodejsLog.Printf("Cannot override external Node setup: %v", err)
+		return step
 	}
 	step.lines = rewritten
 	return step
