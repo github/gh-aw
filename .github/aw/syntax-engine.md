@@ -41,7 +41,7 @@ Before configuring engine fields, load the relevant entries in the
       env:                              # Optional: custom environment variables (object)
         DEBUG_MODE: "true"
       args: ["--verbose"]               # Optional: custom CLI arguments injected before prompt (array)
-      api-target: api.acme.ghe.com      # Optional: custom API endpoint hostname for GHEC/GHES (hostname only, no protocol/path)
+      api-target: api.acme.ghe.com      # Optional: custom API endpoint hostname for GHEC/GHES (hostname only, no protocol/path; recommended for Copilot GHE data residency, alternatively set `GITHUB_COPILOT_BASE_URL` in `env`; AWF proxy target precedence: `api-target`, `GITHUB_COPILOT_BASE_URL`, literal BYOK `COPILOT_PROVIDER_BASE_URL`; keep hosts consistent)
       command: /usr/local/bin/copilot   # Optional: override default engine executable (skips installation)
       bare: true                        # Optional: disable automatic context loading. Supported by 'copilot' (--no-custom-instructions), 'claude' (--bare), and 'pi'; ignored with a warning on other engines. Default: false
       dynamic-workflows: true           # Optional: enable dynamic workflows for engines that support them. Default: false. Copilot dynamic workflows are experimental.
