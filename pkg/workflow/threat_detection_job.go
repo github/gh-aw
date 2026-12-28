@@ -360,7 +360,7 @@ func detectorPrerequisiteJobs(prereqs enginePrerequisites, version string, jobs 
 	inspect(version)
 	for _, step := range prereqs.Steps {
 		if condition, ok := step["if"].(string); ok && !conditions.IsExpression(condition) {
-			step["if"] = "${{ " + condition + " }}"
+			inspect("${{ " + condition + " }}")
 		}
 		inspect(step)
 	}

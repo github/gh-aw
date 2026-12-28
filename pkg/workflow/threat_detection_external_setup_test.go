@@ -86,6 +86,14 @@ func TestDetectorRuntimeNodeConditionOnARC(t *testing.T) {
 	require.Equal(t, 2, strings.Count(rendered, "if: "+detectionStepCondition+" && (success() || cancelled())"))
 }
 
+func TestDetectorPrerequisiteJobsLeavesBareConditionUntouched(t *testing.T) {
+	const condition = "needs.prepare.result == 'success'"
+	prereqs := enginePrerequisites{Steps: stepList{{"if": condition, "run": "echo ready"}}}
+	_, err := detectorPrerequisiteJobs(prereqs, "", nil, nil)
+	require.ErrorContains(t, err, `unknown job "prepare"`)
+	require.Equal(t, condition, prereqs.Steps[0]["if"])
+}
+
 func TestImportedDetectorSetupJob(t *testing.T) {
 	const id = "setup-test"
 	c := newJobBuilderCompiler()

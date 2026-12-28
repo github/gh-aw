@@ -35,7 +35,8 @@ func TestExternalEngineStepList(t *testing.T) {
 		"          KEY: ${{ secrets.ENGINE_KEY }}",
 		"        run: echo done",
 	}
-	result := agentResult{steps: jobsteps.External([]GitHubActionStep{lines})}
+	var result agentResult
+	result.steps.Append(result.external.Steps([]GitHubActionStep{lines}))
 	require.NoError(t, result.steps.Err())
 	require.Equal(t, 2, result.steps.Len())
 	require.Equal(t, strings.Join(lines, "\n")+"\n", renderAgentSteps(t, &result))

@@ -54,7 +54,7 @@ func generateMCPGatewaySetupWithPins(result *agentResult, tools map[string]any, 
 		}
 	} else if adapterProvider, ok := engine.(MCPConfigAdapterProvider); ok {
 		if adapterStep := adapterProvider.GetMCPConfigAdapterWriteStep(); len(adapterStep) > 0 {
-			result.steps.Append(jobsteps.External([]GitHubActionStep{adapterStep}))
+			result.steps.Append(result.external.Steps([]GitHubActionStep{adapterStep}))
 		}
 	}
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)

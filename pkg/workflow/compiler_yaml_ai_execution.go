@@ -85,7 +85,7 @@ func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins acti
 			steps = main.legacySteps(engine.GetExecutionSteps(run, logFile))
 		}
 	}
-	result.steps.Append(jobsteps.External(steps))
+	result.steps.Append(result.external.Steps(steps))
 	if agent.durablePlan != nil {
 		result.add(agent.durablePlan.capture...)
 	}
@@ -367,7 +367,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	compilerYamlLog.Printf("Adding %d engine installation steps for %s", len(installSteps), engine.GetID())
 	emitRuntimeSetupSteps(result, installSteps, false)
 	if plan != nil {
-		result.steps.Append(jobsteps.External(plan.InstallationSteps))
+		result.steps.Append(result.external.Steps(plan.InstallationSteps))
 	}
 
 	for _, step := range buildLSPAgentSteps(data.EffectiveTools().LSP, lspInstallOptions{
@@ -382,7 +382,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 		if builtin, ok := engine.(actionPinPluginEngine); ok {
 			emitRuntimeSetupSteps(result, builtin.getPluginInstallationSteps(pins.settings(data), pins), false)
 		} else {
-			result.steps.Append(jobsteps.External(installer.GetPluginInstallationSteps(callback)))
+			result.steps.Append(result.external.Steps(installer.GetPluginInstallationSteps(callback)))
 		}
 	}
 	// A custom engine command skips the engine's own Node.js setup.
@@ -466,7 +466,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	if codex, ok := engine.(*CodexEngine); ok {
 		emitRuntimeSetupSteps(result, codex.postConfigPluginInstallation(pins.settings(data)), false)
 	} else if installer, ok := engine.(PostConfigPluginInstallationProvider); ok {
-		result.steps.Append(jobsteps.External(installer.GetPostConfigPluginInstallationSteps(callback)))
+		result.steps.Append(result.external.Steps(installer.GetPostConfigPluginInstallationSteps(callback)))
 	}
 
 	// Mount MCP servers as CLI tools (runs after gateway is started)
@@ -622,7 +622,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if _, ok := engine.(*CopilotEngine); ok {
 		result.add(copilotSessionSteps(data.Engine)...)
 	} else {
-		result.steps.Append(jobsteps.External(engine.GetFirewallLogsCollectionStep(callback)))
+		result.steps.Append(result.external.Steps(engine.GetFirewallLogsCollectionStep(callback)))
 	}
 
 	// Run engine pre-bundle steps to relocate files before secret redaction.
@@ -630,7 +630,7 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if _, ok := engine.(*GeminiEngine); ok {
 		result.add(geminiPreBundleStep())
 	} else {
-		result.steps.Append(jobsteps.External(engine.GetPreBundleSteps(callback)))
+		result.steps.Append(result.external.Steps(engine.GetPreBundleSteps(callback)))
 	}
 
 	// Stop MCP gateway after agent execution and before secret redaction

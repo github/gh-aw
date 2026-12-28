@@ -41,6 +41,9 @@ func (e *configRenderingEngine) GetInstallationSteps(_ *EngineRun) []GitHubActio
 
 // GetExecutionSteps returns a minimal sentinel execution step so tests can verify ordering.
 func (e *configRenderingEngine) GetExecutionSteps(_ *EngineRun, _ string) []GitHubActionStep {
+	if len(e.install) > 0 {
+		return []GitHubActionStep{{"      - name: config-renderer-exec", "        env: *install_env", "        run: echo ready"}}
+	}
 	return []GitHubActionStep{{"      - name: config-renderer-exec"}}
 }
 
@@ -89,7 +92,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		"        run: |",
 		"          echo ready",
 		"      - name: Configure tools # keep",
-		"        env:",
+		"        env: &install_env",
 		"          KEY: ${{ secrets.INSTALL_ONLY }}",
 		"        run: echo configured",
 	}}
@@ -102,6 +105,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 	result := renderAgentSteps(t, built)
 
 	require.Contains(t, result, strings.Join(engine.install[0], "\n")+"\n")
+	require.Contains(t, result, "env: *install_env")
 	require.Contains(t, result, "SECRET_INSTALL_ONLY: ${{ secrets.INSTALL_ONLY }}")
 	require.Contains(t, result, "SECRET_CONFIG_ONLY: ${{ secrets.CONFIG_ONLY }}")
 	var rendered map[string]any

@@ -29,19 +29,12 @@ type installStep struct {
 type installation []installStep
 
 func (steps installation) emit(result *agentResult) {
-	// Adjacent external blocks can share YAML anchors.
-	for len(steps) > 0 {
-		if steps[0].typed != nil {
-			result.add(steps[0].typed)
-			steps = steps[1:]
-			continue
+	for _, step := range steps {
+		if step.typed != nil {
+			result.add(step.typed)
+		} else {
+			result.steps.Append(result.external.Steps([]GitHubActionStep{step.lines}))
 		}
-		var blocks []GitHubActionStep
-		for len(steps) > 0 && steps[0].typed == nil {
-			blocks = append(blocks, steps[0].lines)
-			steps = steps[1:]
-		}
-		result.steps.Append(jobsteps.External(blocks))
 	}
 }
 

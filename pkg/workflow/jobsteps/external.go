@@ -12,9 +12,14 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
-// External decodes the line-based engine API once. Keep each mapping's source
+// External shares YAML anchors between callbacks for one job only.
+type External[T ~[]string] struct {
+	decoder *yaml.Decoder
+}
+
+// Steps decodes the line-based engine API once. Keep each mapping's source
 // for unchanged steps, including comments, scalar styles and block scripts.
-func External[T ~[]string](blocks []T) List {
+func (external *External[T]) Steps(blocks []T) List {
 	var source strings.Builder
 	for _, block := range blocks {
 		for _, line := range block {
@@ -36,8 +41,11 @@ func External[T ~[]string](blocks []T) List {
 	if !ok || sequence.IsFlowStyle {
 		return List{err: errors.New("external engine steps must be a sequence")}
 	}
+	if external.decoder == nil {
+		external.decoder = yaml.NewDecoder(strings.NewReader(""))
+	}
 	var mappings []map[string]any
-	if err := yaml.NodeToValue(sequence, &mappings); err != nil {
+	if err := external.decoder.DecodeFromNode(sequence, &mappings); err != nil {
 		return List{err: fmt.Errorf("external engine steps: %w", err)}
 	}
 	lines := strings.SplitAfter(source.String(), "\n")

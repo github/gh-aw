@@ -30,6 +30,7 @@ type preparedAgent struct {
 type agentResult struct {
 	installedVersion string
 	steps            jobsteps.List
+	external         jobsteps.External[GitHubActionStep]
 	storage          storageRequirements
 
 	checkouts []detectionCheckout
