@@ -1396,12 +1396,10 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 		},
 	}
 
-	agent, err := compiler.generateMainJobSteps(new(appTokenOrigins), compiler.builderInputs(), data, nil, nil)
-
-	// Should not error - step ordering should be valid
+	job, _, err := compiler.buildMainJob(data, activationResult{})
 	require.NoError(t, err, "step ordering validation should pass")
 
-	output := renderAgentSteps(t, agent)
+	output := strings.Join(job.stepFragments(), "")
 	start := strings.Index(output, "- name: Log GitHub rate limits at agent start")
 	execution := strings.Index(output, "id: agentic_execution")
 	end := strings.Index(output, "- name: Log GitHub rate limits at agent end")

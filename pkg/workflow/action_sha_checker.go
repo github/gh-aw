@@ -65,7 +65,10 @@ func ExtractActionsFromLockFile(lockFilePath string) ([]ActionUsage, error) {
 	result := []ActionUsage{}
 	collect := func(node *yamlv3.Node) {
 		uses := workflowyaml.MappingValue(node, "uses")
-		if uses == nil || seen[uses.Value] {
+		if uses != nil && uses.Kind == yamlv3.AliasNode {
+			uses = uses.Alias
+		}
+		if uses == nil || uses.Kind != yamlv3.ScalarNode || seen[uses.Value] {
 			return
 		}
 		match := actionUsesPattern.FindStringSubmatch(uses.Value)
