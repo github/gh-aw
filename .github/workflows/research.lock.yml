@@ -1071,6 +1071,7 @@ jobs:
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
+          GH_AW_CHILD_SESSIONS: "0"
           GH_AW_DURABLE_CHECKPOINT: "/tmp/gh-aw/agent/durable/pi-durable-research.json"
           GH_AW_DURABLE_DIR: "/tmp/gh-aw/agent/durable"
           GH_AW_DURABLE_ENGINE: "pi"
@@ -2135,6 +2136,7 @@ jobs:
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
+          GH_AW_CHILD_SESSIONS: "0"
           GH_AW_HARNESS_MAX_RETRIES: "0"
           GH_AW_LLM_PROVIDER: "github"
           GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_DETECTION_MAX_AI_CREDITS || '400' }}
