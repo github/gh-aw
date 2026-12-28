@@ -1,6 +1,7 @@
 package workflowyaml
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"strconv"
@@ -40,7 +41,7 @@ func (c StepChanges) Apply(fields map[string]any) error {
 	with, _ := fields["with"].(map[string]any)
 	if c.Retention && isRetentionUploadAction(uses, c.Config) {
 		if _, present := fields["with"]; present && with == nil {
-			return fmt.Errorf("artifact upload with must be an input mapping; use with: {path: report.txt}")
+			return errors.New("artifact upload with must be an input mapping; use with: {path: report.txt}")
 		}
 		inputs := make(map[string]any, len(with)+1)
 		maps.Copy(inputs, with)

@@ -266,11 +266,15 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 		if err := change(i, updated); err != nil {
 			return List{}, err
 		}
-		if reflect.DeepEqual(original, updated) {
+		legacy := job.steps[i].legacy
+		if (legacy == nil || legacy.node == nil) && reflect.DeepEqual(original, updated) {
 			continue
 		}
 		changed := job.WithFields(i, original, updated, render)
 		s := changed.steps[0]
+		if legacy != nil {
+			s.blankLineAfter = strings.HasSuffix(legacy.yaml(), "\n\n")
+		}
 		if s.render == nil {
 			s.render = render
 		}

@@ -220,15 +220,15 @@ func generateWorkflowPreamble(yaml *strings.Builder, data *WorkflowData, onYAML 
 	yaml.WriteString("\n\n")
 }
 
-func generateWorkflowJobsBody(yaml *strings.Builder, data *WorkflowData, jobs *JobManager, changes *jobChanges) (checkoutPositions, error) {
+func generateWorkflowJobsBody(yaml *strings.Builder, env string, cache string, jobs *JobManager, changes *jobChanges) (checkoutPositions, error) {
 	// Add env section if present
-	if data.Env.YAML != "" {
-		yaml.WriteString(data.Env.YAML)
+	if env != "" {
+		yaml.WriteString(env)
 		yaml.WriteString("\n\n")
 	}
 
 	// Add cache comment if cache configuration was provided
-	if data.Cache != "" {
+	if cache != "" {
 		yaml.WriteString("# Cache configuration from frontmatter was processed and added to the main job steps\n\n")
 	}
 
@@ -420,15 +420,16 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	effects := c.settings.dryRunEffects()
 	changes := jobChanges{steps: workflowyaml.StepChanges{Config: repoConfig, Pins: c.finalPinContext()}, stripTelemetry: effects.StripTelemetry}
 	var envPrefix string
+	env := renderData.Env.YAML
 	if effects.StripTelemetry {
-		if renderData.Env.YAML == "" {
+		if env == "" {
 			prefix, err := MarshalWithFieldOrder(map[string]any{"env": dryRunTelemetryOptOuts}, []string{"env"})
 			if err != nil {
 				return nil, fmt.Errorf("cannot render dry-run telemetry opt-outs: %w", err)
 			}
 			envPrefix = string(prefix) + "\n"
 		} else {
-			envPrefix, renderData.Env.YAML, err = rewriteDryRunTelemetryEnvWithPrefix(renderData.Env.YAML, dryRunTelemetryOptOuts)
+			envPrefix, env, err = rewriteDryRunTelemetryEnvWithPrefix(env, dryRunTelemetryOptOuts)
 			if err != nil {
 				return nil, err
 			}
@@ -436,7 +437,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)
-	checkouts, err := generateWorkflowJobsBody(&jobsBody, renderData, jobs, &changes)
+	checkouts, err := generateWorkflowJobsBody(&jobsBody, env, renderData.Cache, jobs, &changes)
 	if err != nil {
 		return nil, err
 	}

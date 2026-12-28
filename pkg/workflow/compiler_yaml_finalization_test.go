@@ -6,12 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestYAMLFinalizationUsesPreparedInputs(t *testing.T) {
@@ -108,6 +109,43 @@ func TestLateChangesPreserveReusableWorkflowAndVersionNotes(t *testing.T) {
 	require.Contains(t, body.String(), "uses: mirror/actions-checkout@"+sha+" # v4")
 	require.Contains(t, CollectActionReferences(body.String()), reusable)
 	require.Equal(t, "actions/checkout@"+sha+" # v4", fields["uses"])
+}
+
+func TestLateChangesParallelChildren(t *testing.T) {
+	const ref = "actions/checkout@0123456789012345678901234567890123456789 # v4"
+	child := map[string]any{"uses": ref + " " + exactPinMappingMarker}
+	fields := map[string]any{"parallel": []any{child, map[string]any{
+		"run": "node ${{ runner.temp }}/gh-aw/actions/test.cjs",
+		"env": map[string]any{"TRACEPARENT": "${{ secrets.TRACE }}"},
+	}}}
+	changes := jobChanges{stripTelemetry: true, steps: workflowyaml.StepChanges{Pins: &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": "mirror/"}}}}
+	require.NoError(t, changes.applyStep(fields))
+	children := fields["parallel"].([]any)
+	require.Equal(t, ref, children[0].(map[string]any)["uses"])
+	require.Equal(t, ref+" "+exactPinMappingMarker, child["uses"])
+	require.Equal(t, map[string]any{"run": `node "${RUNNER_TEMP}/gh-aw/actions/test.cjs"`}, children[1])
+}
+
+func TestLateChangesLegacyAliasesAndSpacing(t *testing.T) {
+	job := &Job{steps: jobsteps.LegacyText([]string{`      - uses: actions/upload-artifact@v4 # v4
+        env: &shared
+          KEEP: value
+        with:
+          path: file.txt
+
+      - run: echo hello
+        env: *shared
+`}, nil)}
+	require.NoError(t, (jobChanges{}).apply(job))
+	var body strings.Builder
+	require.NoError(t, job.steps.WriteYAML(&body))
+	require.Contains(t, body.String(), "\n\n      - ")
+	require.Contains(t, body.String(), "actions/upload-artifact@v4 # v4")
+	var steps []map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(body.String()), &steps))
+	require.Len(t, steps, 2)
+	require.Equal(t, map[string]any{"KEEP": "value"}, steps[1]["env"])
+	require.Contains(t, steps[0]["with"], "retention-days")
 }
 
 func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {

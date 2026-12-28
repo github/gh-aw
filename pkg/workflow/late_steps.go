@@ -1,8 +1,9 @@
 package workflow
 
 import (
-	"fmt"
+	"errors"
 	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
@@ -37,20 +38,36 @@ func (c jobChanges) apply(job *Job) error {
 		}
 	}
 	steps, err := job.steps.Transform(func(i int, fields map[string]any) error {
-		changes := c.steps
-		changes.Retention = !job.steps.FixedRetention(i)
-		if err := changes.Apply(fields); err != nil {
-			return err
-		}
-		if c.stripTelemetry {
-			return stripTelemetryFields(fields)
-		}
-		return nil
+		c.steps.Retention = !job.steps.FixedRetention(i)
+		return c.applyStep(fields)
 	}, renderGeneratedStep)
 	if err != nil {
 		return err
 	}
 	job.steps = steps
+	return nil
+}
+
+func (c jobChanges) applyStep(fields map[string]any) error {
+	if children, ok := fields["parallel"].([]any); ok {
+		updated := slices.Clone(children)
+		for i, child := range children {
+			if step, ok := child.(map[string]any); ok {
+				copy := maps.Clone(step)
+				if err := c.applyStep(copy); err != nil {
+					return err
+				}
+				updated[i] = copy
+			}
+		}
+		fields["parallel"] = updated
+	}
+	if err := c.steps.Apply(fields); err != nil {
+		return err
+	}
+	if c.stripTelemetry {
+		return stripTelemetryFields(fields)
+	}
 	return nil
 }
 
@@ -78,7 +95,7 @@ func stripTelemetryFields(fields map[string]any) error {
 			env[name] = item
 		}
 	default:
-		return fmt.Errorf("dry-run telemetry filtering requires an env mapping")
+		return errors.New("dry-run telemetry filtering requires an env mapping")
 	}
 	changed := false
 	for name, current := range env {
