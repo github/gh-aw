@@ -203,7 +203,7 @@ func unquoteUsesWithComments(yamlStr string) string {
 		// Extract the part before uses: (indentation)
 		prefix := line[:usesIdx]
 
-		quoted := line[usesIdx+len("uses: "):]
+		quoted := line[usesIdx+strings.IndexByte(line[usesIdx:], '"'):]
 		scalar, err := strconv.QuotedPrefix(quoted)
 		if err != nil {
 			continue
