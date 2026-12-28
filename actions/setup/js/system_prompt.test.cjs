@@ -73,6 +73,14 @@ describe("system prompt debug diagnostics", () => {
 });
 
 describe("AW system prompt", () => {
+  it("routes disposable-service placeholder and fixture validation to XPIA guidance in lazy mode", () => {
+    const lazy = render({}, "lazy");
+    const xpia = lazy.skills.find(skill => skill.name === "aw-xpia");
+    expect(lazy.content).toContain("placeholder and env fixture validation");
+    expect(lazy.content).toContain(xpia.route);
+    expect(xpia.body).toContain("placeholder values explicitly identified as nonsecret disposable-service fixtures");
+  });
+
   it("routes non-Pi engines to immutable files without changing the guidance bodies", () => {
     const features = fixture("feature-rich");
     const skillRoot = "/gh-aw-runtime/trusted-system-prompt/skills";
