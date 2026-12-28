@@ -60,7 +60,7 @@ func TestCreateTokenLateHook(t *testing.T) {
 	const fallback = "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
 	const consumer = "      - env:\n          GH_TOKEN: " + fallback + "\n        run: echo generated\n"
 	const hook = "      - id: create-token\n        uses: actions/create-github-app-token@v3\n"
-	const authored = "      - id: start-mcp-gateway\n        run: echo authored\n        env:\n          GH_TOKEN: " + fallback + "\n"
+	const authored = "      - id: start-mcp-gateway\n        env:\n          GH_TOKEN: " + fallback + "\n        run: echo authored\n"
 	jobs := NewJobManager()
 	values := map[string]string{"GH_TOKEN": fallback}
 	job := &Job{Name: "agent", steps: testTokenConsumer("echo generated", values, "GH_TOKEN")}

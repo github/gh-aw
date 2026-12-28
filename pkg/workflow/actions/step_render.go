@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/token"
 	"go.yaml.in/yaml/v3"
 
@@ -72,6 +73,32 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 // RenderQuotedStep keeps multiline author values on one line in agent sections.
 func RenderQuotedStep(step Step, fields map[string]any) (string, error) {
 	return renderStep(step, fields, true)
+}
+
+// ExternalLayoutChanges avoids re-encoding source blocks unnecessarily. In
+// particular, a folded script cannot be reconstructed from its decoded value.
+func ExternalLayoutChanges(step ast.Node) bool {
+	last := -1
+	for _, field := range sourceMappingEntries(step) {
+		key := sourceKey(field.Key)
+		rank := slices.Index(constants.PriorityStepFields, key)
+		if rank < 0 {
+			rank = len(constants.PriorityStepFields)
+		}
+		if rank < last {
+			return true
+		}
+		last = rank
+		if key == "env" && len(sourceMappingEntries(field.Value)) > 0 {
+			return true
+		}
+		if text, ok := field.Value.(*ast.StringNode); ok {
+			if text.Token.Type == token.SingleQuoteType || text.Token.Type == token.DoubleQuoteType || key == "if" && conditions.IsExpression(text.Value) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // RenderExternalStep keeps callback comments and script styles on their source

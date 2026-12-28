@@ -59,6 +59,7 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 	lines := strings.SplitAfter(source.String(), "\n")
 	var list List
 	start := 0
+	materializeAliases := false
 	for i, fields := range mappings {
 		var pinComment string
 		if mapping, ok := sequence.Values[i].(*ast.MappingNode); ok {
@@ -82,6 +83,8 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 		text := strings.Join(lines[start:end], "")
 		start = end
 		aliased := len(ast.Filter(ast.AliasType, sequence.Values[i])) != 0
+		anchored := len(ast.Filter(ast.AnchorType, sequence.Values[i])) != 0
+		edited := false
 		if decorate != nil {
 			updated := maps.Clone(fields)
 			if err := decorate(updated); err != nil {
@@ -89,34 +92,35 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 			}
 			// Launch decoration can remove an anchor used by a later step.
 			// Resolve aliases from the original callback before changing it.
-			if aliased {
-				if ref, ok := updated["uses"].(string); ok && pinComment != "" {
-					updated["uses"] = ref + " # " + pinComment
-				}
-				list.Append(AuthoredWithRenderer(updated, actions.RenderStep))
-				continue
-			}
-			if !reflect.DeepEqual(updated, fields) {
+			edited = !reflect.DeepEqual(updated, fields)
+			if edited && !aliased && !anchored {
 				text, err = actions.EditSource(text, []map[string]any{fields}, []map[string]any{updated})
 				if err != nil {
 					return List{err: fmt.Errorf("editing external engine launch: %w", err)}
 				}
-				fields = updated
 			}
+			fields = updated
 		}
 		if ref, ok := fields["uses"].(string); ok && pinComment != "" {
 			fields["uses"] = ref + " # " + pinComment
 		}
-		anchored := len(ast.Filter(ast.AnchorType, sequence.Values[i])) != 0
+		if edited && anchored {
+			materializeAliases = true
+		}
+		if edited && anchored || aliased && (edited || materializeAliases) {
+			list.Append(AuthoredWithRenderer(fields, actions.RenderStep))
+			continue
+		}
+		preserve := aliased || anchored || !edited && !actions.ExternalLayoutChanges(sequence.Values[i])
 		blank := strings.HasSuffix(text, "\n\n")
 		item := SourceStep(fields, blank, func(_ actions.Step, current map[string]any) (string, error) {
-			if aliased || anchored && reflect.DeepEqual(fields, current) {
-				if blank {
-					return strings.TrimSuffix(text, "\n"), nil
-				}
-				return text, nil
-			}
 			if reflect.DeepEqual(fields, current) {
+				if preserve {
+					if blank {
+						return strings.TrimSuffix(text, "\n"), nil
+					}
+					return text, nil
+				}
 				current = nil
 			}
 			return actions.RenderExternalStep(text, current)
