@@ -19,7 +19,7 @@ const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
 const { resolveDefaultMentions, resolveMentionsForItem } = require("./resolve_mentions_from_payload.cjs");
 const { MAX_BODY_LENGTH, renderSizedReport } = require("./report_size.cjs");
-const { reviewExecutionProvenance, stripReviewExecutionProvenance } = require("./execution_provenance.cjs");
+const { reviewExecutionProvenance, stripReviewExecutionProvenance, neutralizeReviewExecutionProvenance, validateReviewExecutionProvenance } = require("./execution_provenance.cjs");
 
 /**
  * Type constant for handler identification
@@ -180,17 +180,19 @@ async function main(config = {}) {
       }
 
       // Inject CAUTION at top of body unconditionally if threat detection warning was raised
-      const sanitizedBody = sanitizeContent(stripReviewExecutionProvenance(body, true), { allowedAliases: allowedMentionAliases, maxMentions });
+      const sanitizedBody = neutralizeReviewExecutionProvenance(sanitizeContent(stripReviewExecutionProvenance(body, true), { allowedAliases: allowedMentionAliases, maxMentions }));
       const children = [...getDetectionCautionBlocks(workflowName, runUrl), ...parseReportMarkdown(sanitizedBody, { minimumHeadingLevel: 2, allowMetadata: true, agentTainted: true, allowedMentions: allowedMentionAliases })];
 
       // Append footer with workflow information when enabled
       if (includeFooter) {
         children.push(...buildGeneratedFooterBlocks({ workflowName, runUrl, workflowSource, workflowSourceURL, triggeringPRNumber }));
       }
-      children.push(...getBodyFooterBlocks(typeof config.body_footer === "string" ? stripReviewExecutionProvenance(config.body_footer, true) : config.body_footer, { workflowName, runUrl }));
+      children.push(...getBodyFooterBlocks(typeof config.body_footer === "string" ? stripReviewExecutionProvenance(config.body_footer) : config.body_footer, { workflowName, runUrl }));
       const marker = reviewExecutionProvenance();
       const rendered = renderSizedReport({ type: "report", title: "Review reply", children }, MAX_BODY_LENGTH - marker.length - 2).body;
-      const finalBody = `${rendered}\n\n${marker}`;
+      const finalBody = `${neutralizeReviewExecutionProvenance(rendered)}\n\n${marker}`;
+      if (finalBody.length > MAX_BODY_LENGTH) throw new Error("Review reply exceeds maximum body length after provenance sanitization");
+      validateReviewExecutionProvenance(finalBody, marker);
 
       core.info(`Replying to review comment ${numericCommentId} on PR #${targetPRNumber} (${owner}/${repo})`);
 

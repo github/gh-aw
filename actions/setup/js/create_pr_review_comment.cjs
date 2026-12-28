@@ -17,7 +17,7 @@ const { parseIntTemplatable } = require("./templatable.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { MAX_BODY_LENGTH, fitMarkdownBody } = require("./report_size.cjs");
-const { reviewExecutionProvenance, stripReviewExecutionProvenance } = require("./execution_provenance.cjs");
+const { reviewExecutionProvenance, stripReviewExecutionProvenance, neutralizeReviewExecutionProvenance, validateReviewExecutionProvenance } = require("./execution_provenance.cjs");
 const { parseReportMarkdown } = require("./report_markdown.cjs");
 const { isTemporaryId, normalizeTemporaryId } = require("./temporary_id.cjs");
 
@@ -384,8 +384,8 @@ async function main(config = {}) {
     );
 
     // Buffer the comment instead of posting it individually
-    const rawBody = sanitizeContent(stripReviewExecutionProvenance(commentItem.body.trim(), true), { allowedAliases: allowedMentionAliases, maxMentions });
-    const bodyFooterBlocks = getBodyFooterBlocks(typeof config.body_footer === "string" ? stripReviewExecutionProvenance(config.body_footer, true) : config.body_footer, { workflowName, runUrl });
+    const rawBody = neutralizeReviewExecutionProvenance(sanitizeContent(stripReviewExecutionProvenance(commentItem.body.trim(), true), { allowedAliases: allowedMentionAliases, maxMentions }));
+    const bodyFooterBlocks = getBodyFooterBlocks(typeof config.body_footer === "string" ? stripReviewExecutionProvenance(config.body_footer) : config.body_footer, { workflowName, runUrl });
     /** @type {import("./report_ast.cjs").Report} */
     const reviewReport = {
       type: "report",
@@ -394,7 +394,9 @@ async function main(config = {}) {
     };
     const fitStatus = { sizeRedacted: false };
     const marker = reviewExecutionProvenance();
-    const body = `${fitMarkdownBody(reviewReport, { status: fitStatus, maxLength: MAX_BODY_LENGTH - marker.length - 2 })}\n\n${marker}`;
+    const body = `${neutralizeReviewExecutionProvenance(fitMarkdownBody(reviewReport, { status: fitStatus, maxLength: MAX_BODY_LENGTH - marker.length - 2 }))}\n\n${marker}`;
+    if (body.length > MAX_BODY_LENGTH) throw new Error(`${ERR_VALIDATION}: Review comment exceeds maximum body length after provenance sanitization`);
+    validateReviewExecutionProvenance(body, marker);
     /** @type {import('./pr_review_buffer.cjs').BufferedComment} */
     const bufferedComment = {
       path: commentItem.path,

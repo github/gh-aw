@@ -52,6 +52,7 @@ export function expectExecutionProvenance(body, overrides = {}) {
 }
 
 export function expectReviewExecutionProvenance(body) {
+  expect([...body.matchAll(/\[\s*gh-aw-execution\s*\]\s*:/gi)]).toHaveLength(1);
   const markers = [...body.matchAll(/^\[gh-aw-execution\]: # "([^"]+)"$/gm)];
   expect(markers).toHaveLength(1);
   const payload = JSON.parse(decodeURIComponent(markers[0][1]));

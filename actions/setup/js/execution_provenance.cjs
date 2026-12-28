@@ -118,7 +118,20 @@ function reviewExecutionProvenance() {
 
 /** @param {string} body @param {boolean} [stripGroupingMarkers] @returns {string} */
 function stripReviewExecutionProvenance(body, stripGroupingMarkers = false) {
-  return stripExecutionProvenance(body, { stripGroupingMarkers }).replace(/\[([ \t]*gh-aw)-execution([ \t]*\][ \t]*:)/gi, "[$1&#45;execution$2");
+  return neutralizeReviewExecutionProvenance(stripExecutionProvenance(body, { stripGroupingMarkers }));
+}
+
+/** @param {string} body @returns {string} */
+function neutralizeReviewExecutionProvenance(body) {
+  return body.replace(/\[(\s*gh-aw)-execution(\s*\]\s*:)/gi, "[$1&#45;execution$2");
+}
+
+/** @param {string} body @param {string} marker @returns {string} */
+function validateReviewExecutionProvenance(body, marker) {
+  const filtered = body.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  const markers = filtered.match(/\[\s*gh-aw-execution\s*\]\s*:/gi) || [];
+  if (!filtered.endsWith(marker) || markers.length !== 1) throw new Error("Review comment execution provenance would not survive destination filtering");
+  return body;
 }
 
 /**
@@ -187,4 +200,13 @@ async function resolvePublishingJobId(github, metadata) {
   return String(matches[0].id);
 }
 
-module.exports = { appendExecutionProvenance, appendReportExecutionProvenance, reviewExecutionProvenance, stripExecutionProvenance, stripReviewExecutionProvenance, resolvePublishingJobId };
+module.exports = {
+  appendExecutionProvenance,
+  appendReportExecutionProvenance,
+  reviewExecutionProvenance,
+  stripExecutionProvenance,
+  stripReviewExecutionProvenance,
+  neutralizeReviewExecutionProvenance,
+  validateReviewExecutionProvenance,
+  resolvePublishingJobId,
+};
