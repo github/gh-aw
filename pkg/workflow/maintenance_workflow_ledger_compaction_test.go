@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -219,7 +220,7 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 	}
 	workflows := []*WorkflowData{nil, data}
 	output := captureStderrOutput(t, func() {
-		_, err := mapPinnedUsesInYAML("        uses: "+script+"\n", config.ActionPins, config.ActionPinPrefixes, warnings, nil)
+		err := workflowyaml.CompanionChanges(config, warnings, nil).Apply(map[string]any{"uses": script})
 		require.NoError(t, err)
 		require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 			WorkflowDataList: workflows, WorkflowDir: dir, Version: "v1.0.0", ActionMode: ActionModeDev, RepoConfig: config, PinWarnings: warnings,

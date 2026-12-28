@@ -497,27 +497,26 @@ func detectorInstallation(steps installation, needsNode bool, data *WorkflowData
 
 // installDetectorEngine installs the selected detection
 // engine in the external detector path so threat-detect can invoke the engine binary.
-func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBinding, data *WorkflowData, engineID string, threatDetectionData *EngineRun) []string {
+func (c *compilation) installDetectorEngine(mixed *agentResult, engines engineBinding, data *WorkflowData, engineID string, threatDetectionData *EngineRun) {
 	engine, err := engines.getAgenticEngine(engineID)
 	if err != nil {
 		threatLog.Printf("Failed to resolve detection engine %q for external detector installation: %v (compilation will continue without engine install steps; threat-detect will only succeed if the engine binary is already available at runtime)", engineID, err)
-		return nil
+		return
 	}
 
 	pins := c.pinServicesFor(engines)
 
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engineID) {
-		return c.buildImportedDetectorInstallation(mixed, data, threatDetectionData, imported, pins)
+		c.buildImportedDetectorInstallation(mixed, data, threatDetectionData, imported, pins)
+		return
 	}
 
 	installSteps := bundledDetectorInstallSteps(engine, threatDetectionData, data, pins)
-	var yaml strings.Builder
 	arcDind := isArcDindTopology(threatDetectionData)
 	if arcDind && installSteps.hasNode() {
-		mixed.addGenerated(&yaml, []actions.Step{arcDindToolCacheRedirectStep("")})
+		mixed.add(arcDindToolCacheRedirectStep(""))
 	}
-	emitRuntimeSetupSteps(mixed, &yaml, installSteps, arcDind)
-	return []string{yaml.String()}
+	emitRuntimeSetupSteps(mixed, installSteps, arcDind)
 }
 
 func (c engineBinding) resolveDetectorVersion(data *WorkflowData, config *EngineConfig) {
@@ -533,10 +532,10 @@ func (c engineBinding) resolveDetectorVersion(data *WorkflowData, config *Engine
 	}
 }
 
-func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine, pins actionPinServices) []string {
+func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine, pins actionPinServices) {
 	prereqs, ok := data.EnginePrerequisites[engine.GetID()]
 	if !ok {
-		return nil
+		return
 	}
 	// Only the definition contributes runtimes, not the primary job's steps, MCP
 	// servers, or runtime overrides. Use the original workflow's pin context.
@@ -545,37 +544,28 @@ func (c *compilation) buildImportedDetectorInstallation(mixed *agentResult, data
 	requirements := finishRuntimeRequirements(entries, make(map[string]*RuntimeRequirement))
 	steps := runtimeInstallation(requirements, pins.pinContext(&data.Document), pins, detectionStepCondition)
 	steps = append(steps, engine.detectorPrerequisites(detectionData, pins, detectionStepCondition)...)
-	var yaml strings.Builder
 	arcDind := isArcDindTopology(detectionData)
 	if arcDind {
-		mixed.addGenerated(&yaml, []actions.Step{arcDindToolCacheRedirectStep(detectionStepCondition)})
+		mixed.add(arcDindToolCacheRedirectStep(detectionStepCondition))
 	}
-	emitRuntimeSetupSteps(mixed, &yaml, steps, arcDind)
-	if prereqs.PreAgentSteps != "" {
-		var section struct {
-			Steps []map[string]any `yaml:"pre-agent-steps"`
-		}
-		if err := yamlparser.Unmarshal([]byte(prereqs.PreAgentSteps), &section); err == nil {
-			for _, step := range section.Steps {
-				step["if"] = combineInstallCondition(detectionStepCondition, step["if"])
-				env, hasEnv := step["env"].(map[string]any)
-				if !hasEnv {
-					env = make(map[string]any)
-				}
-				env["GH_AW_ENGINE_VERSION"] = detectionData.EngineConfig().Version
-				env["HOME"] = detectionData.EngineConfig().Env["HOME"]
-				env["PYTHONUSERBASE"] = detectionData.EngineConfig().Env["PYTHONUSERBASE"]
-				step["env"] = env
-			}
-			if encoded, err := yamlparser.Marshal(section); err == nil {
-				writeStepsSection(&yaml, string(encoded))
-			}
-		}
+	emitRuntimeSetupSteps(mixed, steps, arcDind)
+	var prepared stepList
+	for _, source := range prereqs.Steps {
+		step := maps.Clone(source)
+		step["if"] = combineInstallCondition(detectionStepCondition, step["if"])
+		existing, _ := source["env"].(map[string]any)
+		env := make(map[string]any)
+		maps.Copy(env, existing)
+		env["GH_AW_ENGINE_VERSION"] = detectionData.EngineConfig().Version
+		env["HOME"] = detectionData.EngineConfig().Env["HOME"]
+		env["PYTHONUSERBASE"] = detectionData.EngineConfig().Env["PYTHONUSERBASE"]
+		step["env"] = env
+		prepared = append(prepared, step)
 	}
+	mixed.steps.Append(setupSection(prepared))
 	if harness := engine.buildHarnessWriteStep(detectionStepCondition); harness != nil {
-		mixed.addGenerated(&yaml, []actions.Step{harness})
+		mixed.add(harness)
 	}
-	return []string{yaml.String()}
 }
 
 func combineInstallCondition(condition string, existing any) string {

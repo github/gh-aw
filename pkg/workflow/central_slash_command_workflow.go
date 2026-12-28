@@ -116,21 +116,11 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 		helpCommands,
 		helpCommandEnabled,
 		shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
+		workflowyaml.CompanionChanges(repoConfig, opts.PinWarnings, resolver),
 	)
 	if err != nil {
 		return err
 	}
-	if repoConfig != nil {
-		pinWarnings := opts.PinWarnings
-		if pinWarnings == nil {
-			pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
-		}
-		content, err = mapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, pinWarnings, resolver)
-		if err != nil {
-			return err
-		}
-	}
-
 	if err := os.WriteFile(triggerFile, []byte(content), constants.FilePermPublic); err != nil {
 		return fmt.Errorf("failed to write centralized slash-command workflow: %w", err)
 	}
@@ -339,6 +329,7 @@ func buildCentralSlashCommandWorkflowYAML(
 	helpCommands []helpCommandEntry,
 	helpCommandEnabled bool,
 	logo bool,
+	changes workflowyaml.StepChanges,
 ) (string, error) {
 	slashRoutesJSON, err := json.Marshal(slashRoutesByCommand)
 	if err != nil {
@@ -390,11 +381,11 @@ jobs:
 	j.Add(workflowyaml.CheckoutWithRef(checkoutRef))
 	j.Add(workflowyaml.SetupScriptsStep(setupActionRef))
 	j.Add(route)
-	if err := j.Write(&b); err != nil {
+	if err := j.WriteWithChanges(&b, changes); err != nil {
 		return "", err
 	}
-	finalYAML, err := finalizeRunnerTempSafety(b.String())
-	if err != nil {
+	finalYAML := b.String()
+	if err := workflowyaml.ValidateNoRunnerTempInExecutableBodies(finalYAML); err != nil {
 		return "", err
 	}
 	return workflowyaml.DocumentPermissionComments(finalYAML, "")

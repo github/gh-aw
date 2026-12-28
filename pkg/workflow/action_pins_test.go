@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/semverutil"
@@ -2114,166 +2115,87 @@ func TestApplyActionPinToTypedStep_NoOutdatedWarningForCurrentVersion(t *testing
 	}
 }
 
-func TestMapPinnedUsesInYAML(t *testing.T) {
-	checkout := getActionPin("actions/checkout")
-	upload := getActionPin("actions/upload-artifact")
-	version := latestActionVersionForRepo(t, "actions/checkout")
-	sha := strings.SplitN(strings.TrimPrefix(checkout, "actions/checkout@"), " ", 2)[0]
-	input := "      - name: Checkout\n        uses: " + checkout + "\n" +
-		"      - name: Upload\n        uses: " + upload + "\n" +
-		"        run: |\n          uses: " + checkout + "\n"
-	mapped, err := mapPinnedUsesInYAML(input,
-		map[string]string{"actions/checkout@" + version: "internal/checkout@" + sha},
-		map[string]string{"actions/": "mirror/actions-"}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(mapped, "\n        uses: actions/") {
-		t.Fatalf("unmapped action remains in generated steps:\n%s", mapped)
-	}
-
-	if !strings.Contains(mapped, "        uses: internal/checkout@"+sha) {
-		t.Fatalf("exact mapping should take precedence:\n%s", mapped)
-	}
-	if !strings.Contains(mapped, "        uses: "+strings.Replace(upload, "actions/upload-artifact@", "mirror/actions-upload-artifact@", 1)) {
-		t.Fatalf("prefix should preserve SHA and version comment:\n%s", mapped)
-	}
-	if !strings.Contains(mapped, "          uses: "+checkout) {
-		t.Fatalf("run script must not be changed:\n%s", mapped)
-	}
-}
-
 func TestMapPinnedUsesPreservesExactMappingWithinPrefix(t *testing.T) {
 	checkout := getActionPin("actions/checkout")
 	node := getActionPin("actions/setup-node")
-	nodeSHA, _, _ := strings.Cut(strings.TrimPrefix(node, "actions/setup-node@"), " ")
-	checkoutVersion := latestActionVersionForRepo(t, "actions/checkout")
-	mappings := map[string]string{"actions/checkout@" + checkoutVersion: "actions/setup-node@" + nodeSHA}
-	content := "      - uses: " + checkout + "\n        uses: " + node + "\n" +
-		"        uses: " + getActionPin("docker/setup-buildx-action") + "\n"
-	mapped, err := mapPinnedUsesInYAML(content, mappings,
-		map[string]string{"actions/": "mirror/actions-", "docker/": "mirror/docker-"}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(mapped, "uses: mirror/docker-setup-buildx-action@") {
-		t.Fatalf("docker action was not redirected: %s", mapped)
-	}
-	if !strings.Contains(mapped, "uses: mirror/actions-setup-node@") {
-		t.Fatalf("unrelated setup-node step should use the prefix: %s", mapped)
-	}
-	if !strings.Contains(mapped, "uses: actions/setup-node@"+nodeSHA) {
-		t.Fatalf("exact target missing: %s", mapped)
-	}
-}
-
-func TestMapPinnedUsesQuotedScalars(t *testing.T) {
-	const sha = "0123456789012345678901234567890123456789"
-	for _, quote := range []string{"'", `"`} {
-		for _, indentation := range []string{"        uses: ", "      - uses: "} {
-			t.Run(quote+indentation, func(t *testing.T) {
-				input := indentation + quote + "actions/upload-artifact@" + sha + quote + " # v7.0.1 (source v4)\n"
-				mapped, err := mapPinnedUsesInYAML(input, nil,
-					map[string]string{"actions/": "mirror/actions-"}, nil, nil)
-				require.NoError(t, err)
-				require.Equal(t, indentation+"'mirror/actions-upload-artifact@"+sha+"' # v7.0.1 (source v4)\n", mapped)
-
-				mapped, err = mapPinnedUsesInYAML(input,
-					map[string]string{"actions/upload-artifact@v4": "internal/artifacts@" + sha},
-					map[string]string{"actions/": "mirror/actions-"}, nil, nil)
-				require.NoError(t, err)
-				require.Equal(t, indentation+"'internal/artifacts@"+sha+"'\n", mapped)
-
-				input = indentation + quote + "actions/upload-artifact@" + sha + quote + "\t#\tkeep this comment\n"
-				mapped, err = mapPinnedUsesInYAML(input, nil,
-					map[string]string{"actions/": "mirror/actions-"}, nil, nil)
-				require.NoError(t, err)
-				require.Equal(t, indentation+"'mirror/actions-upload-artifact@"+sha+"'\t#\tkeep this comment\n", mapped)
-
-				input = indentation + quote + "actions/upload-artifact@" + sha + quote + "\n"
-				mapped, err = mapPinnedUsesInYAML(input, nil,
-					map[string]string{"actions/": "mirror/actions-"}, nil, nil)
-				require.NoError(t, err)
-				require.Equal(t, indentation+"'mirror/actions-upload-artifact@"+sha+"'\n", mapped)
-			})
-		}
-	}
-}
-
-func TestMapPinnedUsesRejectsUnsafePins(t *testing.T) {
-	const sha = "0123456789012345678901234567890123456789"
-	for _, quote := range []string{"", "'", `"`} {
-		for _, indentation := range []string{"        uses: ", "      - uses: "} {
-			t.Run(quote+indentation, func(t *testing.T) {
-				input := indentation + quote + "actions/upload-artifact@" + sha + quote + " # v7\n"
-				for _, prefix := range []string{"mirror/\nrun: injected\n", "${{ github.token }}/"} {
-					mapped, err := mapPinnedUsesInYAML(input, nil, map[string]string{"actions/": prefix}, nil, nil)
-					require.ErrorContains(t, err, "invalid action pin")
-					require.Equal(t, input, mapped)
-				}
-				for _, resolvedPin := range []string{
-					"sha\nrun: injected",
-					"${{ github.token }}",
-					"sha # v1\nrun: injected",
-					"sha # ${{ github.token }}",
-				} {
-					mapped, err := mapPinnedUsesInYAML(input,
-						map[string]string{"actions/upload-artifact@v7": "internal/artifacts@v1"}, nil,
-						nil, unsafeActionPinResolver(resolvedPin))
-					require.ErrorContains(t, err, "invalid action pin")
-					require.Equal(t, input, mapped)
-				}
-			})
-		}
-	}
-}
-
-func TestMapPinnedUsesQuotesMappedYAMLSyntax(t *testing.T) {
-	const sha = "0123456789012345678901234567890123456789"
-	for _, quote := range []string{"", "'", `"`} {
-		for _, prefix := range []string{"mirror: injected/", "mirror # injected/", "mirror'quoted/"} {
-			t.Run(quote+prefix, func(t *testing.T) {
-				input := "        uses: " + quote + "actions/upload-artifact@" + sha + quote + " # v7\n"
-				mapped, err := mapPinnedUsesInYAML(input, nil, map[string]string{"actions/": prefix}, nil, nil)
-				require.NoError(t, err)
-				require.Equal(t, "        uses: '"+strings.ReplaceAll(prefix, "'", "''")+"upload-artifact@"+sha+"' # v7\n", mapped)
-			})
-		}
+	nodeRef, _, _ := strings.Cut(node, " ")
+	version := latestActionVersionForRepo(t, "actions/checkout")
+	ctx := &actionpins.PinContext{Mappings: map[string]string{"actions/checkout@" + version: nodeRef},
+		PrefixMappings: map[string]string{"actions/": "mirror/actions-", "docker/": "mirror/docker-"}}
+	docker := getActionPin("docker/setup-buildx-action")
+	for input, want := range map[string]string{
+		checkout: node,
+		node:     strings.Replace(node, "actions/", "mirror/actions-", 1),
+		docker:   strings.Replace(docker, "docker/", "mirror/docker-", 1),
+	} {
+		fields := map[string]any{"uses": input, "run": "echo uses: " + checkout}
+		require.NoError(t, actionrefs.MapStepPin(fields, ctx))
+		require.Equal(t, want, fields["uses"])
+		require.Equal(t, "echo uses: "+checkout, fields["run"])
 	}
 }
 
 func TestMapPinnedUsesMatchesExactMappingSourceVersion(t *testing.T) {
 	const sha = "0123456789012345678901234567890123456789"
-	input := "        uses: actions/upload-artifact@" + sha + " # v7.0.1 (source v4)\n"
-	mapped, err := mapPinnedUsesInYAML(input,
-		map[string]string{"actions/upload-artifact@v4": "internal/artifacts@" + sha},
-		map[string]string{"actions/": "mirror/actions-"}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
+	const pin = "actions/upload-artifact@" + sha
+	for _, quote := range []string{"", "'", `"`} {
+		list := jobsteps.LegacyText([]string{"      - uses: " + quote + pin + quote + " # v7.0.1 (source v4)\n"}, nil)
+		fields, err := list.Fields()
+		require.NoError(t, err)
+		ctx := &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": "mirror/actions-"}}
+		require.NoError(t, actionrefs.MapStepPin(fields[0], ctx))
+		require.Equal(t, "mirror/actions-upload-artifact@"+sha+" # v7.0.1 (source v4)", fields[0]["uses"])
+		fields, err = list.Fields()
+		require.NoError(t, err)
+		ctx.Mappings = map[string]string{"actions/upload-artifact@v4": "internal/artifacts@" + sha}
+		require.NoError(t, actionrefs.MapStepPin(fields[0], ctx))
+		require.Equal(t, "internal/artifacts@"+sha, fields[0]["uses"])
 	}
-	if !strings.Contains(mapped, "uses: internal/artifacts@"+sha) {
-		t.Fatalf("exact mapping should use the source version before applying prefixes:\n%s", mapped)
+}
+
+func TestMapPinnedUsesRejectsUnsafePins(t *testing.T) {
+	const input = "actions/upload-artifact@0123456789012345678901234567890123456789 # v7"
+	fields := map[string]any{"uses": input}
+	for _, prefix := range []string{"mirror/\nrun: injected\n", "${{ github.token }}/"} {
+		err := actionrefs.MapStepPin(fields, &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": prefix}})
+		require.ErrorContains(t, err, "invalid action pin")
+		require.Equal(t, input, fields["uses"])
+	}
+	for _, pin := range []string{"sha\nrun: injected", "${{ github.token }}", "sha # v1\nrun: injected", "sha # ${{ github.token }}"} {
+		err := actionrefs.MapStepPin(fields, &actionpins.PinContext{Mappings: map[string]string{"actions/upload-artifact@v7": "internal/artifacts@v1"}, Resolver: unsafeActionPinResolver(pin)})
+		require.ErrorContains(t, err, "invalid action pin")
+		require.Equal(t, input, fields["uses"])
+	}
+}
+
+func TestMapPinnedUsesQuotesMappedYAMLSyntax(t *testing.T) {
+	const pin = "upload-artifact@0123456789012345678901234567890123456789"
+	for _, prefix := range []string{"mirror: injected/", "mirror # injected/", "mirror'quoted/", `mirror"quoted/`, `mirror\quoted/`} {
+		job := &Job{steps: authoredStep(map[string]any{"uses": "actions/" + pin + " # v7"})}
+		var changes jobChanges
+		changes.steps.Pins = &actionpins.PinContext{PrefixMappings: map[string]string{"actions/": prefix}}
+		require.NoError(t, changes.apply(job))
+		var out strings.Builder
+		require.NoError(t, job.steps.WriteYAML(&out))
+		var steps []map[string]any
+		require.NoError(t, yaml.Unmarshal([]byte(out.String()), &steps))
+		require.Equal(t, prefix+pin, steps[0]["uses"])
+		require.Contains(t, out.String(), " # v7")
 	}
 }
 
 func TestMapPinnedUsesResolvesMirrorTag(t *testing.T) {
 	checkout := getActionPin("actions/checkout")
 	version := latestActionVersionForRepo(t, "actions/checkout")
-	input := "        uses: " + checkout + "\n"
-	mappings := map[string]string{"actions/checkout@" + version: "internal/checkout@v4"}
-	if _, err := mapPinnedUsesInYAML(input, mappings, nil, nil, nil); err == nil {
-		t.Fatal("unresolvable mirror tag must not leave an unmapped public action")
-	}
+	fields := map[string]any{"uses": checkout}
+	ctx := &actionpins.PinContext{Mappings: map[string]string{"actions/checkout@" + version: "internal/checkout@v4"}}
+	require.Error(t, actionrefs.MapStepPin(fields, ctx))
 	cache := actioncache.NewActionCache(t.TempDir())
 	sha := strings.Repeat("a", 40)
 	cache.Set("internal/checkout", "v4", sha)
-	output, err := mapPinnedUsesInYAML(input, mappings, nil, nil, actioncache.NewActionResolver(cache))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(output, "uses: internal/checkout@"+sha) {
-		t.Fatalf("mirror tag was not resolved through the action cache: %s", output)
-	}
+	ctx.Resolver = actioncache.NewActionResolver(cache)
+	require.NoError(t, actionrefs.MapStepPin(fields, ctx))
+	require.Contains(t, fields["uses"], "internal/checkout@"+sha)
 }
 
 func TestMapPinnedUsesPreservesExactMappingPerStepThroughSanitization(t *testing.T) {
@@ -2293,25 +2215,14 @@ func TestMapPinnedUsesPreservesExactMappingPerStepThroughSanitization(t *testing
 		t.Fatalf("sanitization dropped the exact-mapping provenance:\n%s", sanitized)
 	}
 
-	mapped, err := mapPinnedUsesInYAML(
-		"      - name: Mapped"+exactPinMappingMarker+"\n"+
-			"        uses: "+setupNode+" "+exactPinMappingMarker+"\n"+
-			"      - name: Ordinary\n"+
-			"        uses: "+setupNode+"\n",
-		map[string]string{"actions/setup-node@v1": "internal/setup-node@v1"},
-		map[string]string{"actions/": "mirror/actions-"}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(mapped, exactPinMappingMarker) {
-		t.Fatalf("internal mapping marker leaked into output:\n%s", mapped)
-	}
-	if !strings.Contains(mapped, "uses: "+setupNode) {
-		t.Fatalf("exact-mapped step was prefix-rewritten:\n%s", mapped)
-	}
-	if !strings.Contains(mapped, "uses: "+strings.Replace(setupNode, "actions/setup-node@", "mirror/actions-setup-node@", 1)) {
-		t.Fatalf("ordinary step using the same reference was not prefix-rewritten:\n%s", mapped)
-	}
+	ctx := &actionpins.PinContext{Mappings: map[string]string{"actions/setup-node@v1": "internal/setup-node@v1"}, PrefixMappings: map[string]string{"actions/": "mirror/actions-"}}
+	mapped := map[string]any{"name": "Mapped" + exactPinMappingMarker, "uses": setupNode + " " + exactPinMappingMarker}
+	ordinary := map[string]any{"name": "Ordinary", "uses": setupNode}
+	require.NoError(t, actionrefs.MapStepPin(mapped, ctx))
+	require.NoError(t, actionrefs.MapStepPin(ordinary, ctx))
+	require.Equal(t, "Mapped", mapped["name"])
+	require.Equal(t, setupNode, mapped["uses"])
+	require.Equal(t, strings.Replace(setupNode, "actions/", "mirror/actions-", 1), ordinary["uses"])
 }
 
 func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {

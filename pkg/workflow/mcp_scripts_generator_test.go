@@ -20,11 +20,9 @@ func TestMCPScriptsAuthorExpressions(t *testing.T) {
 		"go":    {Go: `fmt.Println("${{ github.run_id }}")`},
 	}}
 	var result agentResult
-	var text strings.Builder
-	require.NoError(t, generateMCPScriptsSetup(&result, &text, config))
-	require.Empty(t, text.String())
-	require.NotEmpty(t, result.insertions)
-	rendered := renderedSharedSteps(result.insertions[0].generated)
+	require.NoError(t, generateMCPScriptsSetup(&result, config))
+
+	rendered := renderAgentSteps(t, &result)
 	for _, input := range []string{"github.job", "github.ref", "github.sha", "github.repository", "github.run_id"} {
 		require.Contains(t, rendered, "${{ "+input+" }}")
 	}

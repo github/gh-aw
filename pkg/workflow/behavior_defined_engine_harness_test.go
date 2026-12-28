@@ -284,14 +284,18 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		assert.NotContains(t, execStepContent, "tee -a /tmp/gh-aw/agent-stdio.log")
 		assert.Equal(t, protectedSessionCaptureLogPath, protectedEngine.GetLogFileForParsing())
 
-		var parserStep strings.Builder
-		parserStep.WriteString("      - name: Configure secret\n        env:\n          VALUE: ${{ secrets.CAPTURE_TEST_SECRET }}\n")
-		newJobBuilderCompiler().testLogParsing(&parserStep, &WorkflowData{}, protectedEngine, &agentResult{})
-		assert.Contains(t, parserStep.String(), "GH_AW_AGENT_OUTPUT: "+protectedSessionCaptureLogPath)
-		assert.Contains(t, parserStep.String(), `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
-		assert.Contains(t, parserStep.String(), "id: parse_agent_logs")
-		newJobBuilderCompiler().generateTrackedSecretRedactionStep(NewStepOrderTracker(), &parserStep, parserStep.String(), &WorkflowData{}, nil)
-		parserStepYAML := parserStep.String()
+		compiler := newJobBuilderCompiler()
+		var result agentResult
+		result.addAgentSection(&WorkflowData{}, "pre-steps", stepList{{
+			"name": "Configure secret", "run": "echo ready",
+			"env": map[string]any{"VALUE": "${{ secrets.CAPTURE_TEST_SECRET }}"},
+		}})
+		result.add(compiler.generateLogParsing(&WorkflowData{}, protectedEngine, &result))
+		result.steps.Append(compiler.writeTrackedSecretRedactionStep(NewStepOrderTracker(), result.steps.Secrets(), &WorkflowData{}, nil))
+		parserStepYAML := renderAgentSteps(t, &result)
+		assert.Contains(t, parserStepYAML, "GH_AW_AGENT_OUTPUT: "+protectedSessionCaptureLogPath)
+		assert.Contains(t, parserStepYAML, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
+		assert.Contains(t, parserStepYAML, "id: parse_agent_logs")
 		redactionStepStart := strings.Index(parserStepYAML, "      - name: Redact secrets in logs\n")
 		require.NotEqual(t, -1, redactionStepStart)
 		parserYAML := parserStepYAML[:redactionStepStart]

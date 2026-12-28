@@ -176,7 +176,10 @@ func makeDryRunJobInert(job *Job, runsOn any) {
 		Name: job.Name, DisplayName: job.DisplayName, Needs: needs, Outputs: outputs,
 		If: "${{ !always() }}", RunsOn: runsOn,
 		Permissions: tokenperms.NewEmpty(),
-		steps:       jobsteps.LegacyText([]string{"      - name: Custom job disabled in dry-run\n        run: echo 'Custom job disabled in dry-run'\n"}, nil),
+		steps: jobsteps.Generated(actions.RunStep{
+			StepOptions: actions.StepOptions{Name: "Custom job disabled in dry-run"},
+			Run:         "echo 'Custom job disabled in dry-run'",
+		}, nil),
 	}
 }
 

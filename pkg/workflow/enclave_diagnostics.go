@@ -109,7 +109,7 @@ printf 'AWF execution outcome: %%s\n' "$EXECUTION_OUTCOME"
 }
 
 func enclaveDiagnosticsUploadStep() actions.ActionStep {
-	step := actions.ActionStep{Uses: enclaveDiagnosticsUploadAction}
+	step := actions.ActionStep{Uses: enclaveDiagnosticsUploadAction, FixedRetention: true}
 	step.Name = "Upload validated public enclave diagnostics or safe collection status"
 	step.ID = "upload_enclave_diagnostics"
 	step.If = actions.Context("always() && steps.prepare_enclave_diagnostics.outcome == 'success' && steps.collect_enclave_diagnostics.outcome != 'skipped'")

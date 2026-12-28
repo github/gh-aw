@@ -52,12 +52,11 @@ func TestPlaywrightCLIInstallUsesBuilderOptions(t *testing.T) {
 				data.Runtimes = runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: tt.cooldown}}}
 			}
 
-			var yaml strings.Builder
 			builder := NewCompiler()
 			result := new(agentResult)
-			_, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), builder.standaloneSteps().builderInputs(), &yaml, data, nil, nil, false, nil)
+			_, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(result, new(appTokenOrigins), builder.standaloneSteps().builderInputs(), data, nil, nil, false, nil)
 			require.NoError(t, err)
-			before, install, found := strings.Cut(renderAgentSteps(t, result, yaml.String()), "- name: Install Playwright CLI\n")
+			before, install, found := strings.Cut(renderAgentSteps(t, result), "- name: Install Playwright CLI\n")
 			require.True(t, found, "expected Playwright CLI install step")
 			install, _, _ = strings.Cut(install, "\n      - name:")
 			if tt.cooldown == nil {

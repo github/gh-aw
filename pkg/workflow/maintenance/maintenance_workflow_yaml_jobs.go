@@ -31,11 +31,11 @@ func (j *maintenanceJob) add(steps ...actions.Step) {
 	j.groups = append(j.groups, steps)
 }
 
-func (j maintenanceJob) write(b *strings.Builder) error {
+func (j maintenanceJob) write(b *strings.Builder, changes workflowyaml.StepChanges) error {
 	if !strings.HasPrefix(j.id, "close-expired-") {
 		b.WriteByte('\n')
 	}
-	return j.companion().Write(b)
+	return j.companion().WriteWithChanges(b, changes)
 }
 
 func (j maintenanceJob) companion() workflowyaml.CompanionJob {

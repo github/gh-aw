@@ -99,11 +99,10 @@ func TestConnectorRuntimeSetupKeepsSelectedPhaseCredentials(t *testing.T) {
 				"tools:\n  tracker: [get-issue]\nsafe-outputs:\n  tracker-add-comment:\n---\nReview.\n", filepath.Join(root, "proof.md"))
 			require.NoError(t, err)
 
-			var output strings.Builder
 			built := new(agentResult)
-			_, _, _, err = c.standaloneSteps().generateRuntimeAndWorkspaceSetupSteps(built, new(appTokenOrigins), jobInputs{engineBinding: c.engineBinding, routes: c.standaloneSteps().settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)}, &output, data, data.Steps, agentCheckouts{}, nil)
+			_, _, _, err = c.standaloneSteps().generateRuntimeAndWorkspaceSetupSteps(built, new(appTokenOrigins), jobInputs{engineBinding: c.engineBinding, routes: c.standaloneSteps().settings.bindConnectorRoutes(data.Connectors.Resolved, data.SafeOutputs)}, data, data.Steps, agentCheckouts{}, nil)
 			require.NoError(t, err)
-			rendered := renderAgentSteps(t, built, output.String())
+			rendered := renderAgentSteps(t, built)
 			assert.Contains(t, rendered, "Mint connector "+route+" token tracker/reader")
 			assert.NotContains(t, rendered, "Mint connector "+route+" token tracker/writer")
 			assert.Contains(t, rendered, "id: "+connectorAppStepID(connectorAppSecret("tracker", "reader")))
