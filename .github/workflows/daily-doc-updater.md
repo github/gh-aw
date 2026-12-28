@@ -212,6 +212,19 @@ For each issue found:
 - If confirmed, include a fix in this run's PR and reference the issue with `Closes #NNN`.
 - If the issue is already closed and the gap is already fixed, note it and skip.
 
+For CLI consistency findings, including those discovered in Steps 1b or 1c,
+group shared global flags together and otherwise group by top-level command.
+Select at most one such group for this run's PR. Before editing and again
+immediately before creating the PR, use the GitHub read bridge to search open
+PRs and PRs closed in the last 30 days for each affected command or flag,
+regardless of PR title or branch. Inspect candidate details and changed files:
+skip findings covered by an open PR, including drafts; verify merged fixes
+against current source; and treat closed-unmerged PRs as context, not fixes.
+Do not repeat a rejected approach. Remove any newly covered edits from the PR.
+If a required search or inspection fails, do not publish those findings;
+report the incomplete review rather than assuming no overlap. Do not close a
+tracking issue unless all of its findings are resolved.
+
 ### 2. Analyze Changes
 
 **Efficiency rule**: When searching documentation files for multiple patterns, combine them in one bash call using `-e` flags or a pipe:
