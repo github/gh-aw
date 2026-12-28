@@ -16,7 +16,6 @@ import (
 
 var pinsLog = logger.New("workflow:action_pins")
 
-var pinnedUsesLine = regexp.MustCompile(`(?m)^( {8}uses: | {6}- uses: )(['"]?)([A-Za-z0-9._-]+/[A-Za-z0-9._/-]+@[a-fA-F0-9]{40})(['"]?)([ \t]*#[ \t]*[^\r\n]*)?$`)
 var plainActionPinReference = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+@[a-fA-F0-9]{40}$`)
 
 // Keep exact mappings distinct from ordinary uses of the same target until prefix rewriting finishes.
@@ -70,54 +69,6 @@ func ValidateYAMLActionPin(actionPin string) error {
 	return nil
 }
 
-// MapPinnedUsesInYAML covers standalone generators which build action steps
-// without a Compiler or WorkflowData. Only resolved uses references are changed.
-func MapPinnedUsesInYAML(content string, mappings, prefixes map[string]string, warnings map[string]bool, resolver actionpins.SHAResolver) (string, error) {
-	return MapPinnedUsesWithContext(content, &actionpins.PinContext{Mappings: mappings, PrefixMappings: prefixes, Warnings: warnings, Resolver: resolver})
-}
-
-func MapPinnedUsesWithContext(content string, ctx *actionpins.PinContext) (string, error) {
-	if len(ctx.Mappings) == 0 && len(ctx.PrefixMappings) == 0 {
-		return content, nil
-	}
-	var mappingErr error
-	exactMappedStep := false
-	lines := strings.Split(content, "\n")
-	for i, line := range lines {
-		if strings.HasPrefix(line, "      - ") {
-			exactMappedStep = false
-		}
-		if markerIndex := strings.Index(line, ExactPinMappingMarker); markerIndex >= 0 {
-			exactMappedStep = true
-			line = strings.Replace(line, " "+ExactPinMappingMarker, "", 1)
-			line = strings.Replace(line, ExactPinMappingMarker, "", 1)
-			if strings.HasPrefix(strings.TrimSpace(line), "uses:") {
-				line = strings.TrimRight(line, " \t")
-				if withoutCommentMarker, ok := strings.CutSuffix(line, "#"); ok {
-					line = strings.TrimRight(withoutCommentMarker, " \t")
-				}
-			}
-			if prefix, empty := strings.CutSuffix(strings.TrimRight(line, " \t"), "name:"); empty {
-				switch prefix {
-				case "", "      - ", "        ":
-					line = strings.TrimRight(line, " \t") + ` ""`
-				}
-			}
-		}
-		if exactMappedStep {
-			lines[i] = line
-			continue
-		}
-		mappedLine, err := mapPinnedUsesLine(line, ctx)
-		if err != nil {
-			mappingErr = err
-			continue
-		}
-		lines[i] = mappedLine
-	}
-	return strings.Join(lines, "\n"), mappingErr
-}
-
 func MapStepPin(fields map[string]any, ctx *actionpins.PinContext) error {
 	if len(ctx.Mappings) == 0 && len(ctx.PrefixMappings) == 0 {
 		return nil
@@ -149,26 +100,6 @@ func MapStepPin(fields map[string]any, ctx *actionpins.PinContext) error {
 	}
 	fields["uses"] = ref + comment
 	return nil
-}
-
-func mapPinnedUsesLine(line string, ctx *actionpins.PinContext) (string, error) {
-	matches := pinnedUsesLine.FindStringSubmatch(line)
-	if len(matches) >= 6 {
-		captures := [6]string(matches)
-		if captures[2] != captures[4] {
-			return line, nil
-		}
-		indentation := captures[1]
-		reference, comment, err := resolveStepPin(captures[3], captures[5], ctx)
-		if err != nil {
-			return line, err
-		}
-		if captures[2] != "" || !plainActionPinReference.MatchString(reference) {
-			return indentation + "'" + strings.ReplaceAll(reference, "'", "''") + "'" + comment, nil
-		}
-		return indentation + reference + comment, nil
-	}
-	return line, nil
 }
 
 func resolveStepPin(pin, comment string, ctx *actionpins.PinContext) (string, string, error) {

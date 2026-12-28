@@ -20,7 +20,6 @@ var (
 	shellActionCommandPrefixRE        = regexp.MustCompile(`\b(node|bash|sh) $`)
 	shellActionCommandPathRE          = regexp.MustCompile("^/gh-aw/actions/([^ \\t\\r\\n;&|()<>'\"\\\\`]+)")
 	blockScalarHeaderRE               = regexp.MustCompile(`^(\s*)(?:-\s+)?(script|run):\s*[|>]`)
-	singleLineRunRE                   = regexp.MustCompile(`^\s*(?:-\s+)?run:\s+`)
 	singleLineExecutableRE            = regexp.MustCompile(`^\s*(?:-\s+)?(script|run):\s+`)
 )
 
@@ -117,80 +116,6 @@ func splitSimpleSingleQuotedJSLiteral(s string) (string, string, bool) {
 		}
 	}
 	return "", "", false
-}
-
-func RewriteRunnerTempInExecutableBodies(yamlContent string) string {
-	lines := strings.SplitAfter(yamlContent, "\n")
-	var out strings.Builder
-	out.Grow(len(yamlContent))
-
-	inScriptBlock := false
-	inRunBlock := false
-	blockIndent := -1
-	scriptBlockHasActionsDir := false
-
-	for _, line := range lines {
-		lineWithoutNewline := strings.TrimSuffix(line, "\n")
-		newline := ""
-		if line != lineWithoutNewline {
-			newline = "\n"
-		}
-
-		if inScriptBlock || inRunBlock {
-			trimmed := strings.TrimSpace(lineWithoutNewline)
-			currentIndent := LeadingSpaces(lineWithoutNewline)
-			if trimmed != "" && currentIndent <= blockIndent {
-				inScriptBlock = false
-				inRunBlock = false
-				blockIndent = -1
-				scriptBlockHasActionsDir = false
-			}
-		}
-
-		if matches := blockScalarHeaderRE.FindStringSubmatch(lineWithoutNewline); matches != nil {
-			inScriptBlock = matches[2] == "script"
-			inRunBlock = matches[2] == "run"
-			blockIndent = len(matches[1])
-			if inScriptBlock {
-				scriptBlockHasActionsDir = false
-			}
-		}
-
-		rewrittenLine := lineWithoutNewline
-		if inRunBlock || singleLineRunRE.MatchString(lineWithoutNewline) {
-			rewrittenLine = RewriteShellActionCommands(lineWithoutNewline)
-		}
-		if inScriptBlock {
-			if strings.Contains(rewrittenLine, safeActionsDirLine) {
-				scriptBlockHasActionsDir = true
-			}
-			if requireLine, ok := rewriteGitHubScriptActionRequire(rewrittenLine); ok {
-				indent := strings.Repeat(" ", LeadingSpaces(rewrittenLine))
-				if !scriptBlockHasActionsDir {
-					out.WriteString(indent)
-					out.WriteString("const path = require('path');\n")
-					out.WriteString(indent)
-					out.WriteString(safeActionsDirLine)
-					out.WriteString("\n")
-					scriptBlockHasActionsDir = true
-				}
-				rewrittenLine = requireLine
-			}
-		}
-
-		out.WriteString(rewrittenLine)
-		out.WriteString(newline)
-	}
-
-	return out.String()
-}
-
-func FinalizeRunnerTempSafety(yamlContent string) (string, error) {
-	yamlContent = RewriteRunnerTempInExecutableBodies(yamlContent)
-	if err := ValidateNoRunnerTempInExecutableBodies(yamlContent); err != nil {
-		return "", err
-	}
-	return yamlContent, nil
 }
 
 func ValidateNoRunnerTempInExecutableBodies(yamlContent string) error {

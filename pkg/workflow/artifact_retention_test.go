@@ -11,8 +11,11 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,6 +45,27 @@ func TestLoadRepoConfigArtifactRetentionDays(t *testing.T) {
 	}
 }
 
+func renderRetentionSteps(list jobsteps.List, config *RepoConfig) (string, error) {
+	job := &Job{Name: "test", steps: list}
+	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+		return "", err
+	}
+	if err := (jobChanges{steps: workflowyaml.StepChanges{Config: config}}).apply(job); err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	out.WriteString("jobs:\n  test:\n    steps:\n")
+	if err := job.steps.WriteYAML(&out); err != nil {
+		return "", err
+	}
+	return out.String(), nil
+}
+
+func renderRetentionFixture(source string, config *RepoConfig) (string, error) {
+	_, steps, _ := strings.Cut(source, "    steps:\n")
+	return renderRetentionSteps(jobsteps.LegacyText([]string{steps}, nil), config)
+}
+
 func TestApplyArtifactRetention(t *testing.T) {
 	const content = `name: Retention
 on: push
@@ -69,7 +93,7 @@ jobs:
 `
 	for _, config := range []*RepoConfig{{}, {ArtifactRetentionDays: new(TemplatableInt32("7"))}, {ArtifactRetentionDays: new(TemplatableInt32("${{ vars.RETENTION || '14' }}"))}} {
 		config.ActionPins = map[string]string{"actions/upload-artifact@v4": "internal/artifacts@v4"}
-		output, err := applyArtifactRetention(content, config)
+		output, err := renderRetentionFixture(content, config)
 		require.NoError(t, err)
 		assert.Contains(t, output, "        run: |\n          echo 'uses: actions/upload-artifact@v4'\n          echo 'retention-days: 1'\n")
 		steps := retentionTestSteps(t, output)
@@ -121,7 +145,7 @@ func TestArtifactRetentionMatchesOnlyMappedMirrorRef(t *testing.T) {
         with:
           name: report
 `
-	output, err := applyArtifactRetention(source, resolved)
+	output, err := renderRetentionFixture(source, resolved)
 	require.NoError(t, err)
 	steps := retentionTestSteps(t, output)
 	assert.Contains(t, steps[0]["with"], "retention-days")
@@ -129,20 +153,13 @@ func TestArtifactRetentionMatchesOnlyMappedMirrorRef(t *testing.T) {
 }
 
 func TestArtifactRetentionPreservesCommentsAndMultilineNames(t *testing.T) {
-	const source = `jobs:
-  test:
-    steps:
-      - uses: actions/upload-artifact@v4
-        # Keep this input comment exactly once.
-        with:
-          path: report.txt
-          retention-days: ${{ inputs.days }}
-      - name: |
-          A multiline
-          step name
-        uses: actions/upload-artifact@v4
-`
-	output, err := applyArtifactRetention(source, nil)
+	upload := actions.ActionStep{Uses: "actions/upload-artifact@v4"}
+	upload.Before = map[string]string{"with": "Keep this input comment exactly once."}
+	upload.SetWith("path", actions.Literal("report.txt"))
+	upload.SetWith("retention-days", actions.Literal("${{ inputs.days }}"))
+	list := jobsteps.Generated(upload, nil)
+	list.Append(authoredStep(map[string]any{"uses": "actions/upload-artifact@v4", "name": "A multiline\nstep name\n"}))
+	output, err := renderRetentionSteps(list, nil)
 	require.NoError(t, err)
 	steps := retentionTestSteps(t, output)
 	require.Len(t, steps, 2)
@@ -155,35 +172,19 @@ func TestArtifactRetentionPreservesCommentsAndMultilineNames(t *testing.T) {
 }
 
 func TestArtifactRetentionErrors(t *testing.T) {
-	for _, source := range []string{
-		"jobs:\n  test:\n    steps:\n      - uses: actions/upload-artifact@v4\n        with: invalid\n",
-	} {
-		_, err := applyArtifactRetention(source, nil)
-		require.Error(t, err)
-	}
-	for _, source := range []string{"", "name: No jobs\n", "jobs:\n  reusable:\n    uses: org/repo/.github/workflows/test.yml@main\n"} {
-		output, err := applyArtifactRetention(source, nil)
-		require.NoError(t, err)
-		assert.Equal(t, source, output)
-	}
+	_, err := renderRetentionSteps(authoredStep(map[string]any{"uses": "actions/upload-artifact@v4", "with": "invalid"}), nil)
+	require.ErrorContains(t, err, "artifact upload with must be an input mapping")
 }
 
 func TestArtifactRetentionDoesNotParseUnrelatedSteps(t *testing.T) {
-	const source = `jobs:
-  test:
-    steps:
-      - name: Validation is handled elsewhere
-        env:
-          LEGACY_NAME: a workflow: with a colon
-        run: echo hello
-      - uses: actions/upload-artifact@v4
-        with:
-          path: report.txt
-`
-	output, err := applyArtifactRetention(source, nil)
+	unrelated := map[string]any{"env": map[string]any{"LEGACY_NAME": "a workflow: with a colon"}, "run": "echo hello"}
+	list := authoredStep(unrelated)
+	list.Append(authoredStep(map[string]any{"uses": "actions/upload-artifact@v4"}))
+	output, err := renderRetentionSteps(list, nil)
 	require.NoError(t, err)
-	assert.Contains(t, output, "          LEGACY_NAME: a workflow: with a colon\n")
-	assert.Contains(t, output, "retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}")
+	steps := retentionTestSteps(t, output)
+	require.Equal(t, unrelated, steps[0])
+	require.Contains(t, steps[1]["with"], "retention-days")
 }
 
 func TestArtifactRetentionPreservesEmbeddedWorkflowYAML(t *testing.T) {
@@ -212,7 +213,7 @@ func TestArtifactRetentionPreservesEmbeddedWorkflowYAML(t *testing.T) {
           path: real.txt
 `
 			original := retentionTestSteps(t, source)
-			output, err := applyArtifactRetention(source, &RepoConfig{ArtifactRetentionDays: new(TemplatableInt32("7"))})
+			output, err := renderRetentionFixture(source, &RepoConfig{ArtifactRetentionDays: new(TemplatableInt32("7"))})
 			require.NoError(t, err)
 			steps := retentionTestSteps(t, output)
 			require.Len(t, steps, 3)

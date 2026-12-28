@@ -212,6 +212,10 @@ func unquoteUsesWithComments(yamlStr string) string {
 
 		// Extract the quoted content
 		quotedContent := line[quoteStart:quoteEnd]
+		ref, note := actions.SplitUsesComment(quotedContent)
+		if note != "" && strings.ContainsAny(ref, " \t:'") {
+			quotedContent = "'" + strings.ReplaceAll(ref, "'", "''") + "' # " + note
+		}
 
 		// Extract any content after the closing quote
 		suffix := line[quoteEnd+1:]

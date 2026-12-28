@@ -1,12 +1,13 @@
 package maintenance
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 func TestMaintenanceWorkQueueCompactionUsesSingleJob(t *testing.T) {

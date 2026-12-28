@@ -90,7 +90,7 @@ func RenderStep(step Step, fields map[string]any) (string, error) {
 				if !ok {
 					return "", errors.New("step uses must be a string")
 				}
-				value, comment, _ = strings.Cut(uses, " # ")
+				value, comment = SplitUsesComment(uses)
 			case "if":
 				condition, ok := value.(string)
 				if !ok {
@@ -218,6 +218,14 @@ func quoteStepValues(lines []string, node *yaml.Node) {
 		end := strings.LastIndexByte(strings.TrimSuffix(line, child.LineComment), '"')
 		lines[child.Line-1] = line[:start] + strconv.Quote(child.Value) + line[end+1:]
 	}
+}
+
+// A configured mirror prefix can itself contain a hash. Only a note after
+// the action ref is a version comment.
+func SplitUsesComment(uses string) (string, string) {
+	start := strings.IndexByte(uses, '@') + 1
+	ref, comment, _ := strings.Cut(uses[start:], " # ")
+	return uses[:start] + ref, comment
 }
 
 func indentStep(text string) string {

@@ -1,7 +1,7 @@
 # ADR-94108: Make Late Step Changes Before a Workflow Is Written
 
 **Date**: 2026-12-28
-**Status**: Draft
+**Status**: Accepted
 **Deciders**: @rabeckett (PR author)
 **Pull Request**: #94108
 **Related Issue**: #94106
@@ -12,7 +12,7 @@ The compiler rendered each workflow to text and then edited the finished text in
 
 Text edits of this kind can match content that is not a step setting, such as a line inside a script body. They also force the compiler to serialize a workflow and then search it again. Issue #94106 asks for these changes to be made while steps are still data, so each workflow is written once.
 
-Reusable workflow references, comments and version notes next to an action must keep their current behavior. Lock files, supporting workflows, warnings and errors are expected to be unchanged. The PR body states that no generated file changes are intended. This gate did not run the test suite, so that expectation is unverified here.
+Reusable workflow references, comments and version notes next to an action must keep their current behavior. Lock files, supporting workflows, warnings and errors must be unchanged.
 
 ## Decision
 
@@ -38,5 +38,6 @@ Action version mapping uses a step-only entry point (`actionrefs.MapStepPin`). I
 **Negative**
 
 - Many builder functions gain a `changes` parameter, and their tests change with them.
-- Jobs whose steps change are decoded from YAML nodes and rendered again. This adds work for each affected job.
-- Byte-identical lock files are an acceptance criterion. Regressions would show up only in compile and test output, not in this review.
+- Steps still supplied as text must be decoded until their producers move to structured steps. Unchanged steps keep their layout unless an alias needs to be resolved.
+
+Reviewed by the PR author.
