@@ -477,14 +477,20 @@ func stepScalar(value any, env, run bool) (*yaml.Node, error) {
 		value = int64(n)
 	}
 	var node yaml.Node
-	if err := node.Encode(value); err != nil {
+	text, isString := value.(string)
+	// Encode writes and reparses a whole YAML document. SetString lets the
+	// step encoder do that work once. Keep the style probe for single-line
+	// commands and ambiguous prefixes (e.g. 1:20 and document markers).
+	if isString && (strings.Contains(text, "\n") || !run && strings.TrimLeft(text, "+-0123456789.") == text) {
+		node.SetString(text)
+	} else if err := node.Encode(value); err != nil {
 		return nil, fmt.Errorf("encoding step value: %w", err)
 	}
 	// Keep plain shell commands plain, including URLs with fragments.
 	if run && node.Style == 0 {
 		return &node, nil
 	}
-	if text, ok := value.(string); ok && (!strings.Contains(text, "\n") || env) {
+	if isString && (!strings.Contains(text, "\n") || env) {
 		// An internal "- " (such as the shell's -- separator) cannot start a YAML sequence.
 		check := text
 		if run && !strings.HasPrefix(text, "- ") {
