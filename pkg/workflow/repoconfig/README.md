@@ -15,6 +15,18 @@ UTC offset. `ErrCompilerVersion` and `ErrWorkQueueConfig` identify version and
 queue validation failures. `RepoConfigFileName` names the settings file, and
 `DefaultActionFailureIssueExpiresHours` gives the default issue expiration.
 
+`RepoConfig.IsAutoUpgradeEnabled` is opt-in. `IsHelpCommandEnabled` and
+`IsLockFileLogoEnabled` default to enabled. `ActionFailureIssueExpiresHours`
+returns the configured positive expiration or the default of 168 hours;
+`IsActionFailureIssueExpiresExplicit` reports whether it was explicitly set.
+`MaintenanceConfig.IsLabelTriggerEnabled` is opt-in, while `IsJobDisabled`
+compares job names ignoring case, surrounding whitespace, and the difference
+between underscores and hyphens.
+
+`RepoConfig.UnmarshalJSON` handles the polymorphic maintenance and auto-upgrade
+settings but does not perform the validation provided by `Parse`.
+`RunsOnValue.UnmarshalJSON` accepts a runner string or an array of strings.
+
 The `workflow` package keeps its existing entry points and type aliases.
 Go reflection now reports `github.com/github/gh-aw/pkg/workflow/repoconfig`
 as the defining package of `RepoConfig`, `MaintenanceConfig`,

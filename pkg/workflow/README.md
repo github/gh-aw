@@ -1,6 +1,6 @@
 # workflow Package
 
-> Workflow compilation, validation, engine integration, safe-outputs, and GitHub Actions YAML generation for agentic workflow files.
+> Workflow compilation, validation, engine integration, safe outputs, and GitHub Actions YAML generation for agentic workflow files.
 
 ## Overview
 
@@ -879,13 +879,11 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - `github.com/github/gh-aw/pkg/workflow/checkoutpolicy` — checkout input policy
 - `github.com/github/gh-aw/pkg/workflow/compilerenv` — enterprise compiler-default and model-override helpers
 - [`shelltext`](shelltext/README.md) — Bash text boundaries shared with CLI migrations
-- `github.com/github/gh-aw/pkg/workflow/gradershell` — Bash AST helpers for grader steps
 - `github.com/github/gh-aw/pkg/workflow/lint` — workflow AST linting
 - `github.com/github/gh-aw/pkg/workflow/shellpattern` — shell expansion detection
 - `github.com/github/gh-aw/pkg/workflow/taint` — workflow source-to-sink analysis
 - `github.com/github/gh-aw/pkg/stringutil`, `github.com/github/gh-aw/pkg/fileutil`, `github.com/github/gh-aw/pkg/gitutil`, `github.com/github/gh-aw/pkg/sliceutil` — utilities
 - `github.com/github/gh-aw/pkg/syncutil` — thread-safe one-shot caching (used for repository feature cache)
-- `github.com/github/gh-aw/pkg/types` — shared MCP types
 - `github.com/github/gh-aw/pkg/importinpututil` — input-value resolution and formatting for `@import` directives
 - `github.com/github/gh-aw/pkg/repoutil` — repository slug parsing and normalization
 - `github.com/github/gh-aw/pkg/scanfindings` — security scanner finding data
