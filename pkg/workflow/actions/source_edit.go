@@ -10,6 +10,14 @@ import (
 	"github.com/goccy/go-yaml/ast"
 )
 
+// EngineMapping exposes the fields without detaching the source anchor.
+func EngineMapping(node ast.Node) map[string]*ast.MappingValueNode {
+	if anchor, ok := node.(*ast.AnchorNode); ok {
+		node = anchor.Value
+	}
+	return sourceMapping(node)
+}
+
 // OverrideEngineAction updates only existing action fields in a public engine
 // callback. Keep the renderer's pin comments and input scalar styles.
 func OverrideEngineAction(lines, overrides []string) ([]string, error) {
@@ -22,7 +30,7 @@ func OverrideEngineAction(lines, overrides []string) ([]string, error) {
 		if !ok || len(seq.Values) == 0 {
 			return nil, nil, errors.New("expected an engine action sequence")
 		}
-		return file, sourceMapping(seq.Values[0]), nil
+		return file, EngineMapping(seq.Values[0]), nil
 	}
 	file, target, err := first(lines)
 	if err != nil {
@@ -36,8 +44,8 @@ func OverrideEngineAction(lines, overrides []string) ([]string, error) {
 		dst.Value = src.Value
 	}
 	if dst, src := target["with"], changes["with"]; dst != nil && src != nil {
-		inputs := sourceMapping(dst.Value)
-		for key, input := range sourceMapping(src.Value) {
+		inputs := EngineMapping(dst.Value)
+		for key, input := range EngineMapping(src.Value) {
 			if original := inputs[key]; original != nil {
 				original.Value = input.Value
 			}

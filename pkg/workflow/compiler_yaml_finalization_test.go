@@ -125,6 +125,17 @@ func TestLateChangesParallelChildren(t *testing.T) {
 	require.Equal(t, map[string]any{"run": `node "${RUNNER_TEMP}/gh-aw/actions/test.cjs"`}, children[1])
 }
 
+func TestLateChangesFlowAction(t *testing.T) {
+	job := &Job{steps: testStepList([]string{"      - {uses: actions/upload-artifact@v4, with: {path: report.txt}}\n"})}
+	require.NoError(t, (jobChanges{}).apply(job))
+	var body strings.Builder
+	require.NoError(t, job.steps.WriteYAML(&body))
+	var steps []map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(body.String()), &steps))
+	require.Contains(t, steps[0]["with"], "retention-days")
+	require.Contains(t, body.String(), "report.txt")
+}
+
 func TestLateChangesMaterializeUnchangedAlias(t *testing.T) {
 	job := &Job{steps: testStepList([]string{`      - uses: actions/upload-artifact@v4
         with: &shared

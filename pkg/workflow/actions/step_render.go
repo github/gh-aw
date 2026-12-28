@@ -113,6 +113,9 @@ func RenderExternalStep(source string, changed map[string]any) (string, error) {
 	}
 	step := doc.Content[0].Content[0]
 	if step.Kind != yaml.MappingNode || step.Style&yaml.FlowStyle != 0 {
+		if changed != nil {
+			return RenderStep(AuthoredStep(changed), changed)
+		}
 		return source, nil
 	}
 	pairs := make(map[string][]*yaml.Node)

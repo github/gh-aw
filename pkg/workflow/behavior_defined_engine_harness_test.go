@@ -239,6 +239,29 @@ func TestExternalLaunchMaterializesDependentAliases(t *testing.T) {
 	require.Equal(t, map[string]string{"KEY": "original"}, steps[2].Env)
 }
 
+func TestExternalNodeOverridesKeepAnchors(t *testing.T) {
+	lines := GitHubActionStep{
+		"      - &setup_node",
+		"        name: Setup Node.js",
+		"        uses: actions/setup-node@v4",
+		"        with: &node_inputs",
+		"          node-version: '20'",
+	}
+	step := acceptInstallation([]GitHubActionStep{lines})[0]
+	require.Equal(t, installNode, step.kind)
+	got := rewriteNodeSetupStep(step, "custom/setup@v1", "24")
+	text := strings.Join(got.lines, "\n")
+	require.Contains(t, text, "&setup_node")
+	require.Contains(t, text, "&node_inputs")
+	var steps []struct {
+		Uses string
+		With map[string]string
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(text), &steps))
+	require.Equal(t, "custom/setup@v1", steps[0].Uses)
+	require.Equal(t, "24", steps[0].With["node-version"])
+}
+
 func TestExternalNodeOverridesOnlyActionInputs(t *testing.T) {
 	lines := GitHubActionStep{
 		"      - name: Setup Node.js",

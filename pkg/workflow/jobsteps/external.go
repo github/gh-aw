@@ -62,18 +62,13 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 	materializeAliases := false
 	for i, fields := range mappings {
 		var pinComment string
-		if mapping, ok := sequence.Values[i].(*ast.MappingNode); ok {
-			for _, pair := range mapping.Values {
-				if pair.Key.GetToken().Value != "uses" {
-					continue
-				}
-				comment := pair.Value.GetComment()
-				if comment == nil {
-					comment = pair.GetComment()
-				}
-				if comment != nil {
-					pinComment = strings.TrimSpace(strings.TrimPrefix(comment.String(), "#"))
-				}
+		if pair := actions.EngineMapping(sequence.Values[i])["uses"]; pair != nil {
+			comment := pair.Value.GetComment()
+			if comment == nil {
+				comment = pair.GetComment()
+			}
+			if comment != nil {
+				pinComment = strings.TrimSpace(strings.TrimPrefix(comment.String(), "#"))
 			}
 		}
 		end := len(lines)
@@ -145,12 +140,8 @@ func InstallationFields(lines []string) (name, condition, command string) {
 	if !ok || len(sequence.Values) == 0 {
 		return
 	}
-	mapping, ok := sequence.Values[0].(*ast.MappingNode)
-	if !ok {
-		return
-	}
-	for _, pair := range mapping.Values {
-		switch pair.Key.GetToken().Value {
+	for key, pair := range actions.EngineMapping(sequence.Values[0]) {
+		switch key {
 		case "name":
 			name = pair.Value.GetToken().Value
 		case "if":
