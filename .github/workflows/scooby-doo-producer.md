@@ -208,7 +208,7 @@ safe-outputs:
   messages:
     footer: "> 🦴 *Scooby-Dooby-Doo by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
     run-started: "🐕 Ruh-roh! [{workflow_name}]({run_url}) is sniffing out Scooby Snacks on this {event_type}..."
-    run-success: "🦴 Scooby-Dooby-Doo! [{workflow_name}]({run_url}) queued the Scooby Snacks! 🐾"
+    run-success: "🦴 Scooby-Dooby-Doo! [{workflow_name}]({run_url}) finished its scan. See its summary for the admitted and skipped issues. 🐾"
     run-failure: "🐕 Ruh-roh... [{workflow_name}]({run_url}) {status}. No Scooby Snacks today... 😢"
 evals:
   - id: plan_explained
