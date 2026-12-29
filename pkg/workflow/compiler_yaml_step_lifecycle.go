@@ -22,11 +22,6 @@ import (
 
 var compilerYamlStepLifecycleLog = logger.New("workflow:compiler_yaml:steps")
 
-func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
-	formatted := fmt.Sprintf(format, args...)
-	yaml.WriteString(formatted)
-}
-
 func (s *buildSettings) executingWorkflowContext(triggers string) string {
 	if s.split || !s.ghesArtifactCompat {
 		return "job"

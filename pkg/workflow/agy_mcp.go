@@ -6,12 +6,12 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (e *AgyEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
-	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, mcpRenderInputs{})
+func (e *AgyEngine) RenderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
+	return e.renderMCPConfig(out, tools, mcpTools, workflowData, mcpRenderInputs{})
 }
 
-func (e *AgyEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
-	return renderDefaultJSONMCPConfig(yaml, tools, mcpTools, workflowData, constants.ShellMcpServersJsonPath, inputs)
+func (e *AgyEngine) renderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
+	return renderDefaultJSONMCPConfig(out, tools, mcpTools, workflowData, constants.ShellMcpServersJsonPath, inputs)
 }
 
 func (e *AgyEngine) GetMCPConfigAdapterFilename() string {

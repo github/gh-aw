@@ -82,17 +82,18 @@ func generateMCPGatewaySetupWithPins(result *agentResult, tools map[string]any, 
 	}); err != nil {
 		return err
 	}
-	if err := renderEngineMCPConfig(engine, &script, tools, mcpTools, workflowData, mcpRenderInputs{
+	var engineConfig strings.Builder
+	if err := renderEngineMCPConfig(engine, &engineConfig, tools, mcpTools, workflowData, mcpRenderInputs{
 		pins: pins, safeOutputInputs: safeOutputsInputEnvVars,
 	}); err != nil {
 		return err
 	}
-	// Engine callbacks supply the config continuation at the public run-block indent.
-	var body strings.Builder
-	for line := range strings.Lines(script.String()) {
-		body.WriteString(strings.TrimPrefix(line, "          "))
+	// External engines implement RenderMCPConfig with the original run-block
+	// indent. Remove only that prefix, preserving indentation within the config.
+	for line := range strings.Lines(engineConfig.String()) {
+		script.WriteString(strings.TrimPrefix(line, "          "))
 	}
-	step.Run = body.String()
+	step.Run = script.String()
 	result.steps.Append(gatewayStep(step, run))
 	return nil
 }
@@ -110,7 +111,7 @@ type gatewayBootstrap struct {
 	expiryScript            string
 }
 
-func writeGatewayBootstrap(step *actions.RunStep, yaml *strings.Builder, setup gatewayBootstrap) error {
+func writeGatewayBootstrap(step *actions.RunStep, script *strings.Builder, setup gatewayBootstrap) error {
 	run := setup.run
 	config := *run.Sandbox().MCP
 	gatewayConfig := &config
@@ -146,24 +147,24 @@ func writeGatewayBootstrap(step *actions.RunStep, yaml *strings.Builder, setup g
 		}
 	}
 
-	yaml.WriteString("          set -eo pipefail\n")
-	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-config\"\n")
+	script.WriteString("set -eo pipefail\n")
+	script.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-config\"\n")
 	if setup.arcExchange {
-		writeFormattedYAML(yaml, "          mkdir -m 700 %q\n", arcDindSafeOutputsExchangeDir)
+		fmt.Fprintf(script, "mkdir -m 700 %q\n", arcDindSafeOutputsExchangeDir)
 	}
-	yaml.WriteString("          if [ -n \"${GITHUB_EVENT_PATH:-}\" ] && [ -r \"${GITHUB_EVENT_PATH}\" ]; then\n")
-	yaml.WriteString("            GH_AW_SAFEOUTPUTS_EVENT_PATH=\"${RUNNER_TEMP}/gh-aw/safeoutputs/github_event.json\"\n")
-	yaml.WriteString("            cp \"${GITHUB_EVENT_PATH}\" \"${GH_AW_SAFEOUTPUTS_EVENT_PATH}\"\n")
-	yaml.WriteString("            export GITHUB_EVENT_PATH=\"${GH_AW_SAFEOUTPUTS_EVENT_PATH}\"\n")
-	yaml.WriteString("          fi\n")
+	script.WriteString("if [ -n \"${GITHUB_EVENT_PATH:-}\" ] && [ -r \"${GITHUB_EVENT_PATH}\" ]; then\n")
+	script.WriteString("  GH_AW_SAFEOUTPUTS_EVENT_PATH=\"${RUNNER_TEMP}/gh-aw/safeoutputs/github_event.json\"\n")
+	script.WriteString("  cp \"${GITHUB_EVENT_PATH}\" \"${GH_AW_SAFEOUTPUTS_EVENT_PATH}\"\n")
+	script.WriteString("  export GITHUB_EVENT_PATH=\"${GH_AW_SAFEOUTPUTS_EVENT_PATH}\"\n")
+	script.WriteString("fi\n")
 	if slices.Contains(setup.servers.names, "playwright") {
-		yaml.WriteString("          mkdir -p /tmp/gh-aw/mcp-logs/playwright\n")
-		yaml.WriteString("          chmod 777 /tmp/gh-aw/mcp-logs/playwright\n")
+		script.WriteString("mkdir -p /tmp/gh-aw/mcp-logs/playwright\n")
+		script.WriteString("chmod 777 /tmp/gh-aw/mcp-logs/playwright\n")
 	}
 	port, domain, payloadDir, payloadPathPrefix, payloadSizeThreshold := resolveMCPGatewayValues(run, gatewayConfig)
 	githubToolRaw, hasGitHub := setup.servers.tools["github"]
 	githubTool, _ := githubToolRaw.(map[string]any)
-	if err := writeMCPGatewayExports(yaml, writeMCPGatewayExportsOptions{
+	if err := writeMCPGatewayExports(script, writeMCPGatewayExportsOptions{
 		engine:               setup.engine,
 		run:                  run,
 		staticEnclaveOnly:    setup.staticEnclaveOnly,
@@ -196,16 +197,16 @@ func writeGatewayBootstrap(step *actions.RunStep, yaml *strings.Builder, setup g
 		customGatewayEnvNames:   customGatewayEnvNames,
 		actionPins:              setup.pins,
 	})
-	yaml.WriteString("          MCP_GATEWAY_UID=$(id -u 2>/dev/null || echo '0')\n")
-	yaml.WriteString("          MCP_GATEWAY_GID=$(id -g 2>/dev/null || echo '0')\n")
+	script.WriteString("MCP_GATEWAY_UID=$(id -u 2>/dev/null || echo '0')\n")
+	script.WriteString("MCP_GATEWAY_GID=$(id -g 2>/dev/null || echo '0')\n")
 	// Resolve Docker socket path and GID using the dedicated shell script.
 	// The script handles override variables (GH_AW_DOCKER_SOCK_PATH, GH_AW_DOCKER_SOCK_GID),
 	// DOCKER_HOST parsing, stat -Lc symlink following, and numeric validation.
 	// See actions/setup/sh/resolve_docker_socket_gid.sh for implementation details.
-	yaml.WriteString("          source \"${RUNNER_TEMP}/gh-aw/actions/resolve_docker_socket_gid.sh\"\n")
+	script.WriteString("source \"${RUNNER_TEMP}/gh-aw/actions/resolve_docker_socket_gid.sh\"\n")
 	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(containerCmd)
-	yaml.WriteString("          export MCP_GATEWAY_DOCKER_COMMAND=" + cmdWithExpandableVars + "\n")
-	yaml.WriteString("          \n")
+	script.WriteString("export MCP_GATEWAY_DOCKER_COMMAND=" + cmdWithExpandableVars + "\n")
+	script.WriteString("\n")
 	setGatewayEnv(step, stepEnvVars, setup.safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID)
 	return nil
 }
@@ -354,7 +355,7 @@ type writeMCPGatewayExportsOptions struct {
 	payloadSizeThreshold int
 }
 
-func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOptions) error { //nolint:largefunc // Existing export generation keeps related runtime variables together.
+func writeMCPGatewayExports(script *strings.Builder, opts writeMCPGatewayExportsOptions) error { //nolint:largefunc // Existing export generation keeps related runtime variables together.
 	engine := opts.engine
 	run := opts.run
 	gatewayConfig := opts.gatewayConfig
@@ -366,10 +367,10 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	payloadDir := opts.payloadDir
 	payloadPathPrefix := opts.payloadPathPrefix
 	payloadSizeThreshold := opts.payloadSizeThreshold
-	yaml.WriteString("          \n")
-	yaml.WriteString("          # Export gateway environment variables for MCP config and gateway script\n")
-	yaml.WriteString("          export MCP_GATEWAY_PORT=\"" + strconv.Itoa(port) + "\"\n")
-	yaml.WriteString("          export MCP_GATEWAY_DOMAIN=\"" + domain + "\"\n")
+	script.WriteString("\n")
+	script.WriteString("# Export gateway environment variables for MCP config and gateway script\n")
+	script.WriteString("export MCP_GATEWAY_PORT=\"" + strconv.Itoa(port) + "\"\n")
+	script.WriteString("export MCP_GATEWAY_DOMAIN=\"" + domain + "\"\n")
 	// MCP_GATEWAY_HOST_DOMAIN is the domain used by host-side clients (e.g. Gemini CLI).
 	// When MCP_GATEWAY_DOMAIN is host.docker.internal (only reachable from containers),
 	// or when network isolation is active (gateway on bridge; host reaches it via the
@@ -384,52 +385,52 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	if !useTopologyHost && (domain == "host.docker.internal" || isolated) {
 		hostDomain = "localhost"
 	}
-	yaml.WriteString("          export MCP_GATEWAY_HOST_DOMAIN=\"" + hostDomain + "\"\n")
+	script.WriteString("export MCP_GATEWAY_HOST_DOMAIN=\"" + hostDomain + "\"\n")
 	if gatewayConfig.AgentID == "" {
-		yaml.WriteString("          MCP_GATEWAY_AGENT_ID=$(openssl rand -base64 45 | tr -d '/+=')\n")
-		yaml.WriteString("          echo \"::add-mask::${MCP_GATEWAY_AGENT_ID}\"\n")
-		yaml.WriteString("          export MCP_GATEWAY_AGENT_ID\n")
+		script.WriteString("MCP_GATEWAY_AGENT_ID=$(openssl rand -base64 45 | tr -d '/+=')\n")
+		script.WriteString("echo \"::add-mask::${MCP_GATEWAY_AGENT_ID}\"\n")
+		script.WriteString("export MCP_GATEWAY_AGENT_ID\n")
 	} else {
-		yaml.WriteString("          export MCP_GATEWAY_AGENT_ID=\"${" + mcpGatewayConfiguredAgentIDVar + "}\"\n")
-		yaml.WriteString("          echo \"::add-mask::${MCP_GATEWAY_AGENT_ID}\"\n")
+		script.WriteString("export MCP_GATEWAY_AGENT_ID=\"${" + mcpGatewayConfiguredAgentIDVar + "}\"\n")
+		script.WriteString("echo \"::add-mask::${MCP_GATEWAY_AGENT_ID}\"\n")
 	}
-	yaml.WriteString("          export MCP_GATEWAY_PAYLOAD_DIR=\"" + payloadDir + "\"\n")
-	yaml.WriteString("          mkdir -p \"${MCP_GATEWAY_PAYLOAD_DIR}\"\n")
+	script.WriteString("export MCP_GATEWAY_PAYLOAD_DIR=\"" + payloadDir + "\"\n")
+	script.WriteString("mkdir -p \"${MCP_GATEWAY_PAYLOAD_DIR}\"\n")
 	if payloadPathPrefix != "" {
-		yaml.WriteString("          export MCP_GATEWAY_PAYLOAD_PATH_PREFIX=\"" + payloadPathPrefix + "\"\n")
+		script.WriteString("export MCP_GATEWAY_PAYLOAD_PATH_PREFIX=\"" + payloadPathPrefix + "\"\n")
 	}
-	yaml.WriteString("          export MCP_GATEWAY_PAYLOAD_SIZE_THRESHOLD=\"" + strconv.Itoa(payloadSizeThreshold) + "\"\n")
+	script.WriteString("export MCP_GATEWAY_PAYLOAD_SIZE_THRESHOLD=\"" + strconv.Itoa(payloadSizeThreshold) + "\"\n")
 	// Allow read-write access to the host paths our built-in MCP servers mount
 	// (workspace, safe-outputs runtime dir, temp dir); see buildMCPGatewayAllowedMountRoots.
-	yaml.WriteString("          export MCP_GATEWAY_ALLOWED_MOUNT_ROOTS=\"" + escapeMCPMountRootsShell(buildMCPGatewayAllowedMountRoots(tools, gatewayConfig)) + "\"\n")
+	script.WriteString("export MCP_GATEWAY_ALLOWED_MOUNT_ROOTS=\"" + escapeMCPMountRootsShell(buildMCPGatewayAllowedMountRoots(tools, gatewayConfig)) + "\"\n")
 	// These values are populated only for pull request checkouts, but the safe-outputs
 	// server config always references them. Export empty defaults so Docker forwards
 	// defined values and strict gateway config expansion also works for other triggers.
 	for _, envVar := range optionalPRHeadEnvVars {
-		fmt.Fprintf(yaml, "          export %s=\"${%s:-}\"\n", envVar, envVar)
+		fmt.Fprintf(script, "export %s=\"${%s:-}\"\n", envVar, envVar)
 	}
-	yaml.WriteString("          export GH_AW_TARGET_REPO_SLUG=\"${GH_AW_TARGET_REPO_SLUG:-}\"\n")
+	script.WriteString("export GH_AW_TARGET_REPO_SLUG=\"${GH_AW_TARGET_REPO_SLUG:-}\"\n")
 	enclaves := run.Enclaves()
 	if enclaves.Enabled() {
-		yaml.WriteString("          AWF_ENCLAVE_MCP_CAPABILITY=$(openssl rand -hex 32)\n")
-		yaml.WriteString("          echo \"::add-mask::${AWF_ENCLAVE_MCP_CAPABILITY}\"\n")
-		yaml.WriteString("          export AWF_ENCLAVE_MCP_CAPABILITY\n")
-		yaml.WriteString("          export AWF_ENCLAVE_MCP_GATEWAY_IDENTITY=\"gh-aw-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}\"\n")
-		yaml.WriteString("          export AWF_ENCLAVE_MCP_GATEWAY_CONTAINER=\"awmg-mcpg\"\n")
-		yaml.WriteString("          export AWF_ENCLAVE_MCP_GATEWAY_ENDPOINT=\"http://localhost:${MCP_GATEWAY_PORT}/mcp/awf-enclave\"\n")
-		fmt.Fprintf(yaml, "          export %s=\"%d\"\n", enclaveMCPReadinessTimeoutEnv, enclaveReadinessTimeoutMS(enclaves.Server()))
+		script.WriteString("AWF_ENCLAVE_MCP_CAPABILITY=$(openssl rand -hex 32)\n")
+		script.WriteString("echo \"::add-mask::${AWF_ENCLAVE_MCP_CAPABILITY}\"\n")
+		script.WriteString("export AWF_ENCLAVE_MCP_CAPABILITY\n")
+		script.WriteString("export AWF_ENCLAVE_MCP_GATEWAY_IDENTITY=\"gh-aw-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}\"\n")
+		script.WriteString("export AWF_ENCLAVE_MCP_GATEWAY_CONTAINER=\"awmg-mcpg\"\n")
+		script.WriteString("export AWF_ENCLAVE_MCP_GATEWAY_ENDPOINT=\"http://localhost:${MCP_GATEWAY_PORT}/mcp/awf-enclave\"\n")
+		fmt.Fprintf(script, "export %s=\"%d\"\n", enclaveMCPReadinessTimeoutEnv, enclaveReadinessTimeoutMS(enclaves.Server()))
 		if enclaves.DynamicPolicyEnabled() {
-			yaml.WriteString("          AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY=$(openssl rand -hex 32)\n")
-			yaml.WriteString("          echo \"::add-mask::${AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY}\"\n")
-			yaml.WriteString("          export AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY\n")
+			script.WriteString("AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY=$(openssl rand -hex 32)\n")
+			script.WriteString("echo \"::add-mask::${AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY}\"\n")
+			script.WriteString("export AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY\n")
 			// mcpg's github-repository-delegation-v1 controller is bootstrapped as one
 			// atomic configuration: envelope, control key, state path, generation, and a
 			// control listener bound separately from the executor-facing data plane.
-			yaml.WriteString("          export MCP_GATEWAY_DELEGATION_CONTROL_KEY=\"${AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY}\"\n")
-			yaml.WriteString("          mkdir -p \"" + enclaveDelegationStateDir + "\"\n")
-			yaml.WriteString("          chmod 700 \"" + enclaveDelegationStateDir + "\"\n")
-			yaml.WriteString("          export MCP_GATEWAY_DELEGATION_STATE_PATH=\"" + enclaveDelegationStateDir + "/state.json\"\n")
-			yaml.WriteString("          export MCP_GATEWAY_DELEGATION_GENERATION=\"" + enclaveDelegationGeneration + "\"\n")
+			script.WriteString("export MCP_GATEWAY_DELEGATION_CONTROL_KEY=\"${AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY}\"\n")
+			script.WriteString("mkdir -p \"" + enclaveDelegationStateDir + "\"\n")
+			script.WriteString("chmod 700 \"" + enclaveDelegationStateDir + "\"\n")
+			script.WriteString("export MCP_GATEWAY_DELEGATION_STATE_PATH=\"" + enclaveDelegationStateDir + "/state.json\"\n")
+			script.WriteString("export MCP_GATEWAY_DELEGATION_GENERATION=\"" + enclaveDelegationGeneration + "\"\n")
 			// The in-container listener must bind to a bridge-reachable address in
 			// bridge (network-isolation) mode: Docker's -p publish NATs the host port
 			// to the container's bridge IP, which cannot reach a listener bound to the
@@ -446,77 +447,77 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 			if isolated {
 				controlListenHost = "0.0.0.0"
 			}
-			yaml.WriteString("          export MCP_GATEWAY_DELEGATION_CONTROL_LISTEN=\"" + controlListenHost + ":" + strconv.Itoa(port+enclaveDelegationControlPortOffset) + "\"\n")
+			script.WriteString("export MCP_GATEWAY_DELEGATION_CONTROL_LISTEN=\"" + controlListenHost + ":" + strconv.Itoa(port+enclaveDelegationControlPortOffset) + "\"\n")
 			if dynamicEnclave := enclaves.DynamicPolicyEntry(); dynamicEnclave != nil {
-				yaml.WriteString(opts.expiryScript)
+				script.WriteString(opts.expiryScript)
 				envelopeJSON, err := json.Marshal(buildMCPGatewayDelegationEnvelope(dynamicEnclave))
 				if err != nil {
 					return fmt.Errorf("failed to marshal MCP gateway delegation envelope: %w", err)
 				}
-				yaml.WriteString("          export MCP_GATEWAY_DELEGATION_ENVELOPE=" + shellEscapeArgWithVarsPreserved(string(envelopeJSON), enclaveDelegationExpiresAtEnv, "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT") + "\n")
+				script.WriteString("export MCP_GATEWAY_DELEGATION_ENVELOPE=" + shellEscapeArgWithVarsPreserved(string(envelopeJSON), enclaveDelegationExpiresAtEnv, "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT") + "\n")
 			}
 			// AWF-only private handoff: the control endpoint is never published to the
 			// primary-agent network, the enclave executor network, or the general MCP
 			// route, and is kept out of the primary agent's environment via --exclude-env.
 			// The pinned mcpg controller serves control operations under the fixed
 			// enclaveDelegationControlAPIBasePath, not a path keyed by controller name.
-			fmt.Fprintf(yaml, "          export AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_ENDPOINT=\"http://127.0.0.1:%d%s/%s\"\n", port+enclaveDelegationControlPortOffset, enclaveDelegationControlAPIBasePath, enclaveDynamicController)
+			fmt.Fprintf(script, "export AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_ENDPOINT=\"http://127.0.0.1:%d%s/%s\"\n", port+enclaveDelegationControlPortOffset, enclaveDelegationControlAPIBasePath, enclaveDynamicController)
 		}
 		if enclaves.GitHubIssuesEnabled() {
-			yaml.WriteString("          AWF_ENCLAVE_GITHUB_MCP_AGENT_ID=$(openssl rand -base64 45 | tr -d '/+=')\n")
-			yaml.WriteString("          echo \"::add-mask::${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}\"\n")
-			yaml.WriteString("          export AWF_ENCLAVE_GITHUB_MCP_AGENT_ID\n")
+			script.WriteString("AWF_ENCLAVE_GITHUB_MCP_AGENT_ID=$(openssl rand -base64 45 | tr -d '/+=')\n")
+			script.WriteString("echo \"::add-mask::${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}\"\n")
+			script.WriteString("export AWF_ENCLAVE_GITHUB_MCP_AGENT_ID\n")
 			if opts.staticEnclaveOnly {
-				yaml.WriteString("          export GH_AW_MCP_GITHUB_CHECK_AGENT_ID=\"${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}\"\n")
+				script.WriteString("export GH_AW_MCP_GITHUB_CHECK_AGENT_ID=\"${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}\"\n")
 			}
 		}
-		yaml.WriteString("          # The eager checker runs inside start_mcp_gateway.cjs in this step.\n")
-		fmt.Fprintf(yaml, "          export %s=%q\n", enclaveMCPDeferredServersEnv, enclaveMCPServerName)
+		script.WriteString("# The eager checker runs inside start_mcp_gateway.cjs in this step.\n")
+		fmt.Fprintf(script, "export %s=%q\n", enclaveMCPDeferredServersEnv, enclaveMCPServerName)
 		// Masked values may be suppressed as GitHub Actions step outputs. Enclave host setup
 		// therefore carries the gateway agent ID through the same GITHUB_ENV channel as its other
 		// AWF-only handoffs; --exclude-env keeps it out of the primary agent.
-		yaml.WriteString("          {\n")
-		yaml.WriteString("            printf '%s=%s\\n' MCP_GATEWAY_AGENT_ID \"$MCP_GATEWAY_AGENT_ID\"\n")
-		yaml.WriteString("            printf '%s=%s\\n' AWF_ENCLAVE_MCP_CAPABILITY \"$AWF_ENCLAVE_MCP_CAPABILITY\"\n")
-		yaml.WriteString("            printf '%s=%s\\n' AWF_ENCLAVE_MCP_GATEWAY_IDENTITY \"$AWF_ENCLAVE_MCP_GATEWAY_IDENTITY\"\n")
-		yaml.WriteString("            printf '%s=%s\\n' AWF_ENCLAVE_MCP_GATEWAY_CONTAINER \"$AWF_ENCLAVE_MCP_GATEWAY_CONTAINER\"\n")
-		yaml.WriteString("            printf '%s=%s\\n' AWF_ENCLAVE_MCP_GATEWAY_ENDPOINT \"$AWF_ENCLAVE_MCP_GATEWAY_ENDPOINT\"\n")
-		yaml.WriteString("            printf '%s=%s\\n' AWF_ENCLAVE_MCP_READINESS_TIMEOUT_MS \"$AWF_ENCLAVE_MCP_READINESS_TIMEOUT_MS\"\n")
+		script.WriteString("{\n")
+		script.WriteString("  printf '%s=%s\\n' MCP_GATEWAY_AGENT_ID \"$MCP_GATEWAY_AGENT_ID\"\n")
+		script.WriteString("  printf '%s=%s\\n' AWF_ENCLAVE_MCP_CAPABILITY \"$AWF_ENCLAVE_MCP_CAPABILITY\"\n")
+		script.WriteString("  printf '%s=%s\\n' AWF_ENCLAVE_MCP_GATEWAY_IDENTITY \"$AWF_ENCLAVE_MCP_GATEWAY_IDENTITY\"\n")
+		script.WriteString("  printf '%s=%s\\n' AWF_ENCLAVE_MCP_GATEWAY_CONTAINER \"$AWF_ENCLAVE_MCP_GATEWAY_CONTAINER\"\n")
+		script.WriteString("  printf '%s=%s\\n' AWF_ENCLAVE_MCP_GATEWAY_ENDPOINT \"$AWF_ENCLAVE_MCP_GATEWAY_ENDPOINT\"\n")
+		script.WriteString("  printf '%s=%s\\n' AWF_ENCLAVE_MCP_READINESS_TIMEOUT_MS \"$AWF_ENCLAVE_MCP_READINESS_TIMEOUT_MS\"\n")
 		if enclaves.DynamicPolicyEnabled() {
-			yaml.WriteString("            printf '%s=%s\\n' AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY \"$AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY\"\n")
-			yaml.WriteString("            printf '%s=%s\\n' AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_ENDPOINT \"$AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_ENDPOINT\"\n")
+			script.WriteString("  printf '%s=%s\\n' AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY \"$AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_CAPABILITY\"\n")
+			script.WriteString("  printf '%s=%s\\n' AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_ENDPOINT \"$AWF_ENCLAVE_GITHUB_DELEGATION_CONTROL_ENDPOINT\"\n")
 		}
 		if enclaves.GitHubIssuesEnabled() {
-			yaml.WriteString("            printf '%s=%s\\n' AWF_ENCLAVE_GITHUB_MCP_AGENT_ID \"$AWF_ENCLAVE_GITHUB_MCP_AGENT_ID\"\n")
+			script.WriteString("  printf '%s=%s\\n' AWF_ENCLAVE_GITHUB_MCP_AGENT_ID \"$AWF_ENCLAVE_GITHUB_MCP_AGENT_ID\"\n")
 		}
-		yaml.WriteString("          } >> \"$GITHUB_ENV\"\n")
+		script.WriteString("} >> \"$GITHUB_ENV\"\n")
 	}
-	yaml.WriteString("          export GH_AW_ENGINE=\"" + engine.GetID() + "\"\n")
+	script.WriteString("export GH_AW_ENGINE=\"" + engine.GetID() + "\"\n")
 	if run.EffectiveTools().LSP.MCPEnabled() {
-		yaml.WriteString("          export GH_AW_MCP_GATEWAY_WARM_LSP=1\n")
+		script.WriteString("export GH_AW_MCP_GATEWAY_WARM_LSP=1\n")
 	}
 	if usesWebFetchMCPForEngine(engine, run) {
-		yaml.WriteString("          export GH_AW_WEB_FETCH_MCP=1\n")
+		script.WriteString("export GH_AW_WEB_FETCH_MCP=1\n")
 		if isNVXRuntime(getAgentConfig(run)) {
-			yaml.WriteString("          export GH_AW_WEB_FETCH_MCP_NVX=1\n")
+			script.WriteString("export GH_AW_WEB_FETCH_MCP_NVX=1\n")
 		} else {
-			yaml.WriteString("          export GH_AW_WEB_FETCH_MCP_NVX=0\n")
+			script.WriteString("export GH_AW_WEB_FETCH_MCP_NVX=0\n")
 		}
 	}
 	if adapterProvider, ok := engine.(MCPConfigAdapterProvider); ok {
 		if adapterFilename := adapterProvider.GetMCPConfigAdapterFilename(); adapterFilename != "" {
-			yaml.WriteString("          export GH_AW_MCP_CONFIG_ADAPTER=\"" + adapterFilename + "\"\n")
+			script.WriteString("export GH_AW_MCP_CONFIG_ADAPTER=\"" + adapterFilename + "\"\n")
 		}
 	}
 	if cliServers := getMCPCLIExcludeFromAgentConfig(run); len(cliServers) > 0 {
 		cliServersJSON, err := json.Marshal(cliServers)
 		if err == nil {
 			escapedCLIServersJSON := shellEscapeArg(string(cliServersJSON))
-			yaml.WriteString("          export GH_AW_MCP_CLI_SERVERS=" + escapedCLIServersJSON + "\n")
+			script.WriteString("export GH_AW_MCP_CLI_SERVERS=" + escapedCLIServersJSON + "\n")
 		}
 	}
 	if needsRemoteGitHubTokenAlias(engine, hasGitHub, githubTool) {
-		yaml.WriteString("          export GITHUB_PERSONAL_ACCESS_TOKEN=\"$GITHUB_MCP_SERVER_TOKEN\"\n")
+		script.WriteString("export GITHUB_PERSONAL_ACCESS_TOKEN=\"$GITHUB_MCP_SERVER_TOKEN\"\n")
 	}
 	return nil
 }

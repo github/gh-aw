@@ -113,7 +113,7 @@ func renderDefaultJSONMCPConfig(
 // Claude, Gemini, Copilot, and Codex engines. It consolidates the repeated sequence of:
 // buildMCPRendererFactory → buildMCPGatewayConfig → buildStandardJSONMCPRenderers → RenderJSONMCPConfig.
 func renderStandardJSONMCPConfig(
-	yaml *strings.Builder,
+	out *strings.Builder,
 	workflowData *WorkflowData,
 	opts renderStandardJSONMCPConfigOptions,
 ) error {
@@ -134,7 +134,7 @@ func renderStandardJSONMCPConfig(
 	// Exclusion from the agent's final MCP config happens inside each
 	// convert_gateway_config_*.cjs script via GH_AW_MCP_CLI_SERVERS.
 
-	return RenderJSONMCPConfig(yaml, tools, mcpTools, workflowData, JSONMCPConfigOptions{
+	return RenderJSONMCPConfig(out, tools, mcpTools, workflowData, JSONMCPConfigOptions{
 		diagnosticSink: opts.inputs.pins.diagnosticSink,
 		ConfigPath:     configPath,
 		GatewayConfig:  buildMCPGatewayConfig(workflowData),
@@ -184,27 +184,27 @@ func buildStandardJSONMCPRenderers(
 ) MCPToolRenderers {
 	mcpRenderingLog.Printf("Building standard JSON MCP renderers")
 	return MCPToolRenderers{
-		RenderGitHub: func(yaml *strings.Builder, githubTool map[string]any, isLast bool, workflowData *WorkflowData) {
-			createRenderer(isLast).RenderGitHubMCP(yaml, githubTool, workflowData)
+		RenderGitHub: func(out *strings.Builder, githubTool map[string]any, isLast bool, workflowData *WorkflowData) {
+			createRenderer(isLast).RenderGitHubMCP(out, githubTool, workflowData)
 		},
 		RenderCacheMemory: noOpCacheMemoryRenderer,
-		RenderAgenticWorkflows: func(yaml *strings.Builder, isLast bool) {
-			createRenderer(isLast).RenderAgenticWorkflowsMCP(yaml)
+		RenderAgenticWorkflows: func(out *strings.Builder, isLast bool) {
+			createRenderer(isLast).RenderAgenticWorkflowsMCP(out)
 		},
-		RenderSafeOutputs: func(yaml *strings.Builder, isLast bool, workflowData *WorkflowData) {
-			createRenderer(isLast).RenderSafeOutputsMCP(yaml, workflowData)
+		RenderSafeOutputs: func(out *strings.Builder, isLast bool, workflowData *WorkflowData) {
+			createRenderer(isLast).RenderSafeOutputsMCP(out, workflowData)
 		},
-		RenderLedger: func(yaml *strings.Builder, isLast bool, workflowData *WorkflowData) {
-			createRenderer(isLast).RenderLedgerMCP(yaml, workflowData)
+		RenderLedger: func(out *strings.Builder, isLast bool, workflowData *WorkflowData) {
+			createRenderer(isLast).RenderLedgerMCP(out, workflowData)
 		},
-		RenderWorkQueue: func(yaml *strings.Builder, isLast bool, workflowData *WorkflowData) {
-			createRenderer(isLast).RenderWorkQueueMCP(yaml, workflowData)
+		RenderWorkQueue: func(out *strings.Builder, isLast bool, workflowData *WorkflowData) {
+			createRenderer(isLast).RenderWorkQueueMCP(out, workflowData)
 		},
-		RenderMCPScripts: func(yaml *strings.Builder, mcpScripts *MCPScriptsConfig, isLast bool) {
-			createRenderer(isLast).RenderMCPScriptsMCP(yaml, mcpScripts, workflowData)
+		RenderMCPScripts: func(out *strings.Builder, mcpScripts *MCPScriptsConfig, isLast bool) {
+			createRenderer(isLast).RenderMCPScriptsMCP(out, mcpScripts, workflowData)
 		},
-		RenderEnclave: func(yaml *strings.Builder, workflowData *WorkflowData, isLast bool) {
-			writeEnclaveMCPJSON(yaml, workflowData.Enclaves, isLast)
+		RenderEnclave: func(out *strings.Builder, workflowData *WorkflowData, isLast bool) {
+			writeEnclaveMCPJSON(out, workflowData.Enclaves, isLast)
 		},
 		RenderCustomMCPConfig: renderCustom,
 	}

@@ -30,7 +30,7 @@
 // Related files:
 //   - mcp_gateway_constants.go: Gateway version and container constants
 //   - mcp_setup_generator.go: Setup step generation with gateway startup
-//   - mcp_renderer.go: YAML rendering for MCP configurations
+//   - mcp_renderer.go: MCP configuration rendering
 //
 // Example gateway configuration:
 //
