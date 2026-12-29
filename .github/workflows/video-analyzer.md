@@ -17,7 +17,7 @@ permissions:
   pull-requests: read
 
 engine: pi
-model: copilot/claude-haiku-4.5
+model: copilot/claude-haiku-5.5
 
 imports:
   - shared/ffmpeg.md

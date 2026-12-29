@@ -15,7 +15,7 @@ permissions:
 name: Smoke Copilot Auto
 model: router
 model-routing:
-  allowed-models: [claude-haiku-4.5]
+  allowed-models: [grok-4.7]
 engine:
   id: copilot
   bare: true
@@ -60,8 +60,8 @@ post-steps:
           core,
           engine: "copilot",
           executionOutcome: process.env.SMOKE_EXECUTION,
-          allowedModels: ["claude-haiku-4.5"],
-          mainEndpoint: "/chat/completions",
+          allowedModels: ["grok-4.7"],
+          mainEndpoint: "/responses",
           expectedSelectionSource: "fallback",
           expectedFallbackReason: "no_route",
           expectedClassifierRequests: 0,

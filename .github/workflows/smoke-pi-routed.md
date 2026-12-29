@@ -66,7 +66,7 @@ post-steps:
           allowedModels: ["gpt-5.6-luna"],
           expectedSelectionSource: "router",
           subAgents: [
-            { name: "haiku-whoami", model: "claude-haiku-4.5", endpoint: "/v1/messages" },
+            { name: "haiku-whoami", model: "claude-haiku-5.5", endpoint: "/v1/messages" },
             { name: "mini-whoami", model: "gpt-5.3-codex", endpoint: "/responses" },
           ],
           expectModelInventory: true,
@@ -98,7 +98,7 @@ The routing and sub-agent verdict comes from the post-step, which checks runner-
 ## agent: `haiku-whoami`
 ---
 description: Returns a fixed reply for model-routing smoke testing
-model: copilot/claude-haiku-4.5
+model: copilot/claude-haiku-5.5
 ---
 When asked `who am i?`, reply with this single plain-text line, without Markdown
 or backticks:

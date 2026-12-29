@@ -9,7 +9,7 @@ on:
       model:
         description: Copilot-hosted Anthropic model ID (without copilot/).
         type: string
-        default: claude-haiku-4.5
+        default: claude-haiku-5.5
         required: true
 concurrency:
   job-discriminator: ${{ github.run_id }}
