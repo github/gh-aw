@@ -650,7 +650,7 @@ func TestIsOTLPHeadersPresent(t *testing.T) {
 // TestGenerateOTLPHeadersMaskStep verifies that generateOTLPHeadersMaskStep
 // emits a step that delegates to mask_otlp_headers.sh.
 func TestGenerateOTLPHeadersMaskStep(t *testing.T) {
-	step := workflowyaml.SharedSteps(generateOTLPHeadersMaskStep(nil))
+	step := workflowyaml.SharedSteps(generateOTLPHeadersMaskStep())
 
 	assert.Contains(t, step, "- name: Mask OTLP telemetry headers", "should have the masking step name")
 	assert.Contains(t, step, "mask_otlp_headers.sh", "should delegate to the mask_otlp_headers.sh script")

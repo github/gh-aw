@@ -23,7 +23,7 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	setup := c.buildSafeOutputsSetupSteps(in.engines, data)
 	var steps jobsteps.List
 	steps.Reserve(setup.preStepSlots()...)
-	steps.Append(generatedSteps(safeOutputsMasks(data, nil)))
+	steps.Append(generatedSteps(safeOutputsMasks(data)))
 	steps.Append(generatedSteps(buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data.Triggers.YAML), c.getActionPin)))
 	implementation := map[string]any{
 		"workflow": workflowName, "path": callJob.Uses, "with": callJob.With,

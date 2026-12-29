@@ -217,9 +217,10 @@ func isOTLPDefaultCredentialsCheckNeeded(data *WorkflowData) bool {
 // check_otlp_default_credentials.sh. The script is a no-op when the enterprise
 // default endpoint variable is empty and fails the job when the endpoint is set
 // without the matching headers secret.
-func generateOTLPDefaultCredentialsCheckStep(runsOn any) actions.RunStep {
+func generateOTLPDefaultCredentialsCheckStep() actions.RunStep {
 	step := actions.RunStep{StepOptions: actions.StepOptions{Name: "Check OTLP telemetry configuration"}, Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/check_otlp_default_credentials.sh\""}
-	return withWindowsOTLPEnv(step, runsOn, "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS")
+	step.ExporterEnv = []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS"}
+	return step
 }
 
 // isOTLPHeadersPresent returns true when OTEL_EXPORTER_OTLP_HEADERS or
@@ -251,17 +252,9 @@ func isOTLPHeadersPresent(data *WorkflowData) bool {
 //
 // When GH_AW_OTLP_ALL_HEADERS is set (multi-endpoint case), the same masking
 // logic is applied to all headers from all endpoints.
-func generateOTLPHeadersMaskStep(runsOn any) actions.RunStep {
+func generateOTLPHeadersMaskStep() actions.RunStep {
 	step := actions.RunStep{StepOptions: actions.StepOptions{Name: "Mask OTLP telemetry headers"}, Run: "bash \"${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh\""}
-	return withWindowsOTLPEnv(step, runsOn, "OTEL_EXPORTER_OTLP_HEADERS", "GH_AW_OTLP_ALL_HEADERS")
-}
-
-func withWindowsOTLPEnv(step actions.RunStep, runsOn any, names ...string) actions.RunStep {
-	if isWindowsWSLRunner(runsOn) {
-		for _, name := range names {
-			step.SetEnv(name, actions.Literal("${{ env."+name+" }}"))
-		}
-	}
+	step.ExporterEnv = []string{"OTEL_EXPORTER_OTLP_HEADERS", "GH_AW_OTLP_ALL_HEADERS"}
 	return step
 }
 

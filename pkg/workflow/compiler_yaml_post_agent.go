@@ -245,6 +245,7 @@ func (c *compilation) generateSummarySteps(data *WorkflowData, result *agentResu
 
 func otlpConclusion() actions.RunStep {
 	step := actions.RunStep{Run: `node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"`}
+	step.ExporterEnv = []string{"GH_AW_OTLP_ENDPOINTS"}
 	step.Name, step.If, step.ContinueOnError = "Emit OTLP job conclusion before artifacts", actions.Context("always() && env.GH_AW_OTEL_METRICS == 'true'"), actions.Boolean(true)
 	step.SetEnv("INPUT_JOB_NAME", actions.Literal("${{ github.job }}"))
 	step.SetEnv("GH_AW_JOB_RESULT", actions.Literal("${{ job.status }}"))
@@ -339,7 +340,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, r
 
 	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.
 	if isOTLPLocalTelemetryEnabled(data) {
-		result.add(withWindowsOTLPEnv(otlpConclusion(), data.RunsOn, "GH_AW_OTLP_ENDPOINTS"))
+		result.add(otlpConclusion())
 	}
 
 	// For ARC/DinD, consolidate all artifact files under ${{ runner.temp }}/gh-aw/

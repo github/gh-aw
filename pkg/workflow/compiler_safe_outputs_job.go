@@ -119,7 +119,7 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
 	job.addSetup(c.buildSafeOutputsSetupSteps(engines, data))
 	job.steps.Reserve(jobsteps.Slot{Name: builtinPreStepsSlot, Before: job.steps.Len()})
-	job.steps.Append(generatedSteps(safeOutputsMasks(data, c.formatFrameworkJobRunsOn(data))))
+	job.steps.Append(generatedSteps(safeOutputsMasks(data)))
 	for _, step := range c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix) {
 		job.steps.Append(jobsteps.Generated(step, nil))
 	}
@@ -161,12 +161,12 @@ func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *Wo
 		enableArtifactClient: data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil})
 }
 
-func safeOutputsMasks(data *WorkflowData, runsOn any) []actions.Step {
+func safeOutputsMasks(data *WorkflowData) []actions.Step {
 	var steps []actions.Step
 	// Mask OTLP telemetry headers immediately after setup so authentication tokens cannot
 	// leak into runner debug logs for any subsequent step in the safe outputs job.
 	if isOTLPHeadersPresent(data) {
-		steps = append(steps, generateOTLPHeadersMaskStep(runsOn))
+		steps = append(steps, generateOTLPHeadersMaskStep())
 	}
 	// Mask custom OTLP attribute values so user-supplied values cannot leak into runner logs.
 	if isOTLPAttributesPresent(data) {

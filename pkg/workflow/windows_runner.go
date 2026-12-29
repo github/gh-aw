@@ -93,7 +93,7 @@ func windowsSteps(job *Job, workflowEnv map[string]any) (jobsteps.List, error) {
 		return job.steps, nil
 	}
 	env := validWindowsEnvironmentVariableNames(buildRenderedJobEnv(job))
-	// Only trusted telemetry steps opt in to exporter credentials through step env.
+	// Agent sandbox exclusions do not cover arbitrary shell steps.
 	for name := range workflowEnv {
 		if isWindowsEnvironmentVariableName(name) && !slices.Contains(otlpSandboxExcludedEnvVarNames, strings.ToUpper(name)) {
 			env = append(env, name)
@@ -101,7 +101,13 @@ func windowsSteps(job *Job, workflowEnv map[string]any) (jobsteps.List, error) {
 	}
 	out := jobsteps.Generated(windowsWSLBootstrapStep(), nil)
 	for i, fields := range steps {
-		updated := windowsStepFields(fields, env)
+		stepEnv := env
+		for _, name := range job.steps.ExporterEnv(i) {
+			if _, exists := workflowEnv[name]; exists {
+				stepEnv = append(stepEnv, name)
+			}
+		}
+		updated := windowsStepFields(fields, stepEnv)
 		uses, _ := updated["uses"].(string)
 		node := strings.HasPrefix(uses, "actions/setup-node@")
 		id, _ := updated["id"].(string)

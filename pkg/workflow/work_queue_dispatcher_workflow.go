@@ -347,8 +347,8 @@ concurrency:
 		j.Add(workflowyaml.ActionsFolderCheckoutStep(build.resolver))
 	}
 	j.Add(dispatcherSetup(build, workflowName, workflowID))
-	j.Add(generateOTLPHeadersMaskStep(nil))
-	j.Add(generateOTLPDefaultCredentialsCheckStep(nil))
+	j.Add(generateOTLPHeadersMaskStep())
+	j.Add(generateOTLPDefaultCredentialsCheckStep())
 	env := []workQueueEnv{
 		{Key: "GH_AW_JOB_CHECK_RUN_ID", Value: "${{ job.check_run_id }}"},
 		{Key: "GH_AW_WORKFLOW_ID", Value: workflowID},

@@ -140,10 +140,10 @@ func writeGatewayBootstrap(step *actions.RunStep, script *strings.Builder, setup
 	}
 	stepEnvVars["DEBUG"] = mcpDebugEnv
 	customGatewayEnvNames := sanitizedGatewayEnvNames(gatewayConfig.Env)
-	if setup.otel && isWindowsWSLRunner(run.RunsOn()) {
-		for _, name := range []string{"OTEL_RESOURCE_ATTRIBUTES", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS"} {
-			if _, exists := stepEnvVars[name]; !exists && !slices.Contains(customGatewayEnvNames, name) {
-				stepEnvVars[name] = "${{ env." + name + " }}"
+	if setup.otel {
+		for _, name := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS"} {
+			if !slices.Contains(customGatewayEnvNames, name) {
+				step.ExporterEnv = append(step.ExporterEnv, name)
 			}
 		}
 	}

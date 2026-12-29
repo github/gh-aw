@@ -129,7 +129,7 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 		if steps.Len() != 0 {
 			steps.Reserve(preStepsAt(steps.Len())...)
 		}
-		steps.Append(generatedSteps(safeOutputsMasks(data, nil)))
+		steps.Append(generatedSteps(safeOutputsMasks(data)))
 	}
 	if authorizationRequired {
 		steps.Append(generatedSteps(buildAgentOutputDownloadSteps(agentArtifactPrefix, refs.StrictPin)))

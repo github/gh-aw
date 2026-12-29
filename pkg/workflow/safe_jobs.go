@@ -460,7 +460,7 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 		var initial jobsteps.List
 		initial.Reserve(setup.preStepSlots()...)
 		prepared.steps.Append(initial)
-		prepared.steps.Append(generatedSteps(safeOutputsMasks(data, nil)))
+		prepared.steps.Append(generatedSteps(safeOutputsMasks(data)))
 		prepared.setup = setup.requirements
 	}
 	preStepPosition := -1
