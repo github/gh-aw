@@ -1,7 +1,8 @@
 # ADR-94411: Write the Tool Gateway Script as Plain Shell
 
 **Date**: 2026-12-29
-**Status**: Draft
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **Pull Request**: [#94411](https://github.com/github/gh-aw/pull/94411)
 **Related Issue**: [#94407](https://github.com/github/gh-aw/issues/94407)
 
@@ -49,4 +50,6 @@ Negative:
 - Two indentation conventions now coexist in one generation pass. Maintainers must know that engine output keeps the run-block indent and the bootstrap does not.
 - The exported method signatures change parameter names. This is not a compile-breaking change for callers, but external code that reads these signatures will see different names.
 
-Verification: the PR description states that lock files should be unchanged. That claim has not been checked by this gate.
+Verification: recompiling all 384 workflows produced no file changes and the same 255 warnings as the baseline.
+
+Reviewed by the PR author.
