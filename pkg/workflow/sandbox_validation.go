@@ -129,6 +129,11 @@ func validateSandboxConfigWithCache(run *EngineRun, cache *actioncache.ActionCac
 	if err := validateNVXRuntimeConfig(run, agentConfig); err != nil {
 		return err
 	}
+	if agentConfig != nil && agentConfig.Guest != nil {
+		if err := validateGuestRuntime(run, agentConfig); err != nil {
+			return err
+		}
+	}
 
 	// Validate cloud-hypervisor runtime compatibility
 	if agentConfig != nil && agentConfig.Runtime == AgentRuntimeCloudHypervisor {
@@ -224,6 +229,37 @@ func validateSandboxConfigWithCache(run *EngineRun, cache *actioncache.ActionCac
 	}
 
 	return nil
+}
+
+func validateGuestRuntime(run *EngineRun, agent *AgentSandboxConfig) error {
+	if run.Enclaves().Enabled() {
+		return NewValidationError("sandbox.agent.guest", "", "custom rootfs is incompatible with enclaves",
+			"Remove enclaves or omit sandbox.agent.guest to use the bundled image.")
+	}
+	if runsOn := run.RunsOn(); !isEmptyRunsOnValue(runsOn) {
+		labels := extractRunnerLabels(runsOn)
+		_, grouped := runsOn.(map[string]any)
+		if grouped || len(labels) != 1 || !isGuestRunnerLabel(labels[0]) {
+			return NewValidationError("runs-on", fmt.Sprint(runsOn), "sandbox.agent.guest requires a GitHub-hosted Ubuntu x86_64 KVM runner",
+				"Use runs-on: ubuntu-24.04 or omit sandbox.agent.guest.")
+		}
+	}
+	firewall := getFirewallConfig(run)
+	minVersion := constants.AWFCloudHypervisorCustomRootfsMinVersion
+	if agent.Command != "" || !pinnedReleaseVersionPattern.MatchString(getAWFImageTag(firewall)) || !awfVersionAtLeast(firewall, minVersion) {
+		return NewValidationError("sandbox.agent.guest", "", fmt.Sprintf("sandbox.agent.guest requires AWF %s or newer", minVersion),
+			"Use the built-in AWF installer and omit the version override or select a supported release.")
+	}
+	return nil
+}
+
+func isGuestRunnerLabel(label string) bool {
+	switch strings.ToLower(label) {
+	case "ubuntu-latest", "ubuntu-24.04", "ubuntu-22.04":
+		return true
+	default:
+		return false
+	}
 }
 
 // Custom commands skip the AWF installer, so their version cannot establish

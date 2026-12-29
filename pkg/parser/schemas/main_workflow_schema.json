@@ -4511,6 +4511,18 @@
                       "default": "docker",
                       "examples": ["docker", "docker-sudo-iptables", "cloud-hypervisor", "nvx"]
                     },
+                    "guest": {
+                      "type": "object",
+                      "description": "Attested primary Cloud Hypervisor rootfs on GitHub-hosted Ubuntu x86_64 KVM runners. Requires AWF v0.30.4 or newer.",
+                      "additionalProperties": false,
+                      "required": ["rootfs", "sha256", "repo", "signer-workflow"],
+                      "properties": {
+                        "rootfs": { "type": "string", "description": "Absolute runner path to the staged ext4 image." },
+                        "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+                        "repo": { "type": "string", "description": "Attestation repository (owner/repo)." },
+                        "signer-workflow": { "type": "string", "description": "Literal owner/repo/.github/workflows/filename.yml or .yaml in the attestation repository." }
+                      }
+                    },
                     "nvx": {
                       "type": "object",
                       "description": "Optional overrides for AWF's fail-closed NVX preview runtime. Safe defaults apply when omitted. Artifact paths may be GitHub Actions expressions; setup verifies release provenance and stages trusted files before AWF starts.",
