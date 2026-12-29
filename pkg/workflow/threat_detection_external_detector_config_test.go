@@ -328,7 +328,7 @@ func TestExternalDetectorInheritsOpenAIBaseURL(t *testing.T) {
 func TestExternalDetectorPropagatesModel(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	t.Run("inherits main workflow model", func(t *testing.T) {
+	t.Run("uses the detection default instead of a pinned Copilot model", func(t *testing.T) {
 		data := &WorkflowData{
 			Engine: &EngineConfig{ID: "copilot"},
 			Model:  "claude-haiku-4.5",
@@ -343,17 +343,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 		allSteps := strings.Join(steps, "")
 
-		if detectorEnv(t, allSteps)["COPILOT_MODEL"] != "claude-haiku-4.5" {
-			t.Errorf("expected COPILOT_MODEL to be set to the main workflow model 'claude-haiku-4.5', but got:\n%s", allSteps)
-		}
-		// When a model is configured, COPILOT_MODEL must be a static value — not
-		// a template variable expression. Checking for '${{' is more robust than
-		// checking for a specific fallback string like "|| 'auto'" that could change.
-		for line := range strings.SplitSeq(allSteps, "\n") {
-			if strings.Contains(line, "COPILOT_MODEL:") && strings.Contains(line, "${{") {
-				t.Errorf("expected COPILOT_MODEL to be a static value, not a template expression; got: %s", line)
-			}
-		}
+		require.Equal(t, "${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}", detectorEnv(t, allSteps)["COPILOT_MODEL"])
 	})
 
 	t.Run("inherits model mappings into AWF config", func(t *testing.T) {
@@ -450,6 +440,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 			Model:  "copilot/gpt-5.4",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
+					Model: "copilot/gpt-5.4",
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
@@ -470,7 +461,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 	})
 
-	t.Run("Pi main workflow preserves its provider-scoped model with the deprecated flag", func(t *testing.T) {
+	t.Run("Pi main workflow uses the detection default with the deprecated flag", func(t *testing.T) {
 		data := &WorkflowData{
 			Engine:         &EngineConfig{ID: "pi"},
 			Model:          "copilot/claude-haiku-4.5",
@@ -478,7 +469,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 			SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
 		steps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
-		require.Equal(t, "copilot/claude-haiku-4.5", detectorEnv(t, steps)["GH_AW_PI_MODEL"])
+		require.Equal(t, "${{ vars.GH_AW_MODEL_DETECTION_PI || vars.GH_AW_DEFAULT_MODEL_PI || 'detection' }}", detectorEnv(t, steps)["GH_AW_PI_MODEL"])
 		require.Contains(t, steps, "stage_threat_detection_runtime.cjs\" pi")
 		require.NotContains(t, steps, "COPILOT_MODEL:")
 	})

@@ -2272,7 +2272,7 @@ jobs:
           GH_AW_PI_CONFIG: "{\"mcp\":{\"exposure\":\"direct\"}}"
           GH_AW_PI_GATEWAY_FALLBACK_PORT: "10002"
           GH_AW_PI_GATEWAY_SECRET_ENV: "COPILOT_GITHUB_TOKEN"
-          GH_AW_PI_MODEL: "copilot/gpt-5"
+          GH_AW_PI_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_PI || vars.GH_AW_DEFAULT_MODEL_PI || 'detection' }}
           GH_AW_PI_NATIVE_PROVIDER: "github-copilot"
           GH_AW_PI_SUBAGENT_ARGS: "[\"--print\",\"--mode\",\"json\",\"--no-session\",\"--no-approve\",\"--no-context-files\",\"--no-skills\",\"--no-prompt-templates\",\"--no-extensions\",\"--no-themes\"]"
           GH_AW_PI_SYSTEM_PROMPT: "/tmp/gh-aw/aw-prompts/system.txt"

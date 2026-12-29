@@ -411,28 +411,34 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 
 // usesCopilotDetectionDefault reports whether a detector that inherited model would run on
 // GitHub Copilot inference with the model catalogue, where the `detection` alias resolves.
-// Custom endpoints and credentials may not serve the alias, so they keep the main model.
 func usesCopilotDetectionDefault(data *WorkflowData, engineID, model string) bool {
-	if model == "" || usesConnectorInference(workflowEngineSettings(data)) {
+	if model == "" {
 		return false
 	}
 	config := detectorEngineConfig(data, engineID, "")
-	resolver, ok := builtinEngine(config.ID).(InferenceProviderResolver)
-	if !ok || config.ModelCatalogDisabled || config.IsInlineDefinition || config.Auth != nil {
-		return false
-	}
-	// Pi's engine.config describes the pinned model, not the detection default.
-	if config.ID == "pi" && config.Config != "" {
-		return false
-	}
-	if sameThreatDetectionEngine(data, engineID) && data.Engine != nil &&
-		(data.Engine.APITarget != "" || data.Engine.Auth != nil || len(cloneAgentAPITargets(data)) > 0) {
-		return false
-	}
 	config.Env = mergeThreatDetectionEngineEnv(data, engineID, config.Env)
 	run := agentrun.ProviderSettings(agentrun.Host{}, config, nil, model, nil)
-	return resolver.ResolveLLMProvider(run) == LLMProviderGitHub &&
-		!isCopilotCustomConfig(run) && !hasCustomLLMAPITarget(run)
+	provider, ok := resolveWorkflowEngineProvider(run, config.ID)
+	return ok && provider == LLMProviderGitHub && !config.ModelCatalogDisabled && !detectorUsesCustomInference(data, run)
+}
+
+// detectorUsesCustomInference reports an endpoint, credentials or model metadata chosen for
+// the main model. The `detection` alias may not resolve there.
+func detectorUsesCustomInference(data *WorkflowData, run *EngineRun) bool {
+	config := run.EngineConfig()
+	if config.IsInlineDefinition || config.Auth != nil || isCopilotCustomConfig(run) || hasCustomLLMAPITarget(run) {
+		return true
+	}
+	if config.ID == "pi" && strings.Contains(piDetectionModelConfig(config.Config), `"model"`) {
+		return true
+	}
+	// Workflow env reaches every job, so it can also redirect the detector.
+	if effectiveSubagentEnv(workflowEngineSettings(data), nil, constants.CopilotProviderBaseURL) != "" {
+		return true
+	}
+	agent := data.Sandbox.Agent
+	return sameThreatDetectionEngine(data, config.ID) &&
+		(data.Engine != nil && data.Engine.APITarget != "" || agent != nil && len(agent.Targets) > 0)
 }
 
 // compatibleMainModel returns the main workflow model when the detection engine can

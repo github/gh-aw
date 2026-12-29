@@ -303,6 +303,24 @@ safe-outputs:
 
 The custom prompt is appended to the default threat detection instructions, providing specialized context for your workflow's domain.
 
+## Detection Model
+
+On GitHub Copilot inference, detection uses the lightweight `detection` model alias, even when the workflow pins its main model. For example, a workflow with `model: copilot/gpt-6-astra` still runs detection on a small model. To choose a different one, set `safe-outputs.threat-detection.model`:
+
+```yaml wrap
+model: copilot/gpt-6-astra
+safe-outputs:
+  create-pull-request:
+  threat-detection:
+    model: gpt-6-sol
+```
+
+Detection keeps the workflow's main model where the alias may not resolve: native Anthropic or OpenAI inference, a custom or bring-your-own-key endpoint, connector inference, and `engine.model-catalog: false`. Repository and organization variables can also [change the default](/gh-aw/reference/environment-variables/#model-override-variables).
+
+`models.allowed` and `models.blocked` restrict the main agent's job, not detection. If detection must stay on an approved model, set `safe-outputs.threat-detection.model`.
+
+This default changes on recompilation. To keep detection on the main model, set the same model explicitly.
+
 ## Custom Engine Configuration
 
 Bundled detection uses the same engine as the main agent by default: Copilot, Claude, Codex, Pi, Gemini, Agy, or a compatible imported engine. Provider selection does not substitute a different detector. Use `safe-outputs.threat-detection.engine` to override that choice.

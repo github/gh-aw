@@ -41,10 +41,10 @@ func TestDetectionModelOverridePrecedence(t *testing.T) {
 					want:          "compile-model",
 				},
 				{
-					name:          "inherited main model before defaults",
+					name:          "main model before defaults only off Copilot inference",
 					mainModel:     "main-model",
 					compilerModel: "compile-model",
-					want:          "main-model",
+					want:          map[bool]string{true: "compile-model", false: "main-model"}[engineID == "copilot"],
 				},
 				{
 					name:           "detection model before inherited model",
@@ -121,10 +121,10 @@ func TestCompiledDetectionAutoAndCatalogDisabledEnv(t *testing.T) {
 			wantNotContain: []string{"GH_AW_MODEL_CATALOG: \"false\""},
 		},
 		{
-			name:           "inherited-auto",
+			name:           "main-auto-uses-detection-default",
 			frontmatter:    "model-routing: false\nengine:\n  id: copilot\n  model: auto\nsafe-outputs:\n  create-issue:",
-			wantContains:   []string{"AWF_REFLECT_ENABLED: \"1\"", "GH_AW_PHASE: \"detection\"", "COPILOT_MODEL: \"auto\"\n"},
-			wantNotContain: []string{"GH_AW_MODEL_CATALOG: \"false\""},
+			wantContains:   []string{"AWF_REFLECT_ENABLED: \"1\"", "GH_AW_PHASE: \"detection\"", "COPILOT_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}\n"},
+			wantNotContain: []string{"GH_AW_MODEL_CATALOG: \"false\"", "COPILOT_MODEL: \"auto\""},
 		},
 		{
 			name:         "model-catalog-false",
@@ -204,5 +204,78 @@ safe-outputs:
 				}
 			})
 		}
+	}
+}
+
+// A pinned main model must not set the cost of detection on Copilot inference, but it
+// stays wherever the `detection` alias may not resolve.
+func TestCompiledDetectionModelWithPinnedMainModel(t *testing.T) {
+	const (
+		claudeDefault  = "ANTHROPIC_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || 'detection' }}"
+		codexDefault   = "GH_AW_MODEL_DETECTION_CODEX: ${{ vars.GH_AW_MODEL_DETECTION_CODEX || vars.GH_AW_DEFAULT_MODEL_CODEX || 'detection' }}"
+		piDefault      = "GH_AW_PI_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_PI || vars.GH_AW_DEFAULT_MODEL_PI || 'detection' }}"
+		githubProvider = `GH_AW_LLM_PROVIDER: "github"`
+	)
+	for _, tc := range []struct {
+		name, frontmatter, detection string
+		want, forbidden              []string
+	}{
+		{
+			name:        "codex keeps the provider its copilot/ model selected",
+			frontmatter: "engine: codex\nmodel: copilot/gpt-6-astra",
+			want:        []string{codexDefault, githubProvider}, forbidden: []string{"gpt-6-astra", "secrets.OPENAI_API_KEY"},
+		},
+		{
+			name:        "claude detector keeps the provider of a pi main model",
+			frontmatter: "engine: pi\nmodel: copilot/claude-opus-5.5", detection: "    engine: claude\n",
+			want: []string{claudeDefault, githubProvider}, forbidden: []string{"claude-opus-5.5", "secrets.ANTHROPIC_API_KEY"},
+		},
+		{
+			name:        "pi config without model metadata",
+			frontmatter: "engine:\n  id: pi\n  config: '{\"mcp\":{\"exposure\":\"direct\"}}'\nmodel: copilot/gpt-6-sol",
+			want:        []string{piDefault, githubProvider}, forbidden: []string{"gpt-6-sol"},
+		},
+		{
+			name:        "pi config with metadata for the pinned model",
+			frontmatter: "engine:\n  id: pi\n  config: '{\"model\":{\"api\":\"openai-responses\"}}'\nmodel: copilot/gpt-6-sol",
+			want:        []string{`GH_AW_PI_MODEL: "copilot/gpt-6-sol"`},
+		},
+		{
+			name:        "native inference",
+			frontmatter: "engine: claude\nmodel: claude-opus-5-5",
+			want:        []string{`ANTHROPIC_MODEL: "claude-opus-5-5"`, `GH_AW_LLM_PROVIDER: "anthropic"`},
+		},
+		{
+			name:        "disabled catalogue",
+			frontmatter: "engine:\n  id: copilot\n  model-catalog: false\nmodel: gpt-6-sol",
+			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
+		},
+		{
+			name:        "custom API target",
+			frontmatter: "engine:\n  id: copilot\n  api-target: api.acme.ghe.com\nmodel: gpt-6-sol",
+			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
+		},
+		{
+			name:        "BYOK endpoint in engine env",
+			frontmatter: "engine:\n  id: copilot\n  env:\n    COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\nmodel: deployment",
+			want:        []string{`COPILOT_MODEL: "deployment"`},
+		},
+		{
+			name:        "BYOK endpoint in workflow env",
+			frontmatter: "env:\n  COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\nengine: copilot\nmodel: deployment",
+			want:        []string{`COPILOT_MODEL: "deployment"`},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(compilerenv.DefaultDetectionModel, "")
+			lock := compileWorkflowAndReadLock(t, "---\non: workflow_dispatch\n"+tc.frontmatter+"\nsafe-outputs:\n  create-issue:\n  threat-detection:\n    enabled: true\n"+tc.detection+"---\nReport a finding.\n")
+			detection := extractJobSection(lock, "detection")
+			for _, want := range tc.want {
+				require.Contains(t, detection, want)
+			}
+			for _, forbidden := range tc.forbidden {
+				require.NotContains(t, detection, forbidden)
+			}
+		})
 	}
 }
