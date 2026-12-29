@@ -258,10 +258,14 @@ func (v *launchValues) finish(command string, env map[string]string) string {
 }
 
 // Keep the exit trap ahead of the marker. AWF startup retries use the
-// evidence exports immediately before invocation to undo a failed start.
+// evidence exports before invocation to undo a failed start. Keep a ShellCheck
+// directive immediately adjacent to the invocation it applies to.
 func executionStartIndex(lines []string) int {
 	for i, line := range lines {
 		if strings.HasPrefix(strings.TrimSpace(line), "GH_AW_AWF_ENGINE_NAME=") {
+			if i > 0 && strings.TrimSpace(lines[i-1]) == awfShellcheckDirective {
+				return i - 1
+			}
 			return i
 		}
 	}
