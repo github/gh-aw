@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-13",
-    "workflow_name": "Smoke Claude Dynamic Workflow",
-    "workflow_file": "smoke-claude-dynamic",
-    "total_aic_analyzed": 48.89,
-    "runs_audited": 2,
-    "recommendations_count": 3,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 1.2
-  },
-  {
     "date": "2026-11-16",
     "workflow_name": "Typist - Go Type Analysis",
     "workflow_file": "typist",
@@ -316,5 +306,16 @@
     "recommendations_count": 3,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 22.6
+  },
+  {
+    "date": "2026-12-29",
+    "workflow_name": "Daily Documentation Healer",
+    "workflow_file": "daily-doc-healer",
+    "total_ai_credits_analyzed": 519.4,
+    "total_tokens_analyzed": 103440,
+    "runs_audited": 7,
+    "recommendations_count": 6,
+    "subagent_candidates": 1,
+    "estimated_aic_savings_per_run": 25
   }
 ]
