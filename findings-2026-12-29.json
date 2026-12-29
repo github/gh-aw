@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-29",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/network.md",
+      "docs/src/content/docs/blog/2026-12-21-agent-of-the-day.md"
+    ],
+    "cli": [
+      "gh aw run (help output)"
+    ],
+    "messages": [
+      ".github/workflows/refiner.md",
+      ".github/workflows/connectors/slack.md (connector declaration, no messages section)"
+    ],
+    "validation": [
+      "pkg/workflow/agent_validation.go"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "agent_validation.go:423-447: workflow_run errors state problem, reason and a Suggested fix YAML block",
+    "run help: eleven commented examples, explicit --dry-run and --ref contracts"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "pkg/workflow/agent_validation.go",
+      "priority": "high",
+      "issue": "Line 130 validateCapabilitySupport error (max-turns, max-continuations) has no remedy. Filed as Task 1 in issue so_QtTTbNLYTv-b (its Before snippet has a typo, 'engine 0%s')"
+    },
+    {
+      "file": "docs/src/content/docs/reference/network.md",
+      "priority": "medium",
+      "issue": "Line 201 (and 205, 207) dense paragraphs; line 337 'Security Guide' label points to Security Architecture page; line 85 trailing whitespace. Filed as Task 2"
+    }
+  ],
+  "other_observations": [
+    "Blog 2026-12-21 line 375 says firewall analysis but line 383 says audit failed for all runs; line 375 claims all three runs blocked github.com:443 but table lists none for the 23:26 run; line 353 alt text generic",
+    "refiner.md line 36 run-success fires on comment-only/malicious stop; already tracked 2026-12-06",
+    "agent_validation.go line 314 hardcodes copilot and claude for bare mode and line 343/352 hardcode engine lists; verify against capabilities before changing"
+  ],
+  "issue_filed": "so_QtTTbNLYTv-b"
+}

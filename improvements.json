@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-28",
+  "last_updated": "2026-12-29",
   "pending_tasks": [
+    {
+      "file": "pkg/workflow/agent_validation.go",
+      "created": "2026-12-29",
+      "status": "pending",
+      "issue": "Filed in 2026-12-29 issue (so_QtTTbNLYTv-b), Task 1. Line 130 capability error lacks remedy; append remove-or-switch advice and engines docs link, keep 'not supported' and 'does not support the' substrings. No test pins it. Run make fmt. Issue Before snippet has a typo ('0%s')"
+    },
+    {
+      "file": "docs/src/content/docs/reference/network.md",
+      "created": "2026-12-29",
+      "status": "pending",
+      "issue": "Filed in 2026-12-29 issue (so_QtTTbNLYTv-b), Task 2. Lines 201, 205, 207 dense paragraphs to bullets; line 337 'Security Guide' label should be 'Security Architecture'; line 85 trailing whitespace. Docs-only"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-12-21-agent-of-the-day.md",
+      "created": "2026-12-29",
+      "status": "pending",
+      "issue": "Not tasked. Line 375 says firewall analysis but line 383 says audit failed for every run (figures must come from logs); line 375 says all three runs blocked github.com:443 while the table lists none for the 23:26 run; line 353 alt text generic. Dated post: confirm before editing"
+    },
     {
       "file": "docs/src/content/docs/blog/2026-09-25-agent-of-the-day.md",
       "created": "2026-12-28",
