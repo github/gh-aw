@@ -1228,6 +1228,7 @@ jobs:
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
+          GH_AW_CHILD_SESSIONS: "0"
           GH_AW_ENGINE_VERSION: "1.2.23"
           GH_AW_LANGGRAPH_SELECTED_MODEL: "copilot/claude-haiku-5.5"
           GH_AW_LANGGRAPH_TRAJECTORY: "/tmp/gh-aw/agent/langgraph.traj.json"
@@ -2577,6 +2578,7 @@ jobs:
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
+          GH_AW_CHILD_SESSIONS: "0"
           GH_AW_ENGINE_VERSION: "1.2.23"
           GH_AW_HARNESS_MAX_RETRIES: "0"
           GH_AW_LANGGRAPH_SELECTED_MODEL: "copilot/claude-haiku-5.5"

@@ -247,6 +247,10 @@ function adaptProviderToolSchemas(payload, api, logger) {
  * @returns {void}
  */
 function emitInfrastructureIncompleteIfNoSafeOutputs(details, logger) {
+  if (process.env.GH_AW_PI_SUBAGENT_CHILD === "1") {
+    logger("report_incomplete skipped: Pi sub-agent failure");
+    return;
+  }
   const safeOutputsPath = process.env.GH_AW_SAFE_OUTPUTS || "";
   if (!safeOutputsPath) {
     logger("report_incomplete skipped: GH_AW_SAFE_OUTPUTS is not set");

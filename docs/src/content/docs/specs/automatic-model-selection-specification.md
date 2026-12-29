@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.12.1\
+**Version**: 1.13.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-21\
+**Publication Date**: 2026-12-28\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -138,6 +138,8 @@ Inputs that depend on workflow configuration or launch state stay in code and MU
 - **Copilot**: Copilot SDK on native `anthropic` narrows `endpoints` to `["/v1/messages"]`. A configured Copilot CLI wire API narrows `endpoints` to its single path (`messages` -> `/v1/messages`, `responses` -> `/responses`, `completions` -> `/chat/completions`).
 - **Pi**: A static `engine.config.model.api` narrows `endpoints` to its matching path (`anthropic-messages` -> `/v1/messages`, `openai-responses` -> `/responses`, `openai-completions` -> `/chat/completions`). When a workflow pins a Pi version below `effort-min-versions.max` (`1.3.0`) or uses an expression-valued version, `max` MUST be excluded from `supported_efforts`. Canonical `none` maps to `off` when applying to Pi, and `off` maps back to `none` in selector requests.
 - **Claude and Codex**: Static table entries apply directly unless narrowed by a sub-agent or session effort rule in Section 9.
+
+An authored `engine.child-sessions: true` opt-in MUST be accepted only when the resolved engine advertises the `child-sessions` capability. The compiler MUST reject the workflow otherwise. When accepted, `GH_AW_CHILD_SESSIONS=1` MUST be exposed only to the main agent launch and MUST NOT be exposed to detection, bundled-agent discovery, or child-session launches.
 
 ---
 
@@ -339,6 +341,8 @@ Shared bypasses and compatibility paths follow Sections 5.1 and 5.2. Automatic s
 - **Explicit router values on inline sub-agents (AWF v0.29.25+)**: Inline sub-agents on built-in engines (`copilot` CLI and SDK, `claude`, `codex`, and `pi`) MAY declare `router` (`objective: "auto"`), `router/economy` (`"economy"`), `router/balanced` (`"balanced"`), or `router/robust` (`"robust"`). The compiler MUST enforce AWF sandboxing, an enabled model catalogue, AWF and `apiProxy` v0.29.25+, compatible runtime/auth/provider/launcher (excluding token-broker auth, connector inference wire-model overrides, custom native targets, unsupported providers, and custom launchers), a closed `sandbox.agent.images` `router` role when configured, non-empty prompt content, staged admission of at most 16 distinct non-`main` roles, and rejection of query parameters or unknown `router/*` values. The existing inline sub-agent host setup step stages each admitted routed inline sub-agent's static prompt conversation and effective provider (`copilot`, `openai`, or `anthropic`) into a private host file referenced by `apiProxy.routing.subagentsFile` with `experimental.modelRouting: true`, whether the main agent is routed or pinned. The 16-role limit applies to staged prompt/conversation admission; it does not limit the complete sidecar-backed role metadata used for router selection, warnings, or reported declarations. When the sidecar is active, that metadata MUST retain every valid admitted automatic role, including valid automatic roles whose prompts were not staged because the admission cap was reached. At launch, `selectSubagentModelFromAWF` MUST recognize explicit router values before engine provider-prefix checks, require `model_selector.router_backed: true` with an enabled catalogue and supported provider, send `objective` and `role` to `POST /select-model`, and fail closed (including on `unsupported_provider` or disabled selector) rather than forwarding a literal `router/...` string upstream. When `awf-router` is already active, repository-tracked sub-agents declaring explicit router values MAY use router-backed `POST /select-model` without enabling `experimental.modelRouting` at compile time, while Claude repository agents MUST remain warned and skipped.
 - **Unifying `model: auto` on sub-agents with router selection (AWF v0.29.25+)**: On eligible workflows without `model-routing: false` and without a shadowed `models.auto` alias, unshadowed `auto` (including matching `<provider>/auto` and `auto?effort=...`) on inline sub-agents follows the same router-backed path as `model: router`: the compiler enables `experimental.modelRouting: true`, stages eligible `auto` sub-agents' static prompt conversations and providers in `apiProxy.routing.subagentsFile` after any explicit router sub-agents, subject to the 16-role staged prompt/conversation admission cap, and `selectSubagentModelFromAWF` sends `objective: "auto"`, valid `role`, and any `effort_override` to `POST /select-model` when `model_selector.router_backed: true` and `model-routing: false` is not set. While the sidecar is active and routing is enabled, valid automatic roles beyond the cap MAY use the running router and MUST be reported under their effective role names (the filename stem for Codex, otherwise the declared name or filename stem), but MUST NOT be treated as staged prompts. Warnings and reported role declarations MUST use this same routing decision rather than recomputing the staged list. An older version that cannot stage automatic prompts does not by itself remove these roles from an active router's metadata. When `model-routing: false` is set, `models.auto` is shadowed, or the workflow or role is ineligible for sub-agent routing, the compiler MUST roll back cleanly to non-routed `auto` behavior without compilation errors, and runtime selection MUST omit `objective` and `role` when `model-routing: false` is active or `model_selector.router_backed` is not true. When `awf-router` is already active and `model-routing: false` is not set, repository-tracked sub-agents declaring unshadowed `auto` MUST also send `objective: "auto"` (and `role` when valid) without enabling `experimental.modelRouting` at compile time, while Claude repository agents MUST remain warned and skipped.
 
+**Pi default child sessions (`T-MAF-098`)**: When Pi has `engine.child-sessions: true`, the engine advertises `child-sessions`, and no workflow-declared Pi agents exist, Pi MUST expose only a `default` child-session target. The default child MUST use the parent session's active provider, model ID, and resolved model, and MUST make zero `POST /select-model` calls. Default child sessions MUST remain ephemeral, MUST NOT enable recursive delegation or persistence, and MUST preserve the parent's tool, permission, inference, endpoint, effort, and other launch restrictions. When workflow-declared Pi agents exist, their existing declarations and behavior MUST remain unchanged.
+
 ---
 
 ## 9. Engine-Specific Notes
@@ -381,6 +385,7 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
   - When only the main agent uses the selector, the implementation MUST reject a main selection that would change the effective reasoning of an explicitly configured child sharing that entry.
   - When an automatic child selection conflicts with the endpoint or effective reasoning settings of the main agent, a pinned, inherited, or alias-resolved child, or an earlier accepted automatic child, the implementation MUST retry with AWF over the same provider's advertised alternative model IDs, retaining the original constraints and AWF policy, excluding already rejected model IDs, and remaining bounded by advertised candidates. Main, pins, and earlier accepted children MUST NOT be reselected, and only the accepted choice is recorded.
   - If no compatible alternative exists or a conflict cannot be resolved by reselecting an automatic child, startup MUST fail with an actionable error identifying the conflicting model ID and incompatible settings.
+- **Child-session opt-in and default target**: Pi MUST honor the §4.3 capability gate and main-agent-only environment scope. With the opt-in and an empty declared-agent manifest, the managed `subagent` tool MUST permit `agent: "default"` only. The child launch MUST bind the parent active provider and model ID, use the resolved parent model without automatic selection, and retain compiler-managed restrictions. Default children MUST be isolated and ephemeral, MUST NOT load delegation recursively, and MUST NOT persist a session. A non-empty declared-agent manifest MUST continue to select only the declared agents.
 
 ### 9.5 Crush
 
@@ -405,7 +410,7 @@ Explicit model pins, shadowed aliases, non-Copilot providers, a disabled model c
 
 ### 10.1 Conformance Test IDs
 
-All conformance tests listed below (`T-MAF-060` through `T-MAF-097`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
+All conformance tests listed below (`T-MAF-060` through `T-MAF-098`) are **Required** for conforming implementations. `T-MAF-060` through `T-MAF-080` originated in the [Model Alias Format Specification](/gh-aw/specs/model-alias-specification/) (versions 1.9.0 through 1.16.0); their IDs are preserved verbatim here so existing test suites and implementation references continue to resolve.
 
 #### 10.1.1 Shared Selector Contract
 
@@ -493,6 +498,10 @@ The Crush workflow and model-routing regression suites exercise these runtime ca
 
 - **T-MAF-097** (`TestOpenCodeTaskRoutingCompiler`, `TestOpenCodeHarnessModelSelectionUnifiedSession`): The compiler constrains explicit OpenCode routes to Copilot Chat Completions and supported efforts. The harness binds the routed lead model and selected effort, or clears the internal effort setting to omit `reasoning_effort` from the request, without a `/select-model` request. It records the applied choice in `usage/aw_session.jsonl` and rejects a Responses route before launch.
 
+#### 10.1.15 Pi Child-Session Tests
+
+- **T-MAF-098**: The compiler emits `GH_AW_CHILD_SESSIONS=1` exactly once only for an opted-in, capability-supporting main-agent launch; rejects the opt-in for an unsupported engine; and does not expose the flag to non-main phases. Pi exposes `agent: "default"` only when no named agents are declared, launches that child with the parent's active provider and model ID without `POST /select-model`, preserves tool and permission restrictions, prevents recursive delegation and persistence, and leaves existing declared Pi agents unchanged.
+
 ---
 
 ## 11. Sync Notes
@@ -536,6 +545,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.13.0 (Draft)
+
+- **Added**: Normative coverage for capability-gated Pi default child sessions, including compiler rejection for unsupported engines, main-agent-only `GH_AW_CHILD_SESSIONS=1` scope, parent provider/model inheritance with zero selector calls, non-recursive non-persistent execution, preservation of tool and permission restrictions, and unchanged behavior for workflow-declared Pi agents (§4.3, §8.3, §9.4, §10.1.15, `T-MAF-098`).
 
 ### Version 1.12.1 (Draft)
 

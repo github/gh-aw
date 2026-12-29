@@ -12,7 +12,7 @@ import (
 var piSubagentToolNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_*-]+$`)
 
 func validatePiSubagents(run *EngineRun) error {
-	if run == nil || run.EngineConfig() == nil || run.EngineConfig().ID != "pi" {
+	if run == nil || run.EngineConfig() == nil || run.ResolvedRuntime() == nil || run.ResolvedRuntime().GetID() != "pi" {
 		return nil
 	}
 	provider := piConfiguredProvider(run)
@@ -48,9 +48,14 @@ func validatePiSubagents(run *EngineRun) error {
 		}
 	}
 	driver := run.EngineConfig().Driver
-	if len(agents) > 0 && driver != "" &&
+	if (len(agents) > 0 || run.EngineConfig().ChildSessions) && driver != "" &&
 		driver != "pi_agent_core_driver.cjs" && driver != "pi_rpc_driver.cjs" {
-		return fmt.Errorf("pi inline sub-agents require the built-in CLI, SDK, or RPC driver; custom driver %q does not load managed delegation", driver)
+		return fmt.Errorf("pi child sessions require the built-in CLI, SDK, or RPC driver; custom driver %q does not load managed delegation", driver)
+	}
+	if len(agents) > 0 || run.EngineConfig().ChildSessions {
+		if _, err := piSubagentToolArgs(run.EngineConfig().Args); err != nil {
+			return err
+		}
 	}
 	return nil
 }

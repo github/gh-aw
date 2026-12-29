@@ -1151,6 +1151,7 @@ jobs:
           ENGINE_CONFORMANCE_SENTINEL: "conformance-pi"
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
+          GH_AW_CHILD_SESSIONS: "0"
           GH_AW_MAX_TURNS: "30"
           GH_AW_PHASE: "agent"
           GH_AW_PI_BARE: "false"

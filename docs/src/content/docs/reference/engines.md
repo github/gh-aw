@@ -74,6 +74,8 @@ engine:
 
 Engine-specific options such as `agent`, `copilot-sdk`, `driver`, `dynamic-workflows`, `permission-mode`, `config`, and `extensions` are documented in each engine reference. Agy rejects most overrides.
 
+`engine.child-sessions: true` enables delegation without requiring workflow-declared agents on engines that support it, including [Pi](/gh-aw/reference/engines/pi/#sub-agents). The compiler rejects the opt-in on engines that do not implement it.
+
 ### Durable runs
 
 > [!WARNING]

@@ -141,7 +141,7 @@ func (c *Compiler) resolveWorkflow(resolver *resolver, content *string) (*Workfl
 			return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
 		}
 	}
-	if err := validatePiSubagents(run); err != nil {
+	if err := validatePiSubagents(resolver.pinServicesFor(ctx.engineSetup.engines).settings(source)); err != nil {
 		return nil, fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	if source.Prompt.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
@@ -475,6 +475,9 @@ func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int
 }
 
 func (c *resolver) validateAuthoredEngine(ctx *workflowBuildContext, run *EngineRun, installScripts bool) error {
+	if config := run.EngineConfig(); config != nil && config.ChildSessions && !ctx.engineSetup.agenticEngine.GetCapabilities().ChildSessions {
+		return formatEngineSetupError(ctx, fmt.Errorf("engine.child-sessions is not supported by %q; remove the setting or choose an engine that supports it", ctx.engineSetup.agenticEngine.GetID()))
+	}
 	if err := validateModelRoutingWithCache(run, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return formatEngineSetupError(ctx, err)
 	}

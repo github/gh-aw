@@ -3664,6 +3664,11 @@ engine:
   # (optional)
   dynamic-workflows: true
 
+  # Expose child-session delegation even without named agents. Requires engine
+  # support and applies only to the main agent job. Defaults to false.
+  # (optional)
+  child-sessions: true
+
   # Engine-level MCP gateway configuration. Settings here apply to the MCP gateway
   # used by this engine.
   # (optional)
@@ -3858,6 +3863,11 @@ engine:
   # supported with engine.copilot-sdk: true, which needs the catalogue at startup.
   # (optional)
   model-catalog: true
+
+  # Expose child-session delegation even without named agents. Requires engine
+  # support and applies only to the main agent job. Defaults to false.
+  # (optional)
+  child-sessions: true
 
   # Whether dynamic workflows are enabled for engines that support them. Defaults to
   # false. Copilot dynamic workflows are experimental.
@@ -4083,6 +4093,11 @@ engine:
 
     # (optional)
     capabilities:
+      # The engine exposes child-session delegation when GH_AW_CHILD_SESSIONS=1, without
+      # requiring named agents.
+      # (optional)
+      child-sessions: true
+
       # The Aider harness can bind AWF's routed main-agent model, endpoint, and effort
       # on GitHub Copilot.
       # (optional)
@@ -4486,6 +4501,11 @@ engine:
     # not support this option and emit a warning. Defaults to false.
     # (optional)
     bare: true
+
+    # Expose child-session delegation even without named agents. Requires engine
+    # support and applies only to the main agent job. Defaults to false.
+    # (optional)
+    child-sessions: true
 
     # Whether the engine harness resolves the configured model against the live model
     # catalogue (/models). Defaults to true: gh-aw model aliases, including built-in
@@ -23236,6 +23256,11 @@ safe-outputs:
       # (optional)
       dynamic-workflows: true
 
+      # Expose child-session delegation even without named agents. Requires engine
+      # support and applies only to the main agent job. Defaults to false.
+      # (optional)
+      child-sessions: true
+
       # Engine-level MCP gateway configuration. Settings here apply to the MCP gateway
       # used by this engine.
       # (optional)
@@ -23430,6 +23455,11 @@ safe-outputs:
       # supported with engine.copilot-sdk: true, which needs the catalogue at startup.
       # (optional)
       model-catalog: true
+
+      # Expose child-session delegation even without named agents. Requires engine
+      # support and applies only to the main agent job. Defaults to false.
+      # (optional)
+      child-sessions: true
 
       # Whether dynamic workflows are enabled for engines that support them. Defaults to
       # false. Copilot dynamic workflows are experimental.
@@ -24058,6 +24088,11 @@ safe-outputs:
         # not support this option and emit a warning. Defaults to false.
         # (optional)
         bare: true
+
+        # Expose child-session delegation even without named agents. Requires engine
+        # support and applies only to the main agent job. Defaults to false.
+        # (optional)
+        child-sessions: true
 
         # Whether the engine harness resolves the configured model against the live model
         # catalogue (/models). Defaults to true: gh-aw model aliases, including built-in

@@ -118,6 +118,16 @@ Read the requested files and report the facts.
 
 Built-in CLI, SDK, and RPC modes load managed delegation, including with `engine.bare: true`. Each call starts an isolated, ephemeral child session with the agent's instructions and the workflow system prompt. Each call takes one agent and one task; chain and parallel parameters are unsupported, and children cannot delegate recursively.
 
+To enable child sessions without defining inline sub-agents:
+
+```aw wrap
+engine:
+  id: pi
+  child-sessions: true
+```
+
+If no agents are declared, call `subagent` with `{"agent":"default","task":"Observe the current browser target without changing it."}`. The child uses the parent's active model; include its role and scope in the task. Named agents still take precedence when declared. This does not enable session persistence.
+
 An omitted model inherits the parent's model. Bare model IDs use the parent's provider, and aliases such as `small` resolve against that provider's models in AWF `/reflect`. A declaration cannot switch providers or silently fall back to the parent model when alias resolution fails. The optional `?effort=` parameter accepts `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; Pi maps `none` to `off` and clamps thinking to model capabilities. `max` requires Pi v1.3.0 or newer. Other model parameters are rejected, and an explicit `name` must match the agent marker.
 
 Children keep the workflow's inference gateway, MCP configuration, steering, bash allowlist, and edit restrictions, and share tool-call and denial budgets with the parent. They use compiler-managed execution arguments, not `engine.args` overrides. Automatically discovered optional extensions are disabled; only managed infrastructure extensions load. Custom drivers do not support delegation.

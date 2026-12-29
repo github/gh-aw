@@ -94,6 +94,10 @@ When opted in, the compiler automatically forwards `GH_AW_MODEL_CATALOG` and wor
 
 The Aider, Crush, DeepSeek Harness, and OpenCode samples set `engine.behaviors.capabilities.task-model-routing: true`. On GitHub Copilot, their harnesses apply the main agent's required `/reflect` selection, whether it came from ranking or AWF fallback. The harness must use the selected wire model, endpoint, and effort, and stop if any part is incompatible. Aider, Crush, and OpenCode bind to Chat Completions. A routed launch must not call `POST /select-model`. This is not a general opt-in for declarative engines. See [Model Routing](/gh-aw/reference/model-routing/#which-engines-can-route) for workflow syntax and version requirements.
 
+### Child sessions
+
+An engine definition may set `engine.behaviors.capabilities.child-sessions: true` if its runtime can expose delegation without workflow-declared agents. When a workflow sets `engine.child-sessions: true`, the compiler passes `GH_AW_CHILD_SESSIONS=1` to the main agent runtime, not to bundled detection. The engine must handle the flag and run child sessions under the workflow's tool and permission restrictions. Declaring the capability does not install a delegation tool.
+
 ### Web fetch fallback
 
 `engine.behaviors.capabilities.web-fetch-fallback: true` opts an engine into the built-in `web_fetch` MCP tool when a workflow enables `tools.web-fetch`. The engine must support MCP and provide a `behaviors.mcp.config-adapter` that calls `addWebFetchMCPServer` from `convert_gateway_config_shared.cjs` and renders the supplied command as a local stdio server. The workflow must run the agent inside AWF.
