@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-29",
+  "window": "2026-11-30/2026-12-29",
+  "commits_30d": 1509,
+  "human_commits_30d": 1028,
+  "automation_commits_30d": 481,
+  "copilot_coauthored_30d": 955,
+  "commits_last7_complete": 223,
+  "commits_prior7": 363,
+  "peak_commit_day": "2026-12-22",
+  "peak_commit_count": 93,
+  "latest_release": "v1.5.6",
+  "releases_30d": 16,
+  "cascade_suspected_open": 17,
+  "human_open_prs": 4,
+  "human_open_issues": 4
+}
