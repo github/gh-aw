@@ -682,7 +682,7 @@ func TestRenderStepForRunnerSeparatesArtifactAndSetupPaths(t *testing.T) {
 	if !strings.Contains(got, "path: /tmp/gh-aw/agent_output.json") {
 		t.Fatalf("Windows artifact path changed:\n%s", got)
 	}
-	for _, want := range []string{`workspace=$(wslpath -w "$GITHUB_WORKSPACE")`, `shared="${workspace:0:2}\tmp\gh-aw"`, `mount -t drvfs "$shared" /tmp/gh-aw -o metadata,uid=0,gid=0`} {
+	for _, want := range []string{`workspace=$(wslpath -w "$GITHUB_WORKSPACE")`, `shared="${workspace:0:2}\tmp\gh-aw"`, `mkdir /tmp/gh-aw; mount -t drvfs "$shared" /tmp/gh-aw -o metadata,uid=0,gid=0`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Missing WSL shared directory setup %q", want)
 		}
@@ -798,7 +798,6 @@ Compile this workflow on a Windows runner.
 	if !strings.Contains(fallbackStep, wantPath) {
 		t.Fatalf("compiled Windows artifact fallback did not preserve the token usage path %q:\n%s", wantPath, fallbackStep)
 	}
-
 }
 
 func TestJobManager_GetJob(t *testing.T) {
