@@ -45,7 +45,7 @@
 // enable lockdown for public repositories ONLY when GH_AW_GITHUB_TOKEN is configured.
 //
 // Related files:
-//   - mcp_renderer.go: Renders GitHub MCP configuration to YAML
+//   - mcp_renderer.go: Renders GitHub MCP configuration
 //   - mcp_environment.go: Manages GitHub MCP environment variables
 //   - mcp_setup_generator.go: Generates GitHub MCP setup steps
 //   - safe_outputs_app.go: GitHub App token minting helpers

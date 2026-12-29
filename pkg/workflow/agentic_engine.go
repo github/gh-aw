@@ -206,7 +206,8 @@ type DurableExecutionProvider interface {
 // MCPConfigProvider handles MCP (Model Context Protocol) configuration
 // Engines that support MCP servers should implement this
 type MCPConfigProvider interface {
-	// RenderMCPConfig renders the MCP configuration for this engine to the given YAML builder
+	// RenderMCPConfig writes the engine's shell commands and MCP configuration to out.
+	// The gateway removes one ten-space prefix from each line that has it.
 	RenderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error
 }
 
