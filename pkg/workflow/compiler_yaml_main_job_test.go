@@ -103,6 +103,23 @@ func TestAgentEvidenceKeepsFollowingCacheNamesInternal(t *testing.T) {
 	require.Empty(t, name)
 }
 
+func TestExecutionStartIndexPreservesAWFShellcheckDirective(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		lines []string
+		want  int
+	}{
+		{"directive", []string{"set -o pipefail", "  " + awfShellcheckDirective, "GH_AW_AWF_ENGINE_NAME=pi \\"}, 1},
+		{"no directive", []string{"set -o pipefail", "GH_AW_AWF_ENGINE_NAME=pi \\"}, 1},
+		{"unrelated comment", []string{"set -o pipefail", "# unrelated", "GH_AW_AWF_ENGINE_NAME=pi \\"}, 2},
+		{"without awf", []string{"set -o pipefail", "echo agent"}, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, executionStartIndex(tt.lines))
+		})
+	}
+}
+
 func TestAgentStepSectionPreservesRepeatedNamesAndScript(t *testing.T) {
 	const script = "cat <<'EOF'\nenv:\n  message: status: ready\nEOF\n"
 	var result agentResult
