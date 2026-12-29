@@ -334,6 +334,22 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	assert.NotContains(t, compiled, "mint-otlp-oidc-token")
 }
 
+func TestCompileWindowsDryRunEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "windows.md")
+	source := "---\non: workflow_dispatch\nruns-on: windows-latest\nengine: copilot\n---\nInspect the repository.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+	compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "windows.lock.yml"))
+	require.NoError(t, err)
+	step := extractWorkflowStepByName(t, string(lock), "Create gh-aw temp directory")
+	allowed := wslArray(step, "allowedEnvironmentVariables")
+	assert.Equal(t, 1, strings.Count(allowed, "'DO_NOT_TRACK'"))
+	assert.Equal(t, 1, strings.Count(allowed, "'OTEL_SDK_DISABLED'"))
+	assert.NotContains(t, allowed, "'OTEL_EXPORTER_OTLP_HEADERS'")
+}
+
 func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
