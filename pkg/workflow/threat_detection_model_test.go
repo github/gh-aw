@@ -251,6 +251,16 @@ func TestCompiledDetectionModelWithPinnedMainModel(t *testing.T) {
 			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
 		},
 		{
+			name:        "catalogue disabled through engine env",
+			frontmatter: "engine:\n  id: copilot\n  env:\n    GH_AW_MODEL_CATALOG: 'false'\nmodel: gpt-6-sol",
+			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
+		},
+		{
+			name:        "catalogue disabled through detector env",
+			frontmatter: "engine: copilot\nmodel: gpt-6-sol", detection: "    engine:\n      id: copilot\n      env:\n        GH_AW_MODEL_CATALOG: 'false'\n",
+			want: []string{`COPILOT_MODEL: "gpt-6-sol"`},
+		},
+		{
 			name:        "custom API target",
 			frontmatter: "engine:\n  id: copilot\n  api-target: api.acme.ghe.com\nmodel: gpt-6-sol",
 			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},

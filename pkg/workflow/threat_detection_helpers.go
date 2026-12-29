@@ -419,7 +419,10 @@ func usesCopilotDetectionDefault(data *WorkflowData, engineID, model string) boo
 	config.Env = mergeThreatDetectionEngineEnv(data, engineID, config.Env)
 	run := agentrun.ProviderSettings(agentrun.Host{}, config, nil, model, nil)
 	provider, ok := resolveWorkflowEngineProvider(run, config.ID)
-	return ok && provider == LLMProviderGitHub && !config.ModelCatalogDisabled && !detectorUsesCustomInference(data, run)
+	// The harness reads this variable, so setting it directly also stops alias resolution.
+	catalogDisabled := config.ModelCatalogDisabled || config.Env[modelCatalogEnvVar] == "false" ||
+		effectiveSubagentEnv(workflowEngineSettings(data), nil, modelCatalogEnvVar) == "false"
+	return ok && provider == LLMProviderGitHub && !catalogDisabled && !detectorUsesCustomInference(data, run)
 }
 
 // detectorUsesCustomInference reports an endpoint, credentials or model metadata chosen for
