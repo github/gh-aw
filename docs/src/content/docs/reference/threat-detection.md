@@ -315,7 +315,7 @@ safe-outputs:
     model: gpt-6-sol
 ```
 
-Detection keeps the workflow's main model where the alias may not resolve: native Anthropic or OpenAI inference, a custom or bring-your-own-key endpoint, connector inference, and `engine.model-catalog: false`. Repository and organization variables can also [change the default](/gh-aw/reference/environment-variables/#model-override-variables).
+Detection keeps the workflow's main model where the alias may not resolve: native Anthropic or OpenAI inference, a custom or bring-your-own-key endpoint, connector inference, and `engine.model-catalog: false`. It also keeps the main model when `GH_AW_MODEL_CATALOG` contains a runtime expression that might disable the catalogue. Repository and organization variables can [change the default](/gh-aw/reference/environment-variables/#model-override-variables) without a workflow change. Restrict who can modify those variables, or pin a concrete detector model when its identity must be reviewed with the workflow.
 
 `models.allowed` and `models.blocked` restrict the main agent's job, not detection. If detection must stay on an approved model, set `safe-outputs.threat-detection.model`.
 

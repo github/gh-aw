@@ -30,6 +30,7 @@ func TestDetectionModelOverridePrecedence(t *testing.T) {
 				detectionModel string
 				compilerModel  string
 				want           string
+				wantCopilot    string
 			}{
 				{
 					name: "runtime overrides before built-in alias",
@@ -44,7 +45,8 @@ func TestDetectionModelOverridePrecedence(t *testing.T) {
 					name:          "main model before defaults only off Copilot inference",
 					mainModel:     "main-model",
 					compilerModel: "compile-model",
-					want:          map[bool]string{true: "compile-model", false: "main-model"}[engineID == "copilot"],
+					want:          "main-model",
+					wantCopilot:   "compile-model",
 				},
 				{
 					name:           "detection model before inherited model",
@@ -74,7 +76,11 @@ func TestDetectionModelOverridePrecedence(t *testing.T) {
 					} {
 						t.Run(name, func(t *testing.T) {
 							steps := strings.Join(build(data), "")
-							require.Equal(t, tc.want, detectorEnv(t, steps)[modelEnv])
+							want := tc.want
+							if engineID == "copilot" && tc.wantCopilot != "" {
+								want = tc.wantCopilot
+							}
+							require.Equal(t, want, detectorEnv(t, steps)[modelEnv])
 							require.NotContains(t, steps, "--model ${{", "model expressions must stay in step env, not shell source")
 						})
 					}
@@ -214,6 +220,7 @@ func TestCompiledDetectionModelWithPinnedMainModel(t *testing.T) {
 		claudeDefault  = "ANTHROPIC_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || 'detection' }}"
 		codexDefault   = "GH_AW_MODEL_DETECTION_CODEX: ${{ vars.GH_AW_MODEL_DETECTION_CODEX || vars.GH_AW_DEFAULT_MODEL_CODEX || 'detection' }}"
 		piDefault      = "GH_AW_PI_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_PI || vars.GH_AW_DEFAULT_MODEL_PI || 'detection' }}"
+		copilotDefault = "COPILOT_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}"
 		githubProvider = `GH_AW_LLM_PROVIDER: "github"`
 	)
 	for _, tc := range []struct {
@@ -261,6 +268,39 @@ func TestCompiledDetectionModelWithPinnedMainModel(t *testing.T) {
 			want: []string{`COPILOT_MODEL: "gpt-6-sol"`},
 		},
 		{
+			name:        "catalogue disabled through workflow env",
+			frontmatter: "env:\n  GH_AW_MODEL_CATALOG: 'false'\nengine: copilot\nmodel: gpt-6-sol",
+			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
+		},
+		{
+			name:        "catalogue disabled with whitespace",
+			frontmatter: "engine:\n  id: copilot\n  env:\n    GH_AW_MODEL_CATALOG: ' false '\nmodel: gpt-6-sol",
+			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
+		},
+		{
+			name:        "catalogue expression may disable aliases",
+			frontmatter: "env:\n  GH_AW_MODEL_CATALOG: '${{ vars.CATALOG_ENABLED }}'\nengine: copilot\nmodel: gpt-6-sol",
+			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
+		},
+		{
+			name:        "detector enables catalogue over engine override",
+			frontmatter: "engine:\n  id: copilot\n  env:\n    GH_AW_MODEL_CATALOG: 'false'\nmodel: gpt-6-sol",
+			detection:   "    engine:\n      id: copilot\n      env:\n        GH_AW_MODEL_CATALOG: 'true'\n",
+			want:        []string{copilotDefault},
+		},
+		{
+			name:        "detector enables catalogue over workflow fallback",
+			frontmatter: "env:\n  GH_AW_MODEL_CATALOG: 'false'\nengine: copilot\nmodel: gpt-6-sol",
+			detection:   "    engine:\n      id: copilot\n      env:\n        GH_AW_MODEL_CATALOG: 'true'\n",
+			want:        []string{copilotDefault},
+		},
+		{
+			name:        "detector catalogue expression overrides engine setting",
+			frontmatter: "engine:\n  id: copilot\n  env:\n    GH_AW_MODEL_CATALOG: 'true'\nmodel: gpt-6-sol",
+			detection:   "    engine:\n      id: copilot\n      env:\n        GH_AW_MODEL_CATALOG: '${{ vars.CATALOG_ENABLED }}'\n",
+			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
+		},
+		{
 			name:        "custom API target",
 			frontmatter: "engine:\n  id: copilot\n  api-target: api.acme.ghe.com\nmodel: gpt-6-sol",
 			want:        []string{`COPILOT_MODEL: "gpt-6-sol"`},
@@ -275,6 +315,24 @@ func TestCompiledDetectionModelWithPinnedMainModel(t *testing.T) {
 			frontmatter: "env:\n  COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\nengine: copilot\nmodel: deployment",
 			want:        []string{`COPILOT_MODEL: "deployment"`},
 		},
+		{
+			name:        "detector clears engine BYOK endpoint",
+			frontmatter: "engine:\n  id: copilot\n  env:\n    COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\nmodel: gpt-6-sol",
+			detection:   "    engine:\n      id: copilot\n      env:\n        COPILOT_PROVIDER_BASE_URL: ''\n",
+			want:        []string{copilotDefault},
+		},
+		{
+			name:        "detector clears workflow BYOK endpoint",
+			frontmatter: "env:\n  COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\nengine: copilot\nmodel: gpt-6-sol",
+			detection:   "    engine:\n      id: copilot\n      env:\n        COPILOT_PROVIDER_BASE_URL: ''\n",
+			want:        []string{copilotDefault},
+		},
+		{
+			name:        "detector sets BYOK endpoint",
+			frontmatter: "engine: copilot\nmodel: deployment",
+			detection:   "    engine:\n      id: copilot\n      env:\n        COPILOT_PROVIDER_BASE_URL: https://llm.example.com/v1\n",
+			want:        []string{`COPILOT_MODEL: "deployment"`},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(compilerenv.DefaultDetectionModel, "")
@@ -283,9 +341,19 @@ func TestCompiledDetectionModelWithPinnedMainModel(t *testing.T) {
 			for _, want := range tc.want {
 				require.Contains(t, detection, want)
 			}
+
 			for _, forbidden := range tc.forbidden {
 				require.NotContains(t, detection, forbidden)
 			}
 		})
 	}
+}
+
+func TestMalformedPiDetectorConfigReturnsValidationError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "malformed-pi.md")
+	source := "---\non: workflow_dispatch\nengine: pi\nmodel: copilot/gpt-6-sol\nsafe-outputs:\n  create-issue:\n  threat-detection:\n    engine:\n      id: pi\n      config: '{'\n---\nReport a finding.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+	err := NewCompiler().CompileWorkflow(path)
+	require.ErrorContains(t, err, "safe-outputs.threat-detection")
+	require.ErrorContains(t, err, "JSON")
 }

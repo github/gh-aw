@@ -420,8 +420,8 @@ func usesCopilotDetectionDefault(data *WorkflowData, engineID, model string) boo
 	run := agentrun.ProviderSettings(agentrun.Host{}, config, nil, model, nil)
 	provider, ok := resolveWorkflowEngineProvider(run, config.ID)
 	// The harness reads this variable, so setting it directly also stops alias resolution.
-	catalogDisabled := config.ModelCatalogDisabled || config.Env[modelCatalogEnvVar] == "false" ||
-		effectiveSubagentEnv(workflowEngineSettings(data), nil, modelCatalogEnvVar) == "false"
+	catalog := effectiveSubagentEnv(run, parseEnvYAMLSection(data.Env.YAML), modelCatalogEnvVar)
+	catalogDisabled := config.ModelCatalogDisabled || catalog == "false" || strings.Contains(catalog, "${{")
 	return ok && provider == LLMProviderGitHub && !catalogDisabled && !detectorUsesCustomInference(data, run)
 }
 
@@ -432,11 +432,16 @@ func detectorUsesCustomInference(data *WorkflowData, run *EngineRun) bool {
 	if config.IsInlineDefinition || config.Auth != nil || isCopilotCustomConfig(run) || hasCustomLLMAPITarget(run) {
 		return true
 	}
-	if config.ID == "pi" && strings.Contains(piDetectionModelConfig(config.Config), `"model"`) {
-		return true
+	if config.ID == "pi" {
+		var metadata map[string]any
+		if jsonutil.UnmarshalString(config.Config, &metadata) == nil {
+			if _, ok := metadata["model"]; ok {
+				return true
+			}
+		}
 	}
 	// Workflow env reaches every job, so it can also redirect the detector.
-	if effectiveSubagentEnv(workflowEngineSettings(data), nil, constants.CopilotProviderBaseURL) != "" {
+	if effectiveSubagentEnv(run, parseEnvYAMLSection(data.Env.YAML), constants.CopilotProviderBaseURL) != "" {
 		return true
 	}
 	agent := data.Sandbox.Agent
