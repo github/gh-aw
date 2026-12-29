@@ -262,7 +262,19 @@ func applyDetectorProxyLimit(data *WorkflowData, limits *budgets.Config, engineI
 //     detection job as in the main agent job, instead of silently falling back to the
 //     package's "latest" version.
 //  3. Otherwise, a minimal config containing only the resolved engine ID.
+//
+// A `copilot/` main model also selects GitHub inference for Claude and Codex. The
+// detector keeps that provider when the `detection` default replaces the model.
 func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID, installedVersion string) *EngineConfig {
+	config := detectorEngineConfig(data, engineID, installedVersion)
+	explicitModel := data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != ""
+	if config.LLMProvider == "" && !explicitModel && usesCopilotDetectionDefault(data, engineID, compatibleMainModel(data, engineID)) {
+		config.LLMProvider = LLMProviderGitHub
+	}
+	return config
+}
+
+func detectorEngineConfig(data *WorkflowData, engineID, installedVersion string) *EngineConfig {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
 	main := engineBinding{installedVersion: installedVersion}.installedConfig(data.Engine)
 	hasThreatDetectionEngineOverride := data.SafeOutputs != nil &&
@@ -386,10 +398,47 @@ func resolveThreatDetectionModel(data *WorkflowData, engineID string, engine Cod
 	return model
 }
 
-// inheritedDetectionModel returns the main workflow model when the detection engine can
-// interpret it. Cross-engine detection does not inherit custom-engine model IDs
-// or main-engine alias definitions that the selected detector cannot resolve.
+// inheritedDetectionModel returns the main workflow model for detectors that cannot rely
+// on the `detection` default. On GitHub Copilot inference it returns "", so a pinned
+// main model does not set the cost of detection.
 func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) string {
+	model := compatibleMainModel(data, detectionEngineID)
+	if usesCopilotDetectionDefault(data, detectionEngineID, model) {
+		return ""
+	}
+	return model
+}
+
+// usesCopilotDetectionDefault reports whether a detector that inherited model would run on
+// GitHub Copilot inference with the model catalogue, where the `detection` alias resolves.
+// Custom endpoints and credentials may not serve the alias, so they keep the main model.
+func usesCopilotDetectionDefault(data *WorkflowData, engineID, model string) bool {
+	if model == "" || usesConnectorInference(workflowEngineSettings(data)) {
+		return false
+	}
+	config := detectorEngineConfig(data, engineID, "")
+	resolver, ok := builtinEngine(config.ID).(InferenceProviderResolver)
+	if !ok || config.ModelCatalogDisabled || config.IsInlineDefinition || config.Auth != nil {
+		return false
+	}
+	// Pi's engine.config describes the pinned model, not the detection default.
+	if config.ID == "pi" && config.Config != "" {
+		return false
+	}
+	if sameThreatDetectionEngine(data, engineID) && data.Engine != nil &&
+		(data.Engine.APITarget != "" || data.Engine.Auth != nil || len(cloneAgentAPITargets(data)) > 0) {
+		return false
+	}
+	config.Env = mergeThreatDetectionEngineEnv(data, engineID, config.Env)
+	run := agentrun.ProviderSettings(agentrun.Host{}, config, nil, model, nil)
+	return resolver.ResolveLLMProvider(run) == LLMProviderGitHub &&
+		!isCopilotCustomConfig(run) && !hasCustomLLMAPITarget(run)
+}
+
+// compatibleMainModel returns the main workflow model when the detection engine can
+// interpret it. Cross-engine detection does not use custom-engine model IDs
+// or main-engine alias definitions that the selected detector cannot resolve.
+func compatibleMainModel(data *WorkflowData, detectionEngineID string) string {
 	if data == nil {
 		return ""
 	}
