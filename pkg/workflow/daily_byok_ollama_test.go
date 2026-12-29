@@ -163,7 +163,7 @@ func TestDailyBYOKOllamaDetectionUsesHostedProvider(t *testing.T) {
 			assert.NotContains(t, steps, "env.OLLAMA_API_KEY")
 			assert.NotContains(t, steps, "qwen2.5:0.5b")
 			assert.Contains(t, steps, "COPILOT_GITHUB_TOKEN: ${{ github.token }}")
-			assert.Contains(t, steps, "claude-haiku-4.5")
+			assert.Contains(t, steps, "claude-haiku-5.5")
 			assert.NotContains(t, steps, "secrets.ANTHROPIC_API_KEY")
 		})
 	}
