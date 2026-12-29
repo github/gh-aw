@@ -87,6 +87,7 @@ imports:
     with:
       title-prefix: "[agentrx-optimizer] "
       expires: 7d
+  - shared/reporting.md
 features:
   system-prompt: lazy
 evals:
