@@ -75,7 +75,7 @@ func TestActionsASTCoincidentSlotsAndEarlyEnv(t *testing.T) {
 	list.Reserve(jobsteps.Slot{Name: "first"}, jobsteps.Slot{Steps: []actions.Step{input}})
 	require.NoError(t, list.Fill("build", "first", jobsteps.Generated(actions.RunStep{Run: "echo first"}, nil)))
 	require.NoError(t, list.FillEnv("prepare", jobsteps.EnvEntry{StepID: "prepare", Key: "TIME", Value: "12"}, assert.AnError, assert.AnError))
-	require.NoError(t, list.Lower("build", nil, &actions.Workflow{}, renderGeneratedStep))
+	require.NoError(t, list.Lower("build", nil, &actions.Workflow{}))
 	parts := (&Job{steps: list}).stepFragments()
 	require.Contains(t, parts[0], "echo first")
 	require.Contains(t, parts[1], `TIME: "12"`)
@@ -145,7 +145,7 @@ echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
 `,
 	}
 	var list jobsteps.List
-	require.NoError(t, list.Lower("build", []actions.Step{cache, uv, coverage, host}, &actions.Workflow{}, renderGeneratedStep))
+	require.NoError(t, list.Lower("build", []actions.Step{cache, uv, coverage, host}, &actions.Workflow{}))
 	var out strings.Builder
 	require.NoError(t, list.WriteYAML(&out))
 	require.Equal(t, `      # Cache memory file share configuration from frontmatter processed below
@@ -187,7 +187,7 @@ func TestActionsASTGitHubScript(t *testing.T) {
 	step.SetEnv("ENGINE", actions.Literal("codex"))
 	step.Before = map[string]string{"env.ENGINE": "Engine\nrun: not a field"}
 	var list jobsteps.List
-	require.NoError(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}, renderGeneratedStep))
+	require.NoError(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}))
 	var out strings.Builder
 	require.NoError(t, list.WriteYAML(&out))
 	require.Equal(t, `      - if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''
@@ -205,7 +205,7 @@ func TestActionsASTGitHubScript(t *testing.T) {
             core.info(url)
 `, out.String())
 	step.SetWith("script", actions.Literal("core.info('${{ github.actor }}')"))
-	require.ErrorContains(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}, renderGeneratedStep), "through env")
+	require.ErrorContains(t, list.Lower("build", []actions.Step{step}, &actions.Workflow{}), "through env")
 }
 
 func TestActionsASTDerivesAndLowers(t *testing.T) {

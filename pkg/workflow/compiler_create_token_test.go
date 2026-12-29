@@ -438,7 +438,7 @@ func TestCreateTokenRedactionFallbackCollision(t *testing.T) {
 	opts := redactionEnvironment(&step, []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN_MINTED", "GH_AW_GITHUB_TOKEN_MINTED_1"}, nil)
 	job := &Job{Name: "agent", steps: testStepList([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v2\n"})}
 	job.steps.Append(jobsteps.Generated(step, opts))
-	require.NoError(t, job.steps.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
+	require.NoError(t, job.steps.Lower("agent", nil, &actions.Workflow{}))
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
 	content := strings.Join(job.stepFragments(), "")

@@ -170,7 +170,7 @@ func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("90"))}} {
 		render := func(steps jobsteps.List) string {
 			job := &Job{Name: "agent", steps: steps}
-			require.NoError(t, job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep))
+			require.NoError(t, job.steps.Lower(job.Name, nil, &actions.Workflow{}))
 			require.NoError(t, (jobChanges{steps: workflowyaml.StepChanges{Config: config}}).apply(job))
 			var out strings.Builder
 			require.NoError(t, job.steps.WriteYAML(&out))

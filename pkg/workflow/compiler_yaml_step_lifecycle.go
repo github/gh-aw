@@ -22,11 +22,6 @@ import (
 
 var compilerYamlStepLifecycleLog = logger.New("workflow:compiler_yaml:steps")
 
-func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
-	formatted := fmt.Sprintf(format, args...)
-	yaml.WriteString(formatted)
-}
-
 func (s *buildSettings) executingWorkflowContext(triggers string) string {
 	if s.split || !s.ghesArtifactCompat {
 		return "job"
@@ -87,7 +82,7 @@ func setupSection(steps stepList) jobsteps.List {
 	var section jobsteps.List
 	for i, step := range steps {
 		last := i == len(steps)-1
-		section.Append(jobsteps.SourceStep(step, last, actions.RenderQuotedStep))
+		section.Append(jobsteps.SourceStep(step, last, true))
 	}
 	return section.AsFragment()
 }

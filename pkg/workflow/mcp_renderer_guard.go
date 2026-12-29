@@ -50,7 +50,7 @@ var guardExprRE = func() *regexp.Regexp {
 //
 // Sentinel-prefixed guard list variables are unquoted after json.MarshalIndent so the
 // JSON arrays produced by parse-guard-vars can be expanded by the shell at runtime.
-func renderGuardPoliciesJSON(yaml *strings.Builder, policies map[string]any, indent string) {
+func renderGuardPoliciesJSON(out *strings.Builder, policies map[string]any, indent string) {
 	if len(policies) == 0 {
 		return
 	}
@@ -66,19 +66,19 @@ func renderGuardPoliciesJSON(yaml *strings.Builder, policies map[string]any, ind
 	// Unquote the JSON arrays supplied through the Start MCP Gateway step's env.
 	output := guardExprRE.ReplaceAllString(string(jsonBytes), `$1`)
 
-	yaml.WriteString(indent + "\"guard-policies\": " + output + "\n")
+	out.WriteString(indent + "\"guard-policies\": " + output + "\n")
 }
 
 // renderGuardPoliciesToml renders a "guard-policies" section in TOML format for a given server.
 // The policies map contains policy names (e.g., "write-sink") mapped to their configurations.
-func renderGuardPoliciesToml(yaml *strings.Builder, policies map[string]any, serverID string) {
+func renderGuardPoliciesToml(out *strings.Builder, policies map[string]any, serverID string) {
 	if len(policies) == 0 {
 		return
 	}
 	mcpRendererLog.Printf("Rendering %d guard-policies entries as TOML for server %s", len(policies), serverID)
 
-	yaml.WriteString("          \n")
-	yaml.WriteString("          [mcp_servers." + serverID + ".\"guard-policies\"]\n")
+	out.WriteString("          \n")
+	out.WriteString("          [mcp_servers." + serverID + ".\"guard-policies\"]\n")
 
 	// Iterate over each policy (e.g., "write-sink") in sorted order for deterministic output
 	policyNames := make([]string, 0, len(policies))
@@ -88,8 +88,8 @@ func renderGuardPoliciesToml(yaml *strings.Builder, policies map[string]any, ser
 	slices.Sort(policyNames)
 	for _, policyName := range policyNames {
 		policyConfig := policies[policyName]
-		yaml.WriteString("          \n")
-		yaml.WriteString("          [mcp_servers." + serverID + ".\"guard-policies\"." + policyName + "]\n")
+		out.WriteString("          \n")
+		out.WriteString("          [mcp_servers." + serverID + ".\"guard-policies\"." + policyName + "]\n")
 
 		// Extract policy fields (e.g., "accept", "sink-visibility") in sorted order
 		if configMap, ok := policyConfig.(map[string]any); ok {
@@ -103,19 +103,19 @@ func renderGuardPoliciesToml(yaml *strings.Builder, policies map[string]any, ser
 				switch v := fieldValue.(type) {
 				case []string:
 					// Handle array values (e.g., accept = ["private:github/gh-aw*"])
-					yaml.WriteString("          " + fieldName + " = [")
+					out.WriteString("          " + fieldName + " = [")
 					for i, item := range v {
 						if i > 0 {
-							yaml.WriteString(", ")
+							out.WriteString(", ")
 						}
-						yaml.WriteString("\"" + item + "\"")
+						out.WriteString("\"" + item + "\"")
 					}
-					yaml.WriteString("]\n")
+					out.WriteString("]\n")
 				case string:
 					// Handle string values (e.g., sink-visibility = "${GH_AW_SINK_VISIBILITY}").
 					// Shell variable references like ${VAR} are expanded by bash from the unquoted
 					// heredoc before TOML parsing, producing a valid TOML string at runtime.
-					yaml.WriteString("          " + fieldName + " = \"" + v + "\"\n")
+					out.WriteString("          " + fieldName + " = \"" + v + "\"\n")
 				}
 			}
 		}

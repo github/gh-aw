@@ -80,7 +80,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 	}
 	// Literal metadata writes have no references. Keep them outside the graph and duplicate-name checks.
 	if len(chunks.Steps) > 0 {
-		if err := activation.steps.LowerSlot(activation.Name, chunks, nil, renderGeneratedStep); err != nil {
+		if err := activation.steps.LowerSlot(activation.Name, chunks, nil); err != nil {
 			return fmt.Errorf("lowering activation metadata: %w", err)
 		}
 	}

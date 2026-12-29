@@ -282,7 +282,7 @@ func lspMCPSnapshotStep(pin string, selectors map[string]string, checkout string
 	return step, nil
 }
 
-func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error {
+func renderLSPMCP(out *strings.Builder, data *WorkflowData, isLast bool) error {
 	workspaceMount, err := lspMCPWorkspaceMount(data)
 	if err != nil {
 		return err
@@ -316,8 +316,8 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 	}
 	mounts = append(mounts, workspaceMount)
 	memory := fmt.Sprintf("%dm", memoryMB)
-	yaml.WriteString("              \"lsp\": {\n")
-	err = renderSharedMCPConfig(yaml, lspMCPServerName, map[string]any{
+	out.WriteString("              \"lsp\": {\n")
+	err = renderSharedMCPConfig(out, lspMCPServerName, map[string]any{
 		"type":           "stdio",
 		"container":      workflowLSPImage(data),
 		"entrypoint":     "/usr/local/bin/node",
@@ -333,6 +333,6 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 	if err != nil {
 		return err
 	}
-	yaml.WriteString("              }" + renderMCPComma(isLast) + "\n")
+	out.WriteString("              }" + renderMCPComma(isLast) + "\n")
 	return nil
 }

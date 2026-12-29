@@ -17,9 +17,9 @@ var mcpCustomLog = logger.New("workflow:mcp-config-custom")
 
 // renderCustomMCPConfigWrapperWithContext generates custom MCP server configuration wrapper with workflow context
 // This version includes workflowData to determine if localhost URLs should be rewritten
-func renderCustomMCPConfigWrapperWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData, pins actionPinServices) error {
+func renderCustomMCPConfigWrapperWithContext(out *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData, pins actionPinServices) error {
 	mcpCustomLog.Printf("Rendering custom MCP config wrapper with context for tool: %s", toolName)
-	fmt.Fprintf(yaml, "              \"%s\": {\n", toolName)
+	fmt.Fprintf(out, "              \"%s\": {\n", toolName)
 
 	// Determine if localhost URLs should be rewritten to host.docker.internal
 	// This is needed when firewall is enabled (agent is not disabled)
@@ -35,15 +35,15 @@ func renderCustomMCPConfigWrapperWithContext(yaml *strings.Builder, toolName str
 		actionPins:               pins,
 	}
 
-	err := renderSharedMCPConfig(yaml, toolName, toolConfig, renderer)
+	err := renderSharedMCPConfig(out, toolName, toolConfig, renderer)
 	if err != nil {
 		return err
 	}
 
 	if isLast {
-		yaml.WriteString("              }\n")
+		out.WriteString("              }\n")
 	} else {
-		yaml.WriteString("              },\n")
+		out.WriteString("              },\n")
 	}
 
 	return nil
@@ -72,14 +72,14 @@ func renderCustomMCPEnvVars(env map[string]string, tomlFormat bool) map[string]s
 
 // renderSharedMCPConfig generates MCP server configuration for a single tool using shared logic
 // This function handles the common logic for rendering MCP configurations across different engines
-func renderSharedMCPConfig(yaml *strings.Builder, toolName string, toolConfig map[string]any, renderer MCPConfigRenderer) error {
+func renderSharedMCPConfig(out *strings.Builder, toolName string, toolConfig map[string]any, renderer MCPConfigRenderer) error {
 	mcpCustomLog.Printf("Rendering MCP config for tool: %s, format: %s", toolName, renderer.Format)
 	mcpConfig, headerSecrets, err := loadSharedMCPConfig(toolConfig, toolName)
 	if err != nil {
 		return err
 	}
 	if renderer.Format == "toml" {
-		renderCustomMCPTOML(yaml, mcpConfig, renderer, headerSecrets)
+		renderCustomMCPTOML(out, mcpConfig, renderer, headerSecrets)
 		return nil
 	}
 	server := customGatewayServer(mcpConfig, renderer, headerSecrets)
@@ -89,9 +89,9 @@ func renderSharedMCPConfig(yaml *strings.Builder, toolName string, toolConfig ma
 	}
 	// Only guard policies contain shell-expanded JSON. All server data must
 	// survive Bash verbatim for the gateway's post-parse expression resolver.
-	yaml.WriteString(escapeMCPHeredocJSON(fields))
-	yaml.WriteString(renderMCPComma(len(renderer.GuardPolicies) == 0) + "\n")
-	renderGuardPoliciesJSON(yaml, renderer.GuardPolicies, renderer.IndentLevel)
+	out.WriteString(escapeMCPHeredocJSON(fields))
+	out.WriteString(renderMCPComma(len(renderer.GuardPolicies) == 0) + "\n")
+	renderGuardPoliciesJSON(out, renderer.GuardPolicies, renderer.IndentLevel)
 	return nil
 }
 
@@ -209,55 +209,55 @@ func customMCPURL(url string, renderer MCPConfigRenderer) string {
 	return url
 }
 
-func renderCustomMCPTOML(yaml *strings.Builder, config *parser.RegistryMCPServerConfig, renderer MCPConfigRenderer, headerSecrets map[string]string) {
+func renderCustomMCPTOML(out *strings.Builder, config *parser.RegistryMCPServerConfig, renderer MCPConfigRenderer, headerSecrets map[string]string) {
 	scalar := func(key, value string) {
 		if value != "" {
-			fmt.Fprintf(yaml, "%s%s = \"%s\"\n", renderer.IndentLevel, key, value)
+			fmt.Fprintf(out, "%s%s = \"%s\"\n", renderer.IndentLevel, key, value)
 		}
 	}
 	if config.Type == "http" {
 		scalar("url", customMCPURL(config.URL, renderer))
 		scalar("ca_cert_file", mcpconfig.CertificatePath(config.CACertFile))
 		if len(config.Headers) > 0 {
-			writeTOMLInlineStringMapSection(yaml, renderer.IndentLevel, "http_headers", renderCustomMCPHeadersTOML(config.Headers, headerSecrets))
+			writeTOMLInlineStringMapSection(out, renderer.IndentLevel, "http_headers", renderCustomMCPHeadersTOML(config.Headers, headerSecrets))
 		}
 	} else {
 		scalar("container", renderer.actionPins.resolveGatewayContainerFromMappings(config.Container, renderer.ContainerPinMappings))
 		scalar("entrypoint", config.Entrypoint)
-		renderMCPTOMLArray(yaml, renderer, "entrypointArgs", config.EntrypointArgs)
-		renderMCPTOMLArray(yaml, renderer, "mounts", config.Mounts)
+		renderMCPTOMLArray(out, renderer, "entrypointArgs", config.EntrypointArgs)
+		renderMCPTOMLArray(out, renderer, "mounts", config.Mounts)
 		scalar("command", config.Command)
-		renderMCPTOMLArray(yaml, renderer, "args", config.Args)
+		renderMCPTOMLArray(out, renderer, "args", config.Args)
 		if len(config.Env) > 0 {
-			writeTOMLInlineStringMapSection(yaml, renderer.IndentLevel, "env", renderCustomMCPEnvVars(config.Env, true))
+			writeTOMLInlineStringMapSection(out, renderer.IndentLevel, "env", renderCustomMCPEnvVars(config.Env, true))
 		}
-		renderMCPTOMLArray(yaml, renderer, "proxy-args", config.ProxyArgs)
+		renderMCPTOMLArray(out, renderer, "proxy-args", config.ProxyArgs)
 		scalar("registry", config.Registry)
 	}
-	renderGuardPoliciesToml(yaml, renderer.GuardPolicies, config.Name)
+	renderGuardPoliciesToml(out, renderer.GuardPolicies, config.Name)
 }
 
-func renderMCPTOMLArray(yaml *strings.Builder, renderer MCPConfigRenderer, key string, values []string) {
+func renderMCPTOMLArray(out *strings.Builder, renderer MCPConfigRenderer, key string, values []string) {
 	if len(values) == 0 {
 		return
 	}
 	tomlKey := strings.ReplaceAll(key, "-", "_")
 	if key == "entrypointArgs" || key == "mounts" {
-		fmt.Fprintf(yaml, "%s%s = [", renderer.IndentLevel, tomlKey)
+		fmt.Fprintf(out, "%s%s = [", renderer.IndentLevel, tomlKey)
 		for i, value := range values {
 			if i > 0 {
-				yaml.WriteString(", ")
+				out.WriteString(", ")
 			}
-			fmt.Fprintf(yaml, "\"%s\"", value)
+			fmt.Fprintf(out, "\"%s\"", value)
 		}
-		yaml.WriteString("]\n")
+		out.WriteString("]\n")
 		return
 	}
-	fmt.Fprintf(yaml, "%s%s = [\n", renderer.IndentLevel, tomlKey)
+	fmt.Fprintf(out, "%s%s = [\n", renderer.IndentLevel, tomlKey)
 	for _, value := range values {
-		fmt.Fprintf(yaml, "%s  \"%s\",\n", renderer.IndentLevel, value)
+		fmt.Fprintf(out, "%s  \"%s\",\n", renderer.IndentLevel, value)
 	}
-	fmt.Fprintf(yaml, "%s]\n", renderer.IndentLevel)
+	fmt.Fprintf(out, "%s]\n", renderer.IndentLevel)
 }
 
 // renderCustomMCPHeadersTOML normalizes HTTP MCP header values for TOML output.
