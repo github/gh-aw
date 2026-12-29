@@ -231,10 +231,7 @@ func buildDailyAICActivationJobEnv(credits dailyaicredits.Resolved) map[string]s
 		compilerActivationJobLog.Print("Daily AIC guardrail configured but max-daily-ai-credits value is empty; omitting activation job env")
 		return nil
 	}
-	if conditions.IsExpression(value) {
-		return map[string]string{maxDailyAICreditsEnvVar: value}
-	}
-	return map[string]string{maxDailyAICreditsEnvVar: strconv.Quote(value)}
+	return map[string]string{maxDailyAICreditsEnvVar: value}
 }
 
 // dailyAICQuotaStepCondition gates an activation step that consumes GitHub API

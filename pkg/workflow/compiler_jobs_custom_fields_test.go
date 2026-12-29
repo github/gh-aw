@@ -20,6 +20,36 @@ import (
 // Custom Job Field Configuration Tests (runs-on, strategy, container)
 // ========================================
 
+func TestJobWorkflowIDPreservesStrings(t *testing.T) {
+	for _, id := range []string{"null", "true", "010", "1e3"} {
+		t.Run(id, func(t *testing.T) {
+			lock := compileAndReadLock(t, filepath.Join(t.TempDir(), id+".md"), `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+tools:
+  cache-memory: true
+---
+Review the content.
+`)
+			var compiled struct {
+				Jobs map[string]struct {
+					Env map[string]any `yaml:"env"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yamlv3.Unmarshal([]byte(lock), &compiled))
+			const key = "GH_AW_WORKFLOW_ID_SANITIZED"
+			require.Contains(t, compiled.Jobs["agent"].Env, key)
+			for name, job := range compiled.Jobs {
+				if value, ok := job.Env[key]; ok {
+					require.Equal(t, id, value, name)
+				}
+			}
+		})
+	}
+}
+
 func TestAuthoredJobValuesRoundTrip(t *testing.T) {
 	for _, value := range []string{"1.10", "1e3", "a #2", "a: b", "yes", "${{ vars.NAME }}", "libs/b: c"} {
 		t.Run(value, func(t *testing.T) {

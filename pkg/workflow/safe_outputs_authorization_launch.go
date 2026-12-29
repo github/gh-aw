@@ -53,7 +53,7 @@ func newCallWorkflowAuthorization(callJob *Job, runsOn any, permissions *Permiss
 		steps:   steps,
 		Outputs: map[string]string{"authorized": "${{ steps.authorize_call_workflow.outputs.authorized }}"},
 	}
-	job.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"] = `"${{ needs.safe_outputs.outputs.call_workflow_record_index }}"`
+	job.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"] = "${{ needs.safe_outputs.outputs.call_workflow_record_index }}"
 	callJob.Needs = append(callJob.Needs, "safe_outputs", job.Name)
 	callJob.Actions.If = actions.Binary{
 		Left: callJob.Actions.If, Operator: "&&",

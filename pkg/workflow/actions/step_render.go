@@ -167,7 +167,7 @@ func externalScalar(value *yaml.Node, env bool) {
 	}
 	value.Tag = "!!str"
 	value.Style = 0
-	if env && !strings.Contains(value.Value, "${{") || needsStepQuotes(value.Value) {
+	if NeedsScalarQuotes(value.Value, env) {
 		value.Style = yaml.DoubleQuotedStyle
 	}
 }
@@ -498,14 +498,18 @@ func stepScalar(value any, env, run bool) (*yaml.Node, error) {
 		if run && !strings.HasPrefix(text, "- ") {
 			check = strings.ReplaceAll(text, "- ", "x ")
 		}
-		if node.Style == yaml.SingleQuotedStyle || env && !strings.Contains(text, "${{") || needsStepQuotes(check) {
+		if node.Style == yaml.SingleQuotedStyle || NeedsScalarQuotes(check, env) {
 			node.Style = yaml.DoubleQuotedStyle
 		}
 	}
 	return &node, nil
 }
 
-func needsStepQuotes(text string) bool {
+// NeedsScalarQuotes applies the same string policy to job and step values.
+func NeedsScalarQuotes(text string, env bool) bool {
+	if env && !strings.Contains(text, "${{") {
+		return true
+	}
 	if strings.HasPrefix(text, "? ") || strings.ContainsAny(text, "\r\n\t") || token.IsNeedQuoted(text) {
 		return true
 	}

@@ -236,7 +236,7 @@ func buildPreActivationActivatedExpression(trigger TriggerSummary, conditions []
 		return "", err
 	}
 	if literal, ok := activatedNode.(*cond.StringLiteralNode); ok {
-		return fmt.Sprintf("%q", literal.Value), nil
+		return literal.Value, nil
 	}
 	return fmt.Sprintf("${{ %s }}", activatedNode.Render()), nil
 }
@@ -282,7 +282,7 @@ func buildPreActivationJobOutputs(trigger TriggerSummary, activatedExpression st
 	if trigger.Commands.Slash.Enabled() {
 		outputs[constants.MatchedCommandOutput] = fmt.Sprintf("${{ steps.%s.outputs.%s }}", constants.CheckCommandPositionStepID, constants.MatchedCommandOutput)
 	} else {
-		outputs[constants.MatchedCommandOutput] = "''"
+		outputs[constants.MatchedCommandOutput] = ""
 	}
 	// Wire on.steps step outcomes as pre-activation outputs.
 	// For each step with an id, emit output "<id>_result: ${{ steps.<id>.outcome }}"
@@ -536,7 +536,7 @@ func extractPreActivationJobOutputs(jobName string, configMap map[string]any) (m
 		if !ok {
 			return nil, fmt.Errorf("jobs.%s.outputs.%s must be a string, got %T. Example:\njobs:\n  %s:\n    outputs:\n      %s: ${{ steps.my_step.outputs.result }}", jobName, key, val, jobName, key)
 		}
-		result[key] = fmt.Sprintf("%q", valStr)
+		result[key] = valStr
 	}
 	compilerActivationJobsLog.Printf("Extracted %d custom outputs from jobs.%s", len(result), jobName)
 	return result, nil
