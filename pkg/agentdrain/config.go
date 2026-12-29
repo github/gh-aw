@@ -1,7 +1,12 @@
 package agentdrain
 
+import "github.com/github/gh-aw/pkg/logger"
+
+var configLog = logger.New("agentdrain:config")
+
 // DefaultConfig returns a Config pre-loaded with sensible production defaults.
 func DefaultConfig() Config {
+	configLog.Print("Building default config")
 	return Config{
 		Depth:                4,
 		SimThreshold:         0.4,
