@@ -1025,7 +1025,8 @@ Never add entries. All three checks ignore `//nolint`.
 
 Steps cannot supply a YAML writer. The shared writer handles generated steps;
 only the external engine adapter can preserve engine-supplied text.
-`stepyaml` restricts authored step constructors to the functions that read
+`stepyaml` restricts authored constructors, `WithAuthorText` and external
+engine adapters to the functions that read
 or adapt author and engine input. Using them for generated scripts would
 skip the check that expressions pass through `Env`.
 

@@ -485,6 +485,18 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}, nil
 }
 
+func (result *agentResult) appendEngineConfig(target *ResolvedEngineTarget) error {
+	engine := target.Runtime
+	steps, err := engine.RenderConfig(target)
+	if err != nil {
+		return fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
+	}
+	for _, step := range steps {
+		result.steps.Append(jobsteps.Authored(step))
+	}
+	return nil
+}
+
 // generateAgentRunSteps emits the git credentials cleaner, engine config steps, CLI proxy start,
 // AI execution, CLI proxy stop, Copilot error detection, agent-execution-complete marker,
 // post-agent git credential regeneration, firewall log collection, engine pre-bundle steps,
@@ -528,12 +540,9 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	// Most engines return no steps here; only engines that require config files use this.
 	engines.installedVersion = agent.installedVersion
 	callback := engines.callbackWorkflow(engine, data)
-	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: engines.installedConfig(data.Engine), Runtime: engine})
-	if err != nil {
-		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
-	}
-	for _, step := range configSteps {
-		result.steps.Append(jobsteps.Authored(step))
+	target := &ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: engines.installedConfig(data.Engine), Runtime: engine}
+	if err := result.appendEngineConfig(target); err != nil {
+		return nil, "", err
 	}
 
 	if isModelRoutingEnabled(run) {

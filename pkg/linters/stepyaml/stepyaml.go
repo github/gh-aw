@@ -178,7 +178,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 			if !ok || obj.Pkg() == nil {
 				break
 			}
-			switch obj.FullName() {
+			switch obj.Origin().FullName() {
 			case workflow + ".ConvertStepToYAML", workflow + ".convertStepToYAML":
 				if owner != "safe_outputs_authorization.go:authorizationStepFragment" {
 					report(x.Pos(), "map-to-step")
@@ -191,9 +191,38 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" && owner != "jobsteps/actions.go:Authored" {
 					report(x.Pos(), "AuthoredStep")
 				}
+			case workflow + "/actions.WithAuthorText":
+				switch owner {
+				case "behavior_defined_engine.go:verificationStep", "behavior_defined_engine_execution.go:buildBehaviorDefinedExecutionStep",
+					"behavior_defined_engine_execution.go:buildConfigFileStep", "behavior_defined_engine_scripts.go:buildScriptWriteStep",
+					"claude_engine.go:prepareExecution", "compiler_safe_outputs_steps.go:buildCustomScriptFilesStep",
+					"engine_execution.go:executionHeader", "mcp_setup_gateway.go:gatewayStep", "mcp_setup_scripts.go:generateMCPScriptsSetup",
+					"nodejs.go:installCommandStep", "universal_llm_consumer_engine.go:BuildCLIEngineExecutionSteps":
+				default:
+					report(x.Pos(), obj.Name())
+				}
+			case "(*" + workflow + "/jobsteps.External[T]).Steps":
+				switch owner {
+				case "compiler_activation_steps.go:addActivationSecretValidationStep", "installation.go:emit", "mcp_setup_gateway.go:generateMCPGatewaySetupWithPins",
+					"compiler_yaml_ai_execution.go:emitEngineExecutionSteps", "compiler_yaml_ai_execution.go:generateEngineInstallAndPreAgentSteps",
+					"compiler_yaml_ai_execution.go:generateAgentRunSteps":
+				default:
+					report(x.Pos(), "External.Steps")
+				}
+			case "(*" + workflow + "/jobsteps.External[T]).Execution":
+				if owner != "compiler_yaml_ai_execution.go:emitEngineExecutionSteps" && owner != "jobsteps/external.go:Steps" {
+					report(x.Pos(), "External.Execution")
+				}
+			case workflow + "/jobsteps.RenderGeneratedStep":
+				switch owner {
+				case "compiler_yaml_step_conversion.go:ConvertStepToYAML", "jobsteps/actions.go:Indexed", "jobsteps/actions.go:lower",
+					"jobsteps/list.go:WithFields", "jobsteps/list.go:Transform":
+				default:
+					report(x.Pos(), "map-to-step")
+				}
 			case workflow + "/jobsteps.Authored":
 				switch owner {
-				case "compiler_yaml_ai_execution.go:generateAgentRunSteps", "redact_secrets.go:generateCustomSecretMaskingStep",
+				case "compiler_yaml_ai_execution.go:appendEngineConfig", "redact_secrets.go:generateCustomSecretMaskingStep",
 					"threat_detection_steps.go:buildCustomThreatDetectionSteps", "jobsteps/actions.go:AuthoredSection", "jobsteps/list.go:WithFields":
 				default:
 					report(x.Pos(), obj.Name())
@@ -207,7 +236,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 					report(x.Pos(), obj.Name())
 				}
 			case workflow + "/jobsteps.Indexed":
-				if owner != "compiler_yaml_step_conversion.go:authoredStep" && owner != "jobsteps/actions.go:SourceStep" {
+				if owner != "compiler_yaml_step_conversion.go:authoredStep" && owner != "jobsteps/actions.go:SourceStep" && owner != "jobsteps/external.go:Execution" {
 					report(x.Pos(), obj.Name())
 				}
 			case workflow + ".authoredStep":

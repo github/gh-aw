@@ -103,12 +103,15 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 			materializeAliases = true
 		}
 		if edited && anchored || aliased && (edited || materializeAliases) {
-			list.Append(indexed(fields, actions.RenderStep))
+			item := Indexed(fields)
+			item.steps[0].render = actions.RenderStep
+			list.Append(item)
 			continue
 		}
 		preserve := aliased || anchored || !edited && !actions.ExternalLayoutChanges(sequence.Values[i])
 		blank := strings.HasSuffix(text, "\n\n")
-		item := indexed(fields, func(_ actions.Step, current map[string]any) (string, error) {
+		item := Indexed(fields)
+		item.steps[0].render = func(_ actions.Step, current map[string]any) (string, error) {
 			if reflect.DeepEqual(fields, current) {
 				if preserve {
 					if blank {
@@ -119,7 +122,7 @@ func (external *External[T]) Execution(blocks []T, decorate func(map[string]any)
 				current = nil
 			}
 			return actions.RenderExternalStep(text, current)
-		})
+		}
 		item.steps[0].blankLineAfter = blank
 		item.steps[0].sourceLayout = externalSource
 		if aliased {

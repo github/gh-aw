@@ -50,17 +50,13 @@ type GeneratedOptions struct {
 	Tokens      map[string]TokenField // Only producer-owned env keys may be rebound.
 }
 
-// Indexed keeps user fields intact for the authored renderer. Only the ID
+// Indexed keeps user fields intact. Only the ID
 // participates in the graph, just as it does for an authored YAML block.
 func Indexed(fields map[string]any) List {
-	return indexed(fields, RenderGeneratedStep)
-}
-
-func indexed(fields map[string]any, render renderer) List {
 	id, ok := fields["id"]
 	return List{steps: []step{{
 		typed:  actions.IndexedStep{ID: id, HasID: ok},
-		fields: fields, render: render,
+		fields: fields, render: RenderGeneratedStep,
 	}}}
 }
 
