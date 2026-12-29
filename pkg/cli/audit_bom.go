@@ -190,7 +190,8 @@ func auditBOMExecution(info map[string]any, provenance []byte, runID int64) (rep
 	// repository and path agree with the API-cached run, never an arbitrary
 	// repository nominated by an artifact. Reusable executions require the
 	// API's referenced_workflows receipt above.
-	if run.Repository.FullName != repository || strings.SplitN(run.Path, "@", 2)[0] != path {
+	runPath, _, _ := strings.Cut(run.Path, "@")
+	if run.Repository.FullName != repository || runPath != path {
 		return "", "", "", errAuditBOMProvenance
 	}
 	if sha == "" {

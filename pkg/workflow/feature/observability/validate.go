@@ -65,8 +65,9 @@ func IsSecureURL(raw, azureDomain string) bool {
 		if !strings.HasPrefix(strings.ToLower(raw), "http://") && !strings.HasPrefix(strings.ToLower(raw), "https://") {
 			return false
 		}
-		authority := strings.SplitN(strings.SplitN(raw, "://", 2)[1], "/", 2)[0]
-		authority = strings.SplitN(authority, "?", 2)[0]
+		_, remainder, _ := strings.Cut(raw, "://")
+		authority, _, _ := strings.Cut(remainder, "/")
+		authority, _, _ = strings.Cut(authority, "?")
 		if strings.Contains(authority, "@") {
 			return false
 		}
