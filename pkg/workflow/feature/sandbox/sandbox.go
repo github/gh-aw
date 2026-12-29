@@ -105,6 +105,14 @@ type Config struct {
 	Config *RuntimeConfig `yaml:"config,omitempty"`
 }
 
+// GuestConfig pins the image and signing identity for the primary microVM.
+type GuestConfig struct {
+	Rootfs         string `yaml:"rootfs"`
+	SHA256         string `yaml:"sha256"`
+	Repo           string `yaml:"repo"`
+	SignerWorkflow string `yaml:"signer-workflow"`
+}
+
 // AgentConfig holds the sandbox.agent configuration.
 type AgentConfig struct {
 	ID                 string                                `yaml:"id,omitempty"`
@@ -115,6 +123,7 @@ type AgentConfig struct {
 	HostGitHubToken    string                                `yaml:"host-github-token,omitempty"`
 	Platform           string                                `yaml:"platform,omitempty"`
 	Runtime            AgentRuntime                          `yaml:"runtime,omitempty"`
+	Guest              *GuestConfig                          `yaml:"guest,omitempty"`
 	NVX                *AgentNVXConfig                       `yaml:"nvx,omitempty"`
 	AllowHostPorts     []int                                 `yaml:"-"`
 	Disabled           bool                                  `yaml:"-"`
@@ -561,6 +570,9 @@ func cloneAgentConfig(src *AgentConfig) *AgentConfig {
 		return nil
 	}
 	dst := *src
+	if src.Guest != nil {
+		dst.Guest = new(*src.Guest)
+	}
 	if src.EnclaveDebugPublic != nil {
 		v := *src.EnclaveDebugPublic
 		dst.EnclaveDebugPublic = &v
@@ -731,6 +743,34 @@ func decodeAgentScalarFields(agentObj map[string]any, cfg *AgentConfig) {
 }
 
 func decodeAgentComplexFields(agentObj map[string]any, cfg *AgentConfig) error {
+	if value, ok := agentObj["guest"]; ok {
+		fields, ok := value.(map[string]any)
+		if !ok {
+			return errors.New("sandbox.agent.guest must be an object")
+		}
+		guest := &GuestConfig{}
+		for _, field := range []struct {
+			name string
+			dest *string
+		}{
+			{"rootfs", &guest.Rootfs},
+			{"sha256", &guest.SHA256},
+			{"repo", &guest.Repo},
+			{"signer-workflow", &guest.SignerWorkflow},
+		} {
+			if value, exists := fields[field.name]; exists {
+				text, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("sandbox.agent.guest.%s must be a string", field.name)
+				}
+				*field.dest = text
+			}
+		}
+		if err := guest.validate(cfg.Runtime); err != nil {
+			return err
+		}
+		cfg.Guest = guest
+	}
 	if configVal, hasConfig := agentObj["config"]; hasConfig {
 		cfg.Config = decodeSRTConfig(configVal)
 	}

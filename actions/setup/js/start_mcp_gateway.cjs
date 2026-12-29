@@ -1596,7 +1596,7 @@ async function main() {
   const converterFile = process.env.GH_AW_MCP_CONFIG_ADAPTER || converters[/** @type {keyof typeof converters} */ engineType];
   if (converterFile) {
     core.info(`Using ${engineType} converter...`);
-    const converterPath = path.join(runnerTemp || "", "gh-aw/actions", converterFile);
+    const converterPath = path.join(__dirname, converterFile);
     try {
       execFileSync(process.env.GH_AW_NODE || process.execPath || "node", [converterPath], { stdio: "inherit", env: process.env, timeout: CONFIG_CONVERTER_TIMEOUT_MS });
     } catch (err) {
@@ -1660,7 +1660,7 @@ async function main() {
   // -----------------------------------------------------------------------
   core.info("Checking MCP server functionality...");
   const mcpCheckStart = nowMs();
-  const checkScript = path.join(runnerTemp || "", "gh-aw/actions/check_mcp_servers.cjs");
+  const checkScript = path.join(__dirname, "check_mcp_servers.cjs");
 
   if (fs.existsSync(checkScript)) {
     core.info("Running MCP server checks...");

@@ -81,5 +81,5 @@ if [ -n "${GH_AW_ROUTING_SUBAGENTS_FILE:-}" ]; then
     echo "[restore-sub-agents] node runtime missing on this runner; cannot stage routed sub-agents" >&2
     exit 127
   fi
-  GH_AW_SUB_AGENT_SRC_DIR="$SRC" "$GH_AW_NODE_EXEC" "${RUNNER_TEMP}/gh-aw/actions/stage_routing_subagents.cjs"
+  GH_AW_SUB_AGENT_SRC_DIR="$SRC" "$GH_AW_NODE_EXEC" "$(dirname -- "${BASH_SOURCE[0]}")/stage_routing_subagents.cjs"
 fi

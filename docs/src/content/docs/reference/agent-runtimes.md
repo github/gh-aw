@@ -112,6 +112,48 @@ On GitHub-hosted runners, Cloud Hypervisor and NVX share compiler-managed KVM se
 
 Cloud Hypervisor is incompatible with `runner.topology: arc-dind`, non-Ubuntu or non-x86_64 runners, `tools.github.mode: gh-proxy`, `sandbox.agent.allow-host-ports`, published GitHub Actions service ports, and enclaves other than the [documented enclave configurations](/gh-aw/experimental/enclaves/). If the runner does not meet these requirements, omit the runtime to use Docker.
 
+### Attested custom root filesystem
+
+Set `sandbox.agent.guest` to replace the bundled root filesystem (rootfs) for the primary agent only. This requires `runtime: cloud-hypervisor`, AWF `v0.30.4` or newer (including version overrides), and a GitHub-hosted Ubuntu x86_64 runner with KVM. Self-hosted runners and enclaves are not supported. The host needs GitHub CLI `2.102.0` or newer with read access to the image repository's attestations.
+
+The host uses the workflow's GitHub token for attestation verification, excluded from the guest. Grant it `attestations: read` and access to the image repository. If it cannot access that repository, set `sandbox.agent.host-github-token` to a secret expression for a token with access to its attestations.
+
+Stage the image on the agent runner before launch. Replace the example release URL, digest, repository, and signer with values from a trusted build:
+
+```aw wrap
+---
+on: workflow_dispatch
+runs-on: ubuntu-24.04
+permissions:
+  contents: read
+  attestations: read
+pre-agent-steps:
+  - name: Stage the guest image
+    run: |
+      curl --fail --location --output "$RUNNER_TEMP/integration.ext4" \
+        https://github.com/octo/images/releases/download/v1.0.0/integration.ext4
+      sudo install -d -m 0755 /var/lib/guest
+      sudo install -m 0444 "$RUNNER_TEMP/integration.ext4" /var/lib/guest/integration.ext4
+sandbox:
+  agent:
+    id: awf
+    runtime: cloud-hypervisor
+    guest:
+      rootfs: /var/lib/guest/integration.ext4
+      sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      repo: octo/images
+      signer-workflow: octo/images/.github/workflows/build.yml
+---
+
+Run the integration tests in the guest.
+```
+
+All four fields are required. Use an absolute runner path, a literal lowercase 64-hex-digit SHA-256 digest of the raw image, an `owner/repo`, and a specific workflow file in that repository. Do not use expressions or derive the pin from the job's download. Run `gh aw compile --strict` and review the digest and signer policy in both the source and generated lock.
+
+The image must be a regular file. It and every parent directory must belong to root or the trusted operator, must not be symlinks, and must not be group- or world-writable. Use an uncompressed, unpartitioned ext4 filesystem compatible with the release kernel. See the [AWF guest image requirements](https://github.com/github/gh-aw-firewall/blob/18a44cdcdf02b7025277ed7533e7d8a2c7290373/docs/cloud-hypervisor-foundation.md#attested-custom-primary-rootfs) for required tools, directories, and free space.
+
+AWF checks a protected snapshot against the digest and GitHub attestation, rejecting builds signed on self-hosted runners. Attestation proves provenance, not image safety: trust the builder to supply a filesystem safe for host tools to process. Verification failures stop execution without a Docker fallback. AWF still verifies the pinned release manifest and remaining bundle artifacts. Threat detection does not use the custom image.
+
 ## NVX (preview)
 
 NVX runs the agent in AWF's fail-closed, one-shot microVM runtime. It requires AWF `v0.28.49` or newer on GitHub-hosted runners and `v0.29.26` or newer on self-hosted runners. The host must provide Linux x86_64, non-interactive sudo with effective UID 0 for AWF, a `/dev/kvm` character device, cgroup v2 `cpu`, `memory`, and `pids` controllers, and seccomp `kill_process` support. GitHub-hosted setup grants scoped KVM access. Self-hosted runners use the [operator-provisioned profile](#self-hosted-microvm-requirements). NVX never falls back to Docker or Cloud Hypervisor.

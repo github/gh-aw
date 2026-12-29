@@ -840,6 +840,8 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     ["copilot", true],
     ["copilot", "failure"],
   ])("publishes the runner identity before launching the gateway for %s (rootless: %s)", async (engine, rootless) => {
+    const actions = path.join("/tmp/test-runner", "gh-aw-setup", "actions");
+    const checkScript = path.join(actions, "check_mcp_servers.cjs");
     const require = createRequire(import.meta.url);
     const core = { info: vi.fn(), warning: vi.fn(), error: vi.fn(), setFailed: vi.fn() };
     const spawn = vi.fn();
@@ -857,7 +859,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
         mkdirSync: vi.fn(),
         chmodSync: vi.fn(),
         statSync: vi.fn(() => ({ size: 1 })),
-        existsSync: vi.fn(() => false),
+        existsSync: vi.fn(file => file === checkScript),
         unlinkSync: vi.fn(),
       },
       child_process: {
@@ -869,7 +871,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
             const backendRootless = args[1] === "unix:///resolved/backend.sock" ? rootless : !rootless;
             return backendRootless ? '["name=rootless"]' : "[]";
           }
-          throw new Error("converter reached");
+          if (args[0] === checkScript) throw new Error("check reached");
         }),
       },
       "./shim.cjs": {},
@@ -887,9 +889,11 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
       main().catch(err => core.setFailed(err.message));
     `;
     await vm.runInNewContext(`${source}\n${overrides}`, {
+      __dirname: actions,
       require: id => mocks[id] || require(id),
       module: { exports: {} },
       process: {
+        execPath: process.execPath,
         env: {
           GH_AW_ENGINE: engine,
           RUNNER_TEMP: "/tmp/test-runner",
@@ -927,8 +931,9 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
       expect(core.info).not.toHaveBeenCalledWith(rootlessMessage);
     }
     if (rootless === "failure") expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("EACCES"));
-    expect(mocks.child_process.execFileSync).toHaveBeenCalledWith(expect.any(String), [expect.stringContaining(`convert_gateway_config_${engine}.cjs`)], expect.any(Object));
-    expect(core.setFailed).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("converter reached"));
+    expect(mocks.child_process.execFileSync).toHaveBeenCalledWith(expect.any(String), [path.join(actions, `convert_gateway_config_${engine}.cjs`)], expect.any(Object));
+    expect(mocks.child_process.execFileSync).toHaveBeenCalledWith(expect.any(String), [checkScript, expect.any(String)], expect.any(Object));
+    expect(core.setFailed).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("MCP server checks failed"));
     expect(spawn).not.toHaveBeenCalled();
   });
 

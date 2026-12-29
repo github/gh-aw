@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import path from "path";
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import { normalizeSafeOutputToolArguments } from "./safe_outputs_mcp_arguments.cjs";
 import { normalizeClaimScope } from "./work_queue_client.cjs";
 import { loadTools, attachHandlers, registerPredefinedTools, registerDynamicTools } from "./safe_outputs_tools_loader.cjs";
@@ -100,6 +100,20 @@ describe("generate_safe_outputs_tools", () => {
     };
     return execSync(`node ${scriptPath}`, { env, encoding: "utf8" });
   }
+
+  it("loads the installed tools next to the generator in the Windows layout", () => {
+    const actions = path.join(testDir, "gh-aw-setup", "actions");
+    fs.mkdirSync(actions, { recursive: true });
+    for (const file of fs.readdirSync(__dirname)) {
+      if (file.endsWith(".cjs") && !file.endsWith(".test.cjs")) fs.linkSync(path.join(__dirname, file), path.join(actions, file));
+    }
+    fs.copyFileSync(toolsSourcePath, path.join(actions, "safe_outputs_tools.json"));
+    fs.writeFileSync(configPath, JSON.stringify({ create_issue: {} }));
+    execFileSync(process.execPath, [path.join(actions, "generate_safe_outputs_tools.cjs")], {
+      env: { ...process.env, RUNNER_TEMP: testDir, GH_AW_SAFE_OUTPUTS_TOOLS_SOURCE_PATH: "", GH_AW_SAFE_OUTPUTS_CONFIG_PATH: configPath, GH_AW_SAFE_OUTPUTS_TOOLS_PATH: outputPath },
+    });
+    expect(JSON.parse(fs.readFileSync(outputPath, "utf8"))).toEqual([expect.objectContaining({ name: "create_issue" })]);
+  });
 
   it("filters tools based on config keys", () => {
     // Only create_issue and add_comment are enabled

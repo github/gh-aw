@@ -127,15 +127,18 @@ fs.openSync = (filename, ...args) => {
     );
   });
 
-  it("runs through the deployed shell wrapper", () => {
+  it.each(["gh-aw", "gh-aw-setup"])("runs through the deployed shell wrapper under %s", folder => {
     fs.writeFileSync(source, "sanitized summary\n");
-    const actions = path.join(root, "actions");
-    fs.mkdirSync(actions);
+    const actions = path.join(directory, folder, "actions");
+    fs.mkdirSync(actions, { recursive: true });
     for (const filename of ["append_agent_step_summary.cjs", "symlink_guard.cjs", "error_codes.cjs", "error_helpers.cjs"]) {
       fs.copyFileSync(path.join(__dirname, filename), path.join(actions, filename));
     }
-    const result = spawnSync("bash", [path.join(__dirname, "../sh/append_agent_step_summary.sh")], {
-      env: { ...process.env, RUNNER_TEMP: directory, GH_AW_TMP_DIR: root, GITHUB_STEP_SUMMARY: output },
+    const wrapper = path.join(actions, "append_agent_step_summary.sh");
+    fs.copyFileSync(path.join(__dirname, "../sh/append_agent_step_summary.sh"), wrapper);
+    const windows = folder === "gh-aw-setup";
+    const result = spawnSync("bash", [wrapper], {
+      env: { ...process.env, RUNNER_OS: windows ? "Windows" : "Linux", RUNNER_TEMP: directory, GH_AW_TMP_DIR: windows ? "" : root, GITHUB_STEP_SUMMARY: output },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -147,7 +150,9 @@ fs.openSync = (filename, ...args) => {
     fs.mkdirSync(actions);
     fs.writeFileSync(path.join(source, "..", "malicious.cjs"), `require("fs").writeFileSync(${JSON.stringify(sentinel)}, "modified");`);
     fs.symlinkSync(path.join(source, "..", "malicious.cjs"), path.join(actions, "append_agent_step_summary.cjs"));
-    const result = spawnSync("bash", [path.join(__dirname, "../sh/append_agent_step_summary.sh")], {
+    const wrapper = path.join(actions, "append_agent_step_summary.sh");
+    fs.copyFileSync(path.join(__dirname, "../sh/append_agent_step_summary.sh"), wrapper);
+    const result = spawnSync("bash", [wrapper], {
       env: { ...process.env, RUNNER_TEMP: directory, GH_AW_TMP_DIR: root, GITHUB_STEP_SUMMARY: output },
       encoding: "utf8",
     });

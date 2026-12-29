@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Agentic Workflows Security Architecture Specification
 
-**Version**: 1.1.14<br>
+**Version**: 1.2.0<br>
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/security-architecture-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -24,7 +24,7 @@ The security architecture employs defense-in-depth principles including input sa
 
 This is a Candidate Recommendation specification and represents the current state of the GitHub Agentic Workflows security architecture. This specification is subject to updates based on security research, community feedback, and operational experience. Future versions may introduce additional security controls or refine existing requirements.
 
-**Publication Date**: December 1, 2026
+**Publication Date**: December 29, 2026
 **Governance**: This specification is maintained by GitHub Next and governed by GitHub's security and research processes.
 
 ## Table of Contents
@@ -728,6 +728,17 @@ The sandbox isolation layer provides process-level and container-level isolation
 **SI-02**: The implementation MUST support agent sandbox types:
 - **AWF (Agent Workflow Firewall)**: Container-based with network firewall (default)
 - **Sandbox Runtime (SRT)**: Alternative container runtime (experimental)
+- **Custom guest**: A Cloud Hypervisor guest backed by an explicitly attested root filesystem
+
+A custom guest MUST be available only when all four required literal values are present:
+- an absolute rootfs path;
+- a 64-character hexadecimal SHA-256 digest for that rootfs;
+- the attestation owner and repository;
+- a signer workflow whose `.yml` or `.yaml` file resides under that repository's `.github/workflows` directory.
+
+Custom guests MUST use the Cloud Hypervisor runtime only. Implementations MUST reject custom guests when enclaves, self-hosted or runner-group execution, ARM runners, or other non-eligible runners are selected; when a custom AWF command is configured; or when the AWF version is dynamic or older than `v0.30.4`.
+
+Accepted hosted runner labels for custom guests are `ubuntu-latest`, `ubuntu-22.04`, and `ubuntu-24.04`. Existing bundled guest behavior MUST remain unchanged.
 
 **SI-03**: If no sandbox type is specified, the implementation MUST default to AWF.
 
@@ -740,6 +751,8 @@ The sandbox isolation layer provides process-level and container-level isolation
 - Hidden Docker socket for security
 - Automatic environment variable inheritance via `--env-all`
 - Capability drop post-setup (CAP_NET_ADMIN, CAP_SYS_CHROOT)
+
+For a custom guest, the compiler MUST emit all four custom-rootfs flags only during the primary agent phase. It MUST preserve release manifest, bundle, and tag verification, and MUST NOT pass custom guest values to threat detection.
 
 **SI-05**: AWF chroot mode MUST enforce this filesystem access model:
 
@@ -1225,6 +1238,7 @@ A conforming implementation MUST provide a compliance test suite covering all MU
 - **T-SI-005**: Verify GOROOT capture for Go runtime
 - **T-SI-006**: Verify MCP server container isolation
 - **T-SI-007**: Verify network isolation independent of chroot
+- **T-SI-008**: Verify custom guest literal-field validation, Cloud Hypervisor-only execution, runner eligibility restrictions, AWF-version floor, primary-agent-only flag emission, preservation of bundled guest behavior, and exclusion of custom guest values from threat detection
 
 #### 12.2.6 Threat Detection Tests
 
@@ -2128,6 +2142,15 @@ roles: [admin, maintainer]  # Restrict to trusted roles
 ---
 
 ## Change Log
+
+### Version 1.2.0 (Custom Cloud Hypervisor Guest)
+
+**Published**: December 29, 2026
+
+- **Added**: Normative requirements for custom Cloud Hypervisor guests, including required literal rootfs, digest, attestation, and signer-workflow values.
+- **Added**: Runner, enclave, AWF command, and AWF-version eligibility restrictions.
+- **Added**: Primary-agent-only custom-rootfs flag emission and preservation of release-integrity verification.
+- **Clarified**: Custom guest values are not inputs to threat detection, and bundled guest behavior remains unchanged.
 
 ### Version 1.1.14 (HTML Entity Decoding Before URL Validation)
 

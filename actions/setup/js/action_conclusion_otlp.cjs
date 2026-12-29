@@ -47,8 +47,6 @@ const { getActionInput } = require("./action_input_utils.cjs");
 const fs = require("fs");
 const path = require("path");
 
-const PREUPLOAD_CONCLUSION_MARKER = path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw/actions/otel-conclusion-emitted");
-
 /**
  * Build the OTLP span name from an optional job name.
  * @param {string | undefined} jobName
@@ -78,7 +76,10 @@ async function run() {
   const endpoints = process.env.GH_AW_OTLP_ENDPOINTS;
   const jobName = getActionInput("JOB_NAME");
   const preUpload = process.env.GH_AW_OTEL_CONCLUSION_PREUPLOAD === "true";
-  if (!preUpload && fs.existsSync(PREUPLOAD_CONCLUSION_MARKER)) return;
+  // Pre-upload runs from the installed copy; the action post hook runs from source.
+  const actionsDir = preUpload ? __dirname : getActionInput("DESTINATION") || path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions");
+  const marker = path.join(actionsDir, "otel-conclusion-emitted");
+  if (!preUpload && fs.existsSync(marker)) return;
   const spanName = buildSpanName(jobName);
   // Use the job-start timestamp set by action_setup_otlp so the conclusion span
   // duration covers the actual job execution window, not just this step's overhead.
@@ -96,7 +97,7 @@ async function run() {
   await sendOtlpSpan.sendJobConclusionSpan(spanName, conclusionOptions);
   if (preUpload) {
     try {
-      fs.writeFileSync(PREUPLOAD_CONCLUSION_MARKER, "emitted", { mode: 0o600 });
+      fs.writeFileSync(marker, "emitted", { mode: 0o600 });
     } catch {
       // Duplicate prevention is best-effort; telemetry remains non-fatal.
     }

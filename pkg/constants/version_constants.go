@@ -92,7 +92,7 @@ const DefaultGitHubMCPServerVersion Version = "v2.4.1"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.30.3"
+const DefaultFirewallVersion Version = "v0.30.4"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy reports
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
@@ -218,6 +218,10 @@ const AWFArcDindMinVersion Version = "v0.27.20"
 // AWFCloudHypervisorMinVersion is the minimum AWF version that supports the
 // cloud-hypervisor preview runtime and its release assets.
 const AWFCloudHypervisorMinVersion Version = "v0.28.11"
+
+// AWFCloudHypervisorCustomRootfsMinVersion is the first AWF release supporting
+// an attested custom root filesystem for the primary Cloud Hypervisor guest.
+const AWFCloudHypervisorCustomRootfsMinVersion Version = "v0.30.4"
 
 // AWFSelfHostedMicroVMMinVersion is the first AWF release supporting primary
 // Cloud Hypervisor and NVX agents on self-hosted KVM runners.

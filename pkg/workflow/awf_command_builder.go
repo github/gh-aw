@@ -780,6 +780,14 @@ func appendTTYAndContainerRuntimeArgs(config AWFCommandConfig, firewallConfig *F
 	}
 	if isCloudHypervisorRuntime(getAgentConfig(config.Run)) && awfSupportsCloudHypervisor(firewallConfig) {
 		awfArgs = append(awfArgs, "--container-runtime", "cloud-hypervisor", "--cloud-hypervisor-preview", "--cloud-hypervisor-vcpus", strconv.Itoa(constants.DefaultCloudHypervisorVCPUs), "--cloud-hypervisor-memory-mib", strconv.Itoa(constants.DefaultCloudHypervisorMemoryMiB))
+		if guest := getAgentConfig(config.Run).Guest; guest != nil && config.Run.Phase() == "agent" &&
+			awfVersionAtLeast(firewallConfig, constants.AWFCloudHypervisorCustomRootfsMinVersion) {
+			awfArgs = append(awfArgs,
+				"--cloud-hypervisor-custom-rootfs", guest.Rootfs,
+				"--cloud-hypervisor-custom-rootfs-sha256", guest.SHA256,
+				"--cloud-hypervisor-custom-rootfs-attestation-repo", guest.Repo,
+				"--cloud-hypervisor-custom-rootfs-signer-workflow", guest.SignerWorkflow)
+		}
 		awfHelpersLog.Print("Added cloud-hypervisor runtime arguments")
 	} else if isCloudHypervisorRuntime(getAgentConfig(config.Run)) {
 		awfHelpersLog.Printf("Skipping cloud-hypervisor runtime flags: AWF version %q is older than required minimum %s", getAWFImageTag(firewallConfig), constants.AWFCloudHypervisorMinVersion)
@@ -799,7 +807,7 @@ func appendEnvAndMountArgs(config AWFCommandConfig, firewallConfig *FirewallConf
 	awfArgs = append(awfArgs, "--env-all")
 	if awfSupportsExcludeEnv(firewallConfig) {
 		sortedExclude := append([]string(nil), config.ExcludeEnvVarNames...)
-		if (enclavesEnabled(config.Run) || (agentConfig != nil && agentConfig.HostGitHubToken != "")) &&
+		if (enclavesEnabled(config.Run) || (agentConfig != nil && (agentConfig.HostGitHubToken != "" || agentConfig.Guest != nil))) &&
 			!slices.Contains(sortedExclude, "GH_TOKEN") {
 			sortedExclude = append(sortedExclude, "GH_TOKEN")
 		}
