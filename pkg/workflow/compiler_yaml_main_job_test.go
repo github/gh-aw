@@ -1221,7 +1221,7 @@ func TestPreparedAgentVersion(t *testing.T) {
 			require.NotContains(t, setup, "GH_AW_ENGINE_VERSION:")
 			require.Contains(t, install, "@google/gemini-cli@"+tc.want)
 			require.Contains(t, install, "Execute Gemini CLI")
-			require.Equal(t, strconv.Quote(tc.want), job.Env["GH_AW_ENGINE_VERSION"])
+			require.Equal(t, tc.want, job.Env["GH_AW_ENGINE_VERSION"])
 		})
 	}
 }

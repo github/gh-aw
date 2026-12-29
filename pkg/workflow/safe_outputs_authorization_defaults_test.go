@@ -45,7 +45,7 @@ func TestSafeOutputAuthorizationRepoDefaults(t *testing.T) {
 					require.Equal(t, "${{ vars."+name+" }}", environment[name])
 					require.Contains(t, gate, name+": ${{ vars."+name+" }}")
 				}
-				require.Contains(t, environment["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_CONFIG"], `\"from_environment\":true`)
+				require.Contains(t, environment["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_CONFIG"], `"from_environment":true`)
 				require.Contains(t, gate, `\"from_environment\":true`)
 			} else {
 				require.False(t, data.SafeOutputs.Authorization.FromEnvironment)

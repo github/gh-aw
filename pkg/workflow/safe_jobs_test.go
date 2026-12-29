@@ -422,13 +422,13 @@ func TestParseSafeJobsConfigMaxInvalidIgnored(t *testing.T) {
 
 	jobsMap := map[string]any{
 		"bad-max": map[string]any{
-			"max": float64(-5), // negative â€” should be ignored
+			"max": float64(-5), // negative — should be ignored
 			"inputs": map[string]any{
 				"x": map[string]any{"type": "string"},
 			},
 		},
 		"zero-max": map[string]any{
-			"max": float64(0), // zero â€” should be ignored
+			"max": float64(0), // zero — should be ignored
 			"inputs": map[string]any{
 				"x": map[string]any{"type": "string"},
 			},
@@ -1108,8 +1108,8 @@ func TestMergeSafeJobsFromIncludedConfigs(t *testing.T) {
 	}
 }
 
-// TestBuildSafeJobsEnvExpressionHoisting verifies that no env vars â€” whether expression-based
-// or literal â€” are ever written to $GITHUB_OUTPUT, and that all values are injected directly
+// TestBuildSafeJobsEnvExpressionHoisting verifies that no env vars — whether expression-based
+// or literal — are ever written to $GITHUB_OUTPUT, and that all values are injected directly
 // into each downstream step's env: block.
 func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 	c := newJobBuilderCompiler()
