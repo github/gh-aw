@@ -3,6 +3,7 @@
 package sandbox_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -125,6 +126,22 @@ func TestDecodeAgentForms(t *testing.T) {
 		require.NotNil(t, cfg.Agent)
 		assert.Equal(t, sandbox.TypeAWF, cfg.Agent.Type)
 		assert.False(t, cfg.Agent.Disabled)
+	})
+
+	t.Run("guest fields must be strings", func(t *testing.T) {
+		for _, field := range []string{"rootfs", "sha256", "repo", "signer-workflow"} {
+			t.Run(field, func(t *testing.T) {
+				guest := map[string]any{
+					"rootfs":          "/var/lib/guest/rootfs.ext4",
+					"sha256":          strings.Repeat("a", 64),
+					"repo":            "octo/images",
+					"signer-workflow": "octo/images/.github/workflows/build.yml",
+				}
+				guest[field] = 1234
+				_, err := sandbox.Decode(map[string]any{"agent": map[string]any{"runtime": "cloud-hypervisor", "guest": guest}})
+				require.ErrorContains(t, err, "sandbox.agent.guest."+field+" must be a string")
+			})
+		}
 	})
 
 	t.Run("sandbox.agent full object with images, targets, nvx, model-fallback, and mounts", func(t *testing.T) {

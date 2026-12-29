@@ -3,6 +3,7 @@ package sandbox
 import (
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -25,7 +26,31 @@ var (
 	memoryLimitPattern = regexp.MustCompile(`^[1-9][0-9]*[bkmgBKMG]$`)
 	// MCPGatewayEnvNamePattern matches valid user-supplied MCP gateway env var names.
 	MCPGatewayEnvNamePattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+	guestPathPattern         = regexp.MustCompile(`^/[a-zA-Z0-9_./-]+$`)
+	guestDigestPattern       = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	guestRepoPattern         = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_.-]+$`)
+	guestWorkflowPattern     = regexp.MustCompile(`^[a-zA-Z0-9_.-]+\.ya?ml$`)
 )
+
+func (g GuestConfig) validate(runtime AgentRuntime) error {
+	if runtime != AgentRuntimeCloudHypervisor {
+		return errors.New("sandbox.agent.guest requires sandbox.agent.runtime: cloud-hypervisor")
+	}
+	if !guestPathPattern.MatchString(g.Rootfs) || path.Clean(g.Rootfs) != g.Rootfs {
+		return errors.New("sandbox.agent.guest.rootfs must be a literal absolute runner file path without traversal")
+	}
+	if !guestDigestPattern.MatchString(g.SHA256) {
+		return errors.New("sandbox.agent.guest.sha256 must be a literal lowercase 64-hex SHA-256 digest")
+	}
+	if !guestRepoPattern.MatchString(g.Repo) || path.Clean(g.Repo) != g.Repo {
+		return errors.New("sandbox.agent.guest.repo must be a literal owner/repo")
+	}
+	filename, ok := strings.CutPrefix(g.SignerWorkflow, g.Repo+"/.github/workflows/")
+	if !ok || !guestWorkflowPattern.MatchString(filename) {
+		return errors.New("sandbox.agent.guest.signer-workflow must name a literal .yml or .yaml workflow in sandbox.agent.guest.repo under .github/workflows/")
+	}
+	return nil
+}
 
 // DangerousHostPorts mirrors AWF's DANGEROUS_PORTS list (gh-aw-firewall
 // src/squid/policy-manifest.ts) as of the pinned AWF release. These ports are

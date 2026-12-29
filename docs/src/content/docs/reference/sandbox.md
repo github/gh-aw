@@ -65,6 +65,8 @@ strict: false
 
 Omitting `runtime` is equivalent to `runtime: docker`, which keeps the secure default.
 
+For Cloud Hypervisor on eligible GitHub-hosted runners, `sandbox.agent.guest` selects an [attested custom root filesystem](/gh-aw/reference/agent-runtimes/#attested-custom-root-filesystem) for the primary agent. Use this field instead of `sandbox.agent.args` or `sandbox.agent.env`. It requires AWF `v0.30.4` or newer.
+
 The runtime determines whether the agent can reach the host. Cloud Hypervisor needs elevated privileges to start the VM, but the guest does not gain host access. The execution role determines which supporting services join the isolated network. For example, a threat detector can run on an isolated network without attaching the main agent's MCP services.
 
 On a dedicated self-hosted runner, set `runs-on` to the runner pool and explicitly select `cloud-hypervisor` or `nvx` for the **primary agent**. Both require AWF `v0.29.26` or newer and attested runtime assets matching the selected AWF release. A runner label routes the job; it does not select a microVM or establish that the host is eligible. AWF checks the actual runner and fails without starting a Docker agent if the self-hosted microVM prerequisites are not met.

@@ -138,7 +138,7 @@ func ComputeAWFExcludeEnvVarNamesForRun(workflowData *EngineRun, coreSecretVarNa
 		addUnique(enclaveGitHubDelegationEnv)
 		addUnique("GH_TOKEN")
 	}
-	if agent := getAgentConfig(workflowData); agent != nil && agent.HostGitHubToken != "" {
+	if agent := getAgentConfig(workflowData); agent != nil && (agent.HostGitHubToken != "" || agent.Guest != nil) {
 		addUnique("GH_TOKEN")
 	}
 
@@ -259,6 +259,9 @@ func addCliProxyGHTokenToEnv(env map[string]string, workflowData *EngineRun) {
 		awfSupportsExcludeEnv(firewallConfig) {
 		env["GH_TOKEN"] = "${{ secrets.GH_AW_GITHUB_TOKEN || github.token }}"
 		awfHelpersLog.Print("Added GH_TOKEN to env for CLI proxy (excluded from agent container)")
+	}
+	if agent := getAgentConfig(workflowData); agent != nil && agent.Guest != nil && workflowData.Phase() == "agent" {
+		env["GH_TOKEN"] = "${{ github.token }}"
 	}
 	if agent := getAgentConfig(workflowData); agent != nil && agent.HostGitHubToken != "" &&
 		workflowData != nil && workflowRunPhase(workflowData) != runPhaseDetection && workflowRunPhase(workflowData) != runPhaseEvals {
