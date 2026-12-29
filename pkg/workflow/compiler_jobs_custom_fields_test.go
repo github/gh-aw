@@ -54,11 +54,12 @@ func TestReusableJobSecretsPreserveStrings(t *testing.T) {
 	jobs := NewJobManager()
 	secrets := map[string]string{
 		"VERSION": "1.10", "EMPTY": "", "COMMENT": "a #2", "LINES": "a: b\nsecond",
-		"TOKEN": "${{ secrets.TOKEN }}", "QUOTED": `"yes"`,
+		"TOKEN": "${{ secrets.TOKEN }}", "QUOTED": `"yes"`, "LARGE": "1e400",
 	}
 	require.NoError(t, jobs.AddJob(&Job{Name: "report", Uses: "./.github/workflows/report.yml", Secrets: secrets}))
 	var output strings.Builder
 	require.NoError(t, jobs.WriteJobsYAML(&output))
+	require.Contains(t, output.String(), `LARGE: "1e400"`)
 	var document map[string]map[string]struct {
 		Secrets map[string]any `yaml:"secrets"`
 	}

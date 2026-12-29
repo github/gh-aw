@@ -421,7 +421,9 @@ func writeJobValues(w workflowyaml.JobWriter, section string, values map[string]
 	w.Section(section)
 	for _, key := range sliceutil.SortedKeys(values) {
 		value := values[key]
-		if actions.NeedsScalarQuotes(value, section == "env") {
+		// YAML numbers can exceed float64 even when the local parser sees a string.
+		_, numberErr := strconv.ParseFloat(value, 64)
+		if numberErr == nil || errors.Is(numberErr, strconv.ErrRange) || actions.NeedsScalarQuotes(value, section == "env") {
 			value = strconv.Quote(value)
 		}
 		fmt.Fprintf(w.Builder, "      %s: %s\n", key, value) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.

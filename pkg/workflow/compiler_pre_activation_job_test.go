@@ -308,6 +308,5 @@ func TestBuildPreActivationJob(t *testing.T) {
 	assert.Equal(t, []string{"prepare"}, job.Needs)
 	assert.Contains(t, job.Outputs, "gate_result")
 	assert.Contains(t, job.Outputs, "matched_command")
-	assert.Contains(t, job.Outputs, "matched_command")
 	assert.Empty(t, job.Outputs["matched_command"])
 }
