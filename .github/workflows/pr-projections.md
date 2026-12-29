@@ -47,6 +47,7 @@ steps:
         "https://github.com/githubnext/projections/releases/download/${PROJECTIONS_VERSION}/gh-projections-linux-amd64"
       echo "${PROJECTIONS_SHA256}  $dir/projections" | sha256sum -c -
       chmod +x "$dir/projections"
+      # runner-guard:ignore RGS-018 -- Version-pinned Projections CLI is SHA-256 verified before execution.
       "$dir/projections" --version
       echo "PROJECTIONS=$dir/projections" >> "$GITHUB_ENV"
   - name: Compare projections

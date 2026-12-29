@@ -53,6 +53,7 @@ jobs:
           ARCHIVE="$RUNNER_TEMP/vulnhunter.tar.gz"
           curl -fsSL -o "$ARCHIVE" "https://codeload.github.com/capitalone/VulnHunter/tar.gz/$VULNHUNTER_COMMIT"
           echo "$VULNHUNTER_SHA256  $ARCHIVE" | sha256sum --check --strict
+          # runner-guard:ignore RGS-018 -- Commit-pinned VulnHunter archive is SHA-256 verified before extraction.
           tar -xzf "$ARCHIVE" --strip-components=2 -C "$SKILL_ROOT" --wildcards '*/vulnhunt/*'
           rm -f "$ARCHIVE"
 
