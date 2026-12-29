@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"path"
@@ -196,13 +197,43 @@ func windowsValue(value any) any {
 	return value
 }
 
+// Encode whole paths after runner.temp expands. Safe-job filenames can contain
+// quotes and braces, which must stay literal inside the Actions format string.
+func windowsRecoveryRoots(text string) string {
+	var entries []json.RawMessage
+	if err := json.Unmarshal([]byte(text), &entries); err != nil || entries == nil {
+		// Leave non-list values on authored steps for their consumer to validate.
+		return text
+	}
+	roots := make([]string, len(entries))
+	escapeBraces := strings.NewReplacer("{", "{{", "}", "}}")
+	for i, entry := range entries {
+		var root string
+		if err := json.Unmarshal(entry, &root); err != nil {
+			return text
+		}
+		if root != constants.GhAwRootDir && !strings.HasPrefix(root, constants.GhAwRootDir+"/") {
+			roots[i] = string(entry)
+			continue
+		}
+		suffix := strings.TrimPrefix(root, constants.GhAwRootDir)
+		suffix = escapeBraces.Replace(suffix)
+		roots[i] = `${{ toJSON(format('{0}/gh-aw` + escapeActionsSingleQuotedString(suffix) + `', runner.temp)) }}`
+	}
+	return "[" + strings.Join(roots, ",") + "]"
+}
+
 func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 	updated := windowsMapping(fields)
 	env, _ := updated["env"].(map[string]any)
 	if _, action := updated["uses"].(string); action {
 		for k, v := range env {
 			if text, ok := v.(string); ok {
-				env[k] = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
+				text = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
+				if k == "GH_AW_RECOVERY_ADDITIONAL_ROOTS" {
+					text = windowsRecoveryRoots(text)
+				}
+				env[k] = text
 			}
 		}
 		with, _ := updated["with"].(map[string]any)
