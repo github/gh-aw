@@ -121,6 +121,30 @@ func TestBuildAWFArgsAuditDir(t *testing.T) {
 	})
 }
 
+func TestBuildAWFArgsCustomGuestVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		want    bool
+	}{{"v0.30.3", false}, {"v0.30.4", true}} {
+		t.Run(tc.version, func(t *testing.T) {
+			data := &WorkflowData{
+				Engine:  &EngineConfig{ID: "copilot"},
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Version: tc.version}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+					Runtime: AgentRuntimeCloudHypervisor,
+					Guest:   &sandbox.GuestConfig{Rootfs: "/var/lib/guest/rootfs.ext4"},
+				}},
+			}
+			args := BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
+			if tc.want {
+				assert.Contains(t, args, "--cloud-hypervisor-custom-rootfs")
+			} else {
+				assert.NotContains(t, args, "--cloud-hypervisor-custom-rootfs")
+			}
+		})
+	}
+}
+
 func TestPrivilegedAWFEnvironmentPreservation(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	require.NoError(t, err)

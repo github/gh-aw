@@ -116,6 +116,8 @@ Cloud Hypervisor is incompatible with `runner.topology: arc-dind`, non-Ubuntu or
 
 Set `sandbox.agent.guest` to replace the bundled root filesystem (rootfs) for the primary agent only. This requires `runtime: cloud-hypervisor`, AWF `v0.30.4` or newer (including version overrides), and a GitHub-hosted Ubuntu x86_64 runner with KVM. Self-hosted runners and enclaves are not supported. The host needs GitHub CLI `2.102.0` or newer with read access to the image repository's attestations.
 
+The host uses the workflow's GitHub token for attestation verification, excluded from the guest. If that token cannot read the image repository, set `sandbox.agent.host-github-token` to a secret expression for a token with access to its attestations.
+
 Stage the image on the agent runner before launch. Replace the example release URL, digest, repository, and signer with values from a trusted build:
 
 ```aw wrap
@@ -143,7 +145,7 @@ sandbox:
 Run the integration tests in the guest.
 ```
 
-All four fields are required. Use an absolute runner path, a literal 64-hex-digit SHA-256 digest of the raw image, an `owner/repo`, and a specific workflow file in that repository. Do not use expressions or derive the pin from the job's download. Run `gh aw compile --strict` and review the digest and signer policy in both the source and generated lock.
+All four fields are required. Use an absolute runner path, a literal lowercase 64-hex-digit SHA-256 digest of the raw image, an `owner/repo`, and a specific workflow file in that repository. Do not use expressions or derive the pin from the job's download. Run `gh aw compile --strict` and review the digest and signer policy in both the source and generated lock.
 
 The image must be a regular file. It and every parent directory must belong to root or the trusted operator, must not be symlinks, and must not be group- or world-writable. Use an uncompressed, unpartitioned ext4 filesystem compatible with the release kernel. See the [AWF guest image requirements](https://github.com/github/gh-aw-firewall/blob/18a44cdcdf02b7025277ed7533e7d8a2c7290373/docs/cloud-hypervisor-foundation.md#attested-custom-primary-rootfs) for required tools, directories, and free space.
 

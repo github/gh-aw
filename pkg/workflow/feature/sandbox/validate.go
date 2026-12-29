@@ -27,7 +27,7 @@ var (
 	// MCPGatewayEnvNamePattern matches valid user-supplied MCP gateway env var names.
 	MCPGatewayEnvNamePattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 	guestPathPattern         = regexp.MustCompile(`^/[a-zA-Z0-9_./-]+$`)
-	guestDigestPattern       = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+	guestDigestPattern       = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	guestRepoPattern         = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_.-]+$`)
 	guestWorkflowPattern     = regexp.MustCompile(`^[a-zA-Z0-9_.-]+\.ya?ml$`)
 )
@@ -40,7 +40,7 @@ func (g GuestConfig) validate(runtime AgentRuntime) error {
 		return errors.New("sandbox.agent.guest.rootfs must be a literal absolute runner file path without traversal")
 	}
 	if !guestDigestPattern.MatchString(g.SHA256) {
-		return errors.New("sandbox.agent.guest.sha256 must be a literal 64-hex SHA-256 digest")
+		return errors.New("sandbox.agent.guest.sha256 must be a literal lowercase 64-hex SHA-256 digest")
 	}
 	if !guestRepoPattern.MatchString(g.Repo) || path.Clean(g.Repo) != g.Repo {
 		return errors.New("sandbox.agent.guest.repo must be a literal owner/repo")

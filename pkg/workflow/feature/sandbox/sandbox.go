@@ -749,10 +749,23 @@ func decodeAgentComplexFields(agentObj map[string]any, cfg *AgentConfig) error {
 			return errors.New("sandbox.agent.guest must be an object")
 		}
 		guest := &GuestConfig{}
-		guest.Rootfs, _ = fields["rootfs"].(string)
-		guest.SHA256, _ = fields["sha256"].(string)
-		guest.Repo, _ = fields["repo"].(string)
-		guest.SignerWorkflow, _ = fields["signer-workflow"].(string)
+		for _, field := range []struct {
+			name string
+			dest *string
+		}{
+			{"rootfs", &guest.Rootfs},
+			{"sha256", &guest.SHA256},
+			{"repo", &guest.Repo},
+			{"signer-workflow", &guest.SignerWorkflow},
+		} {
+			if value, exists := fields[field.name]; exists {
+				text, ok := value.(string)
+				if !ok {
+					return fmt.Errorf("sandbox.agent.guest.%s must be a string", field.name)
+				}
+				*field.dest = text
+			}
+		}
 		if err := guest.validate(cfg.Runtime); err != nil {
 			return err
 		}

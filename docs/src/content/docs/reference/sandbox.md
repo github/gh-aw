@@ -65,7 +65,7 @@ strict: false
 
 Omitting `runtime` is equivalent to `runtime: docker`, which keeps the secure default.
 
-For Cloud Hypervisor on eligible GitHub-hosted runners, `sandbox.agent.guest` selects an [attested custom root filesystem](../agent-runtimes/#attested-custom-root-filesystem) for the primary agent. Use this field instead of `sandbox.agent.args` or `sandbox.agent.env`. It requires AWF `v0.30.4` or newer.
+For Cloud Hypervisor on eligible GitHub-hosted runners, `sandbox.agent.guest` selects an [attested custom root filesystem](/gh-aw/reference/agent-runtimes/#attested-custom-root-filesystem) for the primary agent. Use this field instead of `sandbox.agent.args` or `sandbox.agent.env`. It requires AWF `v0.30.4` or newer.
 
 The runtime determines whether the agent can reach the host. Cloud Hypervisor needs elevated privileges to start the VM, but the guest does not gain host access. The execution role determines which supporting services join the isolated network. For example, a threat detector can run on an isolated network without attaching the main agent's MCP services.
 

@@ -15,6 +15,9 @@ func validateHostGitHubTokenConfig(data *EngineRun) error {
 	if err := validateSecretsExpression(agent.HostGitHubToken); err != nil {
 		return errors.New("sandbox.agent.host-github-token must be a secret expression, for example ${{ secrets.HOST_STAGING_TOKEN }}")
 	}
+	if agent.Guest != nil && isCloudHypervisorRuntime(agent) && !enclavesEnabled(data) && isAWFNetworkIsolationEnabled(data) {
+		return nil
+	}
 	if !enclavesEnabled(data) || !isAWFNetworkIsolationEnabled(data) {
 		return errors.New("sandbox.agent.host-github-token requires enclaves and an enabled network-isolated AWF agent sandbox")
 	}

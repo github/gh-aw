@@ -4386,7 +4386,7 @@
                     "host-github-token": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "Secret expression bound to GH_TOKEN only in the AWF execution host step for repository staging. Never persisted to GITHUB_ENV or forwarded into the agent container or MCP gateway. Requires enclaves and AWF v0.29.5 or newer."
+                      "description": "Secret expression bound to GH_TOKEN only in the AWF execution host step for enclave repository staging or custom guest attestation. Never persisted to GITHUB_ENV or forwarded into the agent container or MCP gateway. Requires a supported enclave or a custom Cloud Hypervisor guest."
                     },
                     "platform": {
                       "type": "string",
@@ -4518,7 +4518,7 @@
                       "required": ["rootfs", "sha256", "repo", "signer-workflow"],
                       "properties": {
                         "rootfs": { "type": "string", "description": "Absolute runner path to the staged ext4 image." },
-                        "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+                        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                         "repo": { "type": "string", "description": "Attestation repository (owner/repo)." },
                         "signer-workflow": { "type": "string", "description": "Literal owner/repo/.github/workflows/filename.yml or .yaml in the attestation repository." }
                       }

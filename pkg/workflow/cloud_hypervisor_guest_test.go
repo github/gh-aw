@@ -62,6 +62,8 @@ func TestCompileCloudHypervisorGuest(t *testing.T) {
 	assert.Contains(t, agent, `--cloud-hypervisor-artifact-manifest "${GH_AW_CLOUD_HYPERVISOR_ARTIFACT_MANIFEST}"`)
 	assert.Contains(t, agent, `--cloud-hypervisor-artifact-manifest-bundle "${GH_AW_CLOUD_HYPERVISOR_ARTIFACT_MANIFEST_BUNDLE}"`)
 	assert.Contains(t, agent, `--cloud-hypervisor-artifact-release-tag "${GH_AW_CLOUD_HYPERVISOR_ARTIFACT_RELEASE_TAG}"`)
+	assert.Contains(t, agent, "GH_TOKEN: ${{ github.token }}")
+	assert.Contains(t, agent, "--exclude-env GH_TOKEN")
 	assert.Equal(t, 4, strings.Count(lock, "--cloud-hypervisor-custom-rootfs"))
 	detection := extractJobSection(lock, "detection")
 	require.Contains(t, detection, "download_docker_images.sh")
@@ -77,6 +79,23 @@ func TestCompileCloudHypervisorGuest(t *testing.T) {
 	}
 }
 
+func TestCompileCloudHypervisorGuestHostToken(t *testing.T) {
+	source := strings.Replace(guestWorkflow, "    guest:", "    host-github-token: ${{ secrets.IMAGE_ATTESTATION_TOKEN }}\n    guest:", 1)
+	lock, err := compileGuestWorkflow(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, "GH_TOKEN: ${{ secrets.IMAGE_ATTESTATION_TOKEN }}")
+	assert.Contains(t, agent, "--exclude-env GH_TOKEN")
+	assert.Contains(t, agent, "sandbox.agent.host-github-token resolved to an empty credential")
+	assert.NotContains(t, extractJobSection(lock, "detection"), "IMAGE_ATTESTATION_TOKEN")
+}
+
+func TestCompileCloudHypervisorGuestDefaultRunner(t *testing.T) {
+	lock, err := compileGuestWorkflow(t, strings.Replace(guestWorkflow, "runs-on: ubuntu-24.04\n", "", 1))
+	require.NoError(t, err)
+	assert.Contains(t, extractJobSection(lock, "agent"), "runs-on: ubuntu-latest")
+}
+
 func TestCompileCloudHypervisorGuestValidation(t *testing.T) {
 	for _, tc := range []struct{ name, from, to, want string }{
 		{"missing rootfs", "      rootfs: /var/lib/guest/integration.ext4\n", "", "rootfs"},
@@ -88,6 +107,8 @@ func TestCompileCloudHypervisorGuestValidation(t *testing.T) {
 		{"rootfs expression", "/var/lib/guest", "${{ runner.temp }}", "rootfs"},
 		{"short digest", guestDigest, guestDigest[:63], "sha256"},
 		{"nonhex digest", guestDigest, guestDigest[:63] + "g", "sha256"},
+		{"uppercase digest", guestDigest, strings.ToUpper(guestDigest), "sha256"},
+		{"numeric digest", guestDigest, "1234", "sandbox"},
 		{"digest expression", guestDigest, "${{ vars.DIGEST }}", "sha256"},
 		{"invalid repo", "repo: octo/images", "repo: images", "repo"},
 		{"repo expression", "repo: octo/images", "repo: ${{ github.repository }}", "repo"},
@@ -95,10 +116,10 @@ func TestCompileCloudHypervisorGuestValidation(t *testing.T) {
 		{"different signer repo", "octo/images/.github", "octo/other/.github", "signer-workflow"},
 		{"signer ref", "build.yml", "build.yml@main", "signer-workflow"},
 		{"nested signer", "build.yml", "nested/build.yml", "signer-workflow"},
-		{"docker", "runtime: cloud-hypervisor", "runtime: docker", "cloud-hypervisor"},
-		{"implicit runtime", "    runtime: cloud-hypervisor\n", "", "cloud-hypervisor"},
-		{"self-hosted", "ubuntu-24.04", "[self-hosted, linux, x64]", "guest"},
-		{"arm runner", "ubuntu-24.04", "ubuntu-24.04-arm", "guest"},
+		{"docker", "runtime: cloud-hypervisor", "runtime: docker", "sandbox.agent.guest requires sandbox.agent.runtime: cloud-hypervisor"},
+		{"implicit runtime", "    runtime: cloud-hypervisor\n", "", "sandbox.agent.guest requires sandbox.agent.runtime: cloud-hypervisor"},
+		{"self-hosted", "ubuntu-24.04", "[self-hosted, linux, x64]", "requires a GitHub-hosted Ubuntu x86_64 KVM runner"},
+		{"arm runner", "ubuntu-24.04", "ubuntu-24.04-arm", "requires a GitHub-hosted Ubuntu x86_64 KVM runner"},
 		{"enclave", "sandbox:", `enclaves:
   - script:
     runtime: cloud-hypervisor
