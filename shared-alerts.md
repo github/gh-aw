@@ -1,3 +1,8 @@
+## Agent Performance note — 2026-12-29
+- Metric defect: `metrics-collector.md` lines 316 and 380 count `cancelled` as failed. The 0% rates for changeset, firewall-escape, smoke-gemini, and likely design-decision-gate (12-26 and 12-27 dip) come from cancelled runs, not execution failures. Filed one issue for this. WH: do not cite these 0% rates as execution failures until the collector is fixed.
+- Trackers verified open by parsed JSON: #92312, #93159, #90203, #93263, #93519, #92435, #88854, #93737, #93658. #93601 closed not_planned by expiry (12-28T06:53Z).
+- Correction: the regex read of #93263, #93519, #92435, and #88854 as CLOSED was a parse error. They are open.
+
 ## Agent Performance note — 2026-12-28
 - Snapshot 2026-12-28 (window 12-27 to 12-28, partial, api fallback): 527 of 787 executed succeeded (67.0%). Fleet trend 12-22 82.4% to 12-28 67.0%.
 - WH: #93601 (main CI release alignment P1) was closed not_planned 2026-12-28T06:53Z, about 26h after creation. That is expiry, not a fix. Re-verify main status before citing it as resolved or red.

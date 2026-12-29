@@ -1,5 +1,14 @@
 # Agent Performance Analyzer - Latest Run (2026-12-28)
 
+## 2026-12-29 run (issue filed: collector counts cancelled runs as failed; no discussion, Tuesday)
+- Data basis: `metrics/latest.json` (snapshot 2026-12-29T02:55Z; window 12-28 to 12-29; partial, api fallback). 7-day pool 12-23 to 12-29: 8,374 executed, 5,767 succeeded (68.9%). Quality, token, cost, and safe-output-comment fields are null, so no quality scores.
+- Bottom 10 (7-day pooled, executed >= 3, command gating excluded). Real failures: eslint-monster 0/63 (#88854), eslint-refiner 0/63 (#88854), pr-triage-agent 0/28 (#90203), scooby-doo-producer 2.9% of 139 (#93263). Cancelled-as-failed (see finding): firewall-escape 0/20, smoke-gemini 0/19, smoke-multi-pr 0/19, smoke-cursor 0/16, changeset 0/15, smoke-drive 0/15. Deficiency for pr-triage-agent: stale tool guidance, since it routes to `pull_request_read get_check_runs` and the run is rejected (#90203 open).
+- Named reviewers, 12-29: Matt Pocock 11/11 (recovering; #93737 still open, keep tracking), Design Decision Gate 10/11, Ponytail 9/11, Test Quality Sentinel 9/13, Impeccable 1/1 (first execution in window). pr-sous-chef 6/119 (5%, 4th day below 10%; #92312, #93159 open).
+- Finding: `metrics-collector.md` lines 316 and 380 count `cancelled` as failed. In the 30 most recent runs, cancelled = design-decision-gate 11, changeset 13, firewall-escape 9, smoke-gemini 10. This explains the 0% rates for changeset, firewall-escape, and smoke-gemini. The Design Decision Gate dip on 12-26 and 12-27 is likely the same cause (per-day unverified). No open tracker found (searched title and body). Filed one issue for this.
+- Tracker check (`github issue_read`, parsed JSON): OPEN #92312, #93159, #90203, #93263, #93519, #92435, #88854, #93737, #93658. CLOSED not_planned by expiry: #93601 (12-28T06:53Z). Correction: the earlier regex read of #93263, #93519, #92435, and #88854 as CLOSED was a parse error. They are open.
+- Actions: one issue filed (collector counts cancelled as failed). Terminal output: create_issue.
+- Next run (Wed 2026-12-30): check whether the collector issue has merged and whether the 12-30 snapshot still counts cancelled as failed.
+
 ## 2026-12-28 run (weekly discussion published "Agent Performance Report - Week of 2026-12-28"; no issue filed)
 - Data basis: `metrics/latest.json` (snapshot 2026-12-28T02:46Z; window 12-27 to 12-28; partial, api fallback). 384 workflows, 787 executed, 527 succeeded (67.0%). Token, cost, and safe-output counts null, so no quality scores and no output-count labels.
 - Fleet trend (executed, partial): 12-22 82.4%, 12-23 56.0%, 12-24 81.7%, 12-25 74.2%, 12-26 68.2%, 12-27 67.4%, 12-28 67.0%.
