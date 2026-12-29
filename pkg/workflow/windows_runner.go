@@ -198,7 +198,7 @@ func windowsValue(value any) any {
 }
 
 // Match only literal path suffixes, never splice expression syntax into format.
-var windowsRecoveryRoot = regexp.MustCompile(`"` + regexp.QuoteMeta(constants.GhAwRootDir) + `(/[a-zA-Z0-9_./-]*)?"`)
+var windowsRecoveryRoot = regexp.MustCompile(`"\$\{\{ runner\.temp \}\}/gh-aw(/[a-zA-Z0-9_./-]*)?"`)
 
 func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 	updated := windowsMapping(fields)
