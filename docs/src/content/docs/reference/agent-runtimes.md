@@ -116,7 +116,7 @@ Cloud Hypervisor is incompatible with `runner.topology: arc-dind`, non-Ubuntu or
 
 Set `sandbox.agent.guest` to replace the bundled root filesystem (rootfs) for the primary agent only. This requires `runtime: cloud-hypervisor`, AWF `v0.30.4` or newer (including version overrides), and a GitHub-hosted Ubuntu x86_64 runner with KVM. Self-hosted runners and enclaves are not supported. The host needs GitHub CLI `2.102.0` or newer with read access to the image repository's attestations.
 
-The host uses the workflow's GitHub token for attestation verification, excluded from the guest. If that token cannot read the image repository, set `sandbox.agent.host-github-token` to a secret expression for a token with access to its attestations.
+The host uses the workflow's GitHub token for attestation verification, excluded from the guest. Grant it `attestations: read` and access to the image repository. If it cannot access that repository, set `sandbox.agent.host-github-token` to a secret expression for a token with access to its attestations.
 
 Stage the image on the agent runner before launch. Replace the example release URL, digest, repository, and signer with values from a trusted build:
 
@@ -124,6 +124,9 @@ Stage the image on the agent runner before launch. Replace the example release U
 ---
 on: workflow_dispatch
 runs-on: ubuntu-24.04
+permissions:
+  contents: read
+  attestations: read
 pre-agent-steps:
   - name: Stage the guest image
     run: |
