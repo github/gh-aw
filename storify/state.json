@@ -1,22 +1,21 @@
 {
   "last_run_window": {
-    "start": "2026-12-27T07:52:50Z",
-    "end": "2026-12-28T07:52:50Z",
-    "coverage": "Partial cached subset: requested window 2026-12-27T07:52:50Z–2026-12-28T07:52:50Z; 508 in-window rows begin at 2026-12-27T08:02:37Z, leaving the first 9m47s unobserved. The latest in-window run start is 2026-12-28T07:50:50Z; the current Storify run at the cutoff is excluded. The logs directory uses 1,088,344 KiB (~1.04 GiB) against the stated 1 GiB budget. summary.json has no collection continuation or stale_warning field; continuation-request evidence is unavailable for all 509 summary rows, so zero recorded requests is not evidence of none. Cache-only instructions prohibited another fleet fetch. Of 508 in-window rows, 505 completed (258 success, 247 failure) and 3 were in progress. Failure investigation has 245 failed runs with execution evidence and 2 non-execution records; 14 of 129 eligible clusters were covered and 115 remain. Canonical episodes and edges are zero. PR Sous Chef has 123 failures in 129 rows (5 success, 1 in progress). Aggregate AIC is null/partial. A repo-wide reviewed-by search was denied, so review activity outside the inspected issue histories remains unknown."
+    "start": "2026-12-28T07:52:49Z",
+    "end": "2026-12-29T07:52:49Z",
+    "coverage": "Partial cached subset: 370 non-Storify in-window rows span 2026-12-28T17:14:15Z through 2026-12-29T07:50:48Z, leaving the first 9h21m26s unobserved. Two other cached rows were still in progress at cutoff. The summary reports 365 executed runs (237 success, 128 failures, including one intentional failure); 16 of 36 eligible failure clusters have precomputed coverage and 20 remain. Canonical episodes and edges are zero. Continuation-request evidence is unavailable for all 371 rows. Storage-limit continuation is count=3000, start_date=2026-12-28T07:55:24Z, end_date=2026-12-28T18:01:33Z, before_run_id=52345172561, max_storage=1024, prune_older_runs=true; no fleet refetch was made."
   },
   "key_themes": [
-    "Work queue dispatch boundaries remain mixed/stalled: Scooby producer failure clusters failure-3e9804c97340d76d and failure-f00d184f2995a9f1 share 23 unique runs; one of 24 producer runs succeeded, then paired failures continued. Queue-labeled issue #93601 expired automatically without a run-level claim link; separate smoke issue #93657 completed on its first attempt.",
-    "Driver-boundary aftermath remains unresolved: Execute GitHub Copilot CLI failed in 11 unique runs across 8 workflows; Execute Pi CLI failed in 4 runs across 4 workflows; router-fallback assertion failures recur in four smoke workflows. Issue #91470 is open without comments; no shared cause is established.",
-    "ESLint work queue pre-check and claim-finish signals overlap across 7 unique runs; selected run 52084040325 failed before Execute Codex CLI. P1 issue #88854 remains open with no comments; no specific work-item lineage is proven.",
-    "Publication-boundary repair loop recurred: issue #93590 auto-expired on 2026-12-27 and a 2026-12-28 Step Name Alignment run again failed Generate GitHub App token in safe_outputs and conclusion. Cause remains unknown.",
-    "Coverage is partial: first 9m47 of the requested window are absent; 115 eligible failure clusters lack initial audit coverage; canonical episodes/edges are empty; continuation-request evidence is unavailable across the summary; broad PR review lookup was policy denied."
+    "Scooby producer remained stalled: 15/15 observed runs failed at identical agent preparation and safe-output control boundaries. Automated issue #94265 was posted by Daily AgentRx Trace Optimizer with no replies before another failure; cause and claim lineage remain unknown.",
+    "Step Name Alignment repeated GitHub App token generation failures in safe_outputs and conclusion. Issue #93590 expired automatically; merged PR #92357 restored reporting fallback but did not change token minting.",
+    "Parse agent logs failed in two workflows: JSweep after a successful Copilot CLI execution and Smoke Claude Copilot Auto after a failed Claude CLI execution. No shared cause or remediation is established.",
+    "A separate conclusion/Handle agent failure aftermath cluster spans 85 runs across 19 workflows; PR Sous Chef accounts for 66/66 observed runs. Its latest representative had agent, detection, and safe_outputs success before conclusion failed.",
+    "The inspected issue/PR histories show no human-directed correction. The summary reports 11 steering events without run-level attribution; canonical episodes/edges are zero, 20 eligible clusters remain, and continuation-request evidence is unavailable across the cache."
   ],
   "carry_forward_questions": [
-    "Do the Scooby producer prep/control failures stop, and can future producer records link a work queue claim to a specific issue? Does the one successful producer run represent any durable recovery?",
-    "Do the router-fallback assertion, Copilot CLI, and Pi CLI boundaries recur? Does issue #91470 receive triage, and can future evidence separate these typed clusters without inventing a shared cause?",
-    "Does the ESLint pre-check failure stop, does the worker reach Codex CLI, and does P1 issue #88854 receive a concrete update?",
-    "Does Step Name Alignment mint its GitHub App token after issue #93590 expired and the failure recurred?",
-    "Can a later authorized snapshot cover the missing 2026-12-27T07:52:50Z–08:02:36Z interval within cache limits, and provide continuation-request telemetry?",
-    "Can a permitted GitHub review query establish human review activity beyond the specific issue histories inspected this run?"
+    "Does issue #94265 receive human triage, and do subsequent Scooby runs pass the Prepare and trusted-work-queue-control steps? Can a run-level claim link and the underlying step error be recovered?",
+    "Does Step Name Alignment mint the GitHub App token after the reporting fallback merge and automatic expiry of #93590? What is the actual token-generation error?",
+    "Do the JSweep and Smoke Claude Copilot Auto log-parser failures recur, and can their different surrounding CLI outcomes be separated from the parser symptom?",
+    "Does the conclusion/Handle agent failure cluster continue, especially in PR Sous Chef, and what exact conclusion-step error explains the aftermath signal?",
+    "Can a later authorized snapshot cover the missing 2026-12-28T07:52:49Z–17:14:14Z interval and attribute the 11 steering events? Continuation-request telemetry is currently unavailable for all 371 rows."
   ]
 }
