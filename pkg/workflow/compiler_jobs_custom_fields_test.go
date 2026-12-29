@@ -50,6 +50,24 @@ Review the content.
 	}
 }
 
+func TestReusableJobSecretsPreserveStrings(t *testing.T) {
+	jobs := NewJobManager()
+	secrets := map[string]string{
+		"VERSION": "1.10", "EMPTY": "", "COMMENT": "a #2", "LINES": "a: b\nsecond",
+		"TOKEN": "${{ secrets.TOKEN }}", "QUOTED": `"yes"`,
+	}
+	require.NoError(t, jobs.AddJob(&Job{Name: "report", Uses: "./.github/workflows/report.yml", Secrets: secrets}))
+	var output strings.Builder
+	require.NoError(t, jobs.WriteJobsYAML(&output))
+	var document map[string]map[string]struct {
+		Secrets map[string]any `yaml:"secrets"`
+	}
+	require.NoError(t, yamlv3.Unmarshal([]byte(output.String()), &document))
+	for key, value := range secrets {
+		require.Equal(t, value, document["jobs"]["report"].Secrets[key], key)
+	}
+}
+
 func TestAuthoredJobValuesRoundTrip(t *testing.T) {
 	for _, value := range []string{"1.10", "1e3", "a #2", "a: b", "yes", "${{ vars.NAME }}", "libs/b: c"} {
 		t.Run(value, func(t *testing.T) {

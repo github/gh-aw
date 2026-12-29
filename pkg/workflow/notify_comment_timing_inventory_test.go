@@ -17,7 +17,7 @@ import (
 func TestConclusionTimingInventoryUsesFinalJobs(t *testing.T) {
 	c := newJobBuilderCompiler()
 	jobs := []*Job{
-		{Name: "conclusion", Env: map[string]string{"AUTHOR_ENV": `"preserved"`}},
+		{Name: "conclusion", Env: map[string]string{"AUTHOR_ENV": "preserved"}},
 		{Name: "activation"},
 		{Name: "agent", DisplayName: "Author agent"},
 		{Name: "unnamed"},
