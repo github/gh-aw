@@ -424,8 +424,31 @@ func TestMattPocockSkillsReviewerCompletionContract(t *testing.T) {
 	assert.Contains(t, prefix, "Author changes requested by the review are follow-up work, not an incomplete review.")
 	assert.Contains(t, prefix, "After queuing the required inline comments and exactly one overall review, finish normally; no extra terminal signal is needed.")
 	assert.Contains(t, prefix, "a successful CLI call is not proof of GitHub publication. Publication failures must remain failures.")
-	assert.Contains(t, prefix, "Use `report_incomplete` only when the review cannot be finished or required outputs cannot be queued: missing essential evidence, stale-head rejection, tool/authentication/timeout failures, or external blockers.")
+	assert.Contains(t, prefix, "Use `report_incomplete` only when even a partial review cannot be queued: missing essential evidence, stale-head rejection, tool/authentication/timeout failures, or external blockers.")
 	assert.Contains(t, prefix, "Never call `report_incomplete` merely because findings require author fixes, tests fail in the reviewed PR, or the review requests changes.")
+}
+
+func TestMattPocockSkillsReviewerOutputBudget(t *testing.T) {
+	t.Parallel()
+	repoRoot, err := gitutil.FindGitRoot()
+	require.NoError(t, err)
+	content, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "mattpocock-skills-reviewer.md"))
+	require.NoError(t, err)
+
+	text := string(content)
+	prefix, _, found := strings.Cut(text, "<!-- instruction-prefix-end -->")
+	require.True(t, found)
+	assert.Contains(t, prefix, "create-pull-request-review-comment:\n    max: 5")
+	assert.Contains(t, prefix, "at most 5 inline comments of at most 600 characters each")
+	assert.Contains(t, prefix, "overall review of at most 1,500 characters")
+	assert.Contains(t, prefix, "Before queuing comments and again before `submit_pull_request_review`")
+	assert.Contains(t, prefix, "verify each inline comment maps to a changed line in the pre-fetched patch")
+	assert.Contains(t, prefix, "submit a shorter `COMMENT` review with only verified findings, explicitly identifying unreviewed scope and uncertainty")
+	assert.Contains(t, prefix, "Never approve a partial review.")
+	_, publication, found := strings.Cut(text, "## skill: `review-publication`")
+	require.True(t, found)
+	assert.Contains(t, publication, "at most 5 high-impact comments, at most 600 characters each")
+	assert.Contains(t, publication, "overall body is at most 1,500 characters")
 }
 
 func assertSubstringsInOrder(t *testing.T, text string, substrings []string, msgAndArgs ...any) {

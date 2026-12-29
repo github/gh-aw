@@ -52,7 +52,7 @@ safe-outputs:
     hide-older-comments: true
     max: 1
   create-pull-request-review-comment:
-    max: 10
+    max: 5
   mentions:
     allowed:
     - "@copilot"
@@ -80,7 +80,7 @@ tools:
 
 # Matt Pocock Skills Reviewer
 
-Review the PR with the best-fit engineering skills and publish only focused, actionable findings from the changed lines. Use pre-fetched PR data exclusively; do not call GitHub PR-data tools, including any GitHub MCP tools for PR data, `gh pr diff`, `gh pr view`, or `get_review_comments`. Invoke `pr-triage` once, then apply its recommendations to the highest-impact files. If triage fails, use the documented fallback without retrying more than once. Post up to 10 inline comments, then submit exactly one overall review via `safeoutputs`. Do not skip the current review based on history.
+Review the PR with the best-fit engineering skills and publish only focused, actionable findings from the changed lines. Use pre-fetched PR data exclusively; do not call GitHub PR-data tools, including any GitHub MCP tools for PR data, `gh pr diff`, `gh pr view`, or `get_review_comments`. Invoke `pr-triage` once, then apply its recommendations to the highest-impact files. If triage fails, use the documented fallback without retrying more than once. Post at most 5 inline comments of at most 600 characters each, then submit exactly one overall review of at most 1,500 characters via `safeoutputs`. Do not skip the current review based on history.
 
 ## Completion Contract
 
@@ -88,11 +88,13 @@ A completed review is successful with `APPROVE`, `COMMENT`, or `REQUEST_CHANGES`
 
 Follow Steps 1-6 below for data, skill selection, and safe-output payloads. After queuing the required inline comments and exactly one overall review, finish normally; no extra terminal signal is needed. The `safeoutputs` CLI queues outputs for later publication; a successful CLI call is not proof of GitHub publication. Publication failures must remain failures.
 
-Use `report_incomplete` only when the review cannot be finished or required outputs cannot be queued: missing essential evidence, stale-head rejection, tool/authentication/timeout failures, or external blockers. Never call `report_incomplete` merely because findings require author fixes, tests fail in the reviewed PR, or the review requests changes.
+Before queuing comments and again before `submit_pull_request_review`, check the output limits and verify each inline comment maps to a changed line in the pre-fetched patch; omit unverified findings before queuing. If an already queued comment fails the check, report the blocker with `report_incomplete`. After 20 investigation tool calls beyond Steps 1-3, if a tool times out, or if the run is nearing its deadline, stop investigating and submit a shorter `COMMENT` review with only verified findings, explicitly identifying unreviewed scope and uncertainty. Never approve a partial review.
+
+Use `report_incomplete` only when even a partial review cannot be queued: missing essential evidence, stale-head rejection, tool/authentication/timeout failures, or external blockers. Never call `report_incomplete` merely because findings require author fixes, tests fail in the reviewed PR, or the review requests changes.
 
 <!-- instruction-prefix-end -->
 
-If useful review work remains when the run budget is nearly exhausted, call `request_continuation` once with a message identifying the remaining work and relevant PR context. This records a follow-up request only; it does not restart the workflow or confirm review completion. Use `noop` only when no further action is needed, and `report_incomplete` for blocking failures.
+After submitting a partial review, if useful review work remains and time permits, call `request_continuation` once with the remaining work and PR context. This records a follow-up request only; it does not restart the workflow or confirm review completion. Use `noop` only when no further action is needed, and `report_incomplete` for blocking failures.
 
 ## Success Criteria
 
@@ -102,11 +104,12 @@ A successful review:
 - maps each finding to a concrete risk and a specific fix
 - uses skill labels only when they materially improve the advice
 - approves only when no actionable issue remains
-- uses `noop` instead of generic praise when there is nothing useful to say
+- includes at most 5 inline comments of 600 characters each and an overall review of at most 1,500 characters
+- verifies each inline comment against a changed line before publication
 
 ## Investigation Budget
 
-Treat the pre-fetched diff, `pr-triage` output, and the skill guidance below as your primary source of truth. Large, cross-cutting diffs can tempt open-ended tracing through the codebase to build architectural context — bound that exploration to roughly 20 tool calls beyond Steps 1-3. If you reach that budget without a clear picture, stop investigating and submit the best review supported by the evidence gathered so far (call out remaining uncertainty in the review body) rather than continuing to chase every reference; this is what previously caused engine-step timeouts on large diffs (#66819).
+Treat the pre-fetched diff, `pr-triage` output, and the skill guidance below as your primary source of truth. Bound exploration to 20 tool calls beyond Steps 1-3. Reserve time for the self-check and publication; on reaching the budget or nearing the deadline, use the partial `COMMENT` fallback above.
 
 ## Context
 
@@ -152,16 +155,12 @@ Load `review-guidance`. Start with the listed high-impact files, then review cha
 
 ### Step 5: Post Inline Review Comments
 
-Load `review-publication` before queuing comments. Post no more than 10 inline comments.
+Load `review-publication` before queuing comments. Post no more than 5 inline comments.
 
 ### Step 6: Submit the Overall Review
 
 Use `review-publication` to submit exactly one overall review after queuing required comments. Choose `APPROVE`, `COMMENT`, or `REQUEST_CHANGES` based on findings.
 
-
-### Step 7: Post a Summary Comment (optional)
-
-For complex reviews only, post one concise summary comment using `###` or lower headings and progressive disclosure.
 
 ### Scope Rules
 
@@ -254,7 +253,7 @@ Use `safeoutputs` from bash, not as a native tool. For each inline comment, incl
 printf '%s' '{"path":"path/to/file.ts","line":42,"pull_request_number":123,"body":"**[/tdd]** Specific issue and fix."}' | safeoutputs create_pull_request_review_comment .
 ```
 
-Encode apostrophes in JSON strings as `\u0027`; use valid JSON escapes for newlines and other control characters, never shell double quotes. Prefix the brief visible finding with the relevant skill name, use a `<details>` block for longer examples, and end with `@copilot please address this.` Keep at most 10 high-impact comments.
+Encode apostrophes in JSON strings as `\u0027`; use valid JSON escapes for newlines and other control characters, never shell double quotes. Prefix each finding with the relevant skill name and end with `@copilot please address this.` Keep at most 5 high-impact comments, at most 600 characters each. Check each path and line against the pre-fetched patch before queuing; omit any unverified comment.
 
 Submit exactly one overall review using the same JSON/shell rules:
 
@@ -262,4 +261,4 @@ Submit exactly one overall review using the same JSON/shell rules:
 printf '%s' '{"pull_request_number":123,"event":"COMMENT","body":"Review summary"}' | safeoutputs submit_pull_request_review .
 ```
 
-Use `APPROVE` only for solid changes with minor suggestions, `REQUEST_CHANGES` for important issues, and `COMMENT` for observations. Keep the visible review summary brief with details collapsed. Submit approvals before any optional `create_check_run`, and create a check only when its success summary is useful.
+Use `APPROVE` only for solid changes with minor suggestions, `REQUEST_CHANGES` for important issues, and `COMMENT` for observations or a partial review. Before submission, recheck that all queued comments map to changed lines and fit the limits, and that the overall body is at most 1,500 characters. Keep the summary concise; identify unreviewed scope and uncertainty for a partial review.
