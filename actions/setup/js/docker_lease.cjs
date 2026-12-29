@@ -13,9 +13,8 @@ const LEASE_NAME = "gh-aw-daemon-lease";
 const OWNER_LABEL = "io.github.gh-aw.invocation";
 const OWNER_ENV = "GH_AW_DOCKER_OWNER";
 const READY_ENV = "GH_AW_DOCKER_READY";
-const { setupDirectory } = require("./action_input_utils.cjs");
-const MCP_SCRIPTS_PID_FILE = path.join(setupDirectory(), "mcp-scripts-server.pid");
-const DIFC_PROXY_STATE_FILE = path.join(setupDirectory(), "proxy-host-state");
+const MCP_SCRIPTS_PID_FILE = path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions", "mcp-scripts-server.pid");
+const DIFC_PROXY_STATE_FILE = path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions", "proxy-host-state");
 const DOCKER_OPERATIONS = new Set(["image import", "image rm", "container ls", "container inspect", "container create", "container start", "container rm", "network ls", "volume ls"]);
 
 function docker(args, options = {}) {

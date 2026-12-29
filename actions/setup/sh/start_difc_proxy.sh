@@ -43,7 +43,7 @@ fi
 
 PROXY_LOG_DIR=/tmp/gh-aw/proxy-logs
 MCP_LOG_DIR=/tmp/gh-aw/mcp-logs
-HOST_STATE_FILE="${SCRIPT_DIR}/proxy-host-state"
+HOST_STATE_FILE="${RUNNER_TEMP}/gh-aw/actions/proxy-host-state"
 CA_CERT="/usr/local/share/ca-certificates/awmg-proxy-difc.crt"
 
 mkdir -p "$PROXY_LOG_DIR" "$MCP_LOG_DIR"
@@ -99,7 +99,7 @@ PROXY_READY=false
 persist_host_state() {
   if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" && ( "$CA_INSTALLED" == "true" || "$REMOTE_ADDED" == "true" ) ]]; then
     local existing_owner tmp_file
-    if [[ -L "${SCRIPT_DIR}" || -L "$HOST_STATE_FILE" || ( -e "$HOST_STATE_FILE" && ! -f "$HOST_STATE_FILE" ) ]]; then
+    if [[ -L "${RUNNER_TEMP}/gh-aw/actions" || -L "$HOST_STATE_FILE" || ( -e "$HOST_STATE_FILE" && ! -f "$HOST_STATE_FILE" ) ]]; then
       echo "::error::Refusing to write an unsafe DIFC proxy host-state file." >&2
       return 1
     fi
