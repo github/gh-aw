@@ -383,7 +383,7 @@ func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory R
 }
 
 func testRenderedList(list jobsteps.List) []string {
-	if err := list.Lower("test", nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+	if err := list.Lower("test", nil, &actions.Workflow{}); err != nil {
 		panic(err)
 	}
 	return (&Job{steps: list}).stepFragments()
@@ -738,7 +738,7 @@ func testPRCheckoutAction(out *strings.Builder, data *WorkflowData, useRequire b
 func renderAgentSteps(t *testing.T, built *agentResult) string {
 	t.Helper()
 	mixed := built.steps
-	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
+	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}))
 	var out strings.Builder
 	require.NoError(t, mixed.WriteYAML(&out))
 	return out.String()

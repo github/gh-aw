@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
@@ -200,39 +198,4 @@ func credentialFreePromptStep(source promptStep, envNames []string, rewrite func
 	step.SetWith("github-token", actions.Literal(promptGitHubScriptToken))
 	step.SetWith("script", actions.Literal(script))
 	return step, nil
-}
-
-func validatePromptContentRoundTrip(encoded []byte, count int, intendedPromptContent map[string]string) error {
-	var decoded []promptStep
-	if err := yaml.Unmarshal(encoded, &decoded); err != nil {
-		return fmt.Errorf("parse encoded prompt steps: %w", err)
-	}
-	if len(decoded) != count {
-		return fmt.Errorf("YAML round trip changed the prompt step count — expected %d, got %d", count, len(decoded))
-	}
-	seenContent := make(map[string]struct{}, len(intendedPromptContent))
-	for _, step := range decoded {
-		for key, actual := range step.Env {
-			if !strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {
-				continue
-			}
-			expected, exists := intendedPromptContent[key]
-			if !exists {
-				return fmt.Errorf("YAML round trip produced unexpected %s in prompt step %q", key, step.Name)
-			}
-			if actual != expected {
-				return fmt.Errorf("YAML round trip changed %s in prompt step %q — expected prompt content to be preserved exactly", key, step.Name)
-			}
-			if _, duplicate := seenContent[key]; duplicate {
-				return fmt.Errorf("YAML round trip duplicated %s in prompt steps", key)
-			}
-			seenContent[key] = struct{}{}
-		}
-	}
-	for key := range intendedPromptContent {
-		if _, exists := seenContent[key]; !exists {
-			return fmt.Errorf("YAML round trip changed %s in prompt steps — expected prompt content to be preserved exactly", key)
-		}
-	}
-	return nil
 }

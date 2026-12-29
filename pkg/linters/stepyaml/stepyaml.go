@@ -180,7 +180,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 			}
 			switch obj.FullName() {
 			case workflow + ".ConvertStepToYAML", workflow + ".convertStepToYAML":
-				if owner != "compiler_yaml_step_conversion.go:authoredStep" && owner != "safe_outputs_authorization.go:authorizationStepFragment" {
+				if owner != "safe_outputs_authorization.go:authorizationStepFragment" {
 					report(x.Pos(), "map-to-step")
 				}
 			case "(*" + workflow + ".compilation).renderStepFromMap":
@@ -188,8 +188,27 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 					report(x.Pos(), "renderStepFromMap")
 				}
 			case workflow + "/actions.AuthoredStep":
-				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" && owner != "compiler_yaml_step_conversion.go:authoredStep" && owner != "jobsteps/actions.go:Authored" {
+				if owner != "lint/authored_execution.go:checkAuthoredTemplateInjection" && owner != "jobsteps/actions.go:Authored" {
 					report(x.Pos(), "AuthoredStep")
+				}
+			case workflow + "/jobsteps.Authored":
+				switch owner {
+				case "compiler_yaml_ai_execution.go:generateAgentRunSteps", "redact_secrets.go:generateCustomSecretMaskingStep",
+					"threat_detection_steps.go:buildCustomThreatDetectionSteps", "jobsteps/actions.go:AuthoredSection", "jobsteps/list.go:WithFields":
+				default:
+					report(x.Pos(), obj.Name())
+				}
+			case workflow + "/jobsteps.AuthoredSection":
+				if owner != "compiler_yaml_step_lifecycle.go:addAgentSection" {
+					report(x.Pos(), obj.Name())
+				}
+			case workflow + "/jobsteps.SourceStep":
+				if owner != "compiler_yaml_step_lifecycle.go:setupSection" && owner != "compiler_yaml_runtime_setup.go:writeCustomSteps" {
+					report(x.Pos(), obj.Name())
+				}
+			case workflow + "/jobsteps.Indexed":
+				if owner != "compiler_yaml_step_conversion.go:authoredStep" && owner != "jobsteps/actions.go:SourceStep" {
+					report(x.Pos(), obj.Name())
 				}
 			case workflow + ".authoredStep":
 				if owner != "compiler_pre_activation_job.go:extractPreActivationJobSteps" && owner != "compiler_pre_activation_job.go:buildPreActivationJob" && owner != "compiler_job_step_helpers.go:extractPinnedJobSteps" &&

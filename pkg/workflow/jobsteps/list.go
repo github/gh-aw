@@ -20,7 +20,7 @@ type List struct {
 type step struct {
 	fields         map[string]any
 	typed          actions.Step
-	render         Renderer
+	render         renderer
 	checkout       bool
 	agentUpload    bool
 	redaction      bool
@@ -228,7 +228,7 @@ func (job *List) FixedRetention(i int) bool {
 	return action.FixedRetention
 }
 
-func (job *List) Transform(change func(int, map[string]any) error, render Renderer) (List, error) {
+func (job *List) Transform(change func(int, map[string]any) error) (List, error) {
 	if job.err != nil {
 		return List{}, job.err
 	}
@@ -247,11 +247,11 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 			out.steps[i].fields = updated
 			continue
 		}
-		changed := job.WithFields(i, original, updated, render)
+		changed := job.WithFields(i, original, updated)
 		s := changed.steps[0]
 		s.blankLineAfter = job.steps[i].blankLineAfter
 		if s.render == nil {
-			s.render = render
+			s.render = RenderGeneratedStep
 		}
 		out.steps[i] = s
 	}
@@ -259,7 +259,7 @@ func (job *List) Transform(change func(int, map[string]any) error, render Render
 }
 
 // WithFields preserves the step's renderer, spacing and checkout provenance.
-func (job *List) WithFields(i int, original, fields map[string]any, render Renderer) List {
+func (job *List) WithFields(i int, original, fields map[string]any) List {
 	s := job.steps[i]
 	if s.sourceLayout != noSource {
 		// Preserve comments and scalar layout unless an alias may depend on
@@ -274,13 +274,13 @@ func (job *List) WithFields(i int, original, fields map[string]any, render Rende
 		} else {
 			adapted := Authored(fields)
 			adapted.steps[0].checkout = s.checkout
-			adapted.steps[0].render = render
+			adapted.steps[0].render = RenderGeneratedStep
 			return adapted
 		}
 
 		s.blankLineAfter = false
 		s.sourceLayout = noSource
-		s.render = render
+		s.render = RenderGeneratedStep
 	}
 	if run, ok := s.typed.(actions.RunStep); ok && fields["shell"] == "pwsh" && run.Shell != "pwsh" {
 		run.RunComment = ""

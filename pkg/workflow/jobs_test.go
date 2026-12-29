@@ -1136,7 +1136,7 @@ const { main } = require('${{ runner.temp }}/gh-aw/actions/example.cjs');
 		map[string]any{"uses": "actions/github-script@v7", "with": map[string]any{"script": script}},
 	}}))
 	job.steps.Append(jobsteps.Generated(actions.RunStep{Run: "echo ready"}, nil))
-	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}); err != nil {
 		t.Fatal(err)
 	}
 	steps, err := windowsSteps(job)
