@@ -358,13 +358,10 @@ func writeCustomSteps(result *agentResult, steps stepList, layout customStepLayo
 	}
 	first, found := findFirstCheckoutStepIndex(steps)
 	last, _ := findLastCheckoutStepIndex(steps)
-	render := renderGeneratedStep
-	if !layout.proxy && len(warnings) == 0 {
-		render = actions.RenderQuotedStep
-	}
+	quoted := !layout.proxy && len(warnings) == 0
 	for i, fields := range steps {
 		blankAfter := i == len(steps)-1 && (!layout.proxy || len(warnings) > 0)
-		result.steps.Append(jobsteps.SourceStep(fields, blankAfter, render))
+		result.steps.Append(jobsteps.SourceStep(fields, blankAfter, quoted))
 		if found && i == first {
 			emitRuntimeSetupSteps(result, layout.runtimeSteps, layout.arc)
 		}

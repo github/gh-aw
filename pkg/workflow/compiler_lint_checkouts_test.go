@@ -57,7 +57,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			if tc.windows {
 				require.NoError(t, job.steps.LowerSlot(job.Name, jobsteps.Slot{
 					Name: "before-checkout", Steps: []actions.Step{actions.RunStep{Run: "echo prepare"}},
-				}, nil, renderGeneratedStep))
+				}, nil))
 			}
 			job.steps.Append(testStepList([]string{tc.after}))
 			source, positions := renderCheckoutLintTestJob(t, job)

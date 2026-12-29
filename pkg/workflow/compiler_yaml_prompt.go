@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 var compilerYamlPromptLog = logger.New("workflow:compiler_yaml:prompt")
@@ -76,14 +77,7 @@ func splitContentIntoChunks(content string) []string {
 	return chunks
 }
 
-type promptStep struct {
-	Name string            `yaml:"name,omitempty"`
-	ID   string            `yaml:"id,omitempty"`
-	Uses string            `yaml:"uses,omitempty"`
-	Run  string            `yaml:"run,omitempty"`
-	With map[string]any    `yaml:"with,omitempty"`
-	Env  map[string]string `yaml:"env,omitempty"`
-}
+type promptStep = jobsteps.PromptStep
 
 type promptSteps struct {
 	actions  []promptStep

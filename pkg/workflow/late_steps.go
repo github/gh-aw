@@ -41,7 +41,7 @@ func (c jobChanges) apply(job *Job) error {
 	steps, err := job.steps.Transform(func(i int, fields map[string]any) error {
 		c.steps.Retention = !job.steps.FixedRetention(i)
 		return c.applyStep(fields, false)
-	}, renderGeneratedStep)
+	})
 	if err != nil {
 		return err
 	}

@@ -48,7 +48,7 @@ func TestLoadRepoConfigArtifactRetentionDays(t *testing.T) {
 
 func renderRetentionSteps(list jobsteps.List, config *RepoConfig) (string, error) {
 	job := &Job{Name: "test", steps: list}
-	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}); err != nil {
 		return "", err
 	}
 	if err := (jobChanges{steps: workflowyaml.StepChanges{Config: config}}).apply(job); err != nil {

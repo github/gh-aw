@@ -26,7 +26,7 @@ func (w *fragmentWriter) WriteString(s string) (int, error) {
 func (job *Job) loweredTestSteps() jobsteps.List {
 	steps := job.steps
 	if steps.HasTypedSteps() {
-		if err := steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+		if err := steps.Lower(job.Name, nil, &actions.Workflow{}); err != nil {
 			panic(err)
 		}
 	}

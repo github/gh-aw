@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.140
+**Version**: 1.0.141
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.140` | Unreleased |
+| `1.0.60`–`1.0.141` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -45,7 +45,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 ### Current Implementation Synchronization
 
-The following implementation snapshot complements the detailed mapping in Section 7. Each row was verified against the current source and test paths on 2026-12-16.
+The following implementation snapshot complements the detailed mapping in Section 7. Each row was verified against the frozen source and test evidence on 2026-12-29.
 
 | Requirement area | Implementation | Test reference | Verified |
 |---|---|---|---|
@@ -57,6 +57,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Host-side MCP compilation | `pkg/cli/mcp_server.go`, `pkg/cli/compile_pipeline.go` | `pkg/cli/mcp_server_compile_test.go`, `pkg/cli/compile_validation_no_emit_test.go` | 2026-11-04 |
 | Local workflow include installation | `pkg/cli/packages.go`, `pkg/cli/add_workflow_content.go`, `pkg/cli/add_command_orchestrator.go`, `pkg/cli/file_tracker.go` | `pkg/cli/packages_test.go`, `pkg/cli/add_workflow_dependencies_test.go`, `pkg/cli/file_tracker_test.go` | 2026-12-08 |
 | Actions/AW AST lint subsets | `pkg/workflow/lint/` | `pkg/workflow/lint/rule_contract_test.go`, `pkg/workflow/lint/repository_workflows_test.go` | 2026-11-04 |
+| Compiler-owned generated-step rendering and source-formatting boundary | `pkg/workflow/jobsteps/actions.go`, `pkg/workflow/jobsteps/list.go`, `pkg/workflow/jobsteps/render.go`, `pkg/workflow/actions_ast.go`, `pkg/workflow/compiler_yaml_step_conversion.go`, `pkg/workflow/compiler_yaml_step_lifecycle.go`, `pkg/workflow/compiler_yaml_runtime_setup.go` | `pkg/workflow/jobsteps/actions_test.go` (`TestSourceStepRejectsCustomWriter`), `pkg/workflow/actions_ast_test.go`, `pkg/workflow/compiler_yaml_main_job_test.go`, and the linter/build fixture coverage | 2026-12-29 |
 | Proxy diagnostic privacy | `actions/setup/js/redact_cli_proxy_diagnostics.cjs`, `actions/setup/js/start_mcp_gateway.cjs` | `actions/setup/js/redact_cli_proxy_diagnostics.test.cjs`, `actions/setup/js/start_mcp_gateway.test.cjs` | 2026-11-04 |
 | Secret-safe agent step-summary publication | `pkg/workflow/compiler_yaml_ai_execution.go`, `actions/setup/js/redact_secrets.cjs`, `actions/setup/js/append_agent_step_summary.cjs`, `actions/setup/sh/append_agent_step_summary.sh` | `pkg/workflow/redaction_upload_gating_test.go`, `actions/setup/js/redact_secrets.test.cjs`, `actions/setup/js/append_agent_step_summary.test.cjs` | 2026-11-11 |
 | Shared runtime secret publication boundary | `actions/setup/js/redact_secrets.cjs`, `actions/setup/js/diagnostic_sanitization.cjs`, `actions/setup/js/session_artifact.cjs`, `actions/setup/js/pi_provider_error.cjs`, `actions/setup/js/pi_session_redaction.cjs` | `actions/setup/js/redact_secrets.test.cjs`, `actions/setup/js/diagnostic_sanitization.test.cjs`, `actions/setup/js/unified_session_payload.test.cjs`, `actions/setup/js/pi_provider_error.test.cjs`, `actions/setup/js/pi_session_redaction.test.cjs` | 2026-12-16 |
@@ -733,6 +734,8 @@ The `MCP-COMPILE-*` requirements are separate from the `CTR-*` / `T-CTR-*` gener
 ### 7.4 Actions AST Lint Coverage
 
 The in-process registry in `pkg/workflow/lint` defines rules only against parsed AW or Actions ASTs, with explicit target metadata. File discovery and parsing are CLI-adapter responsibilities, never rule definitions. `gh aw lint` accepts AW `.md`, native Actions `.yml`/`.yaml`, and compiled `.lock.yml` inputs without compilation. AW-only analysis visits explicit authored execution nodes and reports unavailable generated-flow coverage; it MUST NOT fabricate a compiled Actions graph. These checks do not replace strict-mode validation, safe rewrites, runtime controls, or formal conformance evidence. A clean result MUST NOT be represented as proof of complete `CTR-*` conformance.
+
+Compiler-owned generated-step rendering is a distinct conformance boundary. Lowering MUST NOT accept or propagate caller-supplied step renderers for compiler-generated steps. Compiler-generated steps MUST be rendered through `jobsteps.RenderGeneratedStep`, and `SourceStep` MUST reject custom writers at compile time. Author-provided steps and external/source engine output MUST retain their existing formatting paths through `RenderQuotedStep` and `actions.RenderStep`; those paths MUST NOT be reclassified as compiler-generated rendering. Linter coverage MUST exercise the `jobsteps.Authored`, `AuthoredSection`, `SourceStep`, and `Indexed` boundaries, and build coverage MUST demonstrate rejection of a custom writer. This boundary does not create a new `CTR-*` rule or compliance-test identifier.
 
 The `impostor-commit` verifier MUST trust only embedded pins without a containment check, not workspace lock entries or commits cached during resolution. Compiler injection MUST be disabled for enterprise hosts and authorization-only compilation; standalone lint MUST remain offline. Unknown results MUST stay silent, including unavailable credentials, transport failures, absent commits, and unexpected response shapes. An availability failure MUST stop subsequent network checks in the batch; watch compilation MUST reset both the breaker and memo before the next batch while preserving sharing within a batch. Findings MAY map to authored comment-suppression scopes only for unambiguous full-reference and step-identity matches; ambiguous matches MUST retain Actions ownership. A nil job MUST return an analysis error rather than panic. `TestCommitReachability*`, `TestCompilerLintCommitVerifierHost`, `TestCompilerLintImpostorCommitSuppression`, and the lint rule fixtures listed below provide deterministic, offline evidence; they do not prove the undocumented endpoint's future behavior.
 

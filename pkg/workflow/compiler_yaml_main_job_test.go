@@ -71,7 +71,7 @@ func TestAgentSetupKeepsBlankLineAfterRetentionChange(t *testing.T) {
 	steps, err := result.steps.Transform(func(_ int, step map[string]any) error {
 		step["with"] = map[string]any{"path": "artifacts", "retention-days": 7}
 		return nil
-	}, renderGeneratedStep)
+	})
 	require.NoError(t, err)
 	output := renderAgentSteps(t, &agentResult{steps: steps})
 	require.Contains(t, output, "retention-days: 7")

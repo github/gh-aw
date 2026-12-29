@@ -1,6 +1,7 @@
 package jobsteps
 
 import (
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 )
+
+func TestSourceStepRejectsCustomWriter(t *testing.T) {
+	out, err := exec.Command("go", "build", "./testdata/customwriter").CombinedOutput()
+	require.Error(t, err)
+	require.Contains(t, string(out), "cannot use customWriter")
+	require.Contains(t, string(out), "in argument to jobsteps.SourceStep")
+}
 
 func TestFragmentNameIgnoresScriptAndInternalSteps(t *testing.T) {
 	var external External[[]string]
@@ -68,7 +76,7 @@ func TestTypedFederatedMintWithPinComment(t *testing.T) {
 	job := &actions.Job{ID: "build", Steps: []actions.Step{mint}}
 	resolved, err := actions.Resolve(&actions.Workflow{Jobs: []*actions.Job{job}})
 	require.NoError(t, err)
-	require.NoError(t, list.Lower("build", job.Steps, resolved, nil))
+	require.NoError(t, list.Lower("build", job.Steps, resolved))
 	require.True(t, list.HasFederatedMint([]string{ref}))
 }
 
@@ -102,8 +110,8 @@ func TestExternalScriptKeepsExistingValidation(t *testing.T) {
 	var out strings.Builder
 	require.NoError(t, list.WriteYAML(&out))
 	require.Equal(t, source, out.String())
-	err := list.Lower("build", []actions.Step{actions.RunStep{Run: script}}, nil, nil)
+	err := list.Lower("build", []actions.Step{actions.RunStep{Run: script}}, nil)
 	require.ErrorContains(t, err, "through env")
-	err = list.Lower("build", []actions.Step{actions.AuthoredStep(map[string]any{"run": script})}, nil, nil)
+	err = list.Lower("build", []actions.Step{actions.AuthoredStep(map[string]any{"run": script})}, nil)
 	require.ErrorContains(t, err, "authored mapping")
 }
