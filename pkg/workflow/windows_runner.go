@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"path"
@@ -196,13 +197,43 @@ func windowsValue(value any) any {
 	return value
 }
 
+// Encode whole paths after runner.temp expands. Safe-job filenames can contain
+// quotes and braces, which must stay literal inside the Actions format string.
+func windowsRecoveryRoots(text string) string {
+	var entries []json.RawMessage
+	if err := json.Unmarshal([]byte(text), &entries); err != nil || entries == nil {
+		// Leave non-list values on authored steps for their consumer to validate.
+		return text
+	}
+	roots := make([]string, len(entries))
+	escapeBraces := strings.NewReplacer("{", "{{", "}", "}}")
+	for i, entry := range entries {
+		var root string
+		if err := json.Unmarshal(entry, &root); err != nil {
+			return text
+		}
+		if root != constants.GhAwRootDir && !strings.HasPrefix(root, constants.GhAwRootDir+"/") {
+			roots[i] = string(entry)
+			continue
+		}
+		suffix := strings.TrimPrefix(root, constants.GhAwRootDir)
+		suffix = escapeBraces.Replace(suffix)
+		roots[i] = `${{ toJSON(format('{0}/gh-aw` + escapeActionsSingleQuotedString(suffix) + `', runner.temp)) }}`
+	}
+	return "[" + strings.Join(roots, ",") + "]"
+}
+
 func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 	updated := windowsMapping(fields)
 	env, _ := updated["env"].(map[string]any)
 	if _, action := updated["uses"].(string); action {
 		for k, v := range env {
 			if text, ok := v.(string); ok {
-				env[k] = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
+				text = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
+				if k == "GH_AW_RECOVERY_ADDITIONAL_ROOTS" {
+					text = windowsRecoveryRoots(text)
+				}
+				env[k] = text
 			}
 		}
 		with, _ := updated["with"].(map[string]any)
@@ -421,16 +452,14 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 	}
 	return []string{
 		"$ErrorActionPreference = 'Stop'",
-		"$pathVariables = @('GITHUB_WORKSPACE', 'RUNNER_TEMP', 'RUNNER_TOOL_CACHE', 'GITHUB_ENV', 'GITHUB_OUTPUT', 'GITHUB_PATH', 'GITHUB_STEP_SUMMARY', 'GITHUB_EVENT_PATH', 'GH_AW_AGENT_OUTPUT', 'GH_AW_SAFE_OUTPUTS', 'GH_AW_SAFE_OUTPUTS_CONFIG_PATH', 'GH_AW_SAFE_OUTPUTS_TOOLS_PATH', 'GH_AW_WSL_WORKING_DIRECTORY', 'HOME', 'NPM_CONFIG_USERCONFIG', 'TEMP', 'TMP', 'TMPDIR')",
-		"$pathVariableSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)",
-		"foreach ($name in $pathVariables) { [void]$pathVariableSet.Add($name) }",
 		"$allowedEnvironmentVariables = @(" + strings.Join(powerShellAllowedVariables, ", ") + ")",
 		"$workingDirectory = (& wsl.exe --distribution Ubuntu --user root --exec wslpath -u (Get-Location).Path).Trim()",
 		"if ($LASTEXITCODE -ne 0) { throw 'WSL could not map the step working directory.' }",
 		"$env:GH_AW_WSL_WORKING_DIRECTORY = $workingDirectory",
 		"$processEnvironment = [System.Environment]::GetEnvironmentVariables('Process')",
 		"$environmentNames = $allowedEnvironmentVariables | Where-Object { $processEnvironment.Contains($_) }",
-		"$wslEnvironment = (($environmentNames | ForEach-Object { $value = [string]$processEnvironment[$_]; if ($pathVariableSet.Contains($_) -or $value -match '^(?:[A-Za-z]:[\\\\/]|\\\\\\\\)') { \"$_/p\" } else { $_ } }) -join ':')",
+		// WSL drops values already in Linux form (including the working directory) if marked /p.
+		"$wslEnvironment = (($environmentNames | ForEach-Object { $value = [string]$processEnvironment[$_]; if ($value -match '^(?:[A-Za-z]:[\\\\/]|\\\\\\\\)') { \"$_/p\" } else { $_ } }) -join ':')",
 		"if ($wslEnvironment.Length -gt 32767) { throw 'The Windows job environment exceeds the WSL forwarding limit.' }; $env:WSLENV = $wslEnvironment",
 	}
 }
