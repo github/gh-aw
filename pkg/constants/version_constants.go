@@ -69,7 +69,7 @@ const DefaultCopilotSDKNPMCLIVersion Version = "1.0.129"
 const DefaultCopilotSDKNPMCLIChecksumsSHA256 = "9c6645bbda3dee56b9d0059a654de521f7a117ec08719c84f1f6652d4ed7a6c9"
 
 // DefaultCodexVersion is the default version of the OpenAI Codex CLI
-const DefaultCodexVersion Version = "0.178.0"
+const DefaultCodexVersion Version = "0.180.0"
 
 // DefaultGeminiVersion is the default version of the Google Gemini CLI
 const DefaultGeminiVersion Version = "0.64.0"
