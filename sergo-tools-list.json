@@ -1,5 +1,6 @@
 {
-  "last_updated": "2026-12-27T00:00:00Z",
+  "last_updated": "2026-12-29T00:00:00Z",
+  "tool_change_R171": "STABLE 24 tools (serena --help; 7 safeoutputs tools). activate_project OK (go/typescript/bash, 12.7s). serena get_diagnostics_for_file on pkg/parser/mcp.go returned empty (clean). Serena is only callable via the Bash serena CLI, not as a tool. No Go change, so make fmt and make test-unit NOT run.",
   "tool_change_R170": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash). make fmt OK; make test-unit exit 0 (sampled unrelated). Direct go test DENIED.",
   "tool_change_R169": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash). make fmt OK; make test-unit exit 0 (sampled unrelated). Direct go test DENIED.",
   "tool_change_R166": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash). make fmt OK; make test-unit exit 0 (sampled). Direct go test, compound Bash and heredoc append DENIED.",
