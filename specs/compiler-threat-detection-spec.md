@@ -32,8 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.140` | Unreleased |
-| `1.0.44`–`1.0.59` | Unreleased |
+| `1.0.44`–`1.0.140` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
 | `1.0.29`–`1.0.38` | `v0.87.9` |
@@ -640,9 +639,9 @@ The current mappings identify one Section 5 MUST-level test obligation without a
 
 | Requirement | Owner | Target test ID | Unreferenced test obligation | Follow-up |
 |---|---|---|---|---|
-| Section 5.1.1, CTR-032 | Safe Outputs maintainers | T-CTR-047 | Tests MUST simulate destination API filtering and inspect the persisted or returned body. Issue-comment and cross-repository PR-description cases are covered by `execution_provenance.test.cjs`; review comments and replies remain outstanding. The standalone review-reply handler does not yet append execution provenance. | Implement the destination-specific review marker and add API-boundary regressions for individual buffered review comments and replies, including the other cases required by §5.1.1; then update the CTR-032 evidence mapping in Section 7.1. |
+| Section 5.1.1, CTR-032 | Safe Outputs maintainers | T-CTR-047 | Tests MUST simulate destination API filtering and inspect the persisted or returned body. Issue-comment and cross-repository PR-description cases are covered by `execution_provenance.test.cjs`; review comments and replies remain outstanding. The standalone review-reply handler does not yet append execution provenance. | Deferred from the current milestone; target the next Safe Outputs milestone (date not yet committed). Implement the destination-specific review marker and add API-boundary regressions for individual buffered review comments and replies, including the other cases required by §5.1.1; then update the CTR-032 evidence mapping in Section 7.1. |
 
-Other Section 5 requirements have test targets or explicit evidence mappings in Sections 7 and 8. This list records a test-reference gap, not a claim that the current implementation is nonconforming.
+Other Section 5 requirements have test targets or explicit evidence mappings in Sections 7 and 8. The review-comment and reply marker is an implementation gap as well as a test gap: those destinations do not currently satisfy the CTR-032 marker contract.
 
 ## 6. Daily Optimizer Protocol
 

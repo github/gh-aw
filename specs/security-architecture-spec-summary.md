@@ -439,7 +439,7 @@ This summary covers the **1.0.0 architecture baseline** and its reference implem
 Key implementation files referenced in the specification:
 
 - `pkg/workflow/safe_outputs_parser.go` - Safe-output frontmatter parsing
-- `pkg/workflow/safe_outputs_config_base.go` - Shared safe-output configuration
+- `pkg/workflow/model/safe_outputs.go` - Base safe-output configuration types
 - `pkg/workflow/safe_outputs_config_types.go` - Safe-output type configuration
 - `pkg/workflow/engine.go` - Network permissions
 - `pkg/workflow/compiler_safe_outputs.go` - Safe output compilation
@@ -500,7 +500,7 @@ The **2026-11-29 compiled-lock check** confirms the eight-job structure in `.git
 | Sync PM-11 formal coverage into behavioral coverage map | ✅ Done (2026-07-15) | Added `TestFormalPM11_PreActivationContainsMembershipStep` to the behavioral coverage map and generated suite notes; the formal test file currently contains 24 `TestFormal` functions |
 | Sync §12 CS/RS coverage update from daily SPDD queue | ✅ Done (2026-07-28) | Added formal coverage map/test-suite entries for T-CS-001/002 and T-RS-003..008; synced to `specs/security-architecture-spec-validation.md` §12 matrix |
 | Add RS-05a for workflow_dispatch + aw_context PR checkout | ✅ Done (2026-08-01) | Security threat review cleared; added RS-05a to §11.3 (repository scope, actor trust, parse resilience, ref isolation); validation §7a added with 9-test unit evidence; §12 matrix updated; spec bumped to v1.0.1 |
-| Recheck compiled ten-job structure | ✅ Targeted check (2026-11-03) | `.github/workflows/security-review.lock.yml` confirms the ten jobs; full revalidation remains pending and PM-08 is UNVERIFIED in the validation report |
+| Recheck compiled job structure | ⚠️ Earlier count unverified | The current checked-in `.github/workflows/security-review.lock.yml` has eight jobs, consistent with the 2026-11-29 entry. The earlier 2026-11-03 ten-job count has no dated lock snapshot or commit retained here and remains unverified. |
 | Revalidate compiled ten-job structure and PM-08 | ✅ Full requirement revalidation (2026-11-08) | Representative ten-job topology checked; PM-08 default fork denial and explicit allowlisting verified; unresolved TT/version mappings remain tracked in the validation report |
 
 ## Change Log
@@ -530,6 +530,10 @@ The **2026-11-29 compiled-lock check** confirms the eight-job structure in `.git
 ### 2026-11-29
 
 - Checked the representative compiled lock's eight-job structure without certifying unresolved requirement mappings or uniform workflow permissions.
+
+### 2026-12-23
+
+- Confirmed the checked-in security-review lock declares eight top-level jobs and corrected the implementation-file reference to the existing safe-output model file.
 
 ## Versioning
 
