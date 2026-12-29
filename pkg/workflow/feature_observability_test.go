@@ -350,7 +350,7 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 		},
 		{
 			name:      "authored workflow environment",
-			config:    "env:\n  OTEL_RESOURCE_ATTRIBUTES: service.namespace=authored\nobservability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n",
+			config:    "env:\n  MY_SETTING: example\n  OTEL_RESOURCE_ATTRIBUTES: service.namespace=authored\nobservability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n",
 			source:    "service.namespace=authored",
 			inherited: true,
 		},
@@ -390,13 +390,15 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 			}
 
 			gateway := extractWorkflowStepByName(t, string(lock), "Start MCP Gateway")
-			_, allowed, ok := strings.Cut(gateway, "$allowedEnvironmentVariables = @(")
-			require.True(t, ok)
-			allowed, _, _ = strings.Cut(allowed, "\n")
+			allowed := wslArray(gateway, "allowedEnvironmentVariables")
+			assert.Contains(t, allowed, "'GITHUB_AW_OTEL_PARENT_SPAN_ID'")
+			assert.Contains(t, allowed, "'GITHUB_AW_OTEL_TRACE_ID'")
+			for name := range doc.Env {
+				assert.Equal(t, 1, strings.Count(allowed, "'"+name+"'"), name)
+			}
 			script := decodeWindowsWSLRunScript(t, gateway)
 			assert.Equal(t, tc.inherited, strings.Contains(gateway, "OTEL_RESOURCE_ATTRIBUTES: ${{ env.OTEL_RESOURCE_ATTRIBUTES }}"))
-			assert.Equal(t, tc.inherited, strings.Contains(allowed, "'OTEL_RESOURCE_ATTRIBUTES'"))
-			assert.LessOrEqual(t, strings.Count(allowed, "'OTEL_RESOURCE_ATTRIBUTES'"), 1)
+			assert.Equal(t, tc.source != "", strings.Contains(allowed, "'OTEL_RESOURCE_ATTRIBUTES'"))
 			assert.Equal(t, tc.inherited, strings.Contains(script, "-e OTEL_RESOURCE_ATTRIBUTES"))
 			assert.Contains(t, gateway, "$env:WSLENV = $wslEnvironment")
 			if tc.custom {
@@ -407,7 +409,7 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 			otherSteps := strings.Replace(string(lock), gateway, "", 1)
 			for line := range strings.SplitSeq(otherSteps, "\n") {
 				if strings.Contains(line, "$allowedEnvironmentVariables = @(") {
-					assert.NotContains(t, line, "'OTEL_RESOURCE_ATTRIBUTES'")
+					assert.Equal(t, tc.source != "", strings.Contains(line, "'OTEL_RESOURCE_ATTRIBUTES'"))
 				}
 			}
 		})

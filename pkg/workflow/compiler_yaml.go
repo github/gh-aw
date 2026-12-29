@@ -234,7 +234,7 @@ func generateWorkflowJobsBody(yaml *strings.Builder, env string, cache string, j
 
 	// Generate jobs section using JobManager — write directly to avoid an
 	// intermediate string allocation.
-	return jobs.writeChangedJobs(yaml, changes)
+	return jobs.writeChangedJobs(yaml, changes, env)
 }
 
 type workflowHashes struct {

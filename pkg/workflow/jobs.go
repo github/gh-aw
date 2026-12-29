@@ -238,16 +238,16 @@ type checkoutPositions map[string][]int
 // The emitted document is authoritative for validation. Keep only the
 // positions of generated steps, adjusted for runner-specific insertions.
 func (jm *JobManager) writeJobsYAML(b *strings.Builder) (checkoutPositions, error) {
-	return jm.writeChangedJobs(b, nil)
+	return jm.writeChangedJobs(b, nil, "")
 }
 
-func (jm *JobManager) writeChangedJobs(b *strings.Builder, changes *jobChanges) (checkoutPositions, error) {
+func (jm *JobManager) writeChangedJobs(b *strings.Builder, changes *jobChanges, workflowEnv string) (checkoutPositions, error) {
 	jobLog.Printf("Rendering %d jobs to YAML", len(jm.jobs))
 	b.WriteString("jobs:\n")
 
 	var positions checkoutPositions
 	for name, job := range jm.ordered {
-		steps, err := windowsSteps(job)
+		steps, err := windowsSteps(job, workflowEnv)
 		if err != nil {
 			return nil, err
 		}

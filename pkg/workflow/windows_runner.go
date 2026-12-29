@@ -80,7 +80,7 @@ func (jm *JobManager) validateWindowsStepEnvironments() error {
 	return nil
 }
 
-func windowsSteps(job *Job) (jobsteps.List, error) {
+func windowsSteps(job *Job, workflowEnv string) (jobsteps.List, error) {
 	if _, framework := runtimeFeaturesBuiltInJobNames[job.Name]; !framework || !isWindowsWSLRunner(job.RunsOn) ||
 		(job.Name == string(constants.ReportExperimentsJobName) && !job.experimentsBrokerReporter) {
 		return job.steps, nil
@@ -93,6 +93,7 @@ func windowsSteps(job *Job) (jobsteps.List, error) {
 		return job.steps, nil
 	}
 	env := validWindowsEnvironmentVariableNames(buildRenderedJobEnv(job))
+	env = append(env, validWindowsEnvironmentVariableNames(parseEnvYAMLSection(workflowEnv))...)
 	out := jobsteps.Generated(windowsWSLBootstrapStep(), nil)
 	for i, fields := range steps {
 		updated := windowsStepFields(fields, env)
@@ -411,6 +412,8 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 		"GITHUB_ACTION",
 		"GITHUB_ACTIONS",
 		"GITHUB_API_URL",
+		"GITHUB_AW_OTEL_PARENT_SPAN_ID",
+		"GITHUB_AW_OTEL_TRACE_ID",
 		"GITHUB_BASE_REF",
 		"GITHUB_EVENT_NAME",
 		"GITHUB_EVENT_PATH",
