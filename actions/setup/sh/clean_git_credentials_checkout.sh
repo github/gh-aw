@@ -3,15 +3,17 @@
 set -euo pipefail
 set +o histexpand
 
-if [ -x "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials.sh" ]; then
+SCRIPT_DIR="$(dirname -- "${BASH_SOURCE[0]}")"
+
+if [ -x "${SCRIPT_DIR}/clean_git_credentials.sh" ]; then
   echo "Using shared clean_git_credentials.sh from setup action"
-  bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials.sh"
+  bash "${SCRIPT_DIR}/clean_git_credentials.sh"
   exit 0
 fi
 
-if [ -x "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_pre_setup.sh" ]; then
+if [ -x "${SCRIPT_DIR}/clean_git_credentials_pre_setup.sh" ]; then
   echo "Using pre-setup clean_git_credentials helper from runner temp bundle"
-  bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_pre_setup.sh"
+  bash "${SCRIPT_DIR}/clean_git_credentials_pre_setup.sh"
   exit 0
 fi
 

@@ -1,6 +1,7 @@
 // @ts-check
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRequire } from "module";
+import path from "node:path";
 
 // Use CJS require so we share the same module cache as action_conclusion_otlp.cjs
 const req = createRequire(import.meta.url);
@@ -29,7 +30,7 @@ const { run, buildSpanName, parseJobStartMs } = req("./action_conclusion_otlp.cj
 const mockSendJobConclusionSpan = vi.fn();
 
 /** Env vars read by this module — cleared before each test */
-const MANAGED_ENV_VARS = ["GH_AW_OTLP_ENDPOINTS", "GH_AW_JOB_RESULT", "GH_AW_OTEL_CONCLUSION_PREUPLOAD", "INPUT_JOB_NAME", "INPUT_JOB-NAME", "GITHUB_AW_OTEL_JOB_START_MS"];
+const MANAGED_ENV_VARS = ["GH_AW_OTLP_ENDPOINTS", "GH_AW_JOB_RESULT", "GH_AW_OTEL_CONCLUSION_PREUPLOAD", "INPUT_JOB_NAME", "INPUT_JOB-NAME", "INPUT_DESTINATION", "GITHUB_AW_OTEL_JOB_START_MS"];
 
 describe("action_conclusion_otlp.cjs", () => {
   /** @type {Record<string, string | undefined>} */
@@ -95,10 +96,12 @@ describe("action_conclusion_otlp.cjs", () => {
       await run();
 
       expect(mockSendJobConclusionSpan).toHaveBeenCalledWith("gh-aw.job.conclusion", { startMs: undefined, jobResult: "failure" });
+      expect(fs.writeFileSync).toHaveBeenCalledWith(path.join(__dirname, "otel-conclusion-emitted"), "emitted", expect.any(Object));
     });
 
     it("does not emit the conclusion a second time after pre-upload emission", async () => {
-      vi.spyOn(fs, "existsSync").mockReturnValue(true);
+      process.env.INPUT_DESTINATION = path.join("custom", "setup", "js");
+      vi.spyOn(fs, "existsSync").mockImplementation(file => file === path.join("custom", "setup", "js", "otel-conclusion-emitted"));
 
       await run();
 

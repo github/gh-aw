@@ -2,6 +2,7 @@
 /// <reference types="@actions/github-script" />
 
 const fs = require("fs");
+const { randomUUID } = require("node:crypto");
 const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM } = require("./error_codes.cjs");
@@ -63,12 +64,49 @@ function resolveRelativePath(root, relativePath) {
   return resolved;
 }
 
+/** @param {string} filename */
+function restrictWindowsFile(filename) {
+  // Windows ignores POSIX modes. Remove inherited grants before writing any bytes.
+  const { execFileSync } = require("node:child_process");
+  const system = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+  const identity = execFileSync(path.join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8" });
+  const sid = identity.trim().match(/"(S-1-[0-9-]+)"$/)?.[1];
+  if (!sid) throw new Error(`${ERR_SYSTEM}: Cannot determine the Windows runner identity`);
+  execFileSync(path.join(system, "icacls.exe"), [filename, "/inheritance:r", "/grant:r", `*${sid}:F`], { stdio: "pipe" });
+}
+
+/**
+ * @param {string} filePath
+ * @param {string} content
+ */
+function writeWindowsFile(filePath, content) {
+  const target = fs.lstatSync(filePath, { throwIfNoEntry: false });
+  if (target && !target.isFile()) throw new Error(`${ERR_SYSTEM}: Generated file target must be a regular file`);
+
+  // Publish by rename so a link swapped in after lstat is replaced, never followed.
+  const temporary = path.join(path.dirname(filePath), `.gh-aw-${randomUUID()}.tmp`);
+  const fd = fs.openSync(temporary, "wx", 0o600);
+  try {
+    try {
+      restrictWindowsFile(temporary);
+      fs.writeFileSync(fd, content, "utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temporary, filePath);
+  } catch (error) {
+    fs.rmSync(temporary, { force: true });
+    throw new Error(`${ERR_SYSTEM}: Failed to write generated file ${filePath}: ${getErrorMessage(error)}`, { cause: error });
+  }
+}
+
 /**
  * @param {string} filePath
  * @param {string} content
  */
 function writeFile(filePath, content) {
   if (fs.constants.O_NOFOLLOW === undefined) {
+    if (process.platform === "win32") return writeWindowsFile(filePath, content);
     throw new Error(`${ERR_SYSTEM}: O_NOFOLLOW is not available on this platform; cannot write generated files safely`);
   }
   const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;

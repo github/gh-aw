@@ -2,9 +2,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { createRequire } from "node:module";
+import { compileFunction } from "node:vm";
 import { main, parseConfig, renderFiles, resolveRelativePath } from "./create_files.cjs";
 
 const core = { info: vi.fn(), setFailed: vi.fn() };
+
+function writerWithoutNoFollow(platform, renameSync = fs.renameSync) {
+  const require = createRequire(import.meta.url);
+  const source = fs.readFileSync(require.resolve("./create_files.cjs"), "utf8");
+  const load = compileFunction(source, ["require", "module", "process"]);
+  const module = { exports: {} };
+  const filesystem = { ...fs, constants: { ...fs.constants, O_NOFOLLOW: undefined }, renameSync };
+  load(
+    id => {
+      if (id === "fs") return filesystem;
+      if (id === "node:child_process" && process.platform !== "win32") return { execFileSync: () => '"runner","S-1-5-21-123"' };
+      return require(id);
+    },
+    module,
+    { platform, env: process.env }
+  );
+  return module.exports.writeFile;
+}
 
 describe("create_files", () => {
   let tempDir;
@@ -43,6 +63,41 @@ describe("create_files", () => {
     expect(fs.readFileSync(path.join(root, "safeoutputs", "config.json"), "utf8")).toBe(content);
     expect(fs.existsSync(path.join(root, "safeoutputs", "logs"))).toBe(true);
     expect(fs.existsSync(canaryPath)).toBe(false);
+  });
+
+  it("creates and replaces regular files on Windows without O_NOFOLLOW", () => {
+    const write = writerWithoutNoFollow("win32");
+    const target = path.join(tempDir, "config.json");
+    write(target, "first");
+    expect(fs.readFileSync(target, "utf8")).toBe("first");
+    write(target, "second");
+    expect(fs.readFileSync(target, "utf8")).toBe("second");
+    expect(fs.readdirSync(tempDir)).toEqual(["config.json"]);
+  });
+
+  it("rejects links and directories without writing through them", () => {
+    const write = writerWithoutNoFollow("win32");
+    const target = path.join(tempDir, "target");
+    const link = path.join(tempDir, "link");
+    fs.writeFileSync(target, "original");
+    if (process.platform === "win32") fs.symlinkSync(tempDir, link, "junction");
+    else fs.symlinkSync(target, link);
+    expect(() => write(link, "changed")).toThrow("regular file");
+    expect(() => write(tempDir, "changed")).toThrow("regular file");
+    expect(fs.readFileSync(target, "utf8")).toBe("original");
+  });
+
+  it("removes the temporary file if Windows cannot publish it", () => {
+    const write = writerWithoutNoFollow("win32", () => {
+      throw new Error("rename denied");
+    });
+    expect(() => write(path.join(tempDir, "config.json"), "new")).toThrow("rename denied");
+    expect(fs.readdirSync(tempDir)).toEqual([]);
+  });
+
+  it("still refuses writes without O_NOFOLLOW outside Windows", () => {
+    expect(() => writerWithoutNoFollow("linux")(path.join(tempDir, "config.json"), "new")).toThrow("O_NOFOLLOW");
+    expect(fs.readdirSync(tempDir)).toEqual([]);
   });
 
   it("restricts permissions when replacing an existing file", () => {

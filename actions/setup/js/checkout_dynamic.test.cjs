@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "fs";
 import path from "path";
+import { createRequire } from "module";
 import { execFileSync } from "child_process";
 import { prepare, finish, parseRepositories, parseAllowedRepos, workspacePath, validateSingleRepository } from "./checkout_dynamic.cjs";
 import { buildCheckoutManifest, readManifestEntriesFromEnv } from "./build_checkout_manifest.cjs";
@@ -512,6 +513,7 @@ describe("runtime repository checkout", () => {
     const actionsDir = path.join(runnerTemp, "gh-aw/actions");
     fs.mkdirSync(actionsDir, { recursive: true });
     fs.copyFileSync(path.join(__dirname, "../sh/configure_git_credentials.sh"), path.join(actionsDir, "configure_git_credentials.sh"));
+    const finish = installedFinish(actionsDir);
     if (mode !== "no-checkout") {
       execFileSync("git", ["init", target], { stdio: "ignore" });
       if (mode !== "no-origin") execFileSync("git", ["-C", target, "remote", "add", "origin", "https://github.com/org/a.git"]);
@@ -627,8 +629,16 @@ describe("runtime repository checkout", () => {
     expect(parseRepositories("org/a\nORG/A")).toEqual(["org/a"]);
   });
 
+  function installedFinish(actions) {
+    fs.copyFileSync(path.join(__dirname, "checkout_dynamic.cjs"), path.join(actions, "checkout_dynamic.cjs"));
+    for (const file of ["repo_helpers.cjs", "child_process_timeouts.cjs", "git_helpers.cjs"]) {
+      fs.symlinkSync(path.join(__dirname, file), path.join(actions, file));
+    }
+    return createRequire(import.meta.url)(path.join(actions, "checkout_dynamic.cjs")).finish;
+  }
+
   function installCredentialHelpers(cleaner) {
-    const actions = path.join(runnerTemp, "gh-aw", "actions");
+    const actions = path.join(runnerTemp, "gh-aw-setup", "actions");
     fs.mkdirSync(actions, { recursive: true });
     for (const name of ["clean_git_credentials.sh", "verify_git_credentials.sh"]) {
       fs.copyFileSync(path.join(__dirname, "..", "sh", name), path.join(actions, name));
@@ -641,6 +651,7 @@ describe("runtime repository checkout", () => {
     vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
     vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
     vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    return installedFinish(actions);
   }
 
   it("cleans and verifies real persisted credential includes beyond discovery depth, including nested submodules", async () => {
@@ -649,7 +660,7 @@ describe("runtime repository checkout", () => {
     vi.stubEnv("GH_AW_DYNAMIC_REPOSITORIES", "org/a");
     vi.stubEnv("GH_AW_DYNAMIC_PERSIST", "true");
     const [entry] = await prepare(runtime);
-    installCredentialHelpers();
+    const finish = installCredentialHelpers();
     const target = path.join(workspace, entry.path);
     execFileSync("git", ["init", "--quiet", target], { stdio: ["ignore", "pipe", "pipe"] });
     const gitDir = path.join(target, ".git");
@@ -678,7 +689,7 @@ describe("runtime repository checkout", () => {
     vi.stubEnv("GH_AW_DYNAMIC_FETCH_COUNT", "1");
     vi.stubEnv("GH_AW_DYNAMIC_FETCH_0", "main");
     const [entry] = await prepare(runtime);
-    installCredentialHelpers(`#!/usr/bin/env bash\n${cleaner}\n`);
+    const finish = installCredentialHelpers(`#!/usr/bin/env bash\n${cleaner}\n`);
     const target = path.join(workspace, entry.path);
     execFileSync("git", ["init", "--quiet", target], { stdio: ["ignore", "pipe", "pipe"] });
     execFileSync("git", ["-C", target, "config", "http.extraheader", "Authorization: test-only-checkout-token"]);
