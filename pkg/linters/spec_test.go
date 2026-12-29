@@ -4,12 +4,15 @@ package linters_test
 
 import (
 	"flag"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/analysistest"
 
 	"github.com/github/gh-aw/pkg/linters"
 	"github.com/github/gh-aw/pkg/linters/appendbytestring"
@@ -523,6 +526,60 @@ func TestSpec_Constants_PerformanceHotThreshold(t *testing.T) {
 			require.NotNil(t, threshold, "%s must expose the documented hot-threshold flag", tt.name)
 			assert.Equal(t, "1", threshold.DefValue,
 				"%s must default to findings on any recorded execution", tt.name)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_AnalyzerDiagnostics checks the patterns described in the
+// README overview, as well as neighboring examples outside those descriptions.
+func TestSpec_PublicAPI_AnalyzerDiagnostics(t *testing.T) {
+	tests := []struct {
+		name     string
+		analyzer *analysis.Analyzer
+		source   string
+	}{
+		{
+			name:     "multiple blank assignments",
+			analyzer: blankassigncomma.Analyzer,
+			source: `package fixture
+func pair() (int, int) { return 1, 2 }
+func check() {
+	_, _ = pair() // want "."
+	_ = 1
+}
+`,
+		},
+		{
+			name:     "string length compared with zero",
+			analyzer: lenstringzero.Analyzer,
+			source: `package fixture
+func empty(s string) bool {
+	return len(s) == 0 // want "."
+}
+func explicit(s string) bool { return s == "" }
+`,
+		},
+		{
+			name:     "replace all occurrences",
+			analyzer: stringreplaceminusone.Analyzer,
+			source: `package fixture
+import "strings"
+func all(s string) string {
+	return strings.Replace(s, "a", "b", -1) // want "."
+}
+func one(s string) string { return strings.Replace(s, "a", "b", 1) }
+`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			pkgDir := filepath.Join(dir, "src", "fixture")
+			require.NoError(t, os.MkdirAll(pkgDir, 0o755), "create the documented analyzer fixture")
+			require.NoError(t, os.WriteFile(filepath.Join(pkgDir, "fixture.go"), []byte(tt.source), 0o600),
+				"write the documented analyzer fixture")
+			analysistest.Run(t, dir, tt.analyzer, "fixture")
 		})
 	}
 }
