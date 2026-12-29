@@ -31,6 +31,8 @@ func TestCopilotSDKCompanionCLIPin(t *testing.T) {
 		{"CLI only", EngineConfig{}, string(constants.DefaultCopilotVersion), cliOnlyPin},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			tt.config.ID = "copilot"
 			data := &WorkflowData{DisplayName: "sdk-companion-cli-pin", Engine: &tt.config}
 			engine := NewCopilotEngine()
@@ -49,6 +51,8 @@ func TestCopilotSDKCompanionCLIPin(t *testing.T) {
 }
 
 func TestCopilotInstallerPassesGitHubToken(t *testing.T) {
+	t.Parallel()
+
 	for _, version := range []string{"1.0.0", "${{ inputs.engine-version }}"} {
 		step := stepsToString(generateCopilotInstallerSteps(version, "Install Copilot", false, "v1.0.0", "", "", "", 3).actions())
 		if !strings.Contains(step, "GITHUB_TOKEN: ${{ github.token }}") {
@@ -58,6 +62,8 @@ func TestCopilotInstallerPassesGitHubToken(t *testing.T) {
 }
 
 func TestCopilotEngineWithVersion(t *testing.T) {
+	t.Parallel()
+
 	// engine.version must be honored: when an explicit version is set it should be
 	// passed to the installer and compat.json resolution must be skipped.
 	engine := NewCopilotEngine()
@@ -110,6 +116,8 @@ func TestCopilotEngineWithVersion(t *testing.T) {
 }
 
 func TestCopilotEngineWithoutVersion(t *testing.T) {
+	t.Parallel()
+
 	engine := NewCopilotEngine()
 
 	workflowData := &WorkflowData{
@@ -153,6 +161,8 @@ func TestCopilotEngineWithoutVersion(t *testing.T) {
 }
 
 func TestCopilotEngineWithWebSearchWithoutPinnedVersionIncludesMinVersion(t *testing.T) {
+	t.Parallel()
+
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		DisplayName: "test-workflow",
@@ -185,6 +195,8 @@ func TestCopilotEngineWithWebSearchWithoutPinnedVersionIncludesMinVersion(t *tes
 }
 
 func TestCopilotEngineWithWebSearchExpressionVersionIncludesMinVersion(t *testing.T) {
+	t.Parallel()
+
 	engine := NewCopilotEngine()
 	expressionVersion := "${{ inputs.engine-version }}"
 	workflowData := &WorkflowData{
@@ -223,6 +235,8 @@ func TestCopilotEngineWithWebSearchExpressionVersionIncludesMinVersion(t *testin
 }
 
 func TestCopilotEngineWithExpressionVersion(t *testing.T) {
+	t.Parallel()
+
 	// expression engine.version must be honored: the value must flow through env-var
 	// injection (not embedded directly in the shell command) and compat.json must be skipped.
 	engine := NewCopilotEngine()
@@ -269,6 +283,8 @@ func TestCopilotEngineWithExpressionVersion(t *testing.T) {
 }
 
 func TestCopilotEngineWithExpressionVersionAndCompiledVersion(t *testing.T) {
+	t.Parallel()
+
 	// When engine.version is an expression AND compiledVersion is set, both ENGINE_VERSION
 	// and GH_AW_COMPILED_VERSION must appear in the install step so the script can fall back
 	// to compat.json resolution when the expression evaluates to an empty string at runtime.
@@ -306,6 +322,8 @@ func TestCopilotEngineWithExpressionVersionAndCompiledVersion(t *testing.T) {
 }
 
 func TestCopilotEngineWithVersionAndByokFeature(t *testing.T) {
+	t.Parallel()
+
 	// engine.version must be honored even when the BYOK feature flag is enabled.
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
