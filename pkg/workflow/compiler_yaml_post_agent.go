@@ -339,7 +339,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, r
 
 	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.
 	if isOTLPLocalTelemetryEnabled(data) {
-		result.add(otlpConclusion())
+		result.add(withWindowsOTLPEnv(otlpConclusion(), data.RunsOn, "GH_AW_OTLP_ENDPOINTS"))
 	}
 
 	// For ARC/DinD, consolidate all artifact files under ${{ runner.temp }}/gh-aw/

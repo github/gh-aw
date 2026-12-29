@@ -343,6 +343,11 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 		custom    bool
 	}{
 		{
+			name:      "default credentials",
+			source:    "gh-aw.workflow.name=",
+			inherited: true,
+		},
+		{
 			name:      "enabled",
 			config:    "observability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n    resource-attributes:\n      service.namespace: workflow-telemetry\n",
 			source:    "service.namespace=workflow-telemetry",
@@ -393,8 +398,14 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 			allowed := wslArray(gateway, "allowedEnvironmentVariables")
 			assert.Contains(t, allowed, "'GITHUB_AW_OTEL_PARENT_SPAN_ID'")
 			assert.Contains(t, allowed, "'GITHUB_AW_OTEL_TRACE_ID'")
-			for name := range doc.Env {
-				assert.Equal(t, 1, strings.Count(allowed, "'"+name+"'"), name)
+			assert.NotContains(t, allowed, "'GH_AW_OTLP_ENDPOINTS'")
+			assert.Equal(t, tc.source != "", strings.Contains(allowed, "'OTEL_EXPORTER_OTLP_HEADERS'"))
+			if doc.Env["GH_AW_OTLP_IF_MISSING"] == "ignore" {
+				assert.Contains(t, allowed, "'GH_AW_OTLP_IF_MISSING'")
+				ordinary := wslArray(extractWorkflowStepByName(t, string(lock), "Create gh-aw temp directory"), "allowedEnvironmentVariables")
+				assert.Contains(t, ordinary, "'GH_AW_OTLP_IF_MISSING'")
+				assert.NotContains(t, ordinary, "'OTEL_EXPORTER_OTLP_HEADERS'")
+				assert.NotContains(t, ordinary, "'GH_AW_OTLP_ENDPOINTS'")
 			}
 			script := decodeWindowsWSLRunScript(t, gateway)
 			assert.Equal(t, tc.inherited, strings.Contains(gateway, "OTEL_RESOURCE_ATTRIBUTES: ${{ env.OTEL_RESOURCE_ATTRIBUTES }}"))
@@ -407,6 +418,9 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 				assert.Contains(t, script, "__GH_AW_MCP_GATEWAY_CUSTOM_ENV__")
 			}
 			otherSteps := strings.Replace(string(lock), gateway, "", 1)
+			if doc.Env["MY_SETTING"] != "" {
+				assert.Contains(t, allowed, "'MY_SETTING'")
+			}
 			for line := range strings.SplitSeq(otherSteps, "\n") {
 				if strings.Contains(line, "$allowedEnvironmentVariables = @(") {
 					assert.Equal(t, tc.source != "", strings.Contains(line, "'OTEL_RESOURCE_ATTRIBUTES'"))

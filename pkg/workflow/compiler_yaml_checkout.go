@@ -21,10 +21,10 @@ import (
 // variable is unset.
 func generateOTLPTelemetrySteps(result *agentResult, data *WorkflowData) {
 	if isOTLPHeadersPresent(data) {
-		result.add(generateOTLPHeadersMaskStep())
+		result.add(generateOTLPHeadersMaskStep(data.RunsOn))
 	}
 	if isOTLPDefaultCredentialsCheckNeeded(data) {
-		result.add(generateOTLPDefaultCredentialsCheckStep())
+		result.add(generateOTLPDefaultCredentialsCheckStep(data.RunsOn))
 	}
 	// Mask custom OTLP attribute values so user-supplied values cannot leak into runner logs.
 	if isOTLPAttributesPresent(data) {

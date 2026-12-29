@@ -169,7 +169,7 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(data *WorkflowData,
 
 func (c *compilation) addActivationWorkflowCallResolutionSteps(data *WorkflowData, ctx *activationJobBuildContext) {
 	if isOTLPHeadersPresent(data) {
-		ctx.addGenerated(generateOTLPHeadersMaskStep())
+		ctx.addGenerated(generateOTLPHeadersMaskStep(c.formatFrameworkJobRunsOn(data)))
 	}
 	if isOTLPAttributesPresent(data) {
 		ctx.addGenerated(generateOTLPAttributesMaskStep())

@@ -93,7 +93,12 @@ func windowsSteps(job *Job, workflowEnv map[string]any) (jobsteps.List, error) {
 		return job.steps, nil
 	}
 	env := validWindowsEnvironmentVariableNames(buildRenderedJobEnv(job))
-	env = append(env, validWindowsEnvironmentVariableNames(workflowEnv)...)
+	// Only trusted telemetry steps opt in to exporter credentials through step env.
+	for name := range workflowEnv {
+		if isWindowsEnvironmentVariableName(name) && !slices.Contains(otlpSandboxExcludedEnvVarNames, strings.ToUpper(name)) {
+			env = append(env, name)
+		}
+	}
 	out := jobsteps.Generated(windowsWSLBootstrapStep(), nil)
 	for i, fields := range steps {
 		updated := windowsStepFields(fields, env)
