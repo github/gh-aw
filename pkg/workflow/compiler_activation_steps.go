@@ -350,9 +350,9 @@ func setActivationMessages(step *actions.ActionStep, outputs *SafeOutputsConfig)
 
 func ensureActivationCommentOutputs(ctx *activationJobBuildContext) {
 	if _, exists := ctx.outputs["comment_id"]; !exists {
-		ctx.outputs["comment_id"] = `""`
+		ctx.outputs["comment_id"] = ""
 	}
 	if _, exists := ctx.outputs["comment_repo"]; !exists {
-		ctx.outputs["comment_repo"] = `""`
+		ctx.outputs["comment_repo"] = ""
 	}
 }

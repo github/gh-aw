@@ -30,7 +30,7 @@ func TestBuildDailyAICActivationJobEnv(t *testing.T) {
 	}
 	env := buildDailyAICActivationJobEnv(data.DailyAICredits)
 	require.NotNil(t, env)
-	assert.Equal(t, `"25"`, env[maxDailyAICreditsEnvVar])
+	assert.Equal(t, "25", env[maxDailyAICreditsEnvVar])
 
 	data.DailyAICredits.Limit = "${{ vars.MAX_DAILY_AICREDITS }}"
 	env = buildDailyAICActivationJobEnv(data.DailyAICredits)
@@ -57,5 +57,5 @@ func TestEnsureActivationCommentOutputs(t *testing.T) {
 	ensureActivationCommentOutputs(ctx)
 
 	assert.Equal(t, "existing", ctx.outputs["comment_id"])
-	assert.Equal(t, `""`, ctx.outputs["comment_repo"])
+	assert.Empty(t, ctx.outputs["comment_repo"])
 }

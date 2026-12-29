@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -43,7 +42,7 @@ func (jm *JobManager) resolveActions() error {
 			if _, legacy := original.Outputs[string(key)]; legacy {
 				continue
 			}
-			rendered, err := renderActionsScalar(value, irJob.ID, resolved)
+			rendered, err := actions.RenderExpression(value, irJob.ID, resolved, true)
 			if err != nil {
 				return err
 			}
@@ -198,7 +197,7 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 		if _, exists := job.Env[key]; exists {
 			return fmt.Errorf("cannot set both a legacy and typed environment value %q", key)
 		}
-		rendered, err := renderActionsScalar(value, id, resolved)
+		rendered, err := actions.RenderExpression(value, id, resolved, true)
 		if err != nil {
 			return err
 		}
@@ -208,16 +207,4 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 		job.Env[key] = rendered
 	}
 	return job.steps.Lower(job.Name, typed.Steps, resolved)
-}
-
-func renderActionsScalar(value actions.Expression, id actions.JobID, resolved *actions.Workflow) (string, error) {
-	rendered, err := actions.RenderExpression(value, id, resolved, true)
-	if err != nil {
-		return "", err
-	}
-	encoded, err := json.Marshal(rendered)
-	if err != nil {
-		return "", err
-	}
-	return string(encoded), nil
 }

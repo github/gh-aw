@@ -68,7 +68,7 @@ func addIssueLabelEnv(env map[string]string, config *RepoConfig, err error) map[
 	if env == nil {
 		env = make(map[string]string)
 	}
-	env["GH_AW_ISSUE_LABEL"] = fmt.Sprintf("%q", config.IssueLabel)
+	env["GH_AW_ISSUE_LABEL"] = config.IssueLabel
 	return env
 }
 

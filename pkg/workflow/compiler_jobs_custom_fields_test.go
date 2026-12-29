@@ -20,6 +20,55 @@ import (
 // Custom Job Field Configuration Tests (runs-on, strategy, container)
 // ========================================
 
+func TestJobWorkflowIDPreservesStrings(t *testing.T) {
+	for _, id := range []string{"null", "true", "010", "1e3"} {
+		t.Run(id, func(t *testing.T) {
+			lock := compileAndReadLock(t, filepath.Join(t.TempDir(), id+".md"), `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+tools:
+  cache-memory: true
+---
+Review the content.
+`)
+			var compiled struct {
+				Jobs map[string]struct {
+					Env map[string]any `yaml:"env"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yamlv3.Unmarshal([]byte(lock), &compiled))
+			const key = "GH_AW_WORKFLOW_ID_SANITIZED"
+			require.Contains(t, compiled.Jobs["agent"].Env, key)
+			for name, job := range compiled.Jobs {
+				if value, ok := job.Env[key]; ok {
+					require.Equal(t, id, value, name)
+				}
+			}
+		})
+	}
+}
+
+func TestReusableJobSecretsPreserveStrings(t *testing.T) {
+	jobs := NewJobManager()
+	secrets := map[string]string{
+		"VERSION": "1.10", "EMPTY": "", "COMMENT": "a #2", "LINES": "a: b\nsecond",
+		"TOKEN": "${{ secrets.TOKEN }}", "QUOTED": `"yes"`, "LARGE": "1e400",
+	}
+	require.NoError(t, jobs.AddJob(&Job{Name: "report", Uses: "./.github/workflows/report.yml", Secrets: secrets}))
+	var output strings.Builder
+	require.NoError(t, jobs.WriteJobsYAML(&output))
+	require.Contains(t, output.String(), `LARGE: "1e400"`)
+	var document map[string]map[string]struct {
+		Secrets map[string]any `yaml:"secrets"`
+	}
+	require.NoError(t, yamlv3.Unmarshal([]byte(output.String()), &document))
+	for key, value := range secrets {
+		require.Equal(t, value, document["jobs"]["report"].Secrets[key], key)
+	}
+}
+
 func TestAuthoredJobValuesRoundTrip(t *testing.T) {
 	for _, value := range []string{"1.10", "1e3", "a #2", "a: b", "yes", "${{ vars.NAME }}", "libs/b: c"} {
 		t.Run(value, func(t *testing.T) {
@@ -156,6 +205,7 @@ func TestAuthoredJobOutputsPreserveStrings(t *testing.T) {
 				"exponent":      "1e3",
 				"null_value":    "null",
 				"empty":         "",
+				"indicator":     "?",
 				"quoted":        `"true"`,
 				"apostrophe":    "it's trusted",
 				"mapping":       "{trusted: true}",
@@ -427,12 +477,8 @@ Test content`
 	}
 
 	// Verify env variables
-	if !strings.Contains(yamlStr, "MY_VAR: hello") {
-		t.Errorf("Expected 'MY_VAR: hello' in output, got:\n%s", yamlStr)
-	}
-	if !strings.Contains(yamlStr, "OTHER_VAR: world") {
-		t.Errorf("Expected 'OTHER_VAR: world' in output, got:\n%s", yamlStr)
-	}
+	require.Contains(t, yamlStr, `MY_VAR: "hello"`)
+	require.Contains(t, yamlStr, `OTHER_VAR: "world"`)
 }
 
 // TestBuildCustomJobsWithContainerAndServices tests extraction of container and services fields
@@ -712,8 +758,8 @@ func TestBuildCustomJobsAllNewFieldsViaWorkflowData(t *testing.T) {
 		"timeout-minutes: 30",
 		"continue-on-error: true",
 		"concurrency: ci-group",
-		"KEY1: val1",
-		"KEY2: val2",
+		`KEY1: "val1"`,
+		`KEY2: "val2"`,
 		"container:",
 		"image: ubuntu:22.04",
 		"services:",

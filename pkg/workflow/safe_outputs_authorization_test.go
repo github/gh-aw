@@ -72,7 +72,7 @@ func TestSafeOutputAuthorizationWorkflowLaunchBoundary(t *testing.T) {
 		require.Contains(t, steps, "call_workflow:launch:worker")
 		require.Contains(t, steps, "needs.safe_outputs.outputs.call_workflow_payload")
 		require.Contains(t, steps, "safe_output_authorization_gate.cjs")
-		require.Equal(t, `"${{ needs.safe_outputs.outputs.call_workflow_record_index }}"`, gate.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"])
+		require.Equal(t, "${{ needs.safe_outputs.outputs.call_workflow_record_index }}", gate.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"])
 		if staged {
 			require.Equal(t, "staged", config.AuthorizationCoverage["call_workflow:launch:worker"])
 			require.NotContains(t, gate.Permissions.RenderToYAML(), "id-token:")
@@ -511,7 +511,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 			stagedJob, err := newJobBuilderCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 			require.NoError(t, err)
 			require.NotContains(t, stagedJob.Permissions.RenderToYAML(), "id-token:")
-			require.Equal(t, `"true"`, stagedJob.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+			require.Equal(t, "true", stagedJob.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
 			config.Staged = nil
 			switch kind {
 			case "jobs":
@@ -524,7 +524,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 			localStagedJob, err := newJobBuilderCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 			require.NoError(t, err)
 			require.NotContains(t, localStagedJob.Permissions.RenderToYAML(), "id-token:")
-			require.Equal(t, `"true"`, localStagedJob.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
+			require.Equal(t, "true", localStagedJob.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
 		})
 	}
 }
@@ -568,8 +568,8 @@ func TestPreparedClaimAdapterStagingWithoutAuthorization(t *testing.T) {
 			}
 			job, err = newJobBuilderCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", []byte("{}"), false)
 			require.NoError(t, err)
-			require.Equal(t, `"true"`, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
-			require.Equal(t, `"true"`, job.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
+			require.Equal(t, "true", job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+			require.Equal(t, "true", job.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
 			runtimeConfig := map[string]any{}
 			safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(runtimeConfig, config)
 			require.Equal(t, true, runtimeConfig["custom"].(map[string]any)["staged"])
@@ -585,7 +585,7 @@ func TestPreparedRawClaimAdapterGlobalStagingWithoutAuthorization(t *testing.T) 
 	}
 	job, err := newJobBuilderCompiler().buildWorkQueuePreparedAdapterJob(data, "raw_steps", []byte("{}"), false)
 	require.NoError(t, err)
-	require.Equal(t, `"true"`, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+	require.Equal(t, "true", job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
 }
 
 func TestSafeOutputAuthorizationInjectedMemoryCoverage(t *testing.T) {

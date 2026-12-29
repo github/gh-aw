@@ -4,7 +4,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strconv"
 
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
@@ -20,7 +19,7 @@ func (c jobChanges) apply(job *Job) error {
 		job.Env = maps.Clone(job.Env)
 		for name := range job.Env {
 			if value, ok := dryRunTelemetryOptOuts[name]; ok {
-				job.Env[name] = strconv.Quote(value)
+				job.Env[name] = value
 			} else if isDryRunTelemetryEnv(name) {
 				delete(job.Env, name)
 			}

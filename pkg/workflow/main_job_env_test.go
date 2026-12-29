@@ -140,8 +140,8 @@ func TestMainJobIncludesCompiledProjectUTCEnv(t *testing.T) {
 	if job.Env == nil {
 		t.Fatal("Expected environment variables map to be initialized")
 	}
-	if got := job.Env["GH_AW_PROJECT_UTC"]; got != `"+02:00"` {
-		t.Fatalf("GH_AW_PROJECT_UTC = %q, want %q", got, `"+02:00"`)
+	if got := job.Env["GH_AW_PROJECT_UTC"]; got != "+02:00" {
+		t.Fatalf("GH_AW_PROJECT_UTC = %q, want %q", got, "+02:00")
 	}
 }
 

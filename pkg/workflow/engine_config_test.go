@@ -932,7 +932,7 @@ Write a haiku and say Done.
 	// Everywhere else (agent job env, safe-outputs job env), the activation job's output
 	// must be referenced via the needs context.
 	assert.Contains(t, lock, "ANTHROPIC_MODEL: ${{ needs.activation.outputs.model }}")
-	assert.Contains(t, lock, `GH_AW_ENGINE_MODEL: "${{ needs.activation.outputs.model }}"`)
+	assert.Contains(t, lock, `GH_AW_ENGINE_MODEL: ${{ needs.activation.outputs.model }}`)
 }
 
 // TestCompileClaudeWithExperimentsModelSplitField is like TestCompileClaudeWithExperimentsModel
@@ -972,7 +972,7 @@ Write a haiku and say Done.
 	assert.False(t, containsInNonCommentLines(lock, "experiments.model }}"), "the raw experiments.model expression must be rewritten")
 	assert.Contains(t, lock, `GH_AW_INFO_MODEL: ${{ steps.pick-experiment.outputs.model }}`)
 	assert.Contains(t, lock, "ANTHROPIC_MODEL: ${{ needs.activation.outputs.model }}")
-	assert.Contains(t, lock, `GH_AW_ENGINE_MODEL: "${{ needs.activation.outputs.model }}"`)
+	assert.Contains(t, lock, `GH_AW_ENGINE_MODEL: ${{ needs.activation.outputs.model }}`)
 }
 
 func TestCompileCodexWithCopilotModel(t *testing.T) {

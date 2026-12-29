@@ -1151,6 +1151,10 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+Pass plain strings to `Job.Env`, `Job.Outputs` and `Job.Secrets`, including
+expressions. The job writer adds YAML quotes. For an empty value, pass an
+empty string, not a string containing quote marks.
+
 Pass `*diagnostics.Reporter` from `pkg/workflow/diagnostics` to helpers that
 only report messages. For example, `report.Warning(console.FormatWarningMessage(message))`
 prints and counts a warning. Use `Notice` for uncounted output, `TipOnce` for

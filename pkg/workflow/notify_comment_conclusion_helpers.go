@@ -752,7 +752,7 @@ func (jm *JobManager) finalizeConclusionJobInventory() error {
 		if conclusion.Env == nil {
 			conclusion.Env = make(map[string]string)
 		}
-		conclusion.Env[key] = fmt.Sprintf("%q", value)
+		conclusion.Env[key] = string(value)
 	}
 	return nil
 }
