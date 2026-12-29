@@ -13,7 +13,7 @@ permissions:
   issues: read
 tracker-id: weekly-issue-summary
 engine: pi
-model: copilot/grok-4.6
+model: copilot/grok-4.7
 network:
   allowed:
     - defaults

@@ -323,7 +323,7 @@ To keep this workflow efficient, adhere to these hard limits:
 Good luck! Your work helps users understand GitHub Agentic Workflows terminology.
 ## agent: `discover-terms`
 ---
-model: claude-haiku-4.5
+model: claude-haiku-5.5
 description: Scans recent commits and doc changes to identify new technical terms
 ---
 Read the provided commit log and doc-change files. Fetch diffs for at most 20 commits using get_commit. For each commit, identify new technical terms introduced in user-facing docs (docs/**/*.md, docs/**/*.mdx). Look for:

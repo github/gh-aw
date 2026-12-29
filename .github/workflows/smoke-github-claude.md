@@ -14,7 +14,7 @@ permissions:
   pull-requests: read
   copilot-requests: write
 name: Smoke GitHub Claude
-model: claude-haiku-4.5
+model: claude-haiku-5.5
 engine:
   id: claude
   model-provider: github

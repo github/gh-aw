@@ -211,7 +211,7 @@ safe-outputs:
     engine:
       id: claude
       model-provider: github
-      model: claude-haiku-4.5
+      model: claude-haiku-5.5
   create-issue:
     expires: 24h
     close-older-issues: true

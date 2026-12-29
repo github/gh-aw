@@ -62,7 +62,7 @@ post-steps:
           mainEndpoint: "/responses",
           expectedSelectionSource: "router",
           subAgents: [
-            { name: "haiku-whoami", model: "claude-haiku-4.5", endpoint: "/chat/completions" },
+            { name: "haiku-whoami", model: "claude-haiku-5.5", endpoint: "/chat/completions" },
             { name: "economy-whoami", routed: true, configuredModel: "router/economy", expectedSelectionSource: "router" },
             { name: "auto-whoami", routed: true, configuredModel: "auto", expectedSelectionSource: "router" },
           ],
@@ -98,7 +98,7 @@ The routing and sub-agent verdict comes from the post-step, which checks runner-
 ## agent: `haiku-whoami`
 ---
 description: Returns a fixed reply for model-routing smoke testing
-model: claude-haiku-4.5
+model: claude-haiku-5.5
 ---
 When asked `who am i?`, reply with exactly:
 

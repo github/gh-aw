@@ -46,7 +46,7 @@ This is the Pi variant of `smoke-copilot-sub-agents.md`. Keep output short.
    - `{"agent":"haiku-whoami","task":"who am i?"}`
    - `{"agent":"luna-whoami","task":"who am i?"}`
    - `{"agent":"compact-whoami","task":"who am i?"}`
-2. Check the exact responses: `claude-haiku-4.5`, `gpt-5.6-luna`, and `gpt-4o-mini`.
+2. Check the exact responses: `claude-haiku-5.5`, `gpt-5.6-luna`, and `gpt-4o-mini`.
 3. Mark a missing tool, failed delegation, or unexpected response as FAIL. Do not
    answer on behalf of a sub-agent or substitute a different agent.
 4. Do not make other tool calls except the staged `create_issue` report below.
@@ -65,12 +65,12 @@ Provider-qualified model IDs pin the exact models rather than resolving aliases.
 ## agent: `haiku-whoami`
 ---
 description: Returns the Haiku model identity for smoke testing
-model: copilot/claude-haiku-4.5
+model: copilot/claude-haiku-5.5
 ---
 When asked `who am i?`, reply with this single plain-text line, without Markdown
 or backticks:
 
-claude-haiku-4.5
+claude-haiku-5.5
 
 Do not call tools. No extra words, punctuation, or formatting.
 

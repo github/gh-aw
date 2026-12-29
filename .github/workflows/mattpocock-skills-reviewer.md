@@ -171,7 +171,7 @@ For complex reviews only, post one concise summary comment using `###` or lower 
 Now begin your review! 🧠
 ## agent: `pr-triage`
 ---
-model: claude-haiku-4.5
+model: claude-haiku-5.5
 description: Classifies PR change type, recommends Matt Pocock skills, and ranks high-impact files.
 ---
 You are a deterministic PR triage assistant for the Matt Pocock skills reviewer workflow.

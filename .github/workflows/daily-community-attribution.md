@@ -16,7 +16,7 @@ permissions:
   pull-requests: read
   issues: read
 
-model: claude-haiku-4.5
+model: claude-haiku-5.5
 engine:
   id: copilot
   copilot-sdk: true
