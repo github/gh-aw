@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -686,7 +687,7 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
         env:
           GH_AW_AGENT_OUTPUT: /tmp/gh-aw/agent-stdio.log
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw","/tmp/gh-aw/team''s {log} + @.txt"]'
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions
 `
 	got := renderStepForRunner("    steps:\n"+step+"      - run: echo hi\n", "windows-latest", "agent")
@@ -704,20 +705,21 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
 	}
 	roots := doc.Steps[1].Env["GH_AW_RECOVERY_ADDITIONAL_ROOTS"]
 	const temp = `D:\a\_temp`
-	want := []string{temp + "/gh-aw/agent_output.json", temp + "/gh-aw"}
-	for _, root := range want {
+	want := []string{temp + "/gh-aw/agent_output.json", temp + "/gh-aw", temp + "/gh-aw/team's {log} + @.txt"}
+	suffixes := []string{"/gh-aw/agent_output.json", "/gh-aw", "/gh-aw/team''s {{log}} + @.txt"}
+	for i, root := range want {
 		encoded, err := json.Marshal(root)
 		if err != nil {
 			t.Fatal(err)
 		}
-		expr := `${{ toJSON(format('{0}` + strings.TrimPrefix(root, temp) + `', runner.temp)) }}`
+		expr := `${{ toJSON(format('{0}` + suffixes[i] + `', runner.temp)) }}`
 		roots = strings.ReplaceAll(roots, expr, string(encoded))
 	}
 	var paths []string
 	if err := json.Unmarshal([]byte(strings.ReplaceAll(roots, "${{ runner.temp }}", temp)), &paths); err != nil {
 		t.Fatal(err)
 	}
-	if len(paths) != 2 || paths[0] != want[0] || paths[1] != want[1] {
+	if !slices.Equal(paths, want) {
 		t.Fatalf("Recovery roots = %q, want %q", paths, want)
 	}
 	if !strings.Contains(got, `GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions`) {

@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -197,8 +197,31 @@ func windowsValue(value any) any {
 	return value
 }
 
-// Match only literal path suffixes, never splice expression syntax into format.
-var windowsRecoveryRoot = regexp.MustCompile(`"\$\{\{ runner\.temp \}\}/gh-aw(/[a-zA-Z0-9_./-]*)?"`)
+// Encode whole paths after runner.temp expands. Safe-job filenames can contain
+// quotes and braces, which must stay literal inside the Actions format string.
+func windowsRecoveryRoots(text string) string {
+	var entries []json.RawMessage
+	if err := json.Unmarshal([]byte(text), &entries); err != nil || entries == nil {
+		// Leave non-list values on authored steps for their consumer to validate.
+		return text
+	}
+	roots := make([]string, len(entries))
+	escapeBraces := strings.NewReplacer("{", "{{", "}", "}}")
+	for i, entry := range entries {
+		var root string
+		if err := json.Unmarshal(entry, &root); err != nil {
+			return text
+		}
+		if root != constants.GhAwRootDir && !strings.HasPrefix(root, constants.GhAwRootDir+"/") {
+			roots[i] = string(entry)
+			continue
+		}
+		suffix := strings.TrimPrefix(root, constants.GhAwRootDir)
+		suffix = escapeBraces.Replace(suffix)
+		roots[i] = `${{ toJSON(format('{0}/gh-aw` + escapeActionsSingleQuotedString(suffix) + `', runner.temp)) }}`
+	}
+	return "[" + strings.Join(roots, ",") + "]"
+}
 
 func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 	updated := windowsMapping(fields)
@@ -208,8 +231,7 @@ func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 			if text, ok := v.(string); ok {
 				text = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
 				if k == "GH_AW_RECOVERY_ADDITIONAL_ROOTS" {
-					// Encode the entire path after runner.temp expands to Windows backslashes.
-					text = windowsRecoveryRoot.ReplaceAllString(text, `$${{ toJSON(format('{0}/gh-aw${1}', runner.temp)) }}`)
+					text = windowsRecoveryRoots(text)
 				}
 				env[k] = text
 			}
