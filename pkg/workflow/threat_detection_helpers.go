@@ -432,7 +432,7 @@ func detectorUsesCustomInference(data *WorkflowData, run *EngineRun) bool {
 	if config.IsInlineDefinition || config.Auth != nil || isCopilotCustomConfig(run) || hasCustomLLMAPITarget(run) {
 		return true
 	}
-	if config.ID == "pi" {
+	if builtinEnginePolicies[config.ID].routing.modelConfig {
 		var metadata map[string]any
 		if jsonutil.UnmarshalString(config.Config, &metadata) == nil {
 			if _, ok := metadata["model"]; ok {
