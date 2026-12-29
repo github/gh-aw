@@ -41,7 +41,7 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, data *WorkflowDa
 	if err != nil {
 		return nil, err
 	}
-	typed, err := SliceToSteps(expanded)
+	typed, err := normalizeSourceSteps(expanded, false)
 	if err != nil {
 		return nil, fmt.Errorf("%s could not be converted to typed steps: %w", name, err)
 	}
@@ -51,7 +51,8 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, data *WorkflowDa
 	}
 	result := make(stepList, len(typed))
 	for i, step := range typed {
-		result[i] = agentStepFields(step)
+		normalizeAgentStepFields(step)
+		result[i] = step
 		if sandbox, ok := pending[i]; ok {
 			result[i]["sandbox"] = sandbox
 		}
@@ -69,12 +70,6 @@ func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, data *WorkflowDa
 }
 
 // The readers and proxy share the decoded map shape, including nested env fields.
-func agentStepFields(step *WorkflowStep) map[string]any {
-	fields := step.ToMap()
-	normalizeAgentStepFields(fields)
-	return fields
-}
-
 func normalizeAgentStepFields(fields map[string]any) {
 	if env, ok := fields["env"].(map[string]string); ok {
 		normalized := make(map[string]any, len(env))

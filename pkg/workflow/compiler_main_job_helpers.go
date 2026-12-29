@@ -315,14 +315,14 @@ func buildMainJobEnv(engines engineBinding, utcOffset string, data *WorkflowData
 	var env map[string]string
 	if data != nil && data.Engine != nil && engines.installedConfig(data.Engine).Version != "" {
 		env = make(map[string]string)
-		env["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", engines.installedConfig(data.Engine).Version)
+		env["GH_AW_ENGINE_VERSION"] = engines.installedConfig(data.Engine).Version
 	}
 	if data.EffectiveTools().WorkQueue.Enabled() {
 		if env == nil {
 			env = make(map[string]string)
 		}
-		env["GH_AW_WORK_QUEUE_ENABLED"] = `"true"`
-		env["GH_AW_WORK_QUEUE_ROLE"] = fmt.Sprintf("%q", workQueueRuntimeRole(data))
+		env["GH_AW_WORK_QUEUE_ENABLED"] = "true"
+		env["GH_AW_WORK_QUEUE_ROLE"] = workQueueRuntimeRole(data)
 	}
 
 	// Disable the Chromium process sandbox for playwright CLI mode.
@@ -348,7 +348,7 @@ func buildMainJobEnv(engines engineBinding, utcOffset string, data *WorkflowData
 		addObjectPackLimitEnv(env)
 
 		// The gateway requires this placeholder to resolve even outside trial mode.
-		env["GH_AW_TARGET_REPO_SLUG"] = `""`
+		env["GH_AW_TARGET_REPO_SLUG"] = ""
 
 		// Note: GH_AW_SAFE_OUTPUTS, GH_AW_SAFE_OUTPUTS_CONFIG_PATH, and
 		// GH_AW_SAFE_OUTPUTS_TOOLS_PATH are set via a run step (see generateSetRuntimePathsStep)
@@ -357,14 +357,14 @@ func buildMainJobEnv(engines engineBinding, utcOffset string, data *WorkflowData
 		// Add asset-related environment variables
 		// These must always be set (even to empty) because awmg v0.0.12+ validates ${VAR} references
 		if data.SafeOutputs.UploadAssets != nil {
-			env["GH_AW_ASSETS_BRANCH"] = fmt.Sprintf("%q", data.SafeOutputs.UploadAssets.BranchName)
+			env["GH_AW_ASSETS_BRANCH"] = data.SafeOutputs.UploadAssets.BranchName
 			env["GH_AW_ASSETS_MAX_SIZE_KB"] = strconv.Itoa(data.SafeOutputs.UploadAssets.MaxSizeKB)
-			env["GH_AW_ASSETS_ALLOWED_EXTS"] = fmt.Sprintf("%q", strings.Join(data.SafeOutputs.UploadAssets.AllowedExts, ","))
+			env["GH_AW_ASSETS_ALLOWED_EXTS"] = strings.Join(data.SafeOutputs.UploadAssets.AllowedExts, ",")
 		} else {
 			// Set empty defaults when upload-assets is not configured
-			env["GH_AW_ASSETS_BRANCH"] = `""`
+			env["GH_AW_ASSETS_BRANCH"] = ""
 			env["GH_AW_ASSETS_MAX_SIZE_KB"] = "0"
-			env["GH_AW_ASSETS_ALLOWED_EXTS"] = `""`
+			env["GH_AW_ASSETS_ALLOWED_EXTS"] = ""
 		}
 
 		// DEFAULT_BRANCH is used by safeoutputs MCP server
@@ -377,12 +377,12 @@ func buildMainJobEnv(engines engineBinding, utcOffset string, data *WorkflowData
 		// a PR context). They must still be declared here (even empty) because the
 		// MCP gateway validates every ${VAR} reference in its config and fails with
 		// "undefined environment variable referenced" if the variable is entirely unset.
-		env["GH_AW_PR_HEAD_BASE_BRANCH"] = `""`
-		env["GH_AW_PR_HEAD_BASE_SHA"] = `""`
-		env["GH_AW_PR_HEAD_BASE_REPO"] = `""`
-		env["GH_AW_PR_HEAD_BASE_PR_NUMBER"] = `""`
-		env["GH_AW_PR_HEAD_BASE_REF"] = `""`
-		env["GH_AW_PR_HEAD_REPO"] = `""`
+		env["GH_AW_PR_HEAD_BASE_BRANCH"] = ""
+		env["GH_AW_PR_HEAD_BASE_SHA"] = ""
+		env["GH_AW_PR_HEAD_BASE_REPO"] = ""
+		env["GH_AW_PR_HEAD_BASE_PR_NUMBER"] = ""
+		env["GH_AW_PR_HEAD_BASE_REF"] = ""
+		env["GH_AW_PR_HEAD_REPO"] = ""
 	}
 
 	// Set GH_AW_WORKFLOW_ID_SANITIZED for cache-memory keys
@@ -401,7 +401,7 @@ func buildMainJobEnv(engines engineBinding, utcOffset string, data *WorkflowData
 		if env == nil {
 			env = make(map[string]string)
 		}
-		env["GH_AW_PROJECT_UTC"] = fmt.Sprintf("%q", utcOffset)
+		env["GH_AW_PROJECT_UTC"] = utcOffset
 	}
 
 	return env

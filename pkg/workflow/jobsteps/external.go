@@ -3,6 +3,8 @@ package jobsteps
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"reflect"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -20,6 +22,12 @@ type External[T ~[]string] struct {
 // Steps decodes the line-based engine API once. Keep each mapping's source
 // for unchanged steps, including comments, scalar styles and block scripts.
 func (external *External[T]) Steps(blocks []T) List {
+	return external.Execution(blocks, nil)
+}
+
+// Execution attaches launch settings after decoding, preserving the engine's
+// comments and scalar layout for unchanged fields.
+func (external *External[T]) Execution(blocks []T, decorate func(map[string]any) error) List {
 	var source strings.Builder
 	for _, block := range blocks {
 		for _, line := range block {
@@ -30,7 +38,7 @@ func (external *External[T]) Steps(blocks []T) List {
 	if source.Len() == 0 {
 		return List{}
 	}
-	doc, err := parser.ParseBytes([]byte(source.String()), 0)
+	doc, err := parser.ParseBytes([]byte(source.String()), parser.ParseComments)
 	if err != nil {
 		return List{err: fmt.Errorf("external engine steps: %w", err)}
 	}
@@ -51,20 +59,100 @@ func (external *External[T]) Steps(blocks []T) List {
 	lines := strings.SplitAfter(source.String(), "\n")
 	var list List
 	start := 0
+	materializeAliases := false
 	for i, fields := range mappings {
+		var pinComment string
+		if pair := actions.EngineMapping(sequence.Values[i])["uses"]; pair != nil {
+			comment := pair.Value.GetComment()
+			if comment == nil {
+				comment = pair.GetComment()
+			}
+			if comment != nil {
+				pinComment = strings.TrimSpace(strings.TrimPrefix(comment.String(), "#"))
+			}
+		}
 		end := len(lines)
 		if i+1 < len(mappings) {
 			end = sequence.Entries[i+1].GetToken().Position.Line - 1
 		}
 		text := strings.Join(lines[start:end], "")
 		start = end
-		item := SourceStep(fields, false, func(_ actions.Step, _ map[string]any) (string, error) {
-			return text, nil
-		})
-		if len(ast.Filter(ast.AliasType, sequence.Values[i])) != 0 {
+		aliased := len(ast.Filter(ast.AliasType, sequence.Values[i])) != 0
+		anchored := len(ast.Filter(ast.AnchorType, sequence.Values[i])) != 0
+		edited := false
+		if decorate != nil {
+			updated := maps.Clone(fields)
+			if err := decorate(updated); err != nil {
+				return List{err: err}
+			}
+			// Launch decoration can remove an anchor used by a later step.
+			// Resolve aliases from the original callback before changing it.
+			edited = !reflect.DeepEqual(updated, fields)
+			if edited && !aliased && !anchored {
+				text, err = actions.EditSource(text, []map[string]any{fields}, []map[string]any{updated})
+				if err != nil {
+					return List{err: fmt.Errorf("editing external engine launch: %w", err)}
+				}
+			}
+			fields = updated
+		}
+		if ref, ok := fields["uses"].(string); ok && pinComment != "" {
+			fields["uses"] = ref + " # " + pinComment
+		}
+		if edited && anchored {
+			materializeAliases = true
+		}
+		if edited && anchored || aliased && (edited || materializeAliases) {
+			item := Indexed(fields)
+			item.steps[0].render = actions.RenderStep
+			list.Append(item)
+			continue
+		}
+		preserve := aliased || anchored || !edited && !actions.ExternalLayoutChanges(sequence.Values[i])
+		blank := strings.HasSuffix(text, "\n\n")
+		item := Indexed(fields)
+		item.steps[0].render = func(_ actions.Step, current map[string]any) (string, error) {
+			if reflect.DeepEqual(fields, current) {
+				if preserve {
+					if blank {
+						return strings.TrimSuffix(text, "\n"), nil
+					}
+					return text, nil
+				}
+				current = nil
+			}
+			return actions.RenderExternalStep(text, current)
+		}
+		item.steps[0].blankLineAfter = blank
+		item.steps[0].sourceLayout = externalSource
+		if aliased {
 			item.steps[0].sourceLayout = aliasedSource
 		}
 		list.Append(item)
 	}
 	return list.AsFragment()
+}
+
+// InstallationFields reads only the external callback's scalar metadata.
+// Aliases are resolved when the full job is assembled, not during planning.
+func InstallationFields(lines []string) (name, condition, command string) {
+	doc, err := parser.ParseBytes([]byte(strings.Join(lines, "\n")), 0)
+	if err != nil || len(doc.Docs) != 1 {
+		return
+	}
+	sequence, ok := doc.Docs[0].Body.(*ast.SequenceNode)
+	if !ok || len(sequence.Values) == 0 {
+		return
+	}
+	for key, pair := range actions.EngineMapping(sequence.Values[0]) {
+		switch key {
+		case "name":
+			name = pair.Value.GetToken().Value
+		case "if":
+			condition = pair.Value.GetToken().Value
+		case "run":
+			command = pair.Value.String()
+		}
+	}
+	return
 }

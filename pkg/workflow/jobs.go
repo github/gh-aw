@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -87,7 +88,7 @@ type Job struct {
 	storage                    storageRequirements
 	hasSecretMaskingSteps      bool
 	Needs                      []string          // Job dependencies (needs clause)
-	Outputs                    map[string]string // YAML-ready scalar snippets, emitted verbatim by WriteJobsYAML
+	Outputs                    map[string]string // Plain output values, like Env and Secrets
 	actionsCondition           bool
 	experimentsBrokerReporter  bool
 	// Actions contributes trailing typed steps, and typed conditions,
@@ -144,7 +145,7 @@ func (jm *JobManager) AddJob(job *Job) error {
 	}
 
 	if err := job.steps.Err(); err != nil {
-		return fmt.Errorf("indexing legacy steps in job %q: %w", job.Name, err)
+		return fmt.Errorf("building steps in job %q: %w", job.Name, err)
 	}
 	jobLog.Printf("Adding job: %s", job.Name)
 	jm.jobs[job.Name] = job
@@ -368,28 +369,8 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 		}
 	}
 
-	// Add environment variables section
-	env := buildRenderedJobEnv(job)
-	if len(env) > 0 {
-		w.Section("env")
-		// Sort environment variable keys for consistent output
-		envKeys := sliceutil.SortedKeys(env)
-
-		for _, key := range envKeys {
-			fmt.Fprintf(b, "      %s: %s\n", key, env[key]) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-		}
-	}
-
-	// Add outputs section
-	if len(job.Outputs) > 0 {
-		w.Section("outputs")
-		// Sort output keys for consistent output
-		outputKeys := sliceutil.SortedKeys(job.Outputs)
-
-		for _, key := range outputKeys {
-			fmt.Fprintf(b, "      %s: %s\n", key, job.Outputs[key]) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-		}
-	}
+	writeJobValues(w, "env", buildRenderedJobEnv(job))
+	writeJobValues(w, "outputs", job.Outputs)
 
 	// Check if this is a reusable workflow call
 	if job.Uses != "" {
@@ -415,14 +396,8 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 		// Add secrets if present
 		if job.SecretsInherit {
 			w.Field("secrets", "inherit")
-		} else if len(job.Secrets) > 0 {
-			w.Section("secrets")
-			// Sort secret keys for consistent output
-			secretKeys := sliceutil.SortedKeys(job.Secrets)
-
-			for _, key := range secretKeys {
-				fmt.Fprintf(b, "      %s: %s\n", key, job.Secrets[key]) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-			}
+		} else {
+			writeJobValues(w, "secrets", job.Secrets)
 		}
 	} else {
 		// Add steps section (only for non-reusable workflow jobs)
@@ -437,6 +412,22 @@ func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins
 	// Add newline after each job for proper formatting
 	b.WriteString("\n")
 	return nil
+}
+
+func writeJobValues(w workflowyaml.JobWriter, section string, values map[string]string) {
+	if len(values) == 0 {
+		return
+	}
+	w.Section(section)
+	for _, key := range sliceutil.SortedKeys(values) {
+		value := values[key]
+		// YAML numbers can exceed float64 even when the local parser sees a string.
+		_, numberErr := strconv.ParseFloat(value, 64)
+		if numberErr == nil || errors.Is(numberErr, strconv.ErrRange) || actions.NeedsScalarQuotes(value, section == "env") {
+			value = strconv.Quote(value)
+		}
+		fmt.Fprintf(w.Builder, "      %s: %s\n", key, value) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	}
 }
 
 func buildRenderedJobEnv(job *Job) map[string]string {
@@ -458,7 +449,7 @@ func buildRenderedJobEnv(job *Job) map[string]string {
 		if err != nil {
 			panic(fmt.Sprintf("BUG: failed to marshal conclusion job results: %v", err))
 		}
-		env["GH_AW_JOB_RESULTS"] = fmt.Sprintf("%q", resultsJSON)
+		env["GH_AW_JOB_RESULTS"] = string(resultsJSON)
 	}
 	if shouldInjectRuntimeFeaturesEnv(job) {
 		if env == nil {

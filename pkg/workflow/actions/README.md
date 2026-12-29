@@ -34,7 +34,7 @@ Before adding a generated step, check the shared builders in the parent
 `workflow` package: `checkoutActionsFolder` and `restoreActionsSetupStep` for
 setup, `gitConfigurationStep` for checkout identity, and `mergedArtifactDownload`
 for downloads that must also work with download-artifact v3. Add the result
-directly with `jobsteps.Generated` or use `generatedAt` between legacy fragments.
+directly with `jobsteps.Generated`. Use `jobsteps.External` only for callbacks from registered engines.
 Separately generated workflows use `workflowyaml` for checkout and setup.
 
 Workflow and step IDs are job-scoped. A step can read only outputs from earlier steps in its job, and workflow-level environment values cannot reference job or step outputs.

@@ -43,18 +43,18 @@ type MCPConfigRendererUnified struct {
 }
 
 // RenderCustomMCPToolConfigHandler is a function type for rendering custom MCP tool configurations
-type RenderCustomMCPToolConfigHandler func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error
+type RenderCustomMCPToolConfigHandler func(out *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error
 
 // MCPToolRenderers holds engine-specific rendering functions for each MCP tool type
 type MCPToolRenderers struct {
-	RenderGitHub           func(yaml *strings.Builder, githubTool map[string]any, isLast bool, workflowData *WorkflowData)
-	RenderCacheMemory      func(yaml *strings.Builder, isLast bool, workflowData *WorkflowData)
-	RenderAgenticWorkflows func(yaml *strings.Builder, isLast bool)
-	RenderSafeOutputs      func(yaml *strings.Builder, isLast bool, workflowData *WorkflowData)
-	RenderLedger           func(yaml *strings.Builder, isLast bool, workflowData *WorkflowData)
-	RenderWorkQueue        func(yaml *strings.Builder, isLast bool, workflowData *WorkflowData)
-	RenderMCPScripts       func(yaml *strings.Builder, mcpScripts *MCPScriptsConfig, isLast bool)
-	RenderEnclave          func(yaml *strings.Builder, workflowData *WorkflowData, isLast bool)
+	RenderGitHub           func(out *strings.Builder, githubTool map[string]any, isLast bool, workflowData *WorkflowData)
+	RenderCacheMemory      func(out *strings.Builder, isLast bool, workflowData *WorkflowData)
+	RenderAgenticWorkflows func(out *strings.Builder, isLast bool)
+	RenderSafeOutputs      func(out *strings.Builder, isLast bool, workflowData *WorkflowData)
+	RenderLedger           func(out *strings.Builder, isLast bool, workflowData *WorkflowData)
+	RenderWorkQueue        func(out *strings.Builder, isLast bool, workflowData *WorkflowData)
+	RenderMCPScripts       func(out *strings.Builder, mcpScripts *MCPScriptsConfig, isLast bool)
+	RenderEnclave          func(out *strings.Builder, workflowData *WorkflowData, isLast bool)
 	RenderCustomMCPConfig  RenderCustomMCPToolConfigHandler
 }
 
@@ -69,7 +69,7 @@ type JSONMCPConfigOptions struct {
 	// Returns true if the tool should be included, false to skip it
 	FilterTool func(toolName string) bool
 	// PostEOFCommands is an optional function to add commands after the EOF (e.g., debug output)
-	PostEOFCommands func(yaml *strings.Builder)
+	PostEOFCommands func(out *strings.Builder)
 	// GatewayConfig is an optional gateway configuration to include in the MCP config
 	// When set, adds a "gateway" section with port and apiKey for awmg to use
 	GatewayConfig *MCPGatewayRuntimeConfig

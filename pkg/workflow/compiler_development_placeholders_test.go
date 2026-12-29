@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/actions"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/goccy/go-yaml"
 	"github.com/rhysd/actionlint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/lint"
 )
 
 func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
@@ -32,7 +32,7 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 			consumer := &Job{
 				Name: "consumer", RunsOn: "ubuntu-latest", Needs: []string{"prepare"},
 				If:    "needs.prepare.outputs.ready == 'true'",
-				steps: jobsteps.LegacyText([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}, nil),
+				steps: testStepList([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}),
 				Env: map[string]string{
 					"BRACKET_OUTPUT": "${{ needs['prepare']['outputs']['bracket-value'] }}",
 				},
@@ -56,8 +56,8 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 				return
 			}
 			assert.Equal(t, map[string]string{
-				"value": "''", "bracket-value": "''", "typed": "''",
-				"workflow_result": "''", "ready": "''",
+				"value": "", "bracket-value": "", "typed": "",
+				"workflow_result": "", "ready": "",
 			}, producer.Outputs)
 			assert.Empty(t, producer.Uses)
 			assert.False(t, producer.SecretsInherit)
@@ -93,7 +93,7 @@ func TestDryRunPlaceholderPreservesTypedDeclarations(t *testing.T) {
 	makeDryRunJobInert(job, "runs-on: self-hosted")
 	assert.Equal(t, []string{"activation", "other"}, job.Needs)
 	assert.Equal(t, map[string]string{
-		"legacy": "''", "typed": "''", "callee": "''",
+		"legacy": "", "typed": "", "callee": "",
 	}, job.Outputs)
 	assert.Nil(t, job.Actions)
 	assert.Equal(t, "permissions: {}", job.Permissions.RenderToYAML())
@@ -121,8 +121,8 @@ func TestDryRunReferencedOutputsImplicitConditions(t *testing.T) {
 	)
 	assert.Equal(t, map[string]map[string]string{
 		"prepare": {
-			"ready": "''", "bracket-ready": "''", "wrapped": "''",
-			"typed": "''", "explicit": "''",
+			"ready": "", "bracket-ready": "", "wrapped": "",
+			"typed": "", "explicit": "",
 		},
 	}, outputs)
 }
@@ -220,7 +220,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			require.NoError(t, c.jobManager.AddJob(custom))
 			managed, err := c.buildCallWorkflowJob(c.jobManager, data, "worker", "")
 			require.NoError(t, err)
-			assert.Equal(t, map[string]string{"result": "''"}, managed.Outputs)
+			assert.Equal(t, map[string]string{"result": ""}, managed.Outputs)
 			require.NoError(t, c.jobManager.AddJob(managed))
 			c.disableDryRunCustomJobs(c.jobManager, data)
 			for _, name := range []string{"prepare", "call-worker"} {

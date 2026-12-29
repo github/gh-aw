@@ -10,15 +10,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestLoadRepoConfigArtifactRetentionDays(t *testing.T) {
@@ -47,7 +48,7 @@ func TestLoadRepoConfigArtifactRetentionDays(t *testing.T) {
 
 func renderRetentionSteps(list jobsteps.List, config *RepoConfig) (string, error) {
 	job := &Job{Name: "test", steps: list}
-	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}); err != nil {
 		return "", err
 	}
 	if err := (jobChanges{steps: workflowyaml.StepChanges{Config: config}}).apply(job); err != nil {
@@ -63,7 +64,7 @@ func renderRetentionSteps(list jobsteps.List, config *RepoConfig) (string, error
 
 func renderRetentionFixture(source string, config *RepoConfig) (string, error) {
 	_, steps, _ := strings.Cut(source, "    steps:\n")
-	return renderRetentionSteps(jobsteps.LegacyText([]string{steps}, nil), config)
+	return renderRetentionSteps(testStepList([]string{steps}), config)
 }
 
 func TestApplyArtifactRetention(t *testing.T) {

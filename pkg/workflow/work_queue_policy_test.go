@@ -160,11 +160,11 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	require.Equal(t, "observer", compiler.testWorkQueuePolicyEnv(observer)["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.testWorkQueuePolicyEnv(observer), "GH_AW_WORK_QUEUE_POLICY")
 	for _, env := range []map[string]string{buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), observer), compiler.buildJobLevelSafeOutputEnvVars(observer, "observer")} {
-		require.Equal(t, `"observer"`, env["GH_AW_WORK_QUEUE_ROLE"])
+		require.Equal(t, "observer", env["GH_AW_WORK_QUEUE_ROLE"])
 	}
 	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
-	require.Equal(t, `"worker"`, buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), worker)["GH_AW_WORK_QUEUE_ROLE"])
-	require.Equal(t, `"worker"`, compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
+	require.Equal(t, "worker", buildMainJobEnv(compiler.engines, getCompiledProjectUTCOffset(compiler.settings.loadRepoConfig(compiler.settings.gitRoot, &compiler.settings.report)), worker)["GH_AW_WORK_QUEUE_ROLE"])
+	require.Equal(t, "worker", compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engines, worker), "work_queue_origin")
 	for _, role := range []*WorkflowData{observer, worker} {
 		permissions, err := compiler.buildMainJobPermissions(role, false)

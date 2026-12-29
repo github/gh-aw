@@ -52,7 +52,7 @@
 //   - mcp_setup_gateway.go: MCP gateway container command construction
 //   - mcp_gateway_config.go: Gateway configuration management
 //   - mcp_environment.go: Environment variable collection
-//   - mcp_renderer.go: MCP configuration YAML rendering
+//   - mcp_renderer.go: MCP configuration rendering
 //   - safe_outputs.go: Safe outputs server configuration
 //   - mcp_scripts.go: MCP Scripts server configuration
 //

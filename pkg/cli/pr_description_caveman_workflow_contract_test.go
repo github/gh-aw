@@ -25,6 +25,6 @@ func TestPRDescriptionCavemanWorkflowSubAgentModelContract(t *testing.T) {
 
 	text := string(content)
 	assert.Contains(t, text, "## agent: `chunk-analyzer`", "Workflow should define the chunk-analyzer sub-agent")
-	assert.Contains(t, text, "model: claude-haiku-4.5", "chunk-analyzer sub-agent should pin a supported Haiku model")
+	assert.Contains(t, text, "model: claude-haiku-5.5", "chunk-analyzer sub-agent should pin a supported Haiku model")
 	assert.NotContains(t, text, "model: small", "chunk-analyzer sub-agent should not use the unresolved 'small' alias")
 }

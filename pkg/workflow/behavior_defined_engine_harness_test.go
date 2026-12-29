@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
@@ -161,13 +162,126 @@ func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {
 	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/test.log")
 	steps[0] = append(steps[0], "          id: agentic_execution")
 	steps[1][1] = "        id: agentic_execution # adapter launch"
-	legacy := newMainLaunch(data).legacySteps(steps)
-	require.Len(t, legacy, 2)
-	legacySetup := strings.Join(legacy[0], "\n")
-	legacyLaunch := strings.Join(legacy[1], "\n")
-	require.Contains(t, legacySetup, "// id: agentic_execution")
-	require.NotContains(t, legacySetup, agentExecutionEvidencePath)
-	require.Equal(t, 1, strings.Count(legacyLaunch, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+	var result agentResult
+	result.steps = result.external.Execution(steps, newMainLaunch(data).decorateExternal)
+	require.NoError(t, result.steps.Err())
+	rendered := testRenderedList(result.steps)
+	require.Len(t, rendered, 2)
+	require.Contains(t, rendered[0], "// id: agentic_execution")
+	require.NotContains(t, rendered[0], agentExecutionEvidencePath)
+	require.Equal(t, 1, strings.Count(rendered[1], `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+}
+
+func TestExternalLaunchPreservesSource(t *testing.T) {
+	var result agentResult
+	main := mainLaunch{bindings: []launchBinding{{"NEW_VALUE", "added"}}}
+	steps := []GitHubActionStep{{
+		"      - id: agentic_execution # adapter launch",
+		"        name: Custom engine",
+		"        run: |",
+		"          set -o pipefail",
+		"          echo 'id: other'",
+		"        env:",
+		"          EXISTING: 'keep me' # original",
+	}}
+	list := result.external.Execution(steps, main.decorateExternal)
+	var out strings.Builder
+	require.NoError(t, list.WriteYAML(&out))
+	want := `      - name: Custom engine
+        id: agentic_execution # adapter launch
+        env:
+          EXISTING: "keep me" # original
+          NEW_VALUE: "added"
+        run: |
+          set -o pipefail
+`
+	evidence := componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath)
+	require.Equal(t, want+"          "+strings.Join(evidence, "\n          ")+"\n          echo 'id: other'\n", out.String())
+}
+
+func TestExternalLaunchBindingsWithoutBash(t *testing.T) {
+	for _, step := range []GitHubActionStep{
+		{"      - id: agentic_execution", "        shell: python", `        run: print("ready")`},
+		{"      - id: agentic_execution", "        uses: org/action@v1 # pin"},
+	} {
+		var result agentResult
+		main := mainLaunch{bindings: []launchBinding{{"NEW_VALUE", "added"}}}
+		list := result.external.Execution([]GitHubActionStep{step}, main.decorateExternal)
+		var out strings.Builder
+		require.NoError(t, list.WriteYAML(&out))
+		require.Contains(t, out.String(), step[len(step)-1])
+		require.Contains(t, out.String(), `NEW_VALUE: "added"`)
+		require.NotContains(t, out.String(), agentExecutionEvidencePath)
+	}
+}
+
+func TestExternalLaunchMaterializesDependentAliases(t *testing.T) {
+	var result agentResult
+	main := mainLaunch{bindings: []launchBinding{{"ONLY_LAUNCH", "added"}}}
+	list := result.external.Execution([]GitHubActionStep{{
+		"      - name: Setup",
+		"        env:",
+		"          KEY: &value original",
+		"        run: echo setup",
+		"      - id: agentic_execution",
+		"        env: &launch_env",
+		"          KEY: *value",
+		"        run: echo launch",
+		"      - run: echo done",
+		"        env: *launch_env",
+	}}, main.decorateExternal)
+	var out strings.Builder
+	require.NoError(t, list.WriteYAML(&out))
+	var steps []struct{ Env map[string]string }
+	require.NoError(t, yaml.Unmarshal([]byte(out.String()), &steps))
+	require.Len(t, steps, 3)
+	require.Equal(t, "added", steps[1].Env["ONLY_LAUNCH"])
+	require.Equal(t, map[string]string{"KEY": "original"}, steps[2].Env)
+}
+
+func TestExternalNodeOverridesKeepAnchors(t *testing.T) {
+	lines := GitHubActionStep{
+		"      - &setup_node",
+		"        name: Setup Node.js",
+		"        uses: actions/setup-node@v4",
+		"        with: &node_inputs",
+		"          node-version: '20'",
+	}
+	step := acceptInstallation([]GitHubActionStep{lines})[0]
+	require.Equal(t, installNode, step.kind)
+	got := rewriteNodeSetupStep(step, "custom/setup@v1", "24")
+	text := strings.Join(got.lines, "\n")
+	require.Contains(t, text, "&setup_node")
+	require.Contains(t, text, "&node_inputs")
+	var steps []struct {
+		Uses string
+		With map[string]string
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(text), &steps))
+	require.Equal(t, "custom/setup@v1", steps[0].Uses)
+	require.Equal(t, "24", steps[0].With["node-version"])
+}
+
+func TestExternalNodeOverridesOnlyActionInputs(t *testing.T) {
+	lines := GitHubActionStep{
+		"      - name: Setup Node.js",
+		"        if: runner.os == 'Linux'",
+		"        uses: actions/setup-node@v4 # old",
+		"        with:",
+		"          node-version: '20'",
+		"          cache: npm",
+		"          info: |",
+		"            node-version: untouched",
+	}
+	step := acceptInstallation([]GitHubActionStep{lines})[0]
+	require.Equal(t, "runner.os == 'Linux'", step.condition)
+	got := rewriteNodeSetupStep(step, "custom/setup@v1", "24")
+	text := strings.Join(got.lines, "\n")
+	require.Contains(t, text, "uses: custom/setup@v1")
+	require.NotContains(t, text, "# old")
+	require.Contains(t, text, "24")
+	require.Contains(t, text, strings.Join(lines[5:], "\n"))
+	require.Contains(t, text, lines[1])
 }
 
 // TestBehaviorDefinedEngineHarnessScript verifies that harness-script is wired correctly

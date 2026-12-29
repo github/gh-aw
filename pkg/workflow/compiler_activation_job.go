@@ -72,7 +72,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 
 	c.configureActivationNeedsAndCondition(data, ctx)
 	compilerActivationJobLog.Print("Generating prompt in activation job")
-	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, &ctx.stepSlots, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
+	bindings, err := c.generatePromptInActivationJob(in, &ctx.steps, data, preActivationJobCreated, ctx.customJobsBeforeActivation, ctx.outputs)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -100,7 +100,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Permissions:                permissions,
 		Environment:                buildActivationEnvironment(data),
 		Env:                        env,
-		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: ctx.stepSlots}),
+		steps:                      ctx.steps,
 		setup:                      ctx.setup,
 
 		Outputs: ctx.outputs,
@@ -305,7 +305,7 @@ func buildCentralizedCommandOnSection(commandEvents []string) string {
 // beforeActivationJobs is the list of custom job names that run before (i.e., are dependencies of) activation.
 // Passing nil or an empty slice means no custom jobs run before activation; expressions referencing any
 // custom job will be filtered out of the substitution step to avoid actionlint errors.
-func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]string, slots *[]jobsteps.Slot, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
+func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *jobsteps.List, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
 	compilerActivationJobLog.Print("Generating prompt steps in activation job")
 
 	var prompt promptSteps
@@ -329,9 +329,7 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 	if err != nil {
 		return nil, err
 	}
-	for _, step := range prepared {
-		*slots = append(*slots, generatedAt(len(*steps), step))
-	}
+	steps.Append(generatedSteps(prepared))
 
 	compilerActivationJobLog.Print("Prompt generation steps added to activation job")
 	return bindings, nil

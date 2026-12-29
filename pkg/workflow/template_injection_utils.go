@@ -132,22 +132,21 @@ func formatTemplateInjectionError(violations []TemplateInjectionViolation) error
 	builder.WriteString("  Comments and quoted heredocs do not prevent Actions substitution; remove comment expressions and\n")
 	builder.WriteString("  pass heredoc values through environment data.\n\n")
 
-	builder.WriteString("Safe Pattern - Use environment variables instead:\n")
-	builder.WriteString("  env:\n")
-	builder.WriteString("    MY_VALUE: ${{ github.event.issue.title }}\n")
-	builder.WriteString("  run: |\n")
-	builder.WriteString("    echo \"Title: $MY_VALUE\"\n\n")
+	return errors.New(builder.String() + `Safe Pattern - Use environment variables instead:
+  env:
+    MY_VALUE: ${{ github.event.issue.title }}
+  run: |
+    echo "Title: $MY_VALUE"
 
-	builder.WriteString("Unsafe Pattern - Do NOT use expressions directly:\n")
-	builder.WriteString("  run: |\n")
-	builder.WriteString("    echo \"Title: ${{ github.event.issue.title }}\"  # UNSAFE!\n\n")
+Unsafe Pattern - Do NOT use expressions directly:
+  run: |
+    echo "Title: ${{ github.event.issue.title }}"  # UNSAFE!
 
-	builder.WriteString("References:\n")
-	builder.WriteString("  - https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions\n")
-	builder.WriteString("  - https://docs.zizmor.sh/audits/#template-injection\n")
-	builder.WriteString("  - scratchpad/template-injection-prevention.md\n")
-
-	return errors.New(builder.String())
+References:
+  - https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions
+  - https://docs.zizmor.sh/audits/#template-injection
+  - scratchpad/template-injection-prevention.md
+`)
 }
 
 // formatRunScriptExpressionValidationError explains why Actions expressions are
@@ -174,11 +173,11 @@ func formatRunScriptExpressionValidationError(violations []TemplateInjectionViol
 
 	writeQuotedHeredocMigrationGuidance(&builder, violations)
 
-	builder.WriteString("\nSafe pattern:\n")
-	builder.WriteString("  env:\n")
-	builder.WriteString("    EXPR_VALUE: ${{ github.event.issue.title }}\n")
-	builder.WriteString("  run: |\n")
-	builder.WriteString("    printf '%s\\n' \"$EXPR_VALUE\"\n")
-
-	return errors.New(builder.String())
+	return errors.New(builder.String() + `
+Safe pattern:
+  env:
+    EXPR_VALUE: ${{ github.event.issue.title }}
+  run: |
+    printf '%s\n' "$EXPR_VALUE"
+`)
 }

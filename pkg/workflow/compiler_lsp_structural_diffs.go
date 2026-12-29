@@ -179,7 +179,7 @@ env -i PATH=/usr/bin:/bin RUNNER_TEMP="$RUNNER_TEMP" GH_AW_LSP_LANGUAGES="$GH_AW
 	env := make(map[string]string)
 	// Workflow-wide variables may contain secrets or alter shell/tool startup.
 	for _, name := range envNames {
-		env[name] = "''"
+		env[name] = ""
 	}
 	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	return &Job{

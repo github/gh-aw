@@ -199,7 +199,7 @@ func extractCustomJobEnv(job *Job, configMap map[string]any) {
 	job.Env = make(map[string]string)
 	for key, val := range envMap {
 		if valStr, ok := val.(string); ok {
-			job.Env[key] = authorYAMLString(valStr)
+			job.Env[key] = valStr
 		} else if val != nil {
 			// Arrays and maps are serialized as JSON so that shell consumers
 			// (e.g. jq --argjson) receive valid JSON.
@@ -337,7 +337,7 @@ func extractCustomJobOutputs(job *Job, jobName string, configMap map[string]any)
 	job.Outputs = make(map[string]string)
 	for key, val := range outputsMap {
 		if valStr, ok := val.(string); ok {
-			job.Outputs[key] = fmt.Sprintf("%q", valStr)
+			job.Outputs[key] = valStr
 		} else {
 			compilerJobsLog.Printf("Warning: output '%s' in job '%s' has non-string value (type: %T), ignoring", key, jobName, val)
 		}

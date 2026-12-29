@@ -111,7 +111,7 @@ func workQueuePreparedAuthorizationConfig(so *SafeOutputsConfig, name string) (a
 
 func (c *compilation) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, access *adapterAccess, implementation map[string]any) (actions.Step, error) {
 	if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
-		access.env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
+		access.env["GH_AW_SAFE_OUTPUTS_STAGED"] = *value
 	}
 	configuration, staged, err := workQueuePreparedAuthorizationConfig(data.SafeOutputs, name)
 	if err != nil {
@@ -121,7 +121,7 @@ func (c *compilation) buildWorkQueuePreparedAuthorization(data *WorkflowData, na
 		return nil, err
 	}
 	if staged != nil || data.SafeOutputs.AuthorizationRequirements[name] != nil {
-		access.env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(safeoutputs.AuthorizationStagedValue(staged)))
+		access.env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprint(safeoutputs.AuthorizationStagedValue(staged))
 	}
 	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
 		return nil, nil
@@ -147,13 +147,13 @@ func workQueueAdapterAccess(runsOn any, names []string) adapterAccess {
 	access := adapterAccess{runsOn: runsOn,
 		permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionActions: PermissionRead}),
 		env: map[string]string{
-			"GH_AW_WORK_QUEUE_ENABLED":  `"true"`,
-			"GH_AW_WORK_QUEUE_SNAPSHOT": fmt.Sprintf("%q", constants.WorkQueueSnapshotPath),
+			"GH_AW_WORK_QUEUE_ENABLED":  "true",
+			"GH_AW_WORK_QUEUE_SNAPSHOT": constants.WorkQueueSnapshotPath,
 		},
 	}
 	for _, key := range names {
 		if (!strings.HasPrefix(key, "GITHUB_") || key == "GITHUB_TOKEN") && key != "GH_AW_WORK_QUEUE_ENABLED" && key != "GH_AW_WORK_QUEUE_SNAPSHOT" {
-			access.env[key] = `""`
+			access.env[key] = ""
 		}
 	}
 
@@ -240,9 +240,7 @@ func workQueuePreparedCustomJobSteps(so *SafeOutputsConfig, name string, access 
 	for rawName, config := range so.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
 			customSteps = config.Steps
-			for key, value := range config.Env {
-				access.env[key] = fmt.Sprintf("%q", value)
-			}
+			maps.Copy(access.env, config.Env)
 			if !isEmptyRunsOnValue(config.RunsOn) {
 				access.runsOn = config.RunsOn
 			}
@@ -322,7 +320,7 @@ func (c *compilation) renderWorkQueuePreparedCustomSteps(data *WorkflowData, nam
 			condition = fmt.Sprintf("%s && (%s)", condition, extractExpressionFromIfString(existing))
 		}
 		step["if"] = condition
-		typed, err := MapToStep(step)
+		typed, err := normalizeSourceStep(step, false)
 		if err != nil {
 			return jobsteps.List{}, nil, err
 		}
@@ -330,7 +328,7 @@ func (c *compilation) renderWorkQueuePreparedCustomSteps(data *WorkflowData, nam
 		if err != nil {
 			return jobsteps.List{}, nil, err
 		}
-		fields := pinned.ToMap()
+		fields := pinned
 		steps.Append(authoredStep(fields))
 		if data.SafeOutputs.AuthorizationRequirements[name] == nil {
 			continue

@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -15,9 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func setupTestOIDC() observability.Resolved {
@@ -108,7 +108,7 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	mixed.steps.Reserve(preStepsAt(mixed.steps.Len())...)
 	require.Empty(t, mixed.setup)
 	requireSetupParity(t, mixed)
-	authored := &Job{Name: "custom", steps: jobsteps.LegacyText([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"}, nil)}
+	authored := &Job{Name: "custom", steps: testStepList([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"})}
 	for _, job := range []*Job{generated, mixed, authored} {
 		require.NoError(t, c.jobManager.AddJob(job))
 	}

@@ -1015,20 +1015,31 @@ Understanding the architectural patterns used in this codebase will help you mak
 
 #### 1. Where compiler behavior belongs
 
-Use these rules for new code in `pkg/workflow`. The migration is in progress:
-some jobs still store text. Don't copy
-those patterns or assume the compiler enforces these boundaries yet.
+In `pkg/workflow`, `make lint-stepyaml` checks generated steps and job
+settings, and `make lint-workflowwrite` checks writes to resolved workflows.
+Neither has an exception list. `make lint-broadparam` checks function inputs.
+Its [baseline](pkg/linters/broadparam/exceptions.txt) records existing broad
+inputs so narrowing one helper does not force changes through every caller.
+Remove entries when functions disappear or lose their last broad input.
+Never add entries. All three checks ignore `//nolint`.
+
+Steps cannot supply a YAML writer. The shared writer handles generated steps;
+only the external engine adapter can preserve engine-supplied text.
+`stepyaml` restricts authored constructors, `WithAuthorText` and external
+engine adapters to the functions that read
+or adapt author and engine input. Using them for generated scripts would
+skip the check that expressions pass through `Env`.
 
 | Rule | Before | After |
 |---|---|---|
-| Build steps as data | Join lines to write a metadata chunk step. | Put an `actions.RunStep` or `actions.ActionStep` in `jobsteps.Slot.Steps` and reserve it at `job.steps.Len()` in the [job builder](pkg/workflow/compiler_yaml.go). Pass script expressions through `Env`. Only unconverted producers use `jobsteps.LegacyText`; never use authored mappings for generated steps. |
+| Build steps as data | Join lines to write a metadata chunk step. | Append an `actions.RunStep` or `actions.ActionStep` with `job.steps.Append(jobsteps.Generated(step, nil))`. Pass script expressions through `Env`. Never use authored mappings for generated steps. |
 | Finish the workflow before reading it | Each job decides whether to use samples. | Choose `useSamples` in [bindBuildSettings](pkg/workflow/compiler_policy.go) before building jobs. Read the bound value without changing the resolved workflow. |
 | Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
 | Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
 
 For repository-dependent values and inputs a caller may edit after parsing, use
-[prepareWorkflow](pkg/workflow/compiler.go) on the build's private copy. For example,
-resolve worker policy and set the worker run name there. Keep `validateWorkflowData`
+[bindWorkflow](pkg/workflow/compiler_policy.go) on the build's private copy.
+For example, resolve worker policy and set the worker run name there. Keep `validateWorkflowData`
 and its checks read-only: repeating a check must not change the workflow.
 
 For a source-only setting, follow `DailyAICredits` in [resolveSettingsFeatures](pkg/workflow/feature_slices.go).
@@ -1106,7 +1117,7 @@ Each AI engine follows a consistent pattern:
 
 Built-in engines supply filtered execution bindings directly from the run
 for each role. Imported harnesses use their declared execution environment.
-Only legacy step-only adapters need the rendered launch step. A detector
+Keep rendered steps at the public engine interface. A detector
 override uses its own provider settings and tool grants, not the main
 agent's, because it inspects output rather than continuing the agent's work.
 
@@ -1140,6 +1151,10 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+Pass plain strings to `Job.Env`, `Job.Outputs` and `Job.Secrets`, including
+expressions. The job writer adds YAML quotes. For an empty value, pass an
+empty string, not a string containing quote marks.
+
 Pass `*diagnostics.Reporter` from `pkg/workflow/diagnostics` to helpers that
 only report messages. For example, `report.Warning(console.FormatWarningMessage(message))`
 prints and counts a warning. Use `Notice` for uncounted output, `TipOnce` for
@@ -1155,17 +1170,15 @@ keeps `always()`), and the pull request condition to the judge. This lets
 eligible failures reach the judge without asking workflow questions. Render
 these conditions with the steps instead of editing finished YAML.
 
-For a value known only after jobs are built, give the generated step its own
-fragment and record a named slot with the environment insertion point.
-Adaptive routing fills that slot after runner timeouts and dependencies are
-final. Never replace a placeholder across the job: authored scripts can
+For a value known only after jobs are built, update the generated step's
+fields before rendering. Never replace a placeholder across the job: authored scripts can
 contain the same text.
 
-For the default GitHub token, record the exact field position and both
-values in `tokenFields` while emitting the generated step. For example,
+For the default GitHub token, record the environment key and both
+values in `jobsteps.GeneratedOptions.Tokens` when building the step. For example,
 the checkout manifest requests a fallback for `GH_TOKEN`, not for the
 author's per-repository credentials. Never infer a recipient from a step
-name or ID. Job insertion moves these positions with the accepted mints.
+name or ID. Token choices travel with the step when its position changes.
 After dry-run replacement and hook placement, only a preceding official
 `create-token` in that job selects the minted value. Workload federation
 has separate pin, sandbox and permission checks.
@@ -1185,13 +1198,9 @@ for identity exchange and masking, and [runtime installers](pkg/workflow/runtime
 for language setup and environment capture. [Node setup](pkg/workflow/nodejs.go)
 keeps the version and package-manager cache policy together.
 
-Append a generated step between text contributions with
-`job.steps.Append(jobsteps.Generated(step, nil))`. Use `GeneratedOptions` to
-mark a compiler-owned checkout or the specific default-token environment
-entries, never infer ownership from an action name or matching value.
-In the agent buffer, append an `agentInsertion` to `result.insertions` at
-`yaml.Len()` between complete steps before redaction. The same list supplies
-secret references and fills that position without rendering intermediate YAML.
+Use `jobsteps.GeneratedOptions.Checkout` to mark a compiler-owned checkout.
+Append agent steps in execution order before collecting secret references
+for redaction. Do not render intermediate YAML.
 
 When steps arrive late, reserve a named `jobsteps.Slot` between complete steps
 in the builder. Use `job.steps.Fill` to check that the target is unique
@@ -1201,12 +1210,12 @@ just before upload. Changing a display name no longer moves author steps.
 
 For built-in jobs with setup, mark the pre-step slot after framework setup
 and any activation admission check, before masks or downloads. Keep new
-setup work in that group so combining YAML fragments cannot move hooks.
+setup work in that group so combining step lists cannot move hooks.
 
 Safe outputs reserve the token slot after downloads and issue projection
 preparation, before queue controls and checkout. Fill it once handlers are
 known. Test the parsed step order with and without artifact staging. Adding
-a setup step should never require rebuilding setup to count YAML fragments.
+a setup step should never require rebuilding setup to count steps.
 
 Use `Append` while building the initial list. After job registration, use
 `Fill` or `Insert` so new token mints are indexed. When adding a telemetry sign-in

@@ -30,7 +30,7 @@ func (services *compilerServices) buildJobLevelSafeOutputEnvVars(root string, re
 	addJobLevelSafeOutputConfig(trial, envVars, data)
 	for _, entry := range data.Checkout.Entries {
 		if entry != nil && entry.PullRequestFloatingHead {
-			envVars["GH_AW_PULL_REQUEST_FLOATING_HEAD"] = `"true"`
+			envVars["GH_AW_PULL_REQUEST_FLOATING_HEAD"] = "true"
 			break
 		}
 	}
@@ -39,7 +39,7 @@ func (services *compilerServices) buildJobLevelSafeOutputEnvVars(root string, re
 	}
 	if data.SafeOutputs != nil && safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
 		maps.Copy(envVars, safeOutputAuthorizationDefaultEnv(data.SafeOutputs))
-		envVars["GH_AW_AUTHORIZATION_WORKFLOW_HASH"] = fmt.Sprintf("%q", data.Document.FrontmatterHash+":"+data.Document.BodyHash)
+		envVars["GH_AW_AUTHORIZATION_WORKFLOW_HASH"] = data.Document.FrontmatterHash + ":" + data.Document.BodyHash
 		config := make(map[string]any)
 		for name := range safeoutputs.RuntimeSettings(data.SafeOutputs) {
 			config[name] = make(map[string]any)
@@ -53,15 +53,15 @@ func (services *compilerServices) buildJobLevelSafeOutputEnvVars(root string, re
 		}
 		safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(config, data.SafeOutputs)
 		if encoded, err := json.Marshal(config); err == nil {
-			envVars["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_CONFIG"] = fmt.Sprintf("%q", string(encoded))
+			envVars["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_CONFIG"] = string(encoded)
 		}
 		if encoded, err := json.Marshal(data.SafeOutputs.AuthorizationCoverage); err == nil {
-			envVars["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_COVERAGE"] = fmt.Sprintf("%q", string(encoded))
+			envVars["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_COVERAGE"] = string(encoded)
 		}
 	}
 	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
 		if plan := data.Connectors.Resolved[alias].SafeOutputPlan; plan != "" {
-			envVars[connectorEnvPrefix(alias)+"PLAN"] = quoteYAMLEnvValue(plan)
+			envVars[connectorEnvPrefix(alias)+"PLAN"] = plan
 		}
 	}
 	return envVars
@@ -69,9 +69,9 @@ func (services *compilerServices) buildJobLevelSafeOutputEnvVars(root string, re
 
 func addJobLevelWorkQueueEnvVars(envVars map[string]string, data *WorkflowData) {
 	if data.EffectiveTools().WorkQueue.Enabled() {
-		envVars["GH_AW_WORK_QUEUE_ENABLED"] = `"true"`
-		envVars["GH_AW_WORK_QUEUE_ROLE"] = fmt.Sprintf("%q", workQueueRuntimeRole(data))
-		envVars["GH_AW_WORK_QUEUE_SNAPSHOT"] = fmt.Sprintf("%q", constants.WorkQueueSnapshotPath)
+		envVars["GH_AW_WORK_QUEUE_ENABLED"] = "true"
+		envVars["GH_AW_WORK_QUEUE_ROLE"] = workQueueRuntimeRole(data)
+		envVars["GH_AW_WORK_QUEUE_SNAPSHOT"] = constants.WorkQueueSnapshotPath
 	}
 }
 
@@ -79,7 +79,7 @@ func addJobLevelWorkflowMetadata(utcOffset string, envVars map[string]string, da
 	// Set GH_AW_WORKFLOW_ID to the workflow ID (filename without extension)
 	// This is used for branch naming in create_pull_request and other operations
 	workflowID := GetWorkflowIDFromPath(markdownPath)
-	envVars["GH_AW_WORKFLOW_ID"] = fmt.Sprintf("%q", workflowID)
+	envVars["GH_AW_WORKFLOW_ID"] = workflowID
 
 	// Set GH_AW_CALLER_WORKFLOW_ID to uniquely identify the calling workflow at runtime.
 	// When a reusable workflow is called via workflow_call, multiple callers share the
@@ -87,35 +87,35 @@ func addJobLevelWorkflowMetadata(utcOffset string, envVars map[string]string, da
 	// combines the runtime repository (to identify the caller repo) with the compile-time
 	// workflow ID (filename without extension), producing a stable "owner/repo/workflow-id"
 	// form used for close-older-issues disambiguation.
-	envVars["GH_AW_CALLER_WORKFLOW_ID"] = fmt.Sprintf(`"${{ github.repository }}/%s"`, workflowID)
+	envVars["GH_AW_CALLER_WORKFLOW_ID"] = "${{ github.repository }}/" + workflowID
 
 	// Add workflow metadata that's common to all steps
-	envVars["GH_AW_WORKFLOW_NAME"] = fmt.Sprintf("%q", data.DisplayName)
+	envVars["GH_AW_WORKFLOW_NAME"] = data.DisplayName
 
 	if data.Emoji != "" {
-		envVars["GH_AW_WORKFLOW_EMOJI"] = fmt.Sprintf("%q", data.Emoji)
+		envVars["GH_AW_WORKFLOW_EMOJI"] = data.Emoji
 	}
 
 	if data.Source != "" {
-		envVars["GH_AW_WORKFLOW_SOURCE"] = fmt.Sprintf("%q", data.Source)
+		envVars["GH_AW_WORKFLOW_SOURCE"] = data.Source
 		sourceURL := buildSourceURL(data.Source)
 		if sourceURL != "" {
-			envVars["GH_AW_WORKFLOW_SOURCE_URL"] = fmt.Sprintf("%q", sourceURL)
+			envVars["GH_AW_WORKFLOW_SOURCE_URL"] = sourceURL
 		}
 	} else if localURL := buildLocalWorkflowSourceURL(markdownPath); localURL != "" {
 		// For local workflows (no external source), point to the markdown file in the repo
 		// so that failure issue links resolve to the workflow source rather than "#".
-		envVars["GH_AW_WORKFLOW_SOURCE_URL"] = fmt.Sprintf("%q", localURL)
+		envVars["GH_AW_WORKFLOW_SOURCE_URL"] = localURL
 	}
 
 	if data.TrackerID != "" {
-		envVars["GH_AW_TRACKER_ID"] = fmt.Sprintf("%q", data.TrackerID)
+		envVars["GH_AW_TRACKER_ID"] = data.TrackerID
 	}
 
 	// Bake the repository project UTC offset (from aw.json) into safe-outputs job env
 	// so runtime JavaScript helpers do not need to read aw.json on the runner.
 	if utcOffset != "" {
-		envVars["GH_AW_PROJECT_UTC"] = fmt.Sprintf("%q", utcOffset)
+		envVars["GH_AW_PROJECT_UTC"] = utcOffset
 	}
 }
 
@@ -123,15 +123,15 @@ func addJobLevelEngineMetadata(envVars map[string]string, data *WorkflowData, in
 	// Add engine metadata that's common to all steps
 	if data.Engine != nil {
 		if data.Engine.ID != "" {
-			envVars["GH_AW_ENGINE_ID"] = fmt.Sprintf("%q", data.Engine.ID)
+			envVars["GH_AW_ENGINE_ID"] = data.Engine.ID
 		}
 		if version := cmp.Or(installed, data.Engine.Version); version != "" {
-			envVars["GH_AW_ENGINE_VERSION"] = fmt.Sprintf("%q", version)
+			envVars["GH_AW_ENGINE_VERSION"] = version
 		}
 		// Prefer explicit compile-time model; fall back to the runtime model captured by the
 		// activation job so footers always show the actual model used for auditability.
 		if data.Model != "" && data.Engine.ModelRouting == nil {
-			envVars["GH_AW_ENGINE_MODEL"] = fmt.Sprintf("%q", data.Model)
+			envVars["GH_AW_ENGINE_MODEL"] = data.Model
 		} else {
 			envVars["GH_AW_ENGINE_MODEL"] = fmt.Sprintf("${{ needs.%s.outputs.model }}", constants.AgentJobName)
 		}
@@ -151,23 +151,23 @@ func addJobLevelCommandMetadata(envVars map[string]string, commands commands.Con
 	// Add slash command metadata so safe output handlers can render run-again footer hints.
 	if cmds.Slash.Enabled() {
 		if commandsJSON, err := json.Marshal(cmds.Slash.Names); err == nil {
-			envVars["GH_AW_COMMANDS"] = fmt.Sprintf("%q", string(commandsJSON))
+			envVars["GH_AW_COMMANDS"] = string(commandsJSON)
 		}
 		if cmds.Slash.Placeholder != "" {
-			envVars["GH_AW_COMMAND_PLACEHOLDER"] = fmt.Sprintf("%q", cmds.Slash.Placeholder)
+			envVars["GH_AW_COMMAND_PLACEHOLDER"] = cmds.Slash.Placeholder
 		}
 	}
 	// Add label command metadata so safe output handlers can render run-again footer hints.
 	if cmds.Label.Enabled() {
 		if labelCommandsJSON, err := json.Marshal(cmds.Label.Names); err == nil {
-			envVars["GH_AW_LABEL_COMMANDS"] = fmt.Sprintf("%q", string(labelCommandsJSON))
+			envVars["GH_AW_LABEL_COMMANDS"] = string(labelCommandsJSON)
 		}
 	}
 }
 
 func addJobLevelSafeOutputConfig(trial trialPolicy, envVars map[string]string, data *WorkflowData) {
 	if addCommentHasKnownIssueTarget(data) {
-		envVars["GH_AW_ISSUE_ONLY"] = `"true"`
+		envVars["GH_AW_ISSUE_ONLY"] = "true"
 	}
 	// Add safe output job environment variables (staged/target repo)
 	if data.SafeOutputs != nil {
@@ -175,7 +175,7 @@ func addJobLevelSafeOutputConfig(trial trialPolicy, envVars map[string]string, d
 			if conditions.IsExpression(*value) {
 				envVars["GH_AW_SAFE_OUTPUTS_STAGED"] = *value
 			} else {
-				envVars["GH_AW_SAFE_OUTPUTS_STAGED"] = "\"true\""
+				envVars["GH_AW_SAFE_OUTPUTS_STAGED"] = "true"
 			}
 		}
 	}
@@ -183,7 +183,7 @@ func addJobLevelSafeOutputConfig(trial trialPolicy, envVars map[string]string, d
 	// Set GH_AW_TARGET_REPO_SLUG - prefer trial target repo (applies to all steps)
 	// Note: Individual steps with target-repo config will override this in their step-level env
 	if trial.Enabled && trial.LogicalRepo != "" {
-		envVars["GH_AW_TARGET_REPO_SLUG"] = fmt.Sprintf("%q", trial.LogicalRepo)
+		envVars["GH_AW_TARGET_REPO_SLUG"] = trial.LogicalRepo
 	}
 
 	// Add messages config if present (applies to all steps)
@@ -192,7 +192,7 @@ func addJobLevelSafeOutputConfig(trial trialPolicy, envVars map[string]string, d
 		if err != nil {
 			consolidatedSafeOutputsEnvvarsLog.Printf("Warning: failed to serialize messages config: %v", err)
 		} else if messagesJSON != "" {
-			envVars["GH_AW_SAFE_OUTPUT_MESSAGES"] = fmt.Sprintf("%q", messagesJSON)
+			envVars["GH_AW_SAFE_OUTPUT_MESSAGES"] = messagesJSON
 		}
 	}
 

@@ -66,11 +66,12 @@ func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins acti
 	}
 
 	var steps []GitHubActionStep
+	var launch *mainLaunch
 	if agent.durablePlan != nil {
 		agent.durablePlan.setup.emit(result)
 		steps = agent.durablePlan.ExecutionSteps
 		if _, prepared := engine.(actionPinDurableEngine); !prepared {
-			steps = newMainLaunch(data).legacySteps(steps)
+			launch = newMainLaunch(data)
 		}
 	} else {
 		pins.installedVersion = agent.installedVersion
@@ -82,10 +83,15 @@ func emitEngineExecutionSteps(data *WorkflowData, result *agentResult, pins acti
 		if p, ok := engine.(actionPinExecEngine); ok {
 			p.prepareExecution(run, logFile, pins).prepared(main).emit(result)
 		} else {
-			steps = main.legacySteps(engine.GetExecutionSteps(run, logFile))
+			steps = engine.GetExecutionSteps(run, logFile)
+			launch = main
 		}
 	}
-	result.steps.Append(result.external.Steps(steps))
+	if launch != nil {
+		result.steps.Append(result.external.Execution(steps, launch.decorateExternal))
+	} else {
+		result.steps.Append(result.external.Steps(steps))
+	}
 	if agent.durablePlan != nil {
 		result.add(agent.durablePlan.capture...)
 	}
@@ -479,6 +485,18 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(result *agentResult,
 	}, nil
 }
 
+func (result *agentResult) appendEngineConfig(target *ResolvedEngineTarget) error {
+	engine := target.Runtime
+	steps, err := engine.RenderConfig(target)
+	if err != nil {
+		return fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
+	}
+	for _, step := range steps {
+		result.steps.Append(jobsteps.Authored(step))
+	}
+	return nil
+}
+
 // generateAgentRunSteps emits the git credentials cleaner, engine config steps, CLI proxy start,
 // AI execution, CLI proxy stop, Copilot error detection, agent-execution-complete marker,
 // post-agent git credential regeneration, firewall log collection, engine pre-bundle steps,
@@ -522,12 +540,9 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	// Most engines return no steps here; only engines that require config files use this.
 	engines.installedVersion = agent.installedVersion
 	callback := engines.callbackWorkflow(engine, data)
-	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: engines.installedConfig(data.Engine), Runtime: engine})
-	if err != nil {
-		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
-	}
-	for _, step := range configSteps {
-		result.steps.Append(jobsteps.Authored(step))
+	target := &ResolvedEngineTarget{Definition: data.SelectedEngine(), Config: engines.installedConfig(data.Engine), Runtime: engine}
+	if err := result.appendEngineConfig(target); err != nil {
+		return nil, "", err
 	}
 
 	if isModelRoutingEnabled(run) {

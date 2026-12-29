@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestSafeJobGitHubAppCompilation(t *testing.T) {
@@ -358,16 +359,16 @@ func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 	require.NoError(t, err)
 	job, exists := c.jobManager.GetJob("publish_finding")
 	require.True(t, exists)
-	require.Equal(t, `"custom-finding"`, job.Env["GH_AW_WORKFLOW_ID"])
-	require.Equal(t, `"Custom Finding"`, job.Env["GH_AW_WORKFLOW_NAME"])
-	require.Equal(t, `"${{ github.repository }}/custom-finding"`, job.Env["GH_AW_CALLER_WORKFLOW_ID"])
-	require.Equal(t, `"tracking-123"`, job.Env["GH_AW_TRACKER_ID"])
-	require.Equal(t, `"copilot"`, job.Env["GH_AW_ENGINE_ID"])
-	require.Equal(t, `"test-model"`, job.Env["GH_AW_ENGINE_MODEL"])
-	require.Equal(t, `"true"`, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+	require.Equal(t, "custom-finding", job.Env["GH_AW_WORKFLOW_ID"])
+	require.Equal(t, "Custom Finding", job.Env["GH_AW_WORKFLOW_NAME"])
+	require.Equal(t, "${{ github.repository }}/custom-finding", job.Env["GH_AW_CALLER_WORKFLOW_ID"])
+	require.Equal(t, "tracking-123", job.Env["GH_AW_TRACKER_ID"])
+	require.Equal(t, "copilot", job.Env["GH_AW_ENGINE_ID"])
+	require.Equal(t, "test-model", job.Env["GH_AW_ENGINE_MODEL"])
+	require.Equal(t, "true", job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
 	steps := strings.Join(job.stepFragments(), "")
-	require.Contains(t, steps, "CUSTOM_VALUE: preserved")
-	require.Contains(t, steps, "GH_AW_WORKFLOW_NAME: Step override")
+	require.Contains(t, steps, `CUSTOM_VALUE: "preserved"`)
+	require.Contains(t, steps, `GH_AW_WORKFLOW_NAME: "Step override"`)
 }
 
 func TestParseSafeJobsConfigMax(t *testing.T) {
@@ -1163,7 +1164,7 @@ func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 	}
 
 	// Literal values must also be injected directly into downstream step env: blocks.
-	if !strings.Contains(stepsContent, "STATIC_VAR: literal-value") {
+	if !strings.Contains(stepsContent, `STATIC_VAR: "literal-value"`) {
 		t.Error("Expected literal env var STATIC_VAR to be injected directly into a downstream step env: block")
 	}
 }

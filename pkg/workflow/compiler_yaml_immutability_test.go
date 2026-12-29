@@ -170,10 +170,10 @@ Review the repository for ${{ env.REGION }} and report an issue.
 		assert.Contains(t, lock, "  REGION: local")
 		assert.Contains(t, extractWorkflowStepByName(t, lock, "Print prompt"), `REGION: ""`)
 		analysis := extractJobSection(lock, structuralDiffsJobName)
-		assert.Contains(t, analysis, "REGION: ''")
-		assert.Contains(t, analysis, "PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+		assert.Contains(t, analysis, `REGION: ""`)
+		assert.Contains(t, analysis, `PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"`)
 	}
-	assert.Contains(t, extractJobSection(string(first), structuralDiffsJobName), "OTEL_EXPORTER_OTLP_ENDPOINT: ''")
+	assert.Contains(t, extractJobSection(string(first), structuralDiffsJobName), `OTEL_EXPORTER_OTLP_ENDPOINT: ""`)
 	assert.NotContains(t, extractJobSection(string(dry), structuralDiffsJobName), "OTEL_EXPORTER_OTLP_ENDPOINT:")
 	for _, step := range []string{"Validate prompt placeholders", "Print prompt"} {
 		assert.Contains(t, extractWorkflowStepByName(t, string(first), step), `OTEL_EXPORTER_OTLP_ENDPOINT: ""`)

@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -59,10 +60,6 @@ type launchBinding struct {
 	key, value string
 }
 
-func (b launchBinding) line() string {
-	return strings.TrimSuffix(formatYAMLEnv("          ", b.key, b.value), "\n")
-}
-
 // A nil main launch preserves the public engine and detector output.
 type mainLaunch struct {
 	bindings []launchBinding
@@ -88,11 +85,15 @@ func (e engineExecution) steps(main *mainLaunch) []GitHubActionStep {
 	}
 	// The public API keeps the original env quoting and ordered trailing bindings.
 	e.header.Run = e.values.finish(e.command, nil) + "\n"
-	var bindings []launchBinding
+	var trailing []string
 	if e.values != nil {
-		bindings = e.values.bindings
+		for _, binding := range e.values.bindings {
+			trailing = append(trailing, strings.TrimSuffix(formatYAMLEnv("          ", binding.key, binding.value), "\n"))
+		}
 	}
-	return append(e.setup.actions(), formatExecutionStep(workflowyaml.EngineStep(e.header), nil, e.env, bindings...))
+	lines := actions.AppendEngineCommand(workflowyaml.EngineStep(e.header), nil, e.env, trailing...)
+	return append(e.setup.actions(), lines)
+
 }
 
 func (e engineExecution) prepared(main *mainLaunch) installation {
@@ -119,12 +120,6 @@ func (e engineExecution) prepared(main *mainLaunch) installation {
 	for _, key := range sliceutil.SortedKeys(e.env) {
 		if step.Env[key] == nil {
 			value := e.env[key]
-			// The legacy asset producer quotes these for direct YAML insertion.
-			if key == "GH_AW_ASSETS_BRANCH" || key == "GH_AW_ASSETS_ALLOWED_EXTS" {
-				if decoded, err := strconv.Unquote(value); err == nil {
-					value = decoded
-				}
-			}
 			setEngineStepEnv(&step, key, value)
 		}
 	}
@@ -279,44 +274,29 @@ func executionStartIndex(lines []string) int {
 	return len(lines)
 }
 
-// Registered step-only adapters have no structured launch to decorate.
-func (main *mainLaunch) legacySteps(steps []GitHubActionStep) []GitHubActionStep {
-	steps = slices.Clone(steps)
-	for i, step := range steps {
-		if !slices.ContainsFunc(step, legacyLaunchID) {
-			continue
-		}
-		step = slices.Clone(step)
-		if run := slices.IndexFunc(step, func(line string) bool { return strings.TrimSpace(line) == "run: |" }); run >= 0 {
-			start := run + 1 + executionStartIndex(step[run+1:])
-			lines := componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath)
-			for j := range lines {
-				lines[j] = "          " + lines[j]
-			}
-			step = slices.Insert(step, start, lines...)
-		}
-		for j, binding := range main.bindings {
-			step = slices.DeleteFunc(step, func(line string) bool {
-				return strings.HasPrefix(line, "          "+binding.key+":")
-			})
-			env := slices.Index(step, "        env:")
-			if env < 0 {
-				env = len(step)
-				step = append(step, "        env:")
-			}
-			step = slices.Insert(step, env+1+j, binding.line())
-		}
-		steps[i] = step
+// Registered engines provide the launch through their public line API.
+func (main *mainLaunch) decorateExternal(fields map[string]any) error {
+	if fields["id"] != "agentic_execution" {
+		return nil
 	}
-	return steps
-}
-
-func legacyLaunchID(line string) bool {
-	// A literal block can contain the exact ID at a deeper indentation.
-	if !strings.HasPrefix(line, "        id:") && !strings.HasPrefix(line, "      - id:") {
-		return false
+	shell, _ := fields["shell"].(string)
+	if run, ok := fields["run"].(string); ok && (shell == "" || shell == "bash" || strings.HasPrefix(shell, "bash ")) {
+		lines := strings.Split(run, "\n")
+		lines = slices.Insert(lines, executionStartIndex(lines), componentExecutionEvidenceShellLines("agent", "started", agentExecutionEvidencePath)...)
+		fields["run"] = strings.Join(lines, "\n")
 	}
-	_, value, _ := strings.Cut(line, ":")
-	value, _, _ = strings.Cut(value, " #")
-	return strings.TrimSpace(value) == "agentic_execution"
+	if len(main.bindings) == 0 {
+		return nil
+	}
+	env, ok := fields["env"].(map[string]any)
+	if !ok && fields["env"] != nil {
+		return errors.New("external agentic_execution env must be a mapping to receive launch settings")
+	}
+	updated := make(map[string]any, len(env)+len(main.bindings))
+	maps.Copy(updated, env)
+	for _, binding := range main.bindings {
+		updated[binding.key] = binding.value
+	}
+	fields["env"] = updated
+	return nil
 }

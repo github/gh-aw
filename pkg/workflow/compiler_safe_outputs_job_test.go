@@ -11,8 +11,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
@@ -21,9 +26,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workqueue"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
@@ -93,7 +95,7 @@ func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
 	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{hasActivation: true}))
 	jobs := in.jobs.GetAllJobs()
 	for _, name := range []string{"safe_outputs", "notify"} {
-		require.Equal(t, `"example"`, jobs[name].Env["GH_AW_WORKFLOW_ID"])
+		require.Equal(t, "example", jobs[name].Env["GH_AW_WORKFLOW_ID"])
 		require.Contains(t, jobs[name].Env["GH_AW_WORKFLOW_SOURCE_URL"], in.markdownPath)
 	}
 	steps := strings.Join(jobs["safe_outputs"].stepFragments(), "")
@@ -1295,9 +1297,9 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{
-				"GH_AW_WORKFLOW_ID":        `"test-workflow"`,
-				"GH_AW_WORKFLOW_NAME":      `"Test Workflow"`,
-				"GH_AW_CALLER_WORKFLOW_ID": `"${{ github.repository }}/test-workflow"`,
+				"GH_AW_WORKFLOW_ID":        "test-workflow",
+				"GH_AW_WORKFLOW_NAME":      "Test Workflow",
+				"GH_AW_CALLER_WORKFLOW_ID": "${{ github.repository }}/test-workflow",
 			},
 			checkContains: true,
 		},
@@ -1310,7 +1312,7 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{
-				"GH_AW_WORKFLOW_SOURCE": `"user/repo"`,
+				"GH_AW_WORKFLOW_SOURCE": "user/repo",
 			},
 			checkContains: true,
 		},
@@ -1323,7 +1325,7 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{
-				"GH_AW_TRACKER_ID": `"tracker-123"`,
+				"GH_AW_TRACKER_ID": "tracker-123",
 			},
 			checkContains: true,
 		},
@@ -1340,9 +1342,9 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{
-				"GH_AW_ENGINE_ID":      `"copilot"`,
-				"GH_AW_ENGINE_VERSION": `"0.0.375"`,
-				"GH_AW_ENGINE_MODEL":   `"gpt-4"`,
+				"GH_AW_ENGINE_ID":      "copilot",
+				"GH_AW_ENGINE_VERSION": "0.0.375",
+				"GH_AW_ENGINE_MODEL":   "gpt-4",
 			},
 			checkContains: true,
 		},
@@ -1356,7 +1358,7 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{
-				"GH_AW_SAFE_OUTPUTS_STAGED": `"true"`,
+				"GH_AW_SAFE_OUTPUTS_STAGED": "true",
 			},
 			checkContains: true,
 		},
@@ -1370,7 +1372,7 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 			trialMode:  true,
 			trialRepo:  "org/test-repo",
 			expectedVars: map[string]string{
-				"GH_AW_TARGET_REPO_SLUG": `"org/test-repo"`,
+				"GH_AW_TARGET_REPO_SLUG": "org/test-repo",
 			},
 			checkContains: true,
 		},
@@ -1406,9 +1408,9 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{
-				"GH_AW_COMMANDS":            `"[\"review-bot\"]"`,
-				"GH_AW_COMMAND_PLACEHOLDER": `"to review this PR"`,
-				"GH_AW_LABEL_COMMANDS":      `"[\"deploy\"]"`,
+				"GH_AW_COMMANDS":            "[\"review-bot\"]",
+				"GH_AW_COMMAND_PLACEHOLDER": "to review this PR",
+				"GH_AW_LABEL_COMMANDS":      "[\"deploy\"]",
 			},
 			checkContains: true,
 		},
@@ -1452,7 +1454,7 @@ func TestBuildJobLevelSafeOutputEnvVarsIncludesCompiledProjectUTC(t *testing.T) 
 	envVars := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 
 	require.NotNil(t, envVars)
-	assert.Equal(t, `"-07:00"`, envVars["GH_AW_PROJECT_UTC"])
+	assert.Equal(t, "-07:00", envVars["GH_AW_PROJECT_UTC"])
 }
 
 func TestCompiledIssueLabelEnvironments(t *testing.T) {
@@ -1470,9 +1472,7 @@ func TestCompiledIssueLabelEnvironments(t *testing.T) {
 					assert.NotContains(t, env, "GH_AW_ISSUE_LABEL")
 					continue
 				}
-				var parsed map[string]string
-				require.NoError(t, yaml.Unmarshal([]byte("GH_AW_ISSUE_LABEL: "+env["GH_AW_ISSUE_LABEL"]), &parsed))
-				assert.Equal(t, label, parsed["GH_AW_ISSUE_LABEL"])
+				assert.Equal(t, label, env["GH_AW_ISSUE_LABEL"])
 			}
 		})
 	}
@@ -2797,12 +2797,10 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			if test.dryRun {
 				data.Tools.WorkQueue = data.Tools.WorkQueue.DryRun()
 			}
-			before := []string{
-				"      - name: Process Safe Outputs\n",
-				"        env:\n",
-				"          PRIVATE_TOKEN: ${{ secrets.PRIVATE_TOKEN }}\n",
-			}
-			job := &Job{steps: jobsteps.LegacyText(before, nil)}
+			before := actions.RunStep{Run: "echo process"}
+			before.Name = "Process Safe Outputs"
+			before.SetEnv("PRIVATE_TOKEN", actions.Context("secrets.PRIVATE_TOKEN"))
+			job := &Job{steps: jobsteps.Generated(before, nil)}
 			compiler.appendFinalSafeOutputSteps(data, job, "")
 			steps := job.stepFragments()
 			content := strings.Join(steps, "")

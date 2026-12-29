@@ -130,7 +130,7 @@ func brokerReportJobEnv(source string) (map[string]string, error) {
 	}
 	env := make(map[string]string, len(workflow.Env))
 	for name := range workflow.Env {
-		env[name] = `""`
+		env[name] = ""
 	}
 	for _, name := range []string{"HOME", "TMPDIR", "TMP", "TEMP"} {
 		if _, exists := env[name]; exists {

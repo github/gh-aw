@@ -975,8 +975,8 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			job := Job{steps: jobsteps.LegacyText(tt.steps, nil)}
-			require.NoError(t, job.steps.Insert(job.Name, 0, jobsteps.LegacyText(tt.setupSteps, nil)))
+			job := Job{steps: testStepList(tt.steps)}
+			require.NoError(t, job.steps.Insert(job.Name, 0, testStepList(tt.setupSteps)))
 			result := job.stepFragments()
 			if len(tt.setupSteps) == 0 {
 				assert.Equal(t, tt.steps, result)
@@ -993,26 +993,23 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 }
 
 func TestInsertStepsAtSlot(t *testing.T) {
-	steps := []string{"- name: Generate\n", "  run: &cmd echo prompt\n", "- name: 'Renamed'\n  run: *cmd\n"}
-	slot := jobsteps.Slot{Name: activationContentSlot, Before: 2}
-	for _, slots := range [][]jobsteps.Slot{nil, {slot, slot}, {{Name: slot.Name, Before: 1}}, {{Name: slot.Name, Before: -1}}, {{Name: slot.Name, Before: 4}}} {
-		job := Job{steps: jobsteps.LegacyText(slices.Clone(steps), &jobsteps.Legacy{Slots: slots})}
-		require.ErrorContains(t, job.steps.Fill(job.Name, slot.Name, jobsteps.LegacyText([]string{"- run: echo user\n"}, nil)), slot.Name)
+	steps := []string{"- name: Generate\n  run: &cmd echo prompt\n", "- name: 'Renamed'\n  run: *cmd\n"}
+	slot := jobsteps.Slot{Name: activationContentSlot, Before: 1}
+	for _, slots := range [][]jobsteps.Slot{nil, {slot, slot}, {{Name: slot.Name, Before: -1}}, {{Name: slot.Name, Before: 4}}} {
+		job := Job{steps: testStepList(slices.Clone(steps), slots...)}
+		require.ErrorContains(t, job.steps.Fill(job.Name, slot.Name, testStepList([]string{"- run: echo user\n"})), slot.Name)
 		require.Equal(t, strings.Join(steps, ""), strings.Join(job.stepFragments(), ""))
 	}
-	job := Job{steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: []jobsteps.Slot{slot}})}
-	require.NoError(t, job.steps.Insert(job.Name, 0, jobsteps.LegacyText([]string{"- run: echo earlier\n"}, nil)))
-	require.NoError(t, job.steps.Fill(job.Name, slot.Name, jobsteps.LegacyText([]string{"- run: echo user\n"}, nil)))
+	job := Job{steps: testStepList(steps, slot)}
+	require.NoError(t, job.steps.Insert(job.Name, 0, testStepList([]string{"- run: echo earlier\n"})))
+	require.NoError(t, job.steps.Fill(job.Name, slot.Name, testStepList([]string{"- run: echo user\n"})))
 	require.Equal(t, "- run: echo user\n", job.stepFragments()[2])
 }
 
 func TestInsertStepsAtSlotEnd(t *testing.T) {
-	job := Job{steps: jobsteps.LegacyText([]string{"- run: echo existing"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "end", Before: 1}}})}
+	job := Job{steps: testStepList([]string{"- run: echo existing\n"}, jobsteps.Slot{Name: "end", Before: 1})}
 	user := []string{"- run: echo user\n"}
-	require.ErrorContains(t, job.steps.Fill(job.Name, "end", jobsteps.LegacyText(user, nil)), "line boundary")
-	require.Equal(t, []string{"- run: echo existing"}, job.stepFragments())
-	job.steps = jobsteps.LegacyText([]string{"- run: echo existing\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "end", Before: 1}}})
-	require.NoError(t, job.steps.Fill(job.Name, "end", jobsteps.LegacyText(user, nil)))
+	require.NoError(t, job.steps.Fill(job.Name, "end", testStepList(user)))
 	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.stepFragments(), ""))
 }
 
@@ -1299,11 +1296,11 @@ func TestExtractCustomJobOutputs(t *testing.T) {
 				},
 			},
 			expectedOutputs: map[string]string{
-				"result": `"${{ steps.run.outputs.result }}"`,
+				"result": "${{ steps.run.outputs.result }}",
 			},
 		},
 		{
-			name: "outputs stored as YAML string scalars",
+			name: "outputs stored as plain strings",
 			configMap: map[string]any{
 				"outputs": map[string]any{
 					"boolean":   "true",
@@ -1313,10 +1310,10 @@ func TestExtractCustomJobOutputs(t *testing.T) {
 				},
 			},
 			expectedOutputs: map[string]string{
-				"boolean":   `"true"`,
-				"number":    `"007"`,
-				"empty":     `""`,
-				"multiline": `"first\nsecond\n"`,
+				"boolean":   "true",
+				"number":    "007",
+				"empty":     "",
+				"multiline": "first\nsecond\n",
 			},
 		},
 		{
@@ -1327,7 +1324,7 @@ func TestExtractCustomJobOutputs(t *testing.T) {
 					"invalid": 42,
 				},
 			},
-			expectedOutputs: map[string]string{"valid": `"some-value"`},
+			expectedOutputs: map[string]string{"valid": "some-value"},
 		},
 		{
 			name:      "outputs not a map",

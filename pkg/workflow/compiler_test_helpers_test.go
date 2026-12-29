@@ -25,10 +25,10 @@ func (c *Compiler) injectOTLPConfig(data *WorkflowData) {
 }
 
 func (c *compilation) testActivationPrompt(in jobInputs, steps *[]string, data *WorkflowData, pre bool, jobs []string, outputs map[string]string) ([]*ExpressionMapping, error) {
-	var slots []jobsteps.Slot
-	bindings, err := c.generatePromptInActivationJob(in, steps, &slots, data, pre, jobs, outputs)
+	var list jobsteps.List
+	bindings, err := c.generatePromptInActivationJob(in, &list, data, pre, jobs, outputs)
 	if err == nil {
-		*steps = (&Job{steps: jobsteps.LegacyText(*steps, &jobsteps.Legacy{Slots: slots})}).stepFragments()
+		*steps = append(*steps, testRenderedList(list)...)
 	}
 	return bindings, err
 }
@@ -40,8 +40,8 @@ func (c *compilation) testPrompt(in jobInputs, out *strings.Builder, data *Workf
 	return bindings, err
 }
 
-func writePromptTestStep(out *strings.Builder, step WorkflowStep) {
-	text, err := marshalYAMLWithOptions([]WorkflowStep{step}, DefaultMarshalOptions...)
+func writePromptTestStep(out *strings.Builder, step promptStep) {
+	text, err := marshalYAMLWithOptions([]promptStep{step}, DefaultMarshalOptions...)
 	if err != nil {
 		panic(err)
 	}
@@ -208,7 +208,7 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 }
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
-	list := jobsteps.LegacyText(preceding, nil)
+	list := testStepList(preceding)
 	c.assembleDetectionSteps(&list, c.engines, data, c.testDetector(data), prompt, false)
 	return testRenderedList(list)
 }
@@ -383,7 +383,7 @@ func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory R
 }
 
 func testRenderedList(list jobsteps.List) []string {
-	if err := list.Lower("test", nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+	if err := list.Lower("test", nil, &actions.Workflow{}); err != nil {
 		panic(err)
 	}
 	return (&Job{steps: list}).stepFragments()
@@ -447,13 +447,18 @@ func testSetupSteps(setup setupResult) []string {
 	return setup.fragments()
 }
 
-type preparedJobSteps struct {
-	steps     []string
-	stepSlots []jobsteps.Slot
-}
-
-func testPrepared(p preparedJobSteps) []string {
-	return testRenderedList(jobsteps.LegacyText(p.steps, &jobsteps.Legacy{Slots: p.stepSlots}))
+func testStepList(fragments []string, slots ...jobsteps.Slot) jobsteps.List {
+	var external jobsteps.External[GitHubActionStep]
+	var list jobsteps.List
+	for _, fragment := range fragments {
+		if fragment == "" {
+			continue
+		}
+		lines := strings.Split(strings.TrimSuffix(fragment, "\n"), "\n")
+		list.Append(external.Steps([]GitHubActionStep{lines}))
+	}
+	list.Reserve(slots...)
+	return list
 }
 
 func renderedStepEnvByID(t *testing.T, text, id string) map[string]string {
@@ -622,7 +627,7 @@ func (c *compilation) processLegacyPromptImports(path string, data *WorkflowData
 
 func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *EngineCatalog, yaml *strings.Builder, builtinSections []PromptSection, prompt assembledPrompt, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) {
 	step, mappings := c.promptCreation(catalog, builtinSections, prompt, expressionMappings, data, activationNeeds...)
-	prepared, err := credentialFreePromptSteps([]WorkflowStep{step}, nil, func(value string) string { return value })
+	prepared, err := credentialFreePromptSteps([]promptStep{step}, nil, func(value string) string { return value })
 	if err != nil {
 		panic(err)
 	}
@@ -733,7 +738,7 @@ func testPRCheckoutAction(out *strings.Builder, data *WorkflowData, useRequire b
 func renderAgentSteps(t *testing.T, built *agentResult) string {
 	t.Helper()
 	mixed := built.steps
-	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}, renderGeneratedStep))
+	require.NoError(t, mixed.Lower("agent", nil, &actions.Workflow{}))
 	var out strings.Builder
 	require.NoError(t, mixed.WriteYAML(&out))
 	return out.String()

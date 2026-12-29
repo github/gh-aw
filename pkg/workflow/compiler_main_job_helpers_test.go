@@ -401,7 +401,8 @@ func TestBuildMainJobEnv(t *testing.T) {
 		require.NotNil(t, env)
 		assert.Contains(t, env, "GH_AW_MCP_LOG_DIR")
 		assert.Contains(t, env, "DEFAULT_BRANCH")
-		assert.Equal(t, `""`, env["GH_AW_TARGET_REPO_SLUG"],
+		assert.Contains(t, env, "GH_AW_TARGET_REPO_SLUG")
+		assert.Empty(t, env["GH_AW_TARGET_REPO_SLUG"],
 			"the gateway target repository placeholder must resolve outside trial mode")
 	})
 
@@ -438,7 +439,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		}
 		env := buildMainJobEnv(c.standaloneSteps().engines, "", data)
 		require.NotNil(t, env)
-		assert.Equal(t, `"${{ inputs.engine-version }}"`, env["GH_AW_ENGINE_VERSION"])
+		assert.Equal(t, "${{ inputs.engine-version }}", env["GH_AW_ENGINE_VERSION"])
 	})
 
 	t.Run("UTC offset from repo config sets GH_AW_PROJECT_UTC", func(t *testing.T) {

@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/goccy/go-yaml"
 )
 
 // github-script requires a nonempty token even when no API operations are needed.
@@ -102,7 +101,7 @@ func promptEnvironmentVariableUsesCredentials(env map[string]any, name string) b
 	return false
 }
 
-func configureCredentialFreePromptAction(step *WorkflowStep) error {
+func configureCredentialFreePromptAction(step *promptStep) error {
 	script, ok := step.With["script"].(string)
 	if !ok || !strings.HasPrefix(step.Uses, "actions/github-script@") {
 		return fmt.Errorf("prompt step %q requires an unsupported action", step.Name)
@@ -129,7 +128,7 @@ func configureCredentialFreePromptAction(step *WorkflowStep) error {
 	return nil
 }
 
-func preparePromptStep(step *WorkflowStep, envNames []string) error {
+func preparePromptStep(step *promptStep, envNames []string) error {
 	if step.Env == nil {
 		step.Env = make(map[string]string)
 	}
@@ -153,10 +152,10 @@ func preparePromptStep(step *WorkflowStep, envNames []string) error {
 	return nil
 }
 
-func credentialFreePromptSteps(sources []WorkflowStep, envNames []string, rewrite func(string) string) ([]actions.Step, error) {
+func credentialFreePromptSteps(sources []promptStep, envNames []string, rewrite func(string) string) ([]actions.Step, error) {
 	// The original prompt was encoded as one sequence. Protecting whitespace
 	// in any value introduced separators after leading-newline blocks throughout.
-	separate := sliceutil.Any(sources, func(source WorkflowStep) bool {
+	separate := sliceutil.Any(sources, func(source promptStep) bool {
 		for _, value := range source.Env {
 			if model.NeedsScalarWhitespaceProtection(value) {
 				return true
@@ -175,7 +174,7 @@ func credentialFreePromptSteps(sources []WorkflowStep, envNames []string, rewrit
 	return steps, nil
 }
 
-func credentialFreePromptStep(source WorkflowStep, envNames []string, rewrite func(string) string, separate bool) (actions.Step, error) {
+func credentialFreePromptStep(source promptStep, envNames []string, rewrite func(string) string, separate bool) (actions.Step, error) {
 	if err := preparePromptStep(&source, envNames); err != nil {
 		return nil, err
 	}
@@ -199,39 +198,4 @@ func credentialFreePromptStep(source WorkflowStep, envNames []string, rewrite fu
 	step.SetWith("github-token", actions.Literal(promptGitHubScriptToken))
 	step.SetWith("script", actions.Literal(script))
 	return step, nil
-}
-
-func validatePromptContentRoundTrip(encoded []byte, count int, intendedPromptContent map[string]string) error {
-	var decoded []WorkflowStep
-	if err := yaml.Unmarshal(encoded, &decoded); err != nil {
-		return fmt.Errorf("parse encoded prompt steps: %w", err)
-	}
-	if len(decoded) != count {
-		return fmt.Errorf("YAML round trip changed the prompt step count — expected %d, got %d", count, len(decoded))
-	}
-	seenContent := make(map[string]struct{}, len(intendedPromptContent))
-	for _, step := range decoded {
-		for key, actual := range step.Env {
-			if !strings.HasPrefix(key, "GH_AW_PROMPT_CONTENT_") {
-				continue
-			}
-			expected, exists := intendedPromptContent[key]
-			if !exists {
-				return fmt.Errorf("YAML round trip produced unexpected %s in prompt step %q", key, step.Name)
-			}
-			if actual != expected {
-				return fmt.Errorf("YAML round trip changed %s in prompt step %q — expected prompt content to be preserved exactly", key, step.Name)
-			}
-			if _, duplicate := seenContent[key]; duplicate {
-				return fmt.Errorf("YAML round trip duplicated %s in prompt steps", key)
-			}
-			seenContent[key] = struct{}{}
-		}
-	}
-	for key := range intendedPromptContent {
-		if _, exists := seenContent[key]; !exists {
-			return fmt.Errorf("YAML round trip changed %s in prompt steps — expected prompt content to be preserved exactly", key)
-		}
-	}
-	return nil
 }

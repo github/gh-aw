@@ -15,7 +15,7 @@ import (
 
 // RenderGitHubMCP generates the GitHub MCP server configuration
 // Supports both local (Docker) and remote (hosted) modes
-func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, githubTool map[string]any, workflowData *WorkflowData) { //nolint:largefunc // Existing renderer preserves emitted YAML field ordering.
+func (r *MCPConfigRendererUnified) RenderGitHubMCP(out *strings.Builder, githubTool map[string]any, workflowData *WorkflowData) { //nolint:largefunc // Existing renderer preserves emitted field ordering.
 	githubType := getGitHubType(githubTool)
 	readOnly := getGitHubReadOnly()
 
@@ -60,11 +60,11 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 
 	if r.options.Format == "toml" {
 		mcpRendererLog.Print("GitHub MCP format=toml, dispatching to renderGitHubTOML")
-		r.renderGitHubTOML(yaml, githubTool, workflowData)
+		r.renderGitHubTOML(out, githubTool, workflowData)
 		return
 	}
 
-	yaml.WriteString("              \"github\": {\n")
+	out.WriteString("              \"github\": {\n")
 
 	// Check if remote mode is enabled (type: remote)
 	if githubType == GitHubMCPModeRemote {
@@ -77,7 +77,7 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 			authValue = "Bearer \\${GITHUB_PERSONAL_ACCESS_TOKEN}"
 		}
 
-		RenderGitHubMCPRemoteConfig(yaml, GitHubMCPRemoteOptions{
+		RenderGitHubMCPRemoteConfig(out, GitHubMCPRemoteOptions{
 			ReadOnly:              readOnly,
 			Lockdown:              lockdown,
 			LockdownFromStep:      false,
@@ -98,7 +98,7 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 
 		mcpRendererLog.Printf("GitHub MCP local docker mode: image_version=%s, custom_args=%d", githubDockerImageVersion, len(customArgs))
 
-		renderGitHubMCPDockerConfig(yaml, GitHubMCPDockerOptions{
+		renderGitHubMCPDockerConfig(out, GitHubMCPDockerOptions{
 			ReadOnly:              readOnly,
 			Lockdown:              lockdown,
 			LockdownFromStep:      false,
@@ -117,14 +117,14 @@ func (r *MCPConfigRendererUnified) RenderGitHubMCP(yaml *strings.Builder, github
 	}
 
 	if r.options.IsLast {
-		yaml.WriteString("              }\n")
+		out.WriteString("              }\n")
 	} else {
-		yaml.WriteString("              },\n")
+		out.WriteString("              },\n")
 	}
 }
 
 // renderGitHubTOML generates GitHub MCP configuration in TOML format (for Codex engine)
-func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githubTool map[string]any, workflowData *WorkflowData) { //nolint:largefunc // Existing renderer preserves emitted TOML field ordering.
+func (r *MCPConfigRendererUnified) renderGitHubTOML(out *strings.Builder, githubTool map[string]any, workflowData *WorkflowData) { //nolint:largefunc // Existing renderer preserves emitted TOML field ordering.
 	githubType := getGitHubType(githubTool)
 	readOnly := getGitHubReadOnly()
 	lockdown := getGitHubLockdown(githubTool)
@@ -133,8 +133,8 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 
 	mcpRendererLog.Printf("Rendering GitHub MCP TOML: type=%s, read_only=%t, lockdown=%t, toolsets=%s, features=%s", githubType, readOnly, lockdown, toolsets, features)
 
-	yaml.WriteString("          \n")
-	yaml.WriteString("          [mcp_servers.github]\n")
+	out.WriteString("          \n")
+	out.WriteString("          [mcp_servers.github]\n")
 
 	// Add user_agent field defaulting to workflow identifier
 	userAgent := "github-agentic-workflow"
@@ -147,7 +147,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 			userAgent = SanitizeArtifactIdentifier(workflowData.DisplayName)
 		}
 	}
-	yaml.WriteString("          user_agent = \"" + userAgent + "\"\n")
+	out.WriteString("          user_agent = \"" + userAgent + "\"\n")
 
 	// Use tools.startup-timeout if specified, otherwise default to DefaultMCPStartupTimeout
 	// For GitHub Actions expressions, fall back to default (TOML format doesn't support expressions)
@@ -157,7 +157,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 			startupTimeout = n
 		}
 	}
-	fmt.Fprintf(yaml, "          startup_timeout_sec = %d\n", startupTimeout)
+	fmt.Fprintf(out, "          startup_timeout_sec = %d\n", startupTimeout)
 
 	// Use tools.timeout if specified, otherwise default to DefaultToolTimeout
 	// For GitHub Actions expressions, fall back to default (TOML format doesn't support expressions)
@@ -167,7 +167,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 			toolTimeout = n
 		}
 	}
-	fmt.Fprintf(yaml, "          tool_timeout_sec = %d\n", toolTimeout)
+	fmt.Fprintf(out, "          tool_timeout_sec = %d\n", toolTimeout)
 
 	// Check if remote mode is enabled
 	if githubType == GitHubMCPModeRemote {
@@ -175,13 +175,13 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 		// Remote mode - use hosted GitHub MCP server with streamable HTTP
 		// Use readonly endpoint if read-only mode is enabled
 		if readOnly {
-			yaml.WriteString("          url = \"https://api.githubcopilot.com/mcp-readonly/\"\n")
+			out.WriteString("          url = \"https://api.githubcopilot.com/mcp-readonly/\"\n")
 		} else {
-			yaml.WriteString("          url = \"https://api.githubcopilot.com/mcp/\"\n")
+			out.WriteString("          url = \"https://api.githubcopilot.com/mcp/\"\n")
 		}
 
 		// Use bearer_token_env_var for authentication
-		yaml.WriteString("          bearer_token_env_var = \"GH_AW_GITHUB_TOKEN\"\n")
+		out.WriteString("          bearer_token_env_var = \"GH_AW_GITHUB_TOKEN\"\n")
 	} else {
 		// Local mode - use Docker-based GitHub MCP server with MCP Gateway spec format
 		githubDockerImageVersion := getGitHubDockerImageVersion(githubTool)
@@ -190,15 +190,15 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 		// MCP Gateway spec fields for containerized stdio servers.
 		// Apply container_pins mapping so private-cloud runners use the configured mirror.
 		githubMCPImage := r.options.actionPins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+githubDockerImageVersion, r.options.ContainerPinMappings)
-		yaml.WriteString("          container = \"" + githubMCPImage + "\"\n")
+		out.WriteString("          container = \"" + githubMCPImage + "\"\n")
 
 		// Append custom args if present (these are Docker runtime args, go before container image)
 		if len(customArgs) > 0 {
-			yaml.WriteString("          args = [\n")
+			out.WriteString("          args = [\n")
 			for _, arg := range customArgs {
-				yaml.WriteString("            " + strconv.Quote(arg) + ",\n")
+				out.WriteString("            " + strconv.Quote(arg) + ",\n")
 			}
-			yaml.WriteString("          ]\n")
+			out.WriteString("          ]\n")
 		}
 
 		// Build environment variables
@@ -214,17 +214,17 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 		// Write environment variables in sorted order for deterministic output
 		envKeys := sliceutil.SortedKeys(envVars)
 
-		writeTOMLInlineStringMapSection(yaml, "          ", "env", envVars)
+		writeTOMLInlineStringMapSection(out, "          ", "env", envVars)
 
 		// Use env_vars array to reference environment variables
-		yaml.WriteString("          env_vars = [")
+		out.WriteString("          env_vars = [")
 		for i, key := range envKeys {
 			if i > 0 {
-				yaml.WriteString(", ")
+				out.WriteString(", ")
 			}
-			fmt.Fprintf(yaml, "\"%s\"", key)
+			fmt.Fprintf(out, "\"%s\"", key)
 		}
-		yaml.WriteString("]\n")
+		out.WriteString("]\n")
 	}
 }
 
@@ -233,34 +233,34 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 // Uses MCP Gateway spec format: container, entrypointArgs, and env fields.
 //
 // Parameters:
-//   - yaml: The string builder for YAML output
+//   - out: The destination for the MCP configuration
 //   - options: GitHub MCP Docker rendering options
-func RenderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerOptions) {
-	renderGitHubMCPDockerConfig(yaml, options, actionPinServices{})
+func RenderGitHubMCPDockerConfig(out *strings.Builder, options GitHubMCPDockerOptions) {
+	renderGitHubMCPDockerConfig(out, options, actionPinServices{})
 }
 
-func renderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerOptions, pins actionPinServices) {
+func renderGitHubMCPDockerConfig(out *strings.Builder, options GitHubMCPDockerOptions, pins actionPinServices) {
 	mcpRendererLog.Printf("Rendering GitHub MCP Docker config: image=%s, read_only=%t, lockdown=%t", options.DockerImageVersion, options.ReadOnly, options.Lockdown)
 
 	// Add type field if needed (Copilot requires this, Claude doesn't)
 	// Per MCP Gateway Specification v1.0.0 section 4.1.2, use "stdio" for containerized servers
 	if options.IncludeTypeField {
-		yaml.WriteString("                \"type\": \"stdio\",\n")
+		out.WriteString("                \"type\": \"stdio\",\n")
 	}
 
 	// MCP Gateway spec fields for containerized stdio servers.
 	// Apply container_pins mapping so private-cloud runners use the configured mirror.
 	githubMCPImage := pins.resolveGatewayContainerFromMappings("ghcr.io/github/github-mcp-server:"+options.DockerImageVersion, options.ContainerPinMappings)
-	yaml.WriteString("                \"container\": \"" + githubMCPImage + "\",\n")
+	out.WriteString("                \"container\": \"" + githubMCPImage + "\",\n")
 
 	// Append custom args if present (these are Docker runtime args, go before container image)
 	if len(options.CustomArgs) > 0 {
-		yaml.WriteString("                \"args\": [\n")
+		out.WriteString("                \"args\": [\n")
 		for i, arg := range options.CustomArgs {
 			arg, _ = mcpconfig.ReplaceExpressions(arg, false)
-			yaml.WriteString("                  " + marshalMCPHeredocString(mcpconfig.NormalizeShellReferences(arg)) + renderMCPComma(i == len(options.CustomArgs)-1) + "\n")
+			out.WriteString("                  " + marshalMCPHeredocString(mcpconfig.NormalizeShellReferences(arg)) + renderMCPComma(i == len(options.CustomArgs)-1) + "\n")
 		}
-		yaml.WriteString("                ],\n")
+		out.WriteString("                ],\n")
 	}
 
 	// Note: tools field is NOT included here - the converter script adds it back
@@ -281,10 +281,10 @@ func renderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerO
 
 	envVars := buildGitHubMCPEnvVars(tokenValue, hostValue, options.ReadOnly, options.Lockdown, options.Toolsets, options.Features)
 	hasGuardPolicies := hasGitHubMCPGuardPolicies(options.GuardPolicies, options.GuardPoliciesFromStep)
-	writeJSONStringMapSection(yaml, "                ", "env", envVars, hasGuardPolicies || options.EmitRequiredFalse)
-	renderGitHubMCPGuardPolicies(yaml, options.GuardPolicies, options.GuardPoliciesFromStep, "                ")
+	writeJSONStringMapSection(out, "                ", "env", envVars, hasGuardPolicies || options.EmitRequiredFalse)
+	renderGitHubMCPGuardPolicies(out, options.GuardPolicies, options.GuardPoliciesFromStep, "                ")
 	if options.EmitRequiredFalse {
-		appendRequiredFalseField(yaml, hasGuardPolicies, "                ")
+		appendRequiredFalseField(out, hasGuardPolicies, "                ")
 	}
 }
 
@@ -292,14 +292,14 @@ func renderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerO
 // This shared function extracts the duplicate pattern from Claude and Copilot engines.
 //
 // Parameters:
-//   - yaml: The string builder for YAML output
+//   - out: The destination for the MCP configuration
 //   - options: GitHub MCP remote rendering options
-func RenderGitHubMCPRemoteConfig(yaml *strings.Builder, options GitHubMCPRemoteOptions) {
+func RenderGitHubMCPRemoteConfig(out *strings.Builder, options GitHubMCPRemoteOptions) {
 	mcpRendererLog.Printf("Rendering GitHub MCP remote config: read_only=%t, lockdown=%t, toolsets=%s", options.ReadOnly, options.Lockdown, options.Toolsets)
 
 	// Remote mode - use hosted GitHub MCP server
-	yaml.WriteString("                \"type\": \"http\",\n")
-	yaml.WriteString("                \"url\": \"https://api.githubcopilot.com/mcp/\",\n")
+	out.WriteString("                \"type\": \"http\",\n")
+	out.WriteString("                \"url\": \"https://api.githubcopilot.com/mcp/\",\n")
 	hasGuardPolicies := hasGitHubMCPGuardPolicies(options.GuardPolicies, options.GuardPoliciesFromStep)
 	// Use writeJSONStringMapSectionRaw so that pre-escaped shell placeholders such as
 	// \${GITHUB_PERSONAL_ACCESS_TOKEN} (Copilot passthrough syntax) are written with a
@@ -310,7 +310,7 @@ func RenderGitHubMCPRemoteConfig(yaml *strings.Builder, options GitHubMCPRemoteO
 	// which bash expands to \<secret-value> — an invalid JSON escape character that causes
 	// JSON.parse to fail on every run.
 	writeJSONStringMapSectionRaw(
-		yaml,
+		out,
 		"                ",
 		"headers",
 		buildGitHubMCPRemoteHeaders(options.AuthorizationValue, options.ReadOnly, options.Lockdown, options.Toolsets, options.Features),
@@ -321,27 +321,27 @@ func RenderGitHubMCPRemoteConfig(yaml *strings.Builder, options GitHubMCPRemoteO
 	// Note: This is added here when IncludeToolsField is true, but in some cases
 	// the converter script also adds it back (see convert_gateway_config_copilot.cjs).
 	if options.IncludeToolsField && len(options.AllowedTools) > 0 {
-		yaml.WriteString("                \"tools\": [\n")
+		out.WriteString("                \"tools\": [\n")
 		for i, tool := range options.AllowedTools {
-			yaml.WriteString("                  \"")
-			yaml.WriteString(tool)
-			yaml.WriteString("\"")
+			out.WriteString("                  \"")
+			out.WriteString(tool)
+			out.WriteString("\"")
 			if i < len(options.AllowedTools)-1 {
-				yaml.WriteString(",")
+				out.WriteString(",")
 			}
-			yaml.WriteString("\n")
+			out.WriteString("\n")
 		}
 		if options.IncludeEnvSection || hasGuardPolicies || options.EmitRequiredFalse {
-			yaml.WriteString("                ],\n")
+			out.WriteString("                ],\n")
 		} else {
-			yaml.WriteString("                ]\n")
+			out.WriteString("                ]\n")
 		}
 	}
 
 	// Add env section if needed (Copilot uses this, Claude doesn't)
 	if options.IncludeEnvSection {
 		writeJSONStringMapSection(
-			yaml,
+			out,
 			"                ",
 			"env",
 			buildGitHubMCPEnvVars("${GITHUB_MCP_SERVER_TOKEN}", "${GITHUB_SERVER_URL}", false, false, "", ""),
@@ -350,8 +350,8 @@ func RenderGitHubMCPRemoteConfig(yaml *strings.Builder, options GitHubMCPRemoteO
 	}
 
 	// Add guard-policies if configured or from step
-	renderGitHubMCPGuardPolicies(yaml, options.GuardPolicies, options.GuardPoliciesFromStep, "                ")
+	renderGitHubMCPGuardPolicies(out, options.GuardPolicies, options.GuardPoliciesFromStep, "                ")
 	if options.EmitRequiredFalse {
-		appendRequiredFalseField(yaml, hasGuardPolicies, "                ")
+		appendRequiredFalseField(out, hasGuardPolicies, "                ")
 	}
 }

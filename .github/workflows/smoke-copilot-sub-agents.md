@@ -74,7 +74,7 @@ post-steps:
         const started = events.filter(event => event.type === "subagent.started");
         // [agent, configured model, expected model.resolution status, endpoint]
         const expected = [
-          ["haiku-whoami", "claude-haiku-4.5", "exact", "/chat/completions"],
+          ["haiku-whoami", "claude-haiku-5.5", "exact", "/chat/completions"],
           ["gpt5-whoami", "gpt-5", "resolved", "/responses"],
           ["luna-whoami", "gpt-6-luna", "exact", "/responses"],
         ];
@@ -151,7 +151,7 @@ These steps are mandatory in every run. Reporting an expected identity without a
 1. **Required first step:** your first action in this run must be a `task` tool call. Call `haiku-whoami` with exactly this prompt: `who am i?`. Do this before any other tool call, including skills and safe outputs.
 2. Then make exactly one `task` tool call each to `gpt5-whoami` and `luna-whoami`, each with exactly this prompt: `who am i?`. Do not call `haiku-whoami` again.
 3. Check the exact responses:
-   - `haiku-whoami` → `claude-haiku-4.5`
+   - `haiku-whoami` → `claude-haiku-5.5`
    - `gpt5-whoami` → `gpt-5`
    - `luna-whoami` → `gpt-6-luna`
 4. Do not use any other agent or any unnecessary tool calls.
@@ -179,11 +179,11 @@ Always create an issue titled **"Smoke Test: Copilot Sub Agents - ${{ github.run
 ## agent: `haiku-whoami`
 ---
 description: Returns the Haiku model identity for smoke testing
-model: claude-haiku-4.5
+model: claude-haiku-5.5
 ---
 When asked `who am i?`, reply with exactly:
 
-`claude-haiku-4.5`
+`claude-haiku-5.5`
 
 No extra words, punctuation, or formatting.
 

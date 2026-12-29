@@ -43,8 +43,7 @@ func TestConclusionMemorySaveEnvironment(t *testing.T) {
 			require.NotContains(t, env, "GH_AW_MEMORY_SAVE_RESULTS")
 			continue
 		}
-		var metadata string
-		require.NoError(t, json.Unmarshal([]byte(env["GH_AW_MEMORY_SAVE_RESULTS"]), &metadata))
+		metadata := env["GH_AW_MEMORY_SAVE_RESULTS"]
 		for _, memory := range memories {
 			for _, field := range []string{"branch", "commit"} {
 				expression := fmt.Sprintf("${{ toJSON(needs.push_repo_memory.outputs.save_%s_%s) }}", field, memory.ID)
@@ -186,13 +185,9 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 	require.Contains(t, conclusion.Permissions.RenderToYAML(), "issues: write")
 
 	env := buildRenderedJobEnv(conclusion)
-	var resultsJSON string
-	require.NoError(t, json.Unmarshal([]byte(env["GH_AW_JOB_RESULTS"]), &resultsJSON))
-	require.Contains(t, resultsJSON, `"snapshot":{"result":"${{ needs.snapshot.result }}"}`)
-	var namesJSON string
-	require.NoError(t, json.Unmarshal([]byte(env["GH_AW_JOB_DISPLAY_NAMES"]), &namesJSON))
+	require.Contains(t, env["GH_AW_JOB_RESULTS"], `"snapshot":{"result":"${{ needs.snapshot.result }}"}`)
 	var names map[string]string
-	require.NoError(t, json.Unmarshal([]byte(namesJSON), &names))
+	require.NoError(t, json.Unmarshal([]byte(env["GH_AW_JOB_DISPLAY_NAMES"]), &names))
 	require.Equal(t, "Publish snapshot", names["snapshot"])
 
 	var steps struct {

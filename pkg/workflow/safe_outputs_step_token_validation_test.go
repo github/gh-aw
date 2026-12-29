@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 const stsMintStep = `octo-sts/action@v1.1.1`
@@ -163,8 +163,8 @@ safe-outputs:
 			assert.NotContains(t, extractJobSection(lockYAML, "conclusion"), "steps.output_mint.outputs.token")
 			safeOutputs := extractJobSection(lockYAML, "safe_outputs")
 			assert.Contains(t, safeOutputs, `\"github-token\":\"${{ steps.output_mint.outputs.token }}\"`)
-			declarationIndex := jobsteps.DeclarationIndex(safeOutputs, "output_mint")
-			consumptionIndex := jobsteps.ConsumptionIndex(safeOutputs, "output_mint")
+			declarationIndex := strings.Index(safeOutputs, "id: output_mint")
+			consumptionIndex := strings.Index(safeOutputs, "steps.output_mint.outputs.token")
 			require.GreaterOrEqual(t, declarationIndex, 0)
 			require.GreaterOrEqual(t, consumptionIndex, 0)
 			assert.Less(t, declarationIndex, consumptionIndex)
@@ -205,7 +205,8 @@ jobs:
 	assert.NotContains(t, agent, "steps.mention_mint.outputs.token")
 	safeOutputs := extractJobSection(lockYAML, "safe_outputs")
 	assert.Contains(t, safeOutputs, "GH_AW_MENTIONS_GITHUB_TOKEN: ${{ steps.mention_mint.outputs.token }}")
-	assert.Less(t, jobsteps.DeclarationIndex(safeOutputs, "mention_mint"), jobsteps.ConsumptionIndex(safeOutputs, "mention_mint"))
+	require.Contains(t, safeOutputs, "id: mention_mint")
+	assert.Less(t, strings.Index(safeOutputs, "id: mention_mint"), strings.Index(safeOutputs, "steps.mention_mint.outputs.token"))
 	assert.NotContains(t, extractJobSection(lockYAML, "conclusion"), "steps.mention_mint.outputs.token")
 }
 
@@ -216,10 +217,10 @@ func TestSameJobStepTokenMintedAfterConsumerFails(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.jobManager.AddJob(&Job{
 		Name: "safe_outputs",
-		steps: jobsteps.LegacyText([]string{
+		steps: testStepList([]string{
 			"      - name: Consume token\n        env:\n          GH_TOKEN: ${{ steps.octosts.outputs.token }}\n        run: echo consuming\n",
 			"      - name: Mint token\n        id: octosts\n        uses: " + stsMintStep + "\n",
-		}, nil),
+		}),
 	}))
 	err := compiler.jobManager.validateSafeOutputStepTokenReferences(&SafeOutputsConfig{GitHubToken: "${{ steps.octosts.outputs.token }}"})
 	require.Error(t, err)
@@ -254,9 +255,9 @@ func TestReviewStepTokenReferences(t *testing.T) {
 			case "late":
 				steps = append(steps, mint)
 			}
-			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "safe_outputs", steps: jobsteps.LegacyText(steps, nil)}))
+			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "safe_outputs", steps: testStepList(steps)}))
 			if tc.agent {
-				require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", steps: jobsteps.LegacyText([]string{mint}, nil)}))
+				require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", steps: testStepList([]string{mint})}))
 			}
 			err := compiler.jobManager.validateSafeOutputStepTokenReferences(data.SafeOutputs)
 			if tc.wantErr == "" {
@@ -294,23 +295,4 @@ func TestCollectSafeOutputStepTokenIDs(t *testing.T) {
 	assert.Contains(t, ids, "issue_mint")
 
 	assert.Empty(t, collectSafeOutputStepTokenIDs(nil))
-}
-
-func TestJobStepIDDeclarationAndConsumptionIndexes(t *testing.T) {
-	jobYAML := "      - name: Mint\n        id: octosts\n        uses: octo-sts/action@v1\n" +
-		"      - name: Use\n        with:\n          github-token: ${{ steps.octosts.outputs.token }}\n"
-
-	declareIdx := jobsteps.DeclarationIndex(jobYAML, "octosts")
-	consumeIdx := jobsteps.ConsumptionIndex(jobYAML, "octosts")
-	assert.GreaterOrEqual(t, declareIdx, 0)
-	assert.Greater(t, consumeIdx, declareIdx)
-
-	assert.Equal(t, -1, jobsteps.DeclarationIndex(jobYAML, "other"))
-	assert.Equal(t, -1, jobsteps.ConsumptionIndex(jobYAML, "other"))
-
-	// List-item form of the id declaration is recognized.
-	assert.GreaterOrEqual(t, jobsteps.DeclarationIndex("      - id: octosts\n", "octosts"), 0)
-
-	// References in free-form script text are not treated as token consumption.
-	assert.Equal(t, -1, jobsteps.ConsumptionIndex("          echo '${{ steps.octosts.outputs.token }}'\n", "octosts"))
 }

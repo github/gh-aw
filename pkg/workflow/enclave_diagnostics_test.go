@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -17,8 +20,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func publicDiagnosticsWorkflowData() *WorkflowData {
@@ -169,7 +170,7 @@ func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("90"))}} {
 		render := func(steps jobsteps.List) string {
 			job := &Job{Name: "agent", steps: steps}
-			require.NoError(t, job.steps.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep))
+			require.NoError(t, job.steps.Lower(job.Name, nil, &actions.Workflow{}))
 			require.NoError(t, (jobChanges{steps: workflowyaml.StepChanges{Config: config}}).apply(job))
 			var out strings.Builder
 			require.NoError(t, job.steps.WriteYAML(&out))
@@ -179,7 +180,7 @@ func TestEnclaveDiagnosticsLifecycleAndRetention(t *testing.T) {
 		assert.Contains(t, rewritten, "retention-days: 1\n")
 		assert.NotContains(t, rewritten, "GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS")
 		spoofed := renderedSharedStep(enclaveDiagnosticsUploadStep())
-		rewritten = render(jobsteps.LegacyText([]string{spoofed}, nil))
+		rewritten = render(testStepList([]string{spoofed}))
 		assert.NotContains(t, rewritten, "retention-days: 1\n")
 	}
 	data.Sandbox.Agent.EnclaveDebugPublic = nil

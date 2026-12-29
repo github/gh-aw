@@ -9,9 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
-	"github.com/stretchr/testify/require"
 )
 
 func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {
@@ -46,7 +47,7 @@ func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {
 	t.Run("explicit current checkout of workflow repo in subdirectory", func(t *testing.T) {
 		data := &WorkflowData{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Path: "current", Current: true}}}}
 		content := strings.Join(c.generateGitConfigurationStepsForData(data), "")
-		require.Contains(t, content, `working-directory: "current"`)
+		require.Contains(t, content, `working-directory: current`)
 		require.Contains(t, content, "GH_AW_GIT_REPOSITORY: ${{ github.repository }}")
 	})
 }
@@ -113,7 +114,7 @@ func TestCurrentWikiGitCredentialIdentity(t *testing.T) {
 				}
 				require.Contains(t, content, "GH_AW_GIT_REPOSITORY: "+expected+"\n")
 				if path != "." {
-					require.Contains(t, content, `working-directory: "wiki"`)
+					require.Contains(t, content, `working-directory: wiki`)
 				}
 			})
 		}

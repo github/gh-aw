@@ -84,7 +84,7 @@ func repoMemoryConclusion(config *RepoMemoryConfig) (map[string]string, scriptEn
 	for _, expression := range jsonExpressions {
 		metadata = strings.ReplaceAll(metadata, strconv.Quote(expression), expression)
 	}
-	return map[string]string{"GH_AW_MEMORY_SAVE_RESULTS": fmt.Sprintf("%q", metadata)}, envVars
+	return map[string]string{"GH_AW_MEMORY_SAVE_RESULTS": metadata}, envVars
 }
 
 func extractMemorySection(tools map[string]any) memory.Section {

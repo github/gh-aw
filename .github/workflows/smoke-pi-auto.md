@@ -12,7 +12,7 @@ permissions:
 engine: pi
 model: router
 model-routing:
-  allowed-models: [claude-haiku-4.5]
+  allowed-models: [grok-4.7]
 checkout: false
 tools:
   github: false
@@ -39,7 +39,7 @@ post-steps:
           core,
           engine: "pi",
           executionOutcome: process.env.SMOKE_EXECUTION,
-          allowedModels: ["claude-haiku-4.5"],
+          allowedModels: ["grok-4.7"],
           expectedSelectionSource: "fallback",
           expectedFallbackReason: "no_route",
           expectedClassifierRequests: 0,

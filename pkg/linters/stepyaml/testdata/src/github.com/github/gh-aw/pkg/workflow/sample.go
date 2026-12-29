@@ -55,12 +55,17 @@ func fragments(indent string, fields map[string]any) {
 	_ = actions.RunStep{Run: "cat <<EOF\n- name: example\nEOF"}
 }
 
-func duplicate() {
-	emit("- name: Upload logs")
-	emit("- name: Upload logs") // want "instead of YAML: step"
-}
-
 func generate(lines []string, fields map[string]any) {
+	var adapter jobsteps.External[[]string]
+	adapter.Steps([][]string{lines})                                                 // want "instead of YAML: External.Steps"
+	_ = adapter.Execution                                                            // want "instead of YAML: External.Execution"
+	_ = jobsteps.RenderGeneratedStep                                                 // want "instead of YAML: map-to-step"
+	_ = actions.WithAuthorText(actions.RunStep{Run: "echo ${{ github.workspace }}"}) // want "instead of YAML: WithAuthorText"
+	//nolint:stepyaml
+	jobsteps.Authored(fields)                    // want "actions.RunStep.*instead of YAML: Authored"
+	_ = jobsteps.AuthoredSection                 // want "instead of YAML: AuthoredSection"
+	_ = jobsteps.SourceStep                      // want "instead of YAML: SourceStep"
+	_ = jobsteps.Indexed                         // want "instead of YAML: Indexed"
 	render := new(compilation).renderStepFromMap // want "instead of YAML: renderStepFromMap"
 	render(fields)
 	//nolint:stepyaml
@@ -71,7 +76,7 @@ func generate(lines []string, fields map[string]any) {
 	_ = raw{Fields: fields}                                      // want "instead of YAML: RawStep"
 	alias := actions.AuthoredStep                                // want "instead of YAML: AuthoredStep"
 	_ = alias(fields)
-	jobsteps.LegacyText(lines, nil) // want "instead of YAML: LegacyText"
+	_ = fmt.Errorf("invalid step:\n  - run: echo example")
 	emit("on:\n  push:\n    branches: [main]")
 	emit("          echo 'run: example'")
 	emit("permissions: {}\n")

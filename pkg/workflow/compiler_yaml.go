@@ -53,7 +53,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 	var chunks jobsteps.Slot
 	var env jobsteps.EnvEntry
 	if len(payload) <= activationMetadataChunkSize {
-		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA", Value: payload, LegacyValue: "'" + payload + "'"}
+		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA", Value: payload}
 	} else {
 		// Keep both run strings and environment entries below runner limits.
 		env = jobsteps.EnvEntry{Key: "GH_AW_INFO_MARKDOWN_METADATA_FILE", Value: activationMetadataFile}
@@ -80,7 +80,7 @@ func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.Mar
 	}
 	// Literal metadata writes have no references. Keep them outside the graph and duplicate-name checks.
 	if len(chunks.Steps) > 0 {
-		if err := activation.steps.LowerSlot(activation.Name, chunks, nil, renderGeneratedStep); err != nil {
+		if err := activation.steps.LowerSlot(activation.Name, chunks, nil); err != nil {
 			return fmt.Errorf("lowering activation metadata: %w", err)
 		}
 	}
@@ -600,15 +600,10 @@ func (doc *yamlFinalization) validateRunnerTemp() error {
 }
 
 func (doc *yamlFinalization) formatWorkflow() error {
-	documentedYAML, err := formatWorkflow(doc.content, doc.frontmatter)
+	documentedYAML, err := documentPermissionComments(doc.content, doc.frontmatter)
 	if err != nil {
-		// As before, permission annotation is best-effort. Do not make step
-		// formatting depend on parsing unrelated triggers or job settings.
 		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", doc.data.DisplayName, err)
-		documentedYAML, err = actions.FormatStepSections(doc.content)
-		if err != nil {
-			return err
-		}
+		return nil
 	}
 	doc.content = documentedYAML
 	return nil

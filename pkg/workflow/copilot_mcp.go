@@ -16,11 +16,11 @@ func copilotMCPToolFilter(toolName string) bool {
 }
 
 // RenderMCPConfig generates MCP server configuration for Copilot CLI
-func (e *CopilotEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
-	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, mcpRenderInputs{})
+func (e *CopilotEngine) RenderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
+	return e.renderMCPConfig(out, tools, mcpTools, workflowData, mcpRenderInputs{})
 }
 
-func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
+func (e *CopilotEngine) renderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
 	copilotMCPLog.Printf("Rendering MCP config for Copilot engine: mcpTools=%d", len(mcpTools))
 
 	// For ARC/DinD topology with firewall enabled, override HOME to the daemon-visible
@@ -37,7 +37,7 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 	// When the firewall is disabled, both steps use the runner's default HOME (/home/runner),
 	// and no override is needed because they already agree on the path.
 	if workflowData.Runner.IsArcDind() && workflowFirewallEnabled(workflowData) {
-		fmt.Fprintf(yaml, "          export HOME=%s\n", awfArcDindHomePathExpr)
+		fmt.Fprintf(out, "          export HOME=%s\n", awfArcDindHomePathExpr)
 	}
 
 	// Create the Copilot CLI config directory under the runtime $HOME. The Copilot CLI
@@ -46,18 +46,18 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 	// HOME is a standard POSIX environment variable inherited from the runner's parent
 	// process and passed through to shell steps; other generators (mcp_setup_generator.go,
 	// copilot_engine.go session-state) rely on it the same way.
-	yaml.WriteString("          mkdir -p \"$HOME/.copilot\"\n")
+	out.WriteString("          mkdir -p \"$HOME/.copilot\"\n")
 
 	// Copilot uses JSON format with type and tools fields, and inline args
-	return renderStandardJSONMCPConfig(yaml, workflowData, renderStandardJSONMCPConfigOptions{
+	return renderStandardJSONMCPConfig(out, workflowData, renderStandardJSONMCPConfigOptions{
 		tools:                tools,
 		mcpTools:             mcpTools,
 		configPath:           "$HOME/.copilot/mcp-config.json",
 		includeCopilotFields: true,
 		inlineArgs:           true,
 		inputs:               inputs,
-		renderCustom: func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
-			return e.renderCopilotMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData, inputs.pins)
+		renderCustom: func(out *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
+			return e.renderCopilotMCPConfigWithContext(out, toolName, toolConfig, isLast, workflowData, inputs.pins)
 		},
 		filterTool: copilotMCPToolFilter,
 	})
@@ -65,7 +65,7 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 
 // renderCopilotMCPConfigWithContext generates custom MCP server configuration for Copilot CLI
 // This version includes workflowData to determine if localhost URLs should be rewritten
-func (e *CopilotEngine) renderCopilotMCPConfigWithContext(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData, pins actionPinServices) error {
+func (e *CopilotEngine) renderCopilotMCPConfigWithContext(out *strings.Builder, toolName string, toolConfig map[string]any, isLast bool, workflowData *WorkflowData, pins actionPinServices) error {
 	copilotMCPLog.Printf("Rendering custom MCP config for tool: %s", toolName)
 
 	// Determine if localhost URLs should be rewritten to host.docker.internal
@@ -84,17 +84,17 @@ func (e *CopilotEngine) renderCopilotMCPConfigWithContext(yaml *strings.Builder,
 		actionPins:               pins,
 	}
 
-	yaml.WriteString("              \"" + toolName + "\": {\n")
+	out.WriteString("              \"" + toolName + "\": {\n")
 
 	// Use shared renderer for the server configuration
-	if err := renderSharedMCPConfig(yaml, toolName, toolConfig, renderer); err != nil {
+	if err := renderSharedMCPConfig(out, toolName, toolConfig, renderer); err != nil {
 		return err
 	}
 
 	if isLast {
-		yaml.WriteString("              }\n")
+		out.WriteString("              }\n")
 	} else {
-		yaml.WriteString("              },\n")
+		out.WriteString("              },\n")
 	}
 
 	return nil

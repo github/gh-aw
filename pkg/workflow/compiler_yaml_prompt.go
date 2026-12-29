@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 var compilerYamlPromptLog = logger.New("workflow:compiler_yaml:prompt")
@@ -76,8 +77,10 @@ func splitContentIntoChunks(content string) []string {
 	return chunks
 }
 
+type promptStep = jobsteps.PromptStep
+
 type promptSteps struct {
-	actions  []WorkflowStep
+	actions  []promptStep
 	envNames []string
 }
 
@@ -404,8 +407,8 @@ func processLegacyPromptImports(sink diagnosticSink, markdownPath string, data *
 	return userPromptChunks, expressionMappings, nil
 }
 
-func promptBashStep(name, script string) WorkflowStep {
-	return WorkflowStep{Name: name, Run: `bash "${RUNNER_TEMP}/gh-aw/actions/` + script + `"` + "\n", Env: map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}}
+func promptBashStep(name, script string) promptStep {
+	return promptStep{Name: name, Run: `bash "${RUNNER_TEMP}/gh-aw/actions/` + script + `"` + "\n", Env: map[string]string{"GH_AW_PROMPT": constants.AwPromptsFileExpr}}
 }
 
 // extractPromptChunksFromMarkdown applies the standard post-processing pipeline to a markdown body:

@@ -468,18 +468,18 @@ func buildDynamicEnclaveExpiryScript(timeout string, enclave *EnclaveConfig) (st
 			fallbackTimeoutMinutes = timeoutMinutes
 		}
 	}
-	fmt.Fprintf(&script, "          GH_AW_ENCLAVE_DYNAMIC_JOB_EXPIRES_EPOCH=$(( $(date -u +%%s) + (${GH_AW_TIMEOUT_MINUTES:-%d} * 60) ))\n", fallbackTimeoutMinutes)
+	fmt.Fprintf(&script, "GH_AW_ENCLAVE_DYNAMIC_JOB_EXPIRES_EPOCH=$(( $(date -u +%%s) + (${GH_AW_TIMEOUT_MINUTES:-%d} * 60) ))\n", fallbackTimeoutMinutes)
 	// date -u -d is GNU coreutils syntax (Linux runners); fall back to BSD date's
 	// -j -f for portability, matching the pattern used elsewhere in this repo for
 	// parsing RFC3339 timestamps into epoch seconds on macOS runners.
-	fmt.Fprintf(&script, "          GH_AW_ENCLAVE_DYNAMIC_CONFIGURED_EXPIRES_EPOCH=$(date -u -d %s +%%s 2>/dev/null || date -u -j -f \"%%Y-%%m-%%dT%%H:%%M:%%SZ\" %s +%%s)\n", escapedExpiresAt, escapedExpiresAt)
-	script.WriteString("          if [ \"$GH_AW_ENCLAVE_DYNAMIC_CONFIGURED_EXPIRES_EPOCH\" -lt \"$GH_AW_ENCLAVE_DYNAMIC_JOB_EXPIRES_EPOCH\" ]; then\n")
-	script.WriteString("            GH_AW_ENCLAVE_DYNAMIC_EXPIRES_EPOCH=\"$GH_AW_ENCLAVE_DYNAMIC_CONFIGURED_EXPIRES_EPOCH\"\n")
-	script.WriteString("          else\n")
-	script.WriteString("            GH_AW_ENCLAVE_DYNAMIC_EXPIRES_EPOCH=\"$GH_AW_ENCLAVE_DYNAMIC_JOB_EXPIRES_EPOCH\"\n")
-	script.WriteString("          fi\n")
-	fmt.Fprintf(&script, "          %s=$(date -u -d \"@$GH_AW_ENCLAVE_DYNAMIC_EXPIRES_EPOCH\" +%%Y-%%m-%%dT%%H:%%M:%%SZ 2>/dev/null || date -u -r \"$GH_AW_ENCLAVE_DYNAMIC_EXPIRES_EPOCH\" +%%Y-%%m-%%dT%%H:%%M:%%SZ)\n", enclaveDelegationExpiresAtEnv)
-	fmt.Fprintf(&script, "          export %s\n", enclaveDelegationExpiresAtEnv)
+	fmt.Fprintf(&script, "GH_AW_ENCLAVE_DYNAMIC_CONFIGURED_EXPIRES_EPOCH=$(date -u -d %s +%%s 2>/dev/null || date -u -j -f \"%%Y-%%m-%%dT%%H:%%M:%%SZ\" %s +%%s)\n", escapedExpiresAt, escapedExpiresAt)
+	script.WriteString("if [ \"$GH_AW_ENCLAVE_DYNAMIC_CONFIGURED_EXPIRES_EPOCH\" -lt \"$GH_AW_ENCLAVE_DYNAMIC_JOB_EXPIRES_EPOCH\" ]; then\n")
+	script.WriteString("  GH_AW_ENCLAVE_DYNAMIC_EXPIRES_EPOCH=\"$GH_AW_ENCLAVE_DYNAMIC_CONFIGURED_EXPIRES_EPOCH\"\n")
+	script.WriteString("else\n")
+	script.WriteString("  GH_AW_ENCLAVE_DYNAMIC_EXPIRES_EPOCH=\"$GH_AW_ENCLAVE_DYNAMIC_JOB_EXPIRES_EPOCH\"\n")
+	script.WriteString("fi\n")
+	fmt.Fprintf(&script, "%s=$(date -u -d \"@$GH_AW_ENCLAVE_DYNAMIC_EXPIRES_EPOCH\" +%%Y-%%m-%%dT%%H:%%M:%%SZ 2>/dev/null || date -u -r \"$GH_AW_ENCLAVE_DYNAMIC_EXPIRES_EPOCH\" +%%Y-%%m-%%dT%%H:%%M:%%SZ)\n", enclaveDelegationExpiresAtEnv)
+	fmt.Fprintf(&script, "export %s\n", enclaveDelegationExpiresAtEnv)
 	return script.String(), nil
 }
 
@@ -502,24 +502,24 @@ func addEnclaveInt(values map[string]any, key string, value int) {
 	}
 }
 
-func writeEnclaveMCPJSON(yaml *strings.Builder, config enclaves.Config, isLast bool) {
-	fmt.Fprintf(yaml, "              %q: {\n", enclaveMCPServerName)
-	yaml.WriteString("                \"type\": \"http\",\n")
-	fmt.Fprintf(yaml, "                \"url\": %q,\n", enclaveMCPUpstreamURL)
-	fmt.Fprintf(yaml, "                \"headers\": {\"Authorization\": \"Bearer \\${%s}\"},\n", enclaveMCPCapabilityEnv)
-	fmt.Fprintf(yaml, "                \"tools\": [")
+func writeEnclaveMCPJSON(out *strings.Builder, config enclaves.Config, isLast bool) {
+	fmt.Fprintf(out, "              %q: {\n", enclaveMCPServerName)
+	out.WriteString("                \"type\": \"http\",\n")
+	fmt.Fprintf(out, "                \"url\": %q,\n", enclaveMCPUpstreamURL)
+	fmt.Fprintf(out, "                \"headers\": {\"Authorization\": \"Bearer \\${%s}\"},\n", enclaveMCPCapabilityEnv)
+	fmt.Fprintf(out, "                \"tools\": [")
 	for i, tool := range config.EnabledTools() {
 		if i > 0 {
-			yaml.WriteString(", ")
+			out.WriteString(", ")
 		}
-		fmt.Fprintf(yaml, "%q", tool)
+		fmt.Fprintf(out, "%q", tool)
 	}
-	yaml.WriteString("],\n")
-	fmt.Fprintf(yaml, "                \"connectTimeout\": %d,\n", enclaveMCPConnectTimeout)
-	fmt.Fprintf(yaml, "                \"toolTimeout\": %d\n", enclaveToolTimeout(config))
-	yaml.WriteString("              }")
+	out.WriteString("],\n")
+	fmt.Fprintf(out, "                \"connectTimeout\": %d,\n", enclaveMCPConnectTimeout)
+	fmt.Fprintf(out, "                \"toolTimeout\": %d\n", enclaveToolTimeout(config))
+	out.WriteString("              }")
 	if !isLast {
-		yaml.WriteString(",")
+		out.WriteString(",")
 	}
-	yaml.WriteString("\n")
+	out.WriteString("\n")
 }

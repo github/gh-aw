@@ -17,9 +17,9 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 	t.Parallel()
 	const authored = "      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567\n        with:\n          persist-credentials: true\n"
 	for _, tc := range []struct {
-		name, job, before, after                     string
-		provenance, duplicate, sameFragment, windows bool
-		warnings, exemptions                         int
+		name, job, before, after       string
+		provenance, duplicate, windows bool
+		warnings, exemptions           int
 	}{
 		{name: "generated", job: "safe_outputs", provenance: true, warnings: 1, exemptions: 1},
 		{name: "authored before", job: "safe_outputs", before: authored, provenance: true, warnings: 2, exemptions: 1},
@@ -29,7 +29,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 		{name: "custom job", job: "custom", provenance: true, warnings: 1},
 		{name: "no provenance", job: "safe_outputs", warnings: 1},
 		{name: "identical authored copy after generated", job: "safe_outputs", provenance: true, duplicate: true, warnings: 2, exemptions: 1},
-		{name: "unmarked step inside one fragment", job: "safe_outputs", provenance: true, duplicate: true, sameFragment: true, warnings: 2, exemptions: 1},
+
 		{name: "Windows inserts WSL bootstrap and Node steps", job: "safe_outputs",
 			before:     "      - name: Set up Node\n        uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567\n",
 			provenance: true, duplicate: true, windows: true, warnings: 2, exemptions: 1},
@@ -43,27 +43,23 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			if tc.windows {
 				job.RunsOn = "windows-latest"
 			}
-			if tc.sameFragment {
-				job.steps.Append(jobsteps.LegacyText([]string{block + block}, &jobsteps.Legacy{CheckoutFragments: true}))
+			if tc.provenance {
+				compiler.appendSharedPRCheckoutSteps(job, data)
 			} else {
-				if tc.provenance {
-					compiler.appendSharedPRCheckoutSteps(job, data)
-				} else {
-					job.steps.Append(jobsteps.LegacyText([]string{block}, nil))
-				}
-				if tc.duplicate {
-					job.steps.Append(jobsteps.LegacyText([]string{block}, nil))
-				}
+				job.steps.Append(testStepList([]string{block}))
+			}
+			if tc.duplicate {
+				job.steps.Append(testStepList([]string{block}))
 			}
 			if tc.before != "" {
-				require.NoError(t, job.steps.Insert(job.Name, 0, jobsteps.LegacyText([]string{tc.before}, nil)))
+				require.NoError(t, job.steps.Insert(job.Name, 0, testStepList([]string{tc.before})))
 			}
 			if tc.windows {
 				require.NoError(t, job.steps.LowerSlot(job.Name, jobsteps.Slot{
 					Name: "before-checkout", Steps: []actions.Step{actions.RunStep{Run: "echo prepare"}},
-				}, nil, renderGeneratedStep))
+				}, nil))
 			}
-			job.steps.Append(jobsteps.LegacyText([]string{tc.after}, nil))
+			job.steps.Append(testStepList([]string{tc.after}))
 			source, positions := renderCheckoutLintTestJob(t, job)
 			if tc.windows {
 				doc := yamlFinalization{data: data, content: source, header: compiler.settings.headerInputs(compiler.engines, compiler.settings.workflowStrict(data.WorkflowPolicy), compiler.settings.effectiveUseSamples(data))}

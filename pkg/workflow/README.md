@@ -711,14 +711,10 @@ The [triggers package](./triggers) parses shorthand and returns event maps and c
 
 | Type | Kind | Description |
 |------|------|-------------|
-| `WorkflowStep` | struct | A single GitHub Actions step with all standard fields |
-| `GitHubActionStep` | `[]string` | A multi-line run step (slice of command strings) |
+| `WorkflowFileStep` | struct | A step in a parsed Copilot setup workflow file |
+| `GitHubActionStep` | `[]string` | A registered engine callback result |
 
-| Function | Signature | Description |
-|----------|-----------|-------------|
-| `MapToStep` | `func(map[string]any) (*WorkflowStep, error)` | Converts a YAML map to a typed `WorkflowStep` |
-| `SliceToSteps` | `func([]any) ([]*WorkflowStep, error)` | Converts a YAML slice to typed steps |
-| `StepsToSlice` | `func([]*WorkflowStep) []any` | Converts typed steps back to a YAML slice |
+Build generated steps with `actions.ActionStep` and `actions.RunStep`. See the [step renderer](actions/README.md).
 
 ### Repository Configuration
 
@@ -1488,7 +1484,6 @@ declarations.
 | `expression_builder.go` | `BuildStatusCommentCondition` | `func BuildStatusCommentCondition(includeIssues bool, includePullRequests bool, includeDiscussions bool, includeWorkflowDispatch bool) ConditionNode` | BuildStatusCommentCondition creates a condition tree for activation status comments. |
 | `expression_builder.go` | `BuildStringLiteral` | `func BuildStringLiteral(value string) *StringLiteralNode` | BuildStringLiteral creates a string literal node |
 | `expression_builder.go` | `RenderCondition` | `func RenderCondition(node ConditionNode) string` | RenderCondition optimises a ConditionNode and renders it to a string. |
-| `expression_builder.go` | `RenderConditionAsIf` | `func RenderConditionAsIf(yaml *strings.Builder, condition ConditionNode, indent string)` | RenderConditionAsIf renders a ConditionNode as an 'if' condition with proper YAML indentation. |
 | `expression_extraction.go` | `(*ExpressionExtractor).ExtractExpressions` | `func (*ExpressionExtractor).ExtractExpressions(markdown string) ([]*ExpressionMapping, error)` | ExtractExpressions extracts all ${{ . |
 | `expression_extraction.go` | `(*ExpressionExtractor).ReplaceExpressionsWithEnvVars` | `func (*ExpressionExtractor).ReplaceExpressionsWithEnvVars(markdown string) string` | ReplaceExpressionsWithEnvVars replaces all ${{ . |
 | `expression_extraction.go` | `ExperimentEnvVarName` | `func ExperimentEnvVarName(experimentName string) string` | ExperimentEnvVarName returns the env-var name used for the given experiment. |
@@ -1651,9 +1646,6 @@ declarations.
 | `step_order_validation.go` | `(*StepOrderTracker).RecordSecretRedaction` | `func (*StepOrderTracker).RecordSecretRedaction(stepName string)` | RecordSecretRedaction records that a secret redaction step was added |
 | `step_order_validation.go` | `(*StepOrderTracker).ValidateStepOrdering` | `func (*StepOrderTracker).ValidateStepOrdering() error` | ValidateStepOrdering validates that secret redaction happens before artifact uploads and that all uploaded paths are covered by secret redaction |
 | `step_order_validation.go` | `NewStepOrderTracker` | `func NewStepOrderTracker() *StepOrderTracker` | NewStepOrderTracker creates a new step order tracker |
-| `step_types.go` | `(*WorkflowStep).Clone` | `func (*WorkflowStep).Clone() *WorkflowStep` | Clone creates a deep copy of the WorkflowStep |
-| `step_types.go` | `(*WorkflowStep).IsUsesStep` | `func (*WorkflowStep).IsUsesStep() bool` | IsUsesStep returns true if this step uses an action (has a "uses" field) |
-| `step_types.go` | `(*WorkflowStep).ToMap` | `func (*WorkflowStep).ToMap() map[string]any` | ToMap converts a WorkflowStep to a map[string]any for YAML generation This is used when generating the final workflow YAML output |
 | `feature_run_gating.go` | `ExtractStopTimeFromLockFile` | `func ExtractStopTimeFromLockFile(lockFilePath string) string` | ExtractStopTimeFromLockFile extracts the STOP_TIME value from a compiled workflow lock file |
 | `strings.go` | `SanitizeArtifactIdentifier` | `func SanitizeArtifactIdentifier(name string) string` | SanitizeArtifactIdentifier sanitizes a workflow name to create a safe identifier suitable for use as a user agent string or similar context. |
 | `templatables.go` | `(*TemplatableBool).MarshalJSON` | `func (*TemplatableBool).MarshalJSON() ([]byte, error)` | MarshalJSON emits a JSON boolean for literal values and a JSON string for GitHub Actions expressions. |

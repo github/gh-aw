@@ -12,7 +12,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 function evidence() {
   const agents = [
-    ["haiku-whoami", "copilot-completions/claude-haiku-4.5", "/chat/completions", "claude-haiku-4.5", "exact"],
+    ["haiku-whoami", "copilot-completions/claude-haiku-5.5", "/chat/completions", "claude-haiku-5.5", "exact"],
     ["gpt5-whoami", "copilot-responses/gpt-5.6-luna", "/responses", "gpt-5", "resolved"],
     ["luna-whoami", "copilot-responses/gpt-6-luna", "/responses", "gpt-6-luna", "exact"],
   ];
@@ -72,9 +72,10 @@ describe("Copilot sub-agent smoke evidence", () => {
     await expect(assertEvidence(data)).rejects.toThrow("haiku-whoami must be the first sub-agent invoked");
   });
 
-  test("accepts the served dated Claude model identity", async () => {
+  test("accepts a dated Claude model identity", async () => {
     const data = evidence();
-    data.events[1].data.model = "copilot-completions/claude-haiku-4-5-20251001";
+    // Synthetic date: recorded runs serve Haiku 5.5 without one.
+    data.events[1].data.model = "copilot-completions/claude-haiku-5-5-20990101";
     await expect(assertEvidence(data)).resolves.toBeUndefined();
   });
 

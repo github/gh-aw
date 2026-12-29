@@ -147,11 +147,13 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	job := jobs.jobs[names[0]]
 	require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 	require.NotContains(t, job.Permissions.RenderToYAML(), "write")
-	require.Equal(t, `""`, job.Env["PRIVATE_TOKEN"])
-	require.Equal(t, `""`, job.Env["GITHUB_TOKEN"])
+	require.Contains(t, job.Env, "PRIVATE_TOKEN")
+	require.Contains(t, job.Env, "GITHUB_TOKEN")
+	require.Empty(t, job.Env["PRIVATE_TOKEN"])
+	require.Empty(t, job.Env["GITHUB_TOKEN"])
 	require.NotContains(t, job.Env, "GITHUB_REF")
-	require.Equal(t, `"true"`, job.Env["GH_AW_WORK_QUEUE_ENABLED"])
-	require.Equal(t, strconv.Quote(constants.WorkQueueSnapshotPath), job.Env["GH_AW_WORK_QUEUE_SNAPSHOT"])
+	require.Equal(t, "true", job.Env["GH_AW_WORK_QUEUE_ENABLED"])
+	require.Equal(t, constants.WorkQueueSnapshotPath, job.Env["GH_AW_WORK_QUEUE_SNAPSHOT"])
 	require.Empty(t, job.Strategy)
 	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, `await main("prepare-claim-adapter");`)
@@ -195,7 +197,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.NoError(t, err)
 	stagedJob, err := newJobBuilderCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 	require.NoError(t, err)
-	require.Equal(t, `"true"`, stagedJob.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
+	require.Equal(t, "true", stagedJob.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
 	data.SafeOutputs.Jobs["custom"].Staged = nil
 
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":["` + strings.Repeat("x", 7000) + `","` + strings.Repeat("y", 7000) + `","` + strings.Repeat("z", 7000) + `"]}`
@@ -236,10 +238,10 @@ func TestWorkQueuePreparedAdapterStagingWithoutAuthorization(t *testing.T) {
 		wantAdapter string
 	}{
 		{name: "live"},
-		{name: "per-job", local: templatableBoolPtr("true"), wantAdapter: `"true"`},
-		{name: "global", global: templatableBoolPtr("true"), wantGlobal: `"true"`},
-		{name: "per-job expression", local: templatableBoolPtr("${{ inputs.staged }}"), wantAdapter: `"${{ format('{0}', inputs.staged) == 'true' }}"`},
-		{name: "global raw steps", global: templatableBoolPtr("true"), rawSteps: true, wantGlobal: `"true"`},
+		{name: "per-job", local: templatableBoolPtr("true"), wantAdapter: "true"},
+		{name: "global", global: templatableBoolPtr("true"), wantGlobal: "true"},
+		{name: "per-job expression", local: templatableBoolPtr("${{ inputs.staged }}"), wantAdapter: "${{ format('{0}', inputs.staged) == 'true' }}"},
+		{name: "global raw steps", global: templatableBoolPtr("true"), rawSteps: true, wantGlobal: "true"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			name := "custom"

@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
@@ -159,7 +160,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					Name: name, If: "${{ always() }}", Permissions: permissions.NewIssuesWrite(),
 					Needs: []string{"activation"}, Outputs: map[string]string{"result": "${{ steps.publish.outputs.result }}"},
 					Env:   map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "${{ inputs.staged }}"},
-					steps: jobsteps.LegacyText([]string{"      - id: publish\n        run: gh issue close 1\n"}, nil),
+					steps: testStepList([]string{"      - id: publish\n        run: gh issue close 1\n"}),
 				}
 				if name == "reusable" {
 					job.steps = jobsteps.List{}
@@ -184,7 +185,8 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					assert.Empty(t, job.Uses)
 					assert.False(t, job.SecretsInherit)
 					assert.Empty(t, job.Env)
-					assert.Equal(t, "''", job.Outputs["result"])
+					assert.Contains(t, job.Outputs, "result")
+					assert.Empty(t, job.Outputs["result"])
 					assert.NotContains(t, strings.Join(job.stepFragments(), ""), "gh issue close")
 					assert.Nil(t, job.Actions)
 				} else {

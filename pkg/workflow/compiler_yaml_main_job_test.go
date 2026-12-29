@@ -18,7 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -72,7 +71,7 @@ func TestAgentSetupKeepsBlankLineAfterRetentionChange(t *testing.T) {
 	steps, err := result.steps.Transform(func(_ int, step map[string]any) error {
 		step["with"] = map[string]any{"path": "artifacts", "retention-days": 7}
 		return nil
-	}, renderGeneratedStep)
+	})
 	require.NoError(t, err)
 	output := renderAgentSteps(t, &agentResult{steps: steps})
 	require.Contains(t, output, "retention-days: 7")
@@ -88,7 +87,7 @@ func TestWindowsAgentSetupStepLayout(t *testing.T) {
 		require.NoError(t, err)
 		return renderAgentSteps(t, &agentResult{steps: steps})
 	}
-	want := render(jobsteps.LegacyText([]string{"      - name: Prepare\n        env:\n          KEY: value\n        run: echo ready\n"}, nil))
+	want := render(testStepList([]string{"      - name: Prepare\n        env:\n          KEY: value\n        run: echo ready\n"}))
 	require.Contains(t, want, "shell: pwsh")
 	require.Equal(t, want, render(result.steps))
 	require.Equal(t, want, render(setupSection(fields)))
@@ -1222,7 +1221,7 @@ func TestPreparedAgentVersion(t *testing.T) {
 			require.NotContains(t, setup, "GH_AW_ENGINE_VERSION:")
 			require.Contains(t, install, "@google/gemini-cli@"+tc.want)
 			require.Contains(t, install, "Execute Gemini CLI")
-			require.Equal(t, strconv.Quote(tc.want), job.Env["GH_AW_ENGINE_VERSION"])
+			require.Equal(t, tc.want, job.Env["GH_AW_ENGINE_VERSION"])
 		})
 	}
 }

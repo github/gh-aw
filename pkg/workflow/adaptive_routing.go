@@ -424,7 +424,7 @@ func (c *compilation) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, data *
 		return errors.New("agent job missing: cannot set adaptive routing time limit")
 	}
 	minutes := strconv.Itoa(adaptiveRoutingMaxRunTimeMinutes(jobs.GetAllJobs()))
-	env := jobsteps.EnvEntry{Key: "GH_AW_ROUTING_MAX_RUN_TIME_MINUTES", Value: minutes, LegacyValue: `"` + minutes + `"`, StepID: prepareRoutingHistoryStepID, Before: "GH_AW_ROUTING_SUMMARY_FILE"}
+	env := jobsteps.EnvEntry{Key: "GH_AW_ROUTING_MAX_RUN_TIME_MINUTES", Value: minutes, StepID: prepareRoutingHistoryStepID, Before: "GH_AW_ROUTING_SUMMARY_FILE"}
 	return agentJob.steps.FillEnv(prepareRoutingHistoryStepID, env, errors.New("adaptive routing prepare step missing"), errors.New("adaptive routing prepare environment missing"))
 }
 

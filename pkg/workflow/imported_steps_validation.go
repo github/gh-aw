@@ -84,28 +84,26 @@ func validateCheckoutPersistCredentials(report *diagnostics.Reporter, strict boo
 		checkoutVersion = pin.Version
 	}
 
-	persistCredentialsExample := fmt.Sprintf(`      # example (keep your existing "uses:" ref):
-      - uses: actions/checkout@%s
-        with:
-          persist-credentials: false`, checkoutVersion)
-
-	msg := fmt.Sprintf(
+	msg := fmt.Errorf(
 		"actions/checkout step(s) without 'persist-credentials: false' detected in the agent job: %s. "+
 			"Without this setting the git token is stored in .git/config and leaked to the agent. "+
 			"Add 'persist-credentials: false' to the 'with:' block of each checkout step, for example:\n"+
-			persistCredentialsExample+"\n"+
+			`      # example (keep your existing "uses:" ref):
+      - uses: actions/checkout@%s
+        with:
+          persist-credentials: false`+"\n"+
 			"See: https://github.github.com/gh-aw/reference/steps/",
-		strings.Join(offendingStepNames, ", "),
+		strings.Join(offendingStepNames, ", "), checkoutVersion,
 	)
 
 	importedStepsValidationLog.Printf("Checkout validation failed: %s", msg)
 
 	if strict {
-		return fmt.Errorf("strict mode: %s", msg)
+		return fmt.Errorf("strict mode: %w", msg)
 	}
 
 	// Non-strict mode: emit a warning
-	report.Warning(console.FormatWarningMessage(msg))
+	report.Warning(console.FormatWarningMessage(msg.Error()))
 	return nil
 }
 

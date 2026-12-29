@@ -173,15 +173,6 @@ func serializeEnvStringValue(v any) string {
 	}
 }
 
-// quoteYAMLEnvValue wraps a string in single quotes for safe use as a YAML scalar env value.
-// This prevents YAML from misinterpreting values that look like sequences (e.g. JSON arrays).
-// Single quotes in the value are escaped by doubling them per YAML 1.2 spec.
-func quoteYAMLEnvValue(s string) string {
-	// Escape embedded single quotes by doubling them
-	escaped := strings.ReplaceAll(s, "'", "''")
-	return "'" + escaped + "'"
-}
-
 // generateGitHubMCPAppTokenMintingSteps returns the YAML steps to mint a GitHub App token
 // for the GitHub MCP server. The steps are generated with id: github-mcp-app-token and
 // permissions derived from the agent job's declared permissions plus any extra permissions

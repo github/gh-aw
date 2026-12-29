@@ -100,7 +100,7 @@ func windowsSteps(job *Job) (jobsteps.List, error) {
 			id = "wsl_setup_node"
 			updated["id"] = id
 		}
-		out.Append(job.steps.WithFields(i, fields, updated, renderGeneratedStep))
+		out.Append(job.steps.WithFields(i, fields, updated))
 		if node {
 			out.Append(jobsteps.Generated(windowsWSLNodeBootstrapStep(id), nil))
 		}
@@ -111,7 +111,7 @@ func windowsSteps(job *Job) (jobsteps.List, error) {
 			}
 		}
 	}
-	if err := out.Lower(job.Name, nil, &actions.Workflow{}, renderGeneratedStep); err != nil {
+	if err := out.Lower(job.Name, nil, &actions.Workflow{}); err != nil {
 		return jobsteps.List{}, err
 	}
 	return out, nil
