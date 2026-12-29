@@ -1523,17 +1523,20 @@ gh aw deploy githubnext/agentics/ci-doctor --repo team/app --repo 'team/service-
 gh aw deploy githubnext/agentics/repo-assist githubnext/agentics/ci-doctor --repo owner/repo --force
 gh aw deploy ./my-workflow.md --repo owner/repo
 gh aw deploy ./my-workflow.md --repo owner/repo --create-pull-request --auto-merge  # Enable auto-merge on the deployment PR
+gh aw deploy githubnext/agentics/ci-doctor --org my-org --dry-run  # Preview selected repositories
 gh aw deploy githubnext/agentics/ci-doctor --org my-org --repos '*-service' --yes  # Deploy across an org
 gh aw deploy ./my-workflow.md --org my-org --create-pull-request --auto-merge --yes  # Enable auto-merge per repository
 ```
 
-**Options:** `--repo/-r` (required unless `--org`), `--name/-n`, `--engine/-e`, `--force/-f`, `--append`, `--no-gitattributes`, `--dir/-d`, `--no-stop-after`, `--stop-after`, `--no-security-scanner`, `--cool-down`, `--org`, `--repos`, `--yes/-y`, `--create-pull-request` (compatibility flag; PR creation is always enabled), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
+**Options:** `--repo/-r` (required unless `--org`), `--name/-n`, `--engine/-e`, `--force/-f`, `--append`, `--no-gitattributes`, `--dir/-d`, `--no-stop-after`, `--stop-after`, `--no-security-scanner`, `--cool-down`, `--org`, `--repos`, `--dry-run`, `--yes/-y`, `--create-pull-request` (compatibility flag; PR creation is always enabled), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
 
 Repeat `--repo` to target multiple repositories. Quote patterns such as `'team/service-*'` to match active repositories in an organization. Patterns apply to repository names, not owners; use `GH_HOST` to select a host for patterns. Overlapping matches are deduplicated. Deployment continues after a repository fails and exits nonzero if any failed.
 
 Use `--json` for a JSON array of events or `--jsonl` to stream them. To extract only newly created PR URLs, pipe `--json` output to `jq -r '.[] | select(.event == "pull_request" and .status == "created") | .url'`. A matching open split deployment is reported as `compatible_open_pr`, not `created`.
 
 Org mode (`--org`) deploys workflows across an organization instead of using `--repo` targets. Use `--repos` to limit org mode to repositories matching one or more glob patterns, and `--yes/-y` to auto-accept org-mode deploy confirmations (required in CI).
+
+Use `--dry-run` with `--org` to list selected repositories without deploying. It does not inspect individual changes or predict which repositories need a pull request.
 
 The `--repo` flag accepts `[HOST/]owner/repo` form and is required unless `--org` is provided. The repository argument is passed to `gh repo clone`. The target repository is checked out under `.github/aw/updates/<sanitized-repo-id>` inside the current working tree, so the command must be run from inside a git repository. Workflows already present in the target with a `source` frontmatter field are refreshed through the update phase and skipped by the add phase to avoid duplicate-add errors. The pull request commit title is `chore: deploy agentic workflows`. The default `--cool-down` value is `7d`.
 
@@ -1804,12 +1807,12 @@ gh aw work-queue stats --repo owner/repo
 
 | Subcommand | Options and behavior |
 | --- | --- |
-| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
+| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot; `--sha` selects a queue-branch commit (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
 | `stats` | Counts Work, Claims, and dispatches per pool. |
 | `state` | `--graph`, `--pool`, `--state`, and `--search` filter rows; `--offset` (default: 0) and `--limit` (1–256, default: 80) paginate the result. |
 | `inspect` | Exactly one of `--work-id` or `--claim-id` selects the Work or Claim; shows metadata, dependencies, dispatch, run, and effects. |
 | `tui` (`interactive`) | Keyboard-driven Work/Claim browser with checked operator actions. |
-| `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), and `--priority` 1–5 (default: 3; 1 is dispatched first). |
+| `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), and `--priority` 1–5 (default: 3; 1 is dispatched first). `--blocked-by` specifies up to 64 dependency Work IDs, comma-separated or repeated; without `--graph-id`, the Work inherits the first dependency's graph and, unless overridden, its pool and a payload-hash node key. |
 | `submit-graph` | `--file` reads a JSON array of 1–256 complete `Work` operations, admitted atomically. |
 | `cancel-work` | `--work-id` selects available Work (comma-separated or repeated, maximum 256); `--reason` defaults to `operator`. Claimed Work must be released first. |
 | `release` | `--dispatch-id` selects a dispatch; `--reason` defaults to `operator`. Its open Claims' Work returns to the pool, or is cancelled after `max_attempts`. |

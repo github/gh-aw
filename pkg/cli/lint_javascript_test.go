@@ -22,6 +22,8 @@ func TestJavaScriptLintConfiguration(t *testing.T) {
 		error string
 	}{
 		{"disabled", nil, ""},
+		{"explicit fast without module", []string{"--javascript-mode", "fast"}, ""},
+		{"explicit fast with module", []string{"--javascript-module", t.TempDir(), "--javascript-mode", "fast"}, ""},
 		{"explicit module", []string{"--javascript-module", t.TempDir()}, ""},
 		{"explicit deep", []string{"--javascript-module", t.TempDir(), "--javascript-mode", "deep"}, ""},
 		{"invalid mode", []string{"--javascript-module", t.TempDir(), "--javascript-mode", "unknown"}, "must be fast or deep"},
@@ -38,7 +40,7 @@ func TestJavaScriptLintConfiguration(t *testing.T) {
 				require.ErrorContains(t, err, tt.error)
 			} else {
 				require.NoError(t, err)
-				if len(tt.flags) == 0 {
+				if !cmd.Flags().Changed("javascript-module") {
 					assert.Nil(t, options)
 				} else {
 					require.NotNil(t, options)

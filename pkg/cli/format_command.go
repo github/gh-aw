@@ -35,6 +35,7 @@ and Markdown content. If no workflows are specified, all Markdown files in .gith
 formatted.
 By default, changes are written in place and may scaffold a shared Serena workflow.
 Use --dry-run to list files and codemods that would change without writing files.
+Unlike format, gh aw fix previews by default; use fix --write to apply fixes.
 
 ` + WorkflowIDExplanation,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` format

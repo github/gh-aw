@@ -44,6 +44,7 @@ func TestNewDeployCommand_RegistersCoreFlags(t *testing.T) {
 		"repo",
 		"org",
 		"repos",
+		"dry-run",
 		"yes",
 		"name",
 		"engine",
@@ -186,12 +187,13 @@ func TestRunDeployCommand_RoutesToOrgRunner(t *testing.T) {
 	}()
 
 	calledOrg := false
-	runDeployForOrgFn = func(ctx context.Context, org string, repoGlobs []string, workflows []string, addOpts AddOptions, coolDown time.Duration, yes bool, verbose bool) error {
+	runDeployForOrgFn = func(ctx context.Context, org string, repoGlobs []string, workflows []string, addOpts AddOptions, coolDown time.Duration, yes, dryRun, verbose bool) error {
 		calledOrg = true
 		assert.Equal(t, "octo", org)
 		assert.Equal(t, []string{"api-*"}, repoGlobs)
 		assert.Equal(t, []string{"githubnext/agentics/ci-doctor"}, workflows)
 		assert.True(t, yes)
+		assert.False(t, dryRun)
 		assert.Equal(t, 24*time.Hour, coolDown)
 		assert.True(t, addOpts.AutoMerge)
 		return nil
@@ -204,6 +206,12 @@ func TestRunDeployCommand_RoutesToOrgRunner(t *testing.T) {
 	err := runDeployCommand(cmd, []string{"githubnext/agentics/ci-doctor"}, func(string) error { return nil })
 	require.NoError(t, err)
 	assert.True(t, calledOrg)
+}
+
+func TestDeployDryRunRequiresOrg(t *testing.T) {
+	cmd := NewDeployCommand(validateEngineStub)
+	cmd.SetArgs([]string{"workflow", "--repo", "octo/repo", "--dry-run"})
+	require.ErrorContains(t, cmd.Execute(), "--dry-run requires --org")
 }
 
 func TestRunDeployCommandAutoMergeRequiresPR(t *testing.T) {
