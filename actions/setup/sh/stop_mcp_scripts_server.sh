@@ -3,7 +3,8 @@ set +o histexpand
 set -euo pipefail
 
 SCRIPT_DIR="$(dirname -- "${BASH_SOURCE[0]}")"
-PID_FILE="${SCRIPT_DIR}/mcp-scripts-server.pid"
+ACTIONS_DIR="${1:-$SCRIPT_DIR}"
+PID_FILE="${ACTIONS_DIR}/mcp-scripts-server.pid"
 
 if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
   # shellcheck source=assert_docker_lease.sh
@@ -13,7 +14,7 @@ fi
 if [[ ! -e "$PID_FILE" ]]; then
   exit 0
 fi
-if [[ -L "${SCRIPT_DIR}" || -L "$PID_FILE" || ! -f "$PID_FILE" ]]; then
+if [[ -L "${ACTIONS_DIR}" || -L "$PID_FILE" || ! -f "$PID_FILE" ]]; then
   echo "::error::Refusing to read an unsafe MCP Scripts server PID file."
   exit 1
 fi

@@ -89,8 +89,9 @@ function validateDockerLease() {
 }
 
 function stopMcpScriptsServer() {
+  const { setupDirectory } = require("./js/action_input_utils.cjs");
   const stopScript = path.join(__dirname, "sh", "stop_mcp_scripts_server.sh");
-  const result = spawnSync("bash", [stopScript], { stdio: "inherit" });
+  const result = spawnSync("bash", [stopScript, setupDirectory()], { stdio: "inherit" });
   return !result.error && result.status === 0;
 }
 

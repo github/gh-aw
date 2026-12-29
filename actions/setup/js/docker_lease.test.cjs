@@ -222,6 +222,18 @@ describe("shared Docker daemon lease", () => {
     }
   });
 
+  it("checks the installed PID file when post runs the source stop script", () => {
+    const actions = path.join(root, "gh-aw-setup", "actions");
+    fs.mkdirSync(actions, { recursive: true });
+    fs.writeFileSync(path.join(actions, "mcp-scripts-server.pid"), "owner\tinvalid\n");
+    const result = spawnSync("bash", [path.resolve(__dirname, "../sh/stop_mcp_scripts_server.sh"), actions], {
+      env: { ...process.env, RUNNER_ENVIRONMENT: "github-hosted" },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("PID file is invalid");
+  });
+
   it("acquires before setup's first shared filesystem deletion and releases last", () => {
     const setup = fs.readFileSync(path.resolve(__dirname, "../setup.sh"), "utf8");
     const acquireIndex = setup.indexOf('docker_lease.cjs" acquire');
