@@ -1,8 +1,8 @@
 # ADR-94463: Use the Detection Default for Copilot Threat Detection
 
 **Date**: 2026-12-29
-**Status**: Draft
-**Deciders**: @SivaKesava1 (PR author). Draft generated from PR evidence; pending author review.
+**Status**: Accepted
+**Deciders**: SivaKesava1 (PR author)
 **Pull Request**: [#94463](https://github.com/github/gh-aw/pull/94463)
 **Related Issue**: [#94459](https://github.com/github/gh-aw/issues/94459)
 
@@ -43,11 +43,15 @@ Precedence is unchanged. An explicit `safe-outputs.threat-detection.model` and t
 Positive:
 
 - Pinned Copilot workflows stop paying frontier prices for detection. The issue estimates about 1 AIC per run at the `detection` default, compared with about 52 AIC for the Smoke OTel Backends example.
+- Two live runs on this branch confirmed the runtime behavior. A Claude detector resolved `detection` to `claude-haiku-5.5`, and a Codex detector resolved it to `gpt-6-luna`. Both used GitHub Copilot inference, completed the scan, and cost less than 0.5 AIC.
 - Explicit detector settings and non-Copilot inference keep their current behavior, so existing overrides are unaffected.
 
 Negative:
 
-- Detection on Copilot inference no longer uses the pinned model. Detection quality on the `detection` default is **not evaluated** in the PR evidence.
-- The PR reports 62 recompiled lock files, changed only in the detection job. No live detection run was made on this branch, so the runtime effect is **not verified** here.
+- Detection on Copilot inference no longer uses the pinned model. This change does not evaluate detection quality. It relies on the default that most workflows in this repository already use.
 - Workflows that relied on a pin to keep detection within an approved model list now run detection on the `detection` default. Teams that need an approved detector must set `safe-outputs.threat-detection.model`.
 - A main model of `auto` no longer reaches detection on Copilot inference. Setting the detector model to `auto` still opts in.
+
+---
+
+*Drafted by the Design Decision Gate workflow and reviewed by the PR author.*
