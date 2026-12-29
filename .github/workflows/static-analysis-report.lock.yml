@@ -2595,7 +2595,7 @@ jobs:
         timeout-minutes: 10
         env:
           ANTHROPIC_BASE_URL: "http://api-proxy:10002"
-          ANTHROPIC_MODEL: ${{ needs.activation.outputs.model-routing == 'true' && (vars.GH_AW_MODEL_DETECTION_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || 'detection') || (needs.activation.outputs.model-selector) }}
+          ANTHROPIC_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || 'detection' }}
           AWF_REFLECT_ENABLED: "1"
           BASH_DEFAULT_TIMEOUT_MS: "60000"
           BASH_MAX_TIMEOUT_MS: "60000"

@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.12.1\
+**Version**: 1.13.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-21\
+**Publication Date**: 2026-12-29\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -324,6 +324,8 @@ When a main-agent harness receives an unlisted concrete pin that it can bind una
 
 Shared bypasses and compatibility paths follow Sections 5.1 and 5.2. During the threat-detection phase, `POST /select-model` applies ONLY when the effective detector model is an explicit or inherited, unshadowed `auto` value.
 
+- On GitHub Copilot inference with the model catalogue enabled, a detector without an explicit model MUST use the lightweight built-in `detection` default and MUST NOT inherit the main model, including `auto`. The detector MUST keep the inference provider that the main model selected.
+- A compatible main model is inherited only for native Anthropic or OpenAI inference, custom endpoints or credentials, connector inference, and `engine.model-catalog: false`.
 - An empty or omitted detector model retains the lightweight built-in `detection` default ([Model Alias Format Specification §9.2](/gh-aw/specs/model-alias-specification/#92-meta-aliases)) and MUST NOT invoke `POST /select-model` solely because detection is running.
 - Local selector diagnostics MUST identify `role=detection`. The harness MUST NOT write the main-agent `agent/model-resolution.json` record.
 - Phases other than `agent` or `detection` MUST bypass the selector.
@@ -536,6 +538,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.13.0 (Draft)
+
+- **Changed**: Threat detection on GitHub Copilot inference uses the `detection` default instead of inheriting a pinned, `auto`, or size-alias main model, and keeps the main model's inference provider. Inheritance remains where the alias may not resolve (§8.2).
 
 ### Version 1.12.1 (Draft)
 
