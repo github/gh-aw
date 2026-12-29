@@ -13,7 +13,7 @@ set +o histexpand
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOST_STATE_FILE="${RUNNER_TEMP}/gh-aw/actions/proxy-host-state"
+HOST_STATE_FILE="${SCRIPT_DIR}/proxy-host-state"
 DIFC_PROXY_CA_CERT="/usr/local/share/ca-certificates/awmg-proxy-difc.crt"
 OWNER="${GH_AW_DOCKER_OWNER:-}"
 LEASE_VALIDATED=true
@@ -60,7 +60,7 @@ fi
 
 HOST_STATE_OWNED=false
 if [[ -e "$HOST_STATE_FILE" || -L "$HOST_STATE_FILE" ]]; then
-  if [[ -L "${RUNNER_TEMP}/gh-aw/actions" || -L "$HOST_STATE_FILE" || ! -f "$HOST_STATE_FILE" ]]; then
+  if [[ -L "${SCRIPT_DIR}" || -L "$HOST_STATE_FILE" || ! -f "$HOST_STATE_FILE" ]]; then
     echo "::error::Refusing to read an unsafe DIFC proxy host-state file." >&2
     TEARDOWN_FAILED=true
   else

@@ -261,9 +261,8 @@ async function prepareCheckouts({ github, getOctokit }, token) {
 
 /**
  * @param {string} dir
- * @param {string} runnerTemp
  */
-function cleanCheckoutCredentials(dir, runnerTemp) {
+function cleanCheckoutCredentials(dir) {
   try {
     const gitDir = path.join(dir, ".git");
     if (!fs.lstatSync(gitDir).isDirectory() || fs.lstatSync(gitDir).isSymbolicLink()) {
@@ -287,7 +286,7 @@ function cleanCheckoutCredentials(dir, runnerTemp) {
       const stat = fs.lstatSync(config);
       if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Runtime checkout must have a regular git config");
       for (const script of ["clean_git_credentials.sh", "verify_git_credentials.sh"]) {
-        execFileSync("bash", [path.join(runnerTemp, "gh-aw", "actions", script), config], {
+        execFileSync("bash", [path.join(__dirname, script), config], {
           env: process.env,
           stdio: ["ignore", "pipe", "pipe"],
           timeout: getSetupTimeoutMs("gitBranch"),
@@ -363,10 +362,10 @@ async function finish(options = {}) {
   if (server.protocol !== "https:" || server.username || server.password) throw new Error("Runtime checkout requires an HTTPS GitHub server");
   for (const entry of entries) {
     const dir = workspacePath(config.workspace, entry.path);
-    if (options.cleanCredentials) cleanCheckoutCredentials(dir, config.runnerTemp);
+    if (options.cleanCredentials) cleanCheckoutCredentials(dir);
     if (process.env.GH_AW_DYNAMIC_VERIFY_REMOTE === "true") {
       try {
-        execFileSync("bash", [path.join(config.runnerTemp, "gh-aw", "actions", "configure_git_credentials.sh")], {
+        execFileSync("bash", [path.join(__dirname, "configure_git_credentials.sh")], {
           cwd: dir,
           env: { ...process.env, GH_AW_GIT_REPOSITORY: entry.repository, GH_AW_GIT_REQUIRE_CHECKOUT: "true", GITHUB_TOKEN: "", GIT_TOKEN: "" },
           stdio: "ignore",

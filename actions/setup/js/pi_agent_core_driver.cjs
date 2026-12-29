@@ -56,7 +56,6 @@ async function main(options = {}) {
   const model = modelString ? modelRuntime.getModel(fs.existsSync(path.join(agentDir, "models.json")) ? "aw-gateway" : provider, modelId) : undefined;
   if (modelString && !model) settingsManager.applyOverrides({ defaultProvider: provider, defaultModel: modelId });
 
-  const actionsDir = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw/actions") : __dirname;
   const resourceLoader = new sdk.DefaultResourceLoader({
     cwd,
     agentDir,
@@ -68,7 +67,7 @@ async function main(options = {}) {
     noExtensions: bare,
     noThemes: true,
     appendSystemPrompt: systemPath ? [fs.readFileSync(systemPath, "utf8")] : undefined,
-    additionalExtensionPaths: ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs", "pi_subagent_extension.cjs"].map(file => path.join(actionsDir, file)),
+    additionalExtensionPaths: ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs", "pi_subagent_extension.cjs"].map(file => path.join(__dirname, file)),
     extensionFactories: [sdk.createCodemodeExtension({ mode: settings.codemode?.mode || "on" }), sdk.createToolSearchExtension(), sdk.createMcpExtension()],
   });
   await resourceLoader.reload();

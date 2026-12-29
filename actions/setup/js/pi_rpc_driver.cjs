@@ -85,8 +85,7 @@ async function main(options = {}) {
     normalizedArgs.push(arg);
   }
   const managedArgs = [...skillArgs(skillPaths)];
-  const actionsDir = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw/actions") : __dirname;
-  for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs", "pi_subagent_extension.cjs"]) managedArgs.push("--extension", path.join(actionsDir, file));
+  for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs", "pi_subagent_extension.cjs"]) managedArgs.push("--extension", path.join(__dirname, file));
   for (const builtin of ["mcp", "codemode", "tool-search"]) managedArgs.push("--extension", `builtin:${builtin}`);
   if (process.env.GH_AW_PI_SYSTEM_PROMPT) managedArgs.push("--append-system-prompt", process.env.GH_AW_PI_SYSTEM_PROMPT);
   const finalArgs = [...normalizedArgs, ...managedArgs, ...(stopIndex >= 0 ? args.slice(stopIndex) : [])];

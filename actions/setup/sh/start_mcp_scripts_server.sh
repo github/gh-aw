@@ -8,15 +8,16 @@ set -e
 
 umask 077
 MCP_SCRIPTS_DIR="${RUNNER_TEMP}/gh-aw/mcp-scripts"
-MCP_SCRIPTS_PID_FILE="${RUNNER_TEMP}/gh-aw/actions/mcp-scripts-server.pid"
+SCRIPT_DIR="$(dirname -- "${BASH_SOURCE[0]}")"
+MCP_SCRIPTS_PID_FILE="${SCRIPT_DIR}/mcp-scripts-server.pid"
 
 if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
   # shellcheck source=assert_docker_lease.sh
-  source "$(dirname "${BASH_SOURCE[0]}")/assert_docker_lease.sh"
+  source "${SCRIPT_DIR}/assert_docker_lease.sh"
 fi
 
 if [[ -e "$MCP_SCRIPTS_PID_FILE" || -L "$MCP_SCRIPTS_PID_FILE" ]]; then
-  bash "$(dirname "${BASH_SOURCE[0]}")/stop_mcp_scripts_server.sh"
+  bash "${SCRIPT_DIR}/stop_mcp_scripts_server.sh"
 fi
 
 cd "${MCP_SCRIPTS_DIR}" || exit 1
@@ -113,7 +114,7 @@ fi
 "$GH_AW_NODE" mcp-server.cjs >> /tmp/gh-aw/mcp-scripts/logs/server.log 2>&1 &
 SERVER_PID=$!
 if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
-  if [[ -L "${RUNNER_TEMP}/gh-aw/actions" || -L "$MCP_SCRIPTS_PID_FILE" || -e "$MCP_SCRIPTS_PID_FILE" ]]; then
+  if [[ -L "${SCRIPT_DIR}" || -L "$MCP_SCRIPTS_PID_FILE" || -e "$MCP_SCRIPTS_PID_FILE" ]]; then
     echo "::error::Refusing to overwrite an existing or unsafe MCP Scripts server PID file."
     kill "$SERVER_PID" 2>/dev/null || true
     exit 1

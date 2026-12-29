@@ -21,4 +21,11 @@ function getActionInput(name) {
   return (process.env[`INPUT_${name}`] || process.env[`INPUT_${hyphenName}`] || "").trim();
 }
 
-module.exports = { getActionInput };
+// Setup and post run from the action source, not the installed helper directory.
+function setupDirectory() {
+  const path = require("path");
+  if (path.basename(__dirname) !== "js") return __dirname;
+  return getActionInput("DESTINATION") || path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions");
+}
+
+module.exports = { getActionInput, setupDirectory };

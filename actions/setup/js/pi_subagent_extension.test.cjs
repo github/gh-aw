@@ -91,15 +91,15 @@ describe("Pi managed delegation", () => {
         "edit,write",
         "--model",
         agent.model,
-        path.join(dir, "gh-aw/actions/pi_provider.cjs"),
-        path.join(dir, "gh-aw/actions/pi_tool_policy.cjs"),
-        path.join(dir, "gh-aw/actions/pi_steering_extension.cjs"),
+        path.join(__dirname, "pi_provider.cjs"),
+        path.join(__dirname, "pi_tool_policy.cjs"),
+        path.join(__dirname, "pi_steering_extension.cjs"),
         "builtin:mcp",
         "builtin:codemode",
         "builtin:tool-search",
       ])
     );
-    expect(args).not.toContain(path.join(dir, "gh-aw/actions/pi_subagent_extension.cjs"));
+    expect(args).not.toContain(path.join(__dirname, "pi_subagent_extension.cjs"));
   });
 
   it("passes the parent's runtime workflow skill list to bare children", () => {
