@@ -365,6 +365,7 @@ func TestRenderStepForRunner(t *testing.T) {
 	for _, expected := range []string{
 		"& $wsl.Source --status",
 		"--install --web-download --distribution Ubuntu --no-launch",
+		"Start-Process -FilePath $wsl.Source -ArgumentList '--distribution Ubuntu --user root --exec sleep infinity' -WindowStyle Hidden",
 		"apt-get install -y --no-install-recommends ca-certificates curl docker.io gh git gpgv jq nodejs npm xz-utils",
 		"WSL is unavailable",
 	} {
