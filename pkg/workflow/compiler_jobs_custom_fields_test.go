@@ -476,12 +476,8 @@ Test content`
 	}
 
 	// Verify env variables
-	if !strings.Contains(yamlStr, "MY_VAR: hello") {
-		t.Errorf("Expected 'MY_VAR: hello' in output, got:\n%s", yamlStr)
-	}
-	if !strings.Contains(yamlStr, "OTHER_VAR: world") {
-		t.Errorf("Expected 'OTHER_VAR: world' in output, got:\n%s", yamlStr)
-	}
+	require.Contains(t, yamlStr, `MY_VAR: "hello"`)
+	require.Contains(t, yamlStr, `OTHER_VAR: "world"`)
 }
 
 // TestBuildCustomJobsWithContainerAndServices tests extraction of container and services fields
