@@ -66,6 +66,7 @@ func TestAzureAIGatewayInferenceCompilation(t *testing.T) {
 			require.Contains(t, output, `COPILOT_MODEL: "gpt-5.2"`)
 			require.Contains(t, output, `COPILOT_PROVIDER_WIRE_MODEL: "deployment-checklist"`)
 			require.NotContains(t, output, "COPILOT_PROVIDER_MODEL_ID:")
+			require.Contains(t, extractJobSection(output, "detection"), `COPILOT_MODEL: "gpt-5.2"`, "the gateway cannot resolve the detection alias")
 			agent, effects := connectorPhaseJobJSON(t, output)
 			require.NotContains(t, output, "GH_AW_CONNECTOR_PLAN")
 			require.NotContains(t, effects, "AZURE_AI_GATEWAY_KEY")

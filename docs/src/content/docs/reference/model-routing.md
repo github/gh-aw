@@ -115,7 +115,7 @@ To run the opt-in offline Pi launch fixture, set `GH_AW_PI_TEST_CLI` to the Pi e
 
 ### Sub-agents and threat detection
 
-Threat detection keeps its lightweight `detection` default. On sandboxed AWF v0.29.22 or newer with the catalogue enabled, it uses tier selection only for an effective, unshadowed `auto` model. For example, `safe-outputs.threat-detection.model: auto` opts in. Otherwise, the detector makes no selector calls. An explicit detector model wins over an inherited main model. An explicit `threat-detection.engine` is configured independently and can opt into or out of the catalogue.
+Threat detection keeps its lightweight `detection` default, even when the workflow pins a main model on GitHub Copilot inference. On sandboxed AWF v0.29.22 or newer with the catalogue enabled, it uses tier selection only for an effective, unshadowed `auto` model. For example, `safe-outputs.threat-detection.model: auto` opts in. Otherwise, the detector makes no selector calls. An explicit detector model always wins. An explicit `threat-detection.engine` is configured independently and can opt into or out of the catalogue.
 
 On the same supported AWF runs, `model: auto` and `model: router` share one unified contract across main agents and sub-agents:
 
