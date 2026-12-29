@@ -71,11 +71,11 @@ func TestSizeAliasRouting(t *testing.T) {
 		t.Fatal("no Copilot CLI launch step")
 	})
 
-	t.Run("same-engine detection inherits the original size only", func(t *testing.T) {
+	t.Run("same-engine detection uses the detection default", func(t *testing.T) {
 		compiled := compileDefaultRoutingSource(t, routerValueBase+"engine: copilot\nmodel: large\n---\nReport.\n")
 		objective, _ := routedObjective(t, compiled)
 		require.Equal(t, "robust", objective["mode"])
-		require.Equal(t, "large", resolveThreatDetectionModel(compiled.data, "copilot", nil))
+		require.Equal(t, "detection", resolveThreatDetectionModel(compiled.data, "copilot", nil))
 		require.Empty(t, inheritedDetectionModel(compiled.data, "claude"))
 	})
 

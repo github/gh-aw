@@ -167,8 +167,8 @@ func (c *resolver) warnClaudeCopilotSettingsOverride(data *EngineRun, markdownPa
 
 // warnClaudeCopilotDetectionSettingsOverride is the safe-outputs.threat-detection.engine
 // counterpart of warnClaudeCopilotSettingsOverride. It runs once safe-outputs are parsed
-// and resolves the detection model as the detection job does, so an inherited copilot/
-// model selects Copilot inference for the detection engine too.
+// and resolves the detection provider and model as the detection job does, so a copilot/
+// main model selects Copilot inference for the detection engine too.
 func (c *compilation) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowData, markdownPath string) {
 	if data == nil || !IsDetectionJobEnabled(data.SafeOutputs) {
 		return
@@ -177,7 +177,9 @@ func (c *compilation) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowD
 	if td == nil || td.ID != string(constants.ClaudeEngine) {
 		return
 	}
-	detectionData := agentrun.ProviderSettings(agentrun.Host{}, td, nil, resolveThreatDetectionModel(data, td.ID, NewClaudeEngine()), nil)
+	config := *td
+	config.LLMProvider = resolveExternalDetectorEngineConfig(data, td.ID, "").LLMProvider
+	detectionData := agentrun.ProviderSettings(agentrun.Host{}, &config, nil, resolveThreatDetectionModel(data, td.ID, NewClaudeEngine()), nil)
 	warnClaudeCopilotSettingsArgs(&c.settings.report, "safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
 }
 

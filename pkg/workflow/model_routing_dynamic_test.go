@@ -165,11 +165,7 @@ Report.
 			require.Equal(t, tc.wantMode, routingMode)
 
 			detectionModel := evaluateTestTemplate(t, detection.Env["COPILOT_MODEL"], downstream)
-			if wantRouting {
-				require.Equal(t, "detection", detectionModel, "threat detection never inherits a router value")
-			} else {
-				require.Equal(t, tc.level, detectionModel, "threat detection still inherits a non-routed model")
-			}
+			require.Equal(t, "detection", detectionModel, "threat detection on Copilot inference never inherits the main model")
 
 			cmd = exec.Command("bash", "-e", "-c", configScript)
 			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "RUNNER_TEMP=" + runnerTemp, "GH_AW_MODEL_ROUTING=" + routingFlag,
