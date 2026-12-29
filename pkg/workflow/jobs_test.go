@@ -347,8 +347,8 @@ func TestRenderStepForRunner(t *testing.T) {
 			t.Errorf("Windows step did not map %s into WSL:\n%s", pathVariable, got)
 		}
 	}
-	if !strings.Contains(got, "$pathVariableSet.Contains($_) -or $value -match") || !strings.Contains(got, "\"$_/p\"") {
-		t.Fatalf("Windows step did not mark host paths for WSL conversion:\n%s", got)
+	if !strings.Contains(got, `if ($value -match '^(?:[A-Za-z]:[\\/]|\\\\)') { "$_/p" } else { $_ }`) {
+		t.Fatalf("Windows step must mark only Windows-form values for WSL conversion:\n%s", got)
 	}
 	if !strings.Contains(got, "$environmentNames = $allowedEnvironmentVariables | Where-Object") ||
 		strings.Contains(got, "$processEnvironment.Keys | Where-Object") {
@@ -586,9 +586,6 @@ Inspect the TypeScript code.
 		t.Fatal("expected the locked TypeScript installer to run inside WSL")
 	}
 	lookalike := renderStepForRunner("    steps:\n"+renderedSharedStep(generateTypeScriptLSPInstallStep(nil))+"\n", "windows-latest", "agent")
-	if !strings.Contains(wslArray(installer, "pathVariables"), "'NPM_CONFIG_USERCONFIG'") {
-		t.Error("expected the WSL wrapper to mark the npm user config as a path")
-	}
 	for _, name := range []string{"'NPM_CONFIG_REGISTRY'", "'NPM_CONFIG_USERCONFIG'", "'NODE_AUTH_TOKEN'"} {
 		if !strings.Contains(wslArray(installer, "allowedEnvironmentVariables"), name) {
 			t.Errorf("installer does not forward %s from earlier steps", name)
