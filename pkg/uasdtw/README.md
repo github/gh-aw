@@ -12,6 +12,26 @@ func compare(ctx context.Context, left, right []uas.Event) (uasdtw.Result, error
 
 Use `Shared: true` only with `full` to score explicitly linked observations along the behavior path. Inspect `Status`, side coverage and `Changes` before using a distance. A nil distance is not zero. See [the specification](../../docs/src/content/docs/specs/uas-dtw-specification.md) and [conformance tests](comparison_test.go).
 
+## Public API
+
+`Profiles` returns the sorted profile names: `behavior`, `efficiency`,
+`execution`, `full`, `model`, `network`, and `security`. `Compare` accepts
+those names and rejects unknown profiles. A nil event slice is unavailable;
+an empty non-nil slice is observed empty.
+
+`Options` controls the total cell budget, per-alignment workspace limit,
+window, optional path, shared alignment, and caller-supplied coverage evidence.
+`Result` contains the selected profile and strategy, side `Trace` summaries,
+aggregate `Channel` results, per-branch `Branch` results, configuration
+differences, and `Change` records. Changes are multiset differences, not
+edits inferred from the alignment path.
+
+Each `Channel` reports its `Status`, side statuses, lengths, and, when
+available, distance and alignment details. `Region` identifies a consecutive
+nonzero-cost section using event-array indices. Status values are `Available`,
+`Empty`, `Missing`, `Redacted`, `Partial`, `Unsupported`, `Incompatible`,
+and `BudgetExceeded`; unavailable measurements must not be interpreted as zero.
+
 ## Measurements
 
 Linux amd64, AMD EPYC 9V74, Go 1.27.5, eight logical CPUs available. One iteration per fresh test process. Each cell is **wall time in ms / allocated bytes / allocations / peak process RSS in KiB**. RSS includes the runtime and test harness. These are sizing observations, not latency guarantees.

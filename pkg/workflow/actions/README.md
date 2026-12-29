@@ -24,6 +24,14 @@ The resolver validates output references and job dependencies without changing t
 | `ValidateJob` | Validates one job's native Actions structure. |
 | `RenderExpression` | `func(expr Expression, consumer JobID, resolved *Workflow, wrap bool) (string, error)` renders an expression using resolved output bindings; call `Resolve` first to validate dependencies and populate bindings. |
 | `SourceForInspection` | Emits source-preserving YAML for analysis, allowing typed script interpolation that executable workflow emission rejects. |
+| `WorkflowForInspection`, `StepForInspection` | Lower a workflow or step for analysis, allowing typed script interpolation that executable lowering rejects. |
+| `PendingStepFields` | Exposes step fields before cross-job output aliases are assigned; not executable output. |
+| `ValidateRawStep`, `ValidateStepEnv` | Validate a raw step's shape and its environment mapping or whole expression. |
+| `FormatStepSections`, `FormatSteps` | Format generated step sections or a block sequence while preserving source spans. |
+| `InsertStepEnv` | Inserts a named environment entry in the step's rendering order. |
+| `GitHubScript`, `AuthoredStep` | Construct an action step with a script input or a raw authored step. |
+| `IndexedStep` | Contributes an ID to the reference graph without representing an executable step. |
+| `WithAuthorText` | Marks a generated run step containing author text; compiler-level injection validation is still required. |
 
 For generated lock files, `RenderStep` consumes the compiler's ordering and
 comment metadata (`SetEnv`, `SetWith`, `Comment`, `Before`, `RunComment`).
