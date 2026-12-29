@@ -12,13 +12,13 @@ import (
 
 var mcpRendererSectionHelpersLog = logger.New("workflow:mcp_renderer_section_helpers")
 
-func writeJSONStringMapEntries(yaml *strings.Builder, values map[string]string, indent string) {
+func writeJSONStringMapEntries(out *strings.Builder, values map[string]string, indent string) {
 	for i, key := range sliceutil.SortedKeys(values) {
 		comma := ","
 		if i == len(values)-1 {
 			comma = ""
 		}
-		fmt.Fprintf(yaml, "%s%s: %s%s\n", indent, mustMarshalJSONString(key), mustMarshalJSONString(values[key]), comma)
+		fmt.Fprintf(out, "%s%s: %s%s\n", indent, mustMarshalJSONString(key), mustMarshalJSONString(values[key]), comma)
 	}
 }
 
@@ -30,7 +30,7 @@ func writeJSONStringMapEntries(yaml *strings.Builder, values map[string]string, 
 // (json.Marshal encoding of the single-backslash placeholder prefix `\${`) is
 // restored to `\${` so that bash processes the unquoted heredoc correctly — turning
 // `\$` into `$` — and delivers `${VAR}` to the MCP gateway for env-var expansion.
-func writeJSONStringMapEntriesRaw(yaml *strings.Builder, values map[string]string, indent string) {
+func writeJSONStringMapEntriesRaw(out *strings.Builder, values map[string]string, indent string) {
 	keys := sliceutil.SortedKeys(values)
 	for i, key := range keys {
 		comma := ","
@@ -43,7 +43,7 @@ func writeJSONStringMapEntriesRaw(yaml *strings.Builder, values map[string]strin
 		// form so the unquoted heredoc produces ${VAR} for the MCP gateway.
 		encoded := mustMarshalJSONString(values[key])
 		encoded = strings.ReplaceAll(encoded, `\\${`, `\${`)
-		fmt.Fprintf(yaml, "%s%s: %s%s\n", indent, mustMarshalJSONString(key), encoded, comma)
+		fmt.Fprintf(out, "%s%s: %s%s\n", indent, mustMarshalJSONString(key), encoded, comma)
 	}
 }
 
@@ -78,22 +78,22 @@ func marshalMCPFields(value any, indent string) (string, error) {
 // writeJSONStringMapSectionWithEntries writes a JSON object section, delegating
 // per-entry serialisation to writeEntries.  writeEntries receives the builder,
 // the values map, and the child indent string (indent+"  ").
-func writeJSONStringMapSectionWithEntries(yaml *strings.Builder, indent, name string, values map[string]string, trailingComma bool, writeEntries func(*strings.Builder, map[string]string, string)) {
-	fmt.Fprintf(yaml, "%s\"%s\": {\n", indent, name)
-	writeEntries(yaml, values, indent+"  ")
+func writeJSONStringMapSectionWithEntries(out *strings.Builder, indent, name string, values map[string]string, trailingComma bool, writeEntries func(*strings.Builder, map[string]string, string)) {
+	fmt.Fprintf(out, "%s\"%s\": {\n", indent, name)
+	writeEntries(out, values, indent+"  ")
 	if trailingComma {
-		fmt.Fprintf(yaml, "%s},\n", indent)
+		fmt.Fprintf(out, "%s},\n", indent)
 		return
 	}
-	fmt.Fprintf(yaml, "%s}\n", indent)
+	fmt.Fprintf(out, "%s}\n", indent)
 }
 
 // writeJSONStringMapSectionRaw writes a JSON object section using writeJSONStringMapEntriesRaw.
 // Use this for env and headers sections in unquoted heredoc MCP configs.  Values are
 // JSON-encoded (so special chars remain safe) with the double-escape of shell
 // placeholders (\${VAR} → \\${VAR}) undone so bash can process them correctly.
-func writeJSONStringMapSectionRaw(yaml *strings.Builder, indent, name string, values map[string]string, trailingComma bool) {
-	writeJSONStringMapSectionWithEntries(yaml, indent, name, values, trailingComma, writeJSONStringMapEntriesRaw)
+func writeJSONStringMapSectionRaw(out *strings.Builder, indent, name string, values map[string]string, trailingComma bool) {
+	writeJSONStringMapSectionWithEntries(out, indent, name, values, trailingComma, writeJSONStringMapEntriesRaw)
 }
 
 func mustMarshalJSONString(value string) string {
@@ -104,19 +104,19 @@ func mustMarshalJSONString(value string) string {
 	return string(encoded)
 }
 
-func writeJSONStringMapSection(yaml *strings.Builder, indent, name string, values map[string]string, trailingComma bool) {
-	writeJSONStringMapSectionWithEntries(yaml, indent, name, values, trailingComma, writeJSONStringMapEntries)
+func writeJSONStringMapSection(out *strings.Builder, indent, name string, values map[string]string, trailingComma bool) {
+	writeJSONStringMapSectionWithEntries(out, indent, name, values, trailingComma, writeJSONStringMapEntries)
 }
 
-func writeTOMLInlineStringMapSection(yaml *strings.Builder, indent, name string, values map[string]string) {
-	fmt.Fprintf(yaml, "%s%s = { ", indent, name)
+func writeTOMLInlineStringMapSection(out *strings.Builder, indent, name string, values map[string]string) {
+	fmt.Fprintf(out, "%s%s = { ", indent, name)
 	for i, key := range sliceutil.SortedKeys(values) {
 		if i > 0 {
-			yaml.WriteString(", ")
+			out.WriteString(", ")
 		}
-		fmt.Fprintf(yaml, "\"%s\" = \"%s\"", key, values[key])
+		fmt.Fprintf(out, "\"%s\" = \"%s\"", key, values[key])
 	}
-	yaml.WriteString(" }\n")
+	out.WriteString(" }\n")
 }
 
 // buildGitHubMCPEnvVars builds the common GitHub MCP environment map used by
@@ -185,7 +185,7 @@ func hasGitHubMCPGuardPolicies(guardPolicies map[string]any, guardPoliciesFromSt
 	return len(guardPolicies) > 0 || guardPoliciesFromStep
 }
 
-func renderGitHubMCPGuardPolicies(yaml *strings.Builder, guardPolicies map[string]any, guardPoliciesFromStep bool, indent string) {
+func renderGitHubMCPGuardPolicies(out *strings.Builder, guardPolicies map[string]any, guardPoliciesFromStep bool, indent string) {
 	if guardPoliciesFromStep {
 		policies := make(map[string]any, len(guardPolicies)+1)
 		maps.Copy(policies, guardPolicies)
@@ -200,7 +200,7 @@ func renderGitHubMCPGuardPolicies(yaml *strings.Builder, guardPolicies map[strin
 	}
 
 	if len(guardPolicies) > 0 {
-		renderGuardPoliciesJSON(yaml, guardPolicies, indent)
+		renderGuardPoliciesJSON(out, guardPolicies, indent)
 	}
 }
 
@@ -210,14 +210,14 @@ func renderGitHubMCPGuardPolicies(yaml *strings.Builder, guardPolicies map[strin
 // follow it, the preceding trailing newline must be replaced with ",\n" in place rather
 // than writing a bare "," on its own line: a line with no leading indentation would
 // dedent out of the enclosing "run: |" block scalar and corrupt the surrounding YAML.
-func appendRequiredFalseField(yaml *strings.Builder, precededByField bool, indent string) {
+func appendRequiredFalseField(out *strings.Builder, precededByField bool, indent string) {
 	if precededByField {
-		content := yaml.String()
+		content := out.String()
 		if trimmed, ok := strings.CutSuffix(content, "\n"); ok {
-			yaml.Reset()
-			yaml.WriteString(trimmed)
-			yaml.WriteString(",\n")
+			out.Reset()
+			out.WriteString(trimmed)
+			out.WriteString(",\n")
 		}
 	}
-	fmt.Fprintf(yaml, "%s\"required\": false\n", indent)
+	fmt.Fprintf(out, "%s\"required\": false\n", indent)
 }

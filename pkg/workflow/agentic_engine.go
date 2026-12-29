@@ -207,7 +207,7 @@ type DurableExecutionProvider interface {
 // Engines that support MCP servers should implement this
 type MCPConfigProvider interface {
 	// RenderMCPConfig renders the MCP configuration for this engine to the given YAML builder
-	RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error
+	RenderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error
 }
 
 // LogParser supplies script metadata for workflow log processing and error detection.
@@ -505,7 +505,7 @@ func (e *BaseEngine) GetInternalLogsDir() string {
 
 // RenderMCPConfig provides a default no-op implementation for MCP configuration
 // Engines can override this to provide custom MCP server configuration
-func (e *BaseEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
+func (e *BaseEngine) RenderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
 	// Default implementation does nothing - engines that support MCP should override this
 	return nil
 }
@@ -541,7 +541,7 @@ type actionPinExecEngine interface {
 }
 
 type mcpConfigEngine interface {
-	renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error
+	renderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error
 }
 
 type actionPinPluginEngine interface {
@@ -586,12 +586,12 @@ func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *
 	return acceptInstallation(engine.GetInstallationSteps(workflowData))
 }
 
-func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
+func renderEngineMCPConfig(engine CodingAgentEngine, out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
 	if p, ok := engine.(mcpConfigEngine); ok {
-		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, inputs)
+		return p.renderMCPConfig(out, tools, mcpTools, workflowData, inputs)
 	}
 	binding := engineBinding{installedVersion: inputs.pins.installedVersion}
-	return engine.RenderMCPConfig(yaml, tools, mcpTools, binding.callbackWorkflow(engine, workflowData))
+	return engine.RenderMCPConfig(out, tools, mcpTools, binding.callbackWorkflow(engine, workflowData))
 }
 
 func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*preparedDurablePlan, error) {

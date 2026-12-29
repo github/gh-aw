@@ -1,4 +1,4 @@
-// Package workflow provides YAML rendering for MCP server configurations.
+// Package workflow renders MCP server configurations.
 //
 // # MCP Configuration Renderer Module
 //
@@ -41,7 +41,7 @@
 //	   IsLast: false,
 //	})
 //
-// renderer.RenderGitHubMCP(yaml, githubTool, workflowData)
+// renderer.RenderGitHubMCP(out, githubTool, workflowData)
 package workflow
 
 import (
@@ -92,7 +92,7 @@ func NewMCPConfigRenderer(opts MCPRendererOptions) *MCPConfigRendererUnified {
 // This shared function extracts the common pattern used across all workflow engines.
 //
 // Parameters:
-//   - yaml: The string builder for YAML output
+//   - out: The destination for the MCP configuration
 //   - toolName: The name of the tool being processed
 //   - tools: The tools map containing tool configurations (supports both expanded and non-expanded tools)
 //   - isLast: Whether this is the last tool in the list
@@ -101,20 +101,20 @@ func NewMCPConfigRenderer(opts MCPRendererOptions) *MCPConfigRendererUnified {
 // Returns:
 //   - bool: true if a custom MCP tool was handled, false otherwise
 func HandleCustomMCPToolInSwitch(
-	yaml *strings.Builder,
+	out *strings.Builder,
 	toolName string,
 	tools map[string]any,
 	isLast bool,
 	renderFunc RenderCustomMCPToolConfigHandler,
 ) bool {
-	return diagnosticSink{}.handleCustomMCPTool(yaml, toolName, tools, isLast, renderFunc)
+	return diagnosticSink{}.handleCustomMCPTool(out, toolName, tools, isLast, renderFunc)
 }
 
-func (s diagnosticSink) handleCustomMCPTool(yaml *strings.Builder, toolName string, tools map[string]any, isLast bool, renderFunc RenderCustomMCPToolConfigHandler) bool {
+func (s diagnosticSink) handleCustomMCPTool(out *strings.Builder, toolName string, tools map[string]any, isLast bool, renderFunc RenderCustomMCPToolConfigHandler) bool {
 	// Handle custom MCP tools (those with MCP-compatible type)
 	if toolConfig, ok := tools[toolName].(map[string]any); ok {
 		if hasMcp, _ := hasMCPConfig(toolConfig); hasMcp {
-			if err := renderFunc(yaml, toolName, toolConfig, isLast); err != nil {
+			if err := renderFunc(out, toolName, toolConfig, isLast); err != nil {
 				s.emitDiagnostic(console.FormatErrorMessage(fmt.Sprintf("generating custom MCP configuration for %s: %v", toolName, err)))
 			}
 			return true
@@ -127,13 +127,13 @@ func (s diagnosticSink) handleCustomMCPTool(yaml *strings.Builder, toolName stri
 // This shared function extracts the duplicate pattern from Claude, Copilot, and Custom engines.
 //
 // Parameters:
-//   - yaml: The string builder for YAML output
+//   - out: The destination for the MCP configuration
 //   - tools: Map of tool configurations
 //   - mcpTools: Ordered list of MCP tool names to render
 //   - workflowData: Workflow configuration data
 //   - options: JSON MCP config rendering options
 func RenderJSONMCPConfig(
-	yaml *strings.Builder,
+	out *strings.Builder,
 	tools map[string]any,
 	mcpTools []string,
 	workflowData *WorkflowData,
@@ -219,11 +219,11 @@ func RenderJSONMCPConfig(
 	delimiter := GenerateHeredocDelimiterFromContent("MCP_CONFIG", generatedConfig)
 	// Resolve the node binary to its absolute path so the command is robust
 	// against PATH modifications that may occur later in the workflow.
-	yaml.WriteString("          GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)\n")
-	// Write the configuration to the YAML output
-	yaml.WriteString("          cat << " + delimiter + " | \"$GH_AW_NODE\" \"${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs\"\n") //nolint:generatedyamlheredoc // The gateway reads its configuration from stdin.
-	yaml.WriteString(generatedConfig)
-	yaml.WriteString("          " + delimiter + "\n")
+	out.WriteString("          GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)\n")
+	// Write the configuration
+	out.WriteString("          cat << " + delimiter + " | \"$GH_AW_NODE\" \"${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs\"\n") //nolint:generatedyamlheredoc // The gateway reads its configuration from stdin.
+	out.WriteString(generatedConfig)
+	out.WriteString("          " + delimiter + "\n")
 
 	// Note: Post-EOF commands are no longer needed since we pipe directly to the gateway script
 	return nil

@@ -10,17 +10,17 @@ import (
 var piMCPLog = logger.New("workflow:pi_mcp")
 
 // RenderMCPConfig renders the MCP configuration for Pi engine.
-func (e *PiEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
-	return e.renderMCPConfig(yaml, tools, mcpTools, workflowData, mcpRenderInputs{})
+func (e *PiEngine) RenderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error {
+	return e.renderMCPConfig(out, tools, mcpTools, workflowData, mcpRenderInputs{})
 }
 
-func (e *PiEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
+func (e *PiEngine) renderMCPConfig(out *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {
 	piMCPLog.Printf("Rendering MCP config for Pi: tool_count=%d, mcp_tool_count=%d", len(tools), len(mcpTools))
 
 	// The gateway converter emits scoped HTTP clients, which pi_runtime.cjs
 	// installs as mcp.json in the same agent directory as models and packages.
 	if !NewTools(tools).CLIProxy {
-		yaml.WriteString("          export GH_AW_PI_NATIVE_MCP=1\n")
+		out.WriteString("          export GH_AW_PI_NATIVE_MCP=1\n")
 	}
-	return renderDefaultJSONMCPConfig(yaml, tools, mcpTools, workflowData, constants.ShellMcpServersJsonPath, inputs)
+	return renderDefaultJSONMCPConfig(out, tools, mcpTools, workflowData, constants.ShellMcpServersJsonPath, inputs)
 }
