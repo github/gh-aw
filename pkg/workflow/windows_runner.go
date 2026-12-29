@@ -423,6 +423,7 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 		"GITHUB_ACTION",
 		"GITHUB_ACTIONS",
 		"GITHUB_API_URL",
+		"GITHUB_AW_OTEL_JOB_START_MS",
 		"GITHUB_AW_OTEL_PARENT_SPAN_ID",
 		"GITHUB_AW_OTEL_TRACE_ID",
 		"GITHUB_BASE_REF",

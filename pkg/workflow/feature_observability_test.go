@@ -419,6 +419,8 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 			assert.Equal(t, hasHeaders, strings.Contains(allowed, "'OTEL_EXPORTER_OTLP_HEADERS'"))
 			if doc.Env["GH_AW_OTLP_IF_MISSING"] == "ignore" {
 				assert.Contains(t, allowed, "'GH_AW_OTLP_IF_MISSING'")
+				conclusion := extractWorkflowStepByName(t, string(lock), "Emit OTLP job conclusion before artifacts")
+				assert.Contains(t, wslArray(conclusion, "allowedEnvironmentVariables"), "'GITHUB_AW_OTEL_JOB_START_MS'")
 				ordinary := wslArray(extractWorkflowStepByName(t, string(lock), "Create gh-aw temp directory"), "allowedEnvironmentVariables")
 				assert.Contains(t, ordinary, "'GH_AW_OTLP_IF_MISSING'")
 				assert.NotContains(t, ordinary, "'OTEL_EXPORTER_OTLP_HEADERS'")
