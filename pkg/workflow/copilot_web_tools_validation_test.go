@@ -73,6 +73,29 @@ func TestGeminiWebFetchProxyEnvironment(t *testing.T) {
 	require.Empty(t, NewGeminiEngine().geminiShellEnvironment(NewMainEngineRun(data)))
 }
 
+func TestWindowsAgentHelperMount(t *testing.T) {
+	for _, tc := range []struct{ engine, tools string }{
+		{"codex", "tools:\n  web-fetch:\n"},
+		{"pi", ""},
+	} {
+		t.Run(tc.engine, func(t *testing.T) {
+			dir := t.TempDir()
+			source := "---\non: workflow_dispatch\nruns-on: windows-latest\nengine: " + tc.engine + "\n" + tc.tools + "---\nRun the agent.\n"
+			file := filepath.Join(dir, "windows.md")
+			require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+			require.NoError(t, NewCompiler().CompileWorkflow(file))
+			lock, err := os.ReadFile(filepath.Join(dir, "windows.lock.yml"))
+			require.NoError(t, err)
+			for step := range strings.SplitSeq(string(lock), "\n      - ") {
+				if strings.Contains(step, "FromBase64String('") && strings.Contains(decodeWindowsWSLRunScript(t, step), `--mount "${RUNNER_TEMP}/gh-aw-setup/actions:${RUNNER_TEMP}/gh-aw-setup/actions:ro"`) {
+					return
+				}
+			}
+			t.Fatal("agent sandbox did not mount installed Windows helpers read-only")
+		})
+	}
+}
+
 func TestWebFetchMCPCompilation(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

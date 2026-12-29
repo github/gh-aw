@@ -136,8 +136,9 @@ fs.openSync = (filename, ...args) => {
     }
     const wrapper = path.join(actions, "append_agent_step_summary.sh");
     fs.copyFileSync(path.join(__dirname, "../sh/append_agent_step_summary.sh"), wrapper);
+    const windows = folder === "gh-aw-setup";
     const result = spawnSync("bash", [wrapper], {
-      env: { ...process.env, RUNNER_TEMP: directory, GH_AW_TMP_DIR: root, GITHUB_STEP_SUMMARY: output },
+      env: { ...process.env, RUNNER_OS: windows ? "Windows" : "Linux", RUNNER_TEMP: directory, GH_AW_TMP_DIR: windows ? "" : root, GITHUB_STEP_SUMMARY: output },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);

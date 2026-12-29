@@ -24,7 +24,7 @@ function getActionInput(name) {
 // Setup and post run from the action source, not the installed helper directory.
 function setupDirectory() {
   const path = require("path");
-  if (path.basename(__dirname) !== "js") return __dirname;
+  if (!__dirname.endsWith(path.sep + path.join("setup", "js"))) return __dirname;
   return getActionInput("DESTINATION") || path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "actions");
 }
 

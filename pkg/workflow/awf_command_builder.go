@@ -218,6 +218,11 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 		}
 	} else if !isCloudHypervisor {
 		expandableArgs += fmt.Sprintf(` --mount "%s:%s:ro" --mount "%s:/host%s:ro"`, ghAwDir, ghAwDir, ghAwDir, ghAwDir)
+		// Windows installs helpers outside the runtime mount. The web-fetch
+		// stdio server and Pi extensions run inside the agent container.
+		if config.Run != nil && isWindowsWSLRunner(config.Run.RunsOn()) && (usesWebFetchMCP(config.Run) || config.EngineName == "pi" || config.EngineRuntimeID == "pi") {
+			expandableArgs += ` --mount "${RUNNER_TEMP}/gh-aw/actions:${RUNNER_TEMP}/gh-aw/actions:ro"`
+		}
 	}
 	if systemPromptMode(config.Run.Features()) != "" {
 		if isolation := config.Run.PromptIsolation(); isolation == "awf-docker-files" || isolation == piLazyNativeSkillsIsolation {

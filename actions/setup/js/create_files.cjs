@@ -64,6 +64,17 @@ function resolveRelativePath(root, relativePath) {
   return resolved;
 }
 
+/** @param {string} filename */
+function restrictWindowsFile(filename) {
+  // Windows ignores POSIX modes. Remove inherited grants before writing any bytes.
+  const { execFileSync } = require("node:child_process");
+  const system = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
+  const identity = execFileSync(path.join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8" });
+  const sid = identity.trim().match(/"(S-1-[0-9-]+)"$/)?.[1];
+  if (!sid) throw new Error(`${ERR_SYSTEM}: Cannot determine the Windows runner identity`);
+  execFileSync(path.join(system, "icacls.exe"), [filename, "/inheritance:r", "/grant:r", `*${sid}:F`], { stdio: "pipe" });
+}
+
 /**
  * @param {string} filePath
  * @param {string} content
@@ -77,6 +88,7 @@ function writeWindowsFile(filePath, content) {
   const fd = fs.openSync(temporary, "wx", 0o600);
   try {
     try {
+      restrictWindowsFile(temporary);
       fs.writeFileSync(fd, content, "utf8");
     } finally {
       fs.closeSync(fd);

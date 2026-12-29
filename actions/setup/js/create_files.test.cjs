@@ -14,7 +14,15 @@ function writerWithoutNoFollow(platform, renameSync = fs.renameSync) {
   const load = compileFunction(source, ["require", "module", "process"]);
   const module = { exports: {} };
   const filesystem = { ...fs, constants: { ...fs.constants, O_NOFOLLOW: undefined }, renameSync };
-  load(id => (id === "fs" ? filesystem : require(id)), module, { platform });
+  load(
+    id => {
+      if (id === "fs") return filesystem;
+      if (id === "node:child_process" && process.platform !== "win32") return { execFileSync: () => '"runner","S-1-5-21-123"' };
+      return require(id);
+    },
+    module,
+    { platform, env: process.env }
+  );
   return module.exports.writeFile;
 }
 
