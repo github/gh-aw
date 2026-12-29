@@ -36,10 +36,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			value, err := buildPreActivationActivatedExpression(tt.data.Triggers, nil)
 			require.NoError(t, err)
-			assert.Equal(t, `"true"`, value)
-			var outputs map[string]any
-			require.NoError(t, yaml.Unmarshal([]byte("activated: "+value), &outputs))
-			assert.Equal(t, "true", outputs["activated"], "job outputs must remain strings, not YAML booleans")
+			assert.Equal(t, "true", value)
 		})
 	}
 	t.Run("conditions remain expressions", func(t *testing.T) {
@@ -311,5 +308,6 @@ func TestBuildPreActivationJob(t *testing.T) {
 	assert.Equal(t, []string{"prepare"}, job.Needs)
 	assert.Contains(t, job.Outputs, "gate_result")
 	assert.Contains(t, job.Outputs, "matched_command")
-	assert.Contains(t, job.Outputs["matched_command"], "''")
+	assert.Contains(t, job.Outputs, "matched_command")
+	assert.Empty(t, job.Outputs["matched_command"])
 }

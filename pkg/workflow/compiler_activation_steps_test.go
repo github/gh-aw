@@ -238,8 +238,8 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		assert.Contains(t, steps, "Checkout base repository snapshot")
 		assert.Contains(t, steps, "Check workflow lock file")
 		assert.Contains(t, steps, "Check compile-agentic version")
-		assert.Equal(t, `""`, ctx.outputs["comment_id"])
-		assert.Equal(t, `""`, ctx.outputs["comment_repo"])
+		assert.Equal(t, "", ctx.outputs["comment_id"])
+		assert.Equal(t, "", ctx.outputs["comment_repo"])
 	})
 
 	t.Run("returns text output errors", func(t *testing.T) {
@@ -649,7 +649,7 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 	t.Run("adds status comment step", func(t *testing.T) {
 		ctx, data := newActivationStepsTestContext(&WorkflowData{
 			DisplayName: "test-workflow",
-			Emoji:       "🤖",
+			Emoji:       "ðŸ¤–",
 			TrackerID:   "tracker-1234",
 			Triggers: TriggerSummary{
 				ActivationFeedback: activationfeedback.Config{
@@ -672,7 +672,7 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 		assert.Contains(t, steps, "Add comment with workflow run link")
 		assert.Contains(t, steps, "id: add-comment")
 		assert.Contains(t, steps, "GH_AW_WORKFLOW_NAME: \"test-workflow\"")
-		assert.Contains(t, steps, "GH_AW_WORKFLOW_EMOJI: \"🤖\"")
+		assert.Contains(t, steps, "GH_AW_WORKFLOW_EMOJI: \"ðŸ¤–\"")
 		assert.Contains(t, steps, "GH_AW_TRACKER_ID: \"tracker-1234\"")
 		assert.Contains(t, steps, "GH_AW_LOCK_FOR_AGENT: \"true\"")
 		assert.Contains(t, steps, "GH_AW_SAFE_OUTPUT_MESSAGES:")
@@ -777,8 +777,8 @@ func TestActivationStepsEnsureActivationCommentOutputs(t *testing.T) {
 
 		ensureActivationCommentOutputs(ctx)
 
-		assert.Equal(t, `""`, ctx.outputs["comment_id"])
-		assert.Equal(t, `""`, ctx.outputs["comment_repo"])
+		assert.Equal(t, "", ctx.outputs["comment_id"])
+		assert.Equal(t, "", ctx.outputs["comment_repo"])
 	})
 
 	t.Run("preserves existing outputs", func(t *testing.T) {

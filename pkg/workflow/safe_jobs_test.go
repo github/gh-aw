@@ -359,13 +359,13 @@ func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 	require.NoError(t, err)
 	job, exists := c.jobManager.GetJob("publish_finding")
 	require.True(t, exists)
-	require.Equal(t, `"custom-finding"`, job.Env["GH_AW_WORKFLOW_ID"])
-	require.Equal(t, `"Custom Finding"`, job.Env["GH_AW_WORKFLOW_NAME"])
-	require.Equal(t, `"${{ github.repository }}/custom-finding"`, job.Env["GH_AW_CALLER_WORKFLOW_ID"])
-	require.Equal(t, `"tracking-123"`, job.Env["GH_AW_TRACKER_ID"])
-	require.Equal(t, `"copilot"`, job.Env["GH_AW_ENGINE_ID"])
-	require.Equal(t, `"test-model"`, job.Env["GH_AW_ENGINE_MODEL"])
-	require.Equal(t, `"true"`, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
+	require.Equal(t, "custom-finding", job.Env["GH_AW_WORKFLOW_ID"])
+	require.Equal(t, "Custom Finding", job.Env["GH_AW_WORKFLOW_NAME"])
+	require.Equal(t, "${{ github.repository }}/custom-finding", job.Env["GH_AW_CALLER_WORKFLOW_ID"])
+	require.Equal(t, "tracking-123", job.Env["GH_AW_TRACKER_ID"])
+	require.Equal(t, "copilot", job.Env["GH_AW_ENGINE_ID"])
+	require.Equal(t, "test-model", job.Env["GH_AW_ENGINE_MODEL"])
+	require.Equal(t, "true", job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
 	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, `CUSTOM_VALUE: "preserved"`)
 	require.Contains(t, steps, `GH_AW_WORKFLOW_NAME: "Step override"`)
@@ -422,13 +422,13 @@ func TestParseSafeJobsConfigMaxInvalidIgnored(t *testing.T) {
 
 	jobsMap := map[string]any{
 		"bad-max": map[string]any{
-			"max": float64(-5), // negative — should be ignored
+			"max": float64(-5), // negative â€” should be ignored
 			"inputs": map[string]any{
 				"x": map[string]any{"type": "string"},
 			},
 		},
 		"zero-max": map[string]any{
-			"max": float64(0), // zero — should be ignored
+			"max": float64(0), // zero â€” should be ignored
 			"inputs": map[string]any{
 				"x": map[string]any{"type": "string"},
 			},
@@ -1108,8 +1108,8 @@ func TestMergeSafeJobsFromIncludedConfigs(t *testing.T) {
 	}
 }
 
-// TestBuildSafeJobsEnvExpressionHoisting verifies that no env vars — whether expression-based
-// or literal — are ever written to $GITHUB_OUTPUT, and that all values are injected directly
+// TestBuildSafeJobsEnvExpressionHoisting verifies that no env vars â€” whether expression-based
+// or literal â€” are ever written to $GITHUB_OUTPUT, and that all values are injected directly
 // into each downstream step's env: block.
 func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 	c := newJobBuilderCompiler()

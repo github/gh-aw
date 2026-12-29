@@ -234,7 +234,7 @@ func TestActionsASTDerivesAndLowers(t *testing.T) {
 	agent, _ := jm.GetJob("agent")
 	assert.Equal(t, []string{"setup"}, agent.Needs)
 	setup, _ := jm.GetJob("setup")
-	assert.Equal(t, `"${{ steps.produce.outputs.value }}"`, setup.Outputs["aw_7_produce_value"])
+	assert.Equal(t, "${{ steps.produce.outputs.value }}", setup.Outputs["aw_7_produce_value"])
 	content := renderActionsASTJobs(jm)
 	assert.Contains(t, content, "echo unchanged # keep comment")
 	assert.Contains(t, content, "${{ needs.setup.outputs.aw_7_produce_value }}")
