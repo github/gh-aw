@@ -380,7 +380,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 			expectedModel:      "gpt-5.5-mini",
 		},
 		{
-			name: "copilot engine with custom model uses specified model",
+			name: "copilot engine with pinned model uses detection alias default",
 			data: &WorkflowData{
 				Model: "gpt-4",
 				Engine: &EngineConfig{
@@ -391,7 +391,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 				},
 			},
 			shouldContainModel: true,
-			expectedModel:      "gpt-4",
+			expectedModel:      "${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}",
 		},
 		{
 			name: "explicit Copilot detector preserves its explicit model",
