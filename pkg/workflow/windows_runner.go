@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -196,13 +197,21 @@ func windowsValue(value any) any {
 	return value
 }
 
+// Match only literal path suffixes, never splice expression syntax into format.
+var windowsRecoveryRoot = regexp.MustCompile(`"` + regexp.QuoteMeta(constants.GhAwRootDir) + `(/[a-zA-Z0-9_./-]*)?"`)
+
 func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 	updated := windowsMapping(fields)
 	env, _ := updated["env"].(map[string]any)
 	if _, action := updated["uses"].(string); action {
 		for k, v := range env {
 			if text, ok := v.(string); ok {
-				env[k] = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
+				text = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
+				if k == "GH_AW_RECOVERY_ADDITIONAL_ROOTS" {
+					// Encode the entire path after runner.temp expands to Windows backslashes.
+					text = windowsRecoveryRoot.ReplaceAllString(text, `$${{ toJSON(format('{0}/gh-aw${1}', runner.temp)) }}`)
+				}
+				env[k] = text
 			}
 		}
 		with, _ := updated["with"].(map[string]any)

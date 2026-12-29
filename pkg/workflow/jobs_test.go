@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
@@ -685,7 +686,7 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
         env:
           GH_AW_AGENT_OUTPUT: /tmp/gh-aw/agent-stdio.log
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["${{ runner.temp }}/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]'
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]'
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions
 `
 	got := renderStepForRunner("    steps:\n"+step+"      - run: echo hi\n", "windows-latest", "agent")
@@ -698,8 +699,26 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(got), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Steps) != 3 || doc.Steps[1].Env["GH_AW_RECOVERY_ADDITIONAL_ROOTS"] != `["${{ runner.temp }}/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw"]` {
-		t.Fatalf("Recovery artifact paths were not kept on the Windows host:\n%s", got)
+	if len(doc.Steps) != 3 {
+		t.Fatalf("Unexpected Windows steps:\n%s", got)
+	}
+	roots := doc.Steps[1].Env["GH_AW_RECOVERY_ADDITIONAL_ROOTS"]
+	const temp = `D:\a\_temp`
+	want := []string{temp + "/gh-aw/agent_output.json", temp + "/gh-aw"}
+	for _, root := range want {
+		encoded, err := json.Marshal(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expr := `${{ toJSON(format('{0}` + strings.TrimPrefix(root, temp) + `', runner.temp)) }}`
+		roots = strings.ReplaceAll(roots, expr, string(encoded))
+	}
+	var paths []string
+	if err := json.Unmarshal([]byte(strings.ReplaceAll(roots, "${{ runner.temp }}", temp)), &paths); err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) != 2 || paths[0] != want[0] || paths[1] != want[1] {
+		t.Fatalf("Recovery roots = %q, want %q", paths, want)
 	}
 	if !strings.Contains(got, `GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions`) {
 		t.Fatalf("Setup action path was unexpectedly rewritten:\n%s", got)
