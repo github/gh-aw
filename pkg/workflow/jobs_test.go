@@ -349,9 +349,6 @@ func TestRenderStepForRunner(t *testing.T) {
 			t.Errorf("Windows step did not map %s into WSL:\n%s", pathVariable, got)
 		}
 	}
-	if !strings.Contains(got, "$pathVariableSet.Contains($_) -or $value -match") || !strings.Contains(got, "\"$_/p\"") {
-		t.Fatalf("Windows step did not mark host paths for WSL conversion:\n%s", got)
-	}
 	if !strings.Contains(got, "$environmentNames = $allowedEnvironmentVariables | Where-Object") ||
 		strings.Contains(got, "$processEnvironment.Keys | Where-Object") {
 		t.Fatalf("Windows step did not restrict WSL environment forwarding:\n%s", got)
@@ -429,6 +426,32 @@ func TestRenderStepForRunner(t *testing.T) {
 
 	if got = renderStepForRunner(windowsStep, "windows-latest", "release"); got != windowsStep {
 		t.Fatalf("Unrelated Windows job changed:\n%s", got)
+	}
+}
+
+func TestWindowsWSLPathForwarding(t *testing.T) {
+	pwsh, err := exec.LookPath("pwsh")
+	if err != nil {
+		t.Skip("PowerShell is required to run the generated WSL environment setup")
+	}
+	setup := strings.Join(windowsWSLEnvironmentSetup([]string{"NPM_CONFIG_USERCONFIG"}), "\n")
+	// Stand in for wslpath so the generated PowerShell can run without a WSL installation.
+	script := `function wsl.exe { $global:LASTEXITCODE = 0; '/mnt/d/a/repo' }
+$env:NPM_CONFIG_USERCONFIG = 'C:\Users\runner\.npmrc'
+$env:GITHUB_OUTPUT = 'D:/temp/output'
+$env:GH_AW_SAFE_OUTPUTS = '/tmp/gh-aw/outputs.jsonl'
+` + setup + `
+$env:WSLENV -split ':'
+`
+	out, err := exec.CommandContext(t.Context(), pwsh, "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("WSL environment setup failed: %v\n%s", err, out)
+	}
+	entries := strings.Fields(string(out))
+	for _, want := range []string{"GH_AW_WSL_WORKING_DIRECTORY", "GH_AW_SAFE_OUTPUTS", "NPM_CONFIG_USERCONFIG/p", "GITHUB_OUTPUT/p"} {
+		if !slices.Contains(entries, want) {
+			t.Errorf("missing WSLENV entry %q in %s", want, out)
+		}
 	}
 }
 
@@ -588,9 +611,6 @@ Inspect the TypeScript code.
 		t.Fatal("expected the locked TypeScript installer to run inside WSL")
 	}
 	lookalike := renderStepForRunner("    steps:\n"+renderedSharedStep(generateTypeScriptLSPInstallStep(nil))+"\n", "windows-latest", "agent")
-	if !strings.Contains(wslArray(installer, "pathVariables"), "'NPM_CONFIG_USERCONFIG'") {
-		t.Error("expected the WSL wrapper to mark the npm user config as a path")
-	}
 	for _, name := range []string{"'NPM_CONFIG_REGISTRY'", "'NPM_CONFIG_USERCONFIG'", "'NODE_AUTH_TOKEN'"} {
 		if !strings.Contains(wslArray(installer, "allowedEnvironmentVariables"), name) {
 			t.Errorf("installer does not forward %s from earlier steps", name)
