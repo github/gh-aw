@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
-	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
@@ -17,7 +16,6 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
@@ -373,7 +371,7 @@ func TestRenderStepForRunner(t *testing.T) {
 			t.Errorf("Windows job lacks WSL bootstrap requirement %q:\n%s", expected, got)
 		}
 	}
-	if script := decodeWindowsWSLRunScript(t, got); script != "echo \"${RUNNER_TEMP}/gh-aw-setup/actions/setup.sh\" --verbose" {
+	if script := decodeWindowsWSLRunScript(t, got); script != "echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\" --verbose" {
 		t.Fatalf("WSL adapter changed the POSIX script: %q", script)
 	}
 
@@ -655,7 +653,7 @@ func decodeWindowsWSLRunScript(t *testing.T, rendered string) string {
 	return string(script)
 }
 
-func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
+func TestRenderStepForRunnerSeparatesArtifactAndSetupPaths(t *testing.T) {
 	job := `    steps:
       - name: Setup Scripts
         uses: ./actions/setup
@@ -681,16 +679,18 @@ func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
           mkdir -p /tmp/gh-aw
 `
 	got := renderStepForRunner(job, "windows-latest", "agent")
-	if !strings.Contains(got, "path: ${{ runner.temp }}/gh-aw/agent_output.json") {
-		t.Fatalf("Windows artifact path was not mapped to runner temp:\n%s", got)
+	if !strings.Contains(got, "path: /tmp/gh-aw/agent_output.json") {
+		t.Fatalf("Windows artifact path changed:\n%s", got)
 	}
-	if !strings.Contains(got, `ln -s "$RUNNER_TEMP/gh-aw" /tmp/gh-aw`) {
-		t.Fatalf("WSL bootstrap did not map /tmp/gh-aw to runner temp:\n%s", got)
+	for _, want := range []string{`workspace=$(wslpath -w "$GITHUB_WORKSPACE")`, `shared="${workspace:0:2}\tmp\gh-aw"`, `mount -t drvfs "$shared" /tmp/gh-aw -o metadata,uid=0,gid=0`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Missing WSL shared directory setup %q", want)
+		}
 	}
-	if !strings.Contains(got, "destination: ${{ runner.temp }}/gh-aw-setup/actions") {
+	if !strings.Contains(got, "destination: ${{ runner.temp }}/gh-aw/actions") {
 		t.Fatalf("Windows setup scripts were not separated from writable runtime artifacts:\n%s", got)
 	}
-	if !strings.Contains(got, "const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions');") ||
+	if !strings.Contains(got, "const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');") ||
 		!strings.Contains(got, "require(path.join(actionsDir, 'generate_aw_info.cjs'))") {
 		t.Fatalf("Windows helper import did not use the runtime setup directory:\n%s", got)
 	}
@@ -702,19 +702,16 @@ func TestRenderStepForRunnerMapsArtifactTempPaths(t *testing.T) {
 	}
 }
 
-func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
+func TestWindowsActionPreservesNativeEnvironmentPaths(t *testing.T) {
 	step := `      - name: Parse agent output
         uses: actions/github-script@v7
         env:
           GH_AW_AGENT_OUTPUT: /tmp/gh-aw/agent-stdio.log
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
-          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/agent_output.json","${{ runner.temp }}/gh-aw","/tmp/gh-aw/team''s {log} + @.txt"]'
-          GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions
+          GH_AW_RECOVERY_ADDITIONAL_ROOTS: '["/tmp/gh-aw/agent_output.json","/tmp/gh-aw/team''s {log} + @.txt"]'
+          GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
 `
 	got := renderStepForRunner("    steps:\n"+step+"      - run: echo hi\n", "windows-latest", "agent")
-	if !strings.Contains(got, `GH_AW_AGENT_OUTPUT: ${{ runner.temp }}/gh-aw/agent-stdio.log`) {
-		t.Fatalf("Native helper output path was not mapped to runner temp:\n%s", got)
-	}
 	var doc struct {
 		Steps []struct{ Env map[string]string }
 	}
@@ -724,30 +721,11 @@ func TestRewriteWindowsActionTempPathMapsNativeEnvironmentPaths(t *testing.T) {
 	if len(doc.Steps) != 3 {
 		t.Fatalf("Unexpected Windows steps:\n%s", got)
 	}
-	roots := doc.Steps[1].Env["GH_AW_RECOVERY_ADDITIONAL_ROOTS"]
-	const temp = `D:\a\_temp`
-	want := []string{temp + "/gh-aw/agent_output.json", temp + "/gh-aw", temp + "/gh-aw/team's {log} + @.txt"}
-	suffixes := []string{"/gh-aw/agent_output.json", "/gh-aw", "/gh-aw/team''s {{log}} + @.txt"}
-	for i, root := range want {
-		encoded, err := json.Marshal(root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		expr := `${{ toJSON(format('{0}` + suffixes[i] + `', runner.temp)) }}`
-		roots = strings.ReplaceAll(roots, expr, string(encoded))
-	}
-	var paths []string
-	if err := json.Unmarshal([]byte(strings.ReplaceAll(roots, "${{ runner.temp }}", temp)), &paths); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(paths, want) {
-		t.Fatalf("Recovery roots = %q, want %q", paths, want)
-	}
-	if !strings.Contains(got, `GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw-setup/actions`) {
-		t.Fatalf("Setup action path was unexpectedly rewritten:\n%s", got)
-	}
-	if strings.Contains(got, "GH_AW_AGENT_OUTPUT: /tmp/gh-aw") {
-		t.Fatalf("Native helper retained an incompatible POSIX path:\n%s", got)
+	env := doc.Steps[1].Env
+	if env["GH_AW_AGENT_OUTPUT"] != "/tmp/gh-aw/agent-stdio.log" ||
+		env["GH_AW_RECOVERY_ADDITIONAL_ROOTS"] != `["/tmp/gh-aw/agent_output.json","/tmp/gh-aw/team's {log} + @.txt"]` ||
+		env["GH_AW_ACTIONS_DIR"] != "${{ runner.temp }}/gh-aw/actions" {
+		t.Fatalf("Windows action paths changed: %v", env)
 	}
 }
 
@@ -760,71 +738,9 @@ func TestRewriteWindowsPathOutputs(t *testing.T) {
 		t.Fatalf("Set runtime paths did not publish a Windows-native output path:\n%s", runtimePaths)
 	}
 
-	agentOutput := rewriteWindowsPathOutputs(
-		"Setup agent output environment variable",
-		"if [ -f \"/tmp/gh-aw/agent_output.json\" ]; then\n  echo \"GH_AW_AGENT_OUTPUT=/tmp/gh-aw/agent_output.json\" >> \"$GITHUB_OUTPUT\"\nfi\n",
-	)
-	if !strings.Contains(agentOutput, `GH_AW_AGENT_OUTPUT=$(wslpath -w "${RUNNER_TEMP}/gh-aw/agent_output.json")`) {
-		t.Fatalf("Agent output setup did not publish a Windows-native path:\n%s", agentOutput)
-	}
-
-	configCopy := rewriteWindowsPathOutputs(
-		"Run agent",
-		`cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json`,
-	)
-	if !strings.Contains(configCopy, `if [ "${RUNNER_TEMP}/gh-aw/awf-config.json" -ef "/tmp/gh-aw/awf-config.json" ]; then :; else cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json; fi`) {
-		t.Fatalf("AWF config copy was not guarded against the WSL alias resolving to the same file:\n%s", configCopy)
-	}
-}
-
-func TestRenderStepForRunnerGivesSafeCopyRunnerTempPaths(t *testing.T) {
-	geminiStep := strings.Join((&GeminiEngine{}).GetPreBundleSteps(nil)[0], "\n") + "\n"
-	detectionSteps := detectionTestSteps(buildCopyDetectionFirewallLogsStep(NewMainEngineRun(&WorkflowData{
-		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-	})))
-	if len(detectionSteps) == 0 {
-		t.Fatal("detection firewall copy step was not generated")
-	}
-
-	tests := []struct {
-		name string
-		step string
-		want []string
-	}{
-		{
-			name: "gemini error files",
-			step: geminiStep,
-			want: []string{`file "$file" "${RUNNER_TEMP}/gh-aw/${file##*/}"`},
-		},
-		{
-			name: "detection firewall logs",
-			step: strings.Join(detectionSteps, ""),
-			want: []string{
-				`tree "${RUNNER_TEMP}/gh-aw/sandbox/firewall/logs" "${RUNNER_TEMP}/gh-aw/threat-detection/sandbox/firewall/logs"`,
-				`tree "${RUNNER_TEMP}/gh-aw/sandbox/firewall/audit" "${RUNNER_TEMP}/gh-aw/threat-detection/sandbox/firewall/audit"`,
-			},
-		},
-		{
-			name: "work queue finish intent",
-			step: "      - name: Copy work queue claim finish intent\n        run: |\n          if [ -f \"$dir/work-queue.finish.jsonl\" ] && bash \"" + safeCopyScriptPath + "\" file \"$dir/work-queue.finish.jsonl\" " + constants.WorkQueueFinishIntentPath + "; then\n            echo copied\n          fi\n",
-			want: []string{`"${RUNNER_TEMP}/gh-aw/work-queue.finish.jsonl"; then`},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := renderStepForRunner("    steps:\n"+tt.step, "windows-latest", "agent")
-			script := decodeWindowsWSLRunScript(t, got)
-			for _, want := range tt.want {
-				if !strings.Contains(script, want) {
-					t.Errorf("WSL safe_copy arguments do not use %q:\n%s", want, script)
-				}
-			}
-			for line := range strings.Lines(script) {
-				if strings.Contains(line, "safe_copy.sh") && strings.Contains(line, constants.TmpGhAwDir) {
-					t.Errorf("WSL safe_copy call still passes the symlinked /tmp/gh-aw alias:\n%s", line)
-				}
-			}
-		})
+	const copyConfig = `cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json`
+	if got := rewriteWindowsPathOutputs("Configure firewall", copyConfig); got != copyConfig {
+		t.Fatalf("Windows config copy changed: %s", got)
 	}
 }
 
@@ -873,18 +789,16 @@ Compile this workflow on a Windows runner.
 		t.Fatalf("read lock file: %v", err)
 	}
 	tools := extractWorkflowStepByName(t, string(lockBytes), "Write MCP Scripts Tool Files")
-	if script := decodeWindowsWSLRunScript(t, tools); !strings.Contains(script, "echo example-org/gh-aw-setup/actions/example\n") {
-		t.Fatalf("Windows setup path substitution missing from authored MCP tool: %s", script)
+	if script := decodeWindowsWSLRunScript(t, tools); !strings.Contains(script, "echo example-org/gh-aw/actions/example\n") {
+		t.Fatalf("Windows changed authored MCP tool: %s", script)
 	}
 	fallbackStep := extractWorkflowStepByName(t, string(lockBytes), "Upload agent output fallback artifact")
 
-	wantPath := "${{ runner.temp }}/gh-aw/sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl"
+	wantPath := "/tmp/gh-aw/sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl"
 	if !strings.Contains(fallbackStep, wantPath) {
-		t.Fatalf("compiled Windows artifact fallback did not map the token usage path %q:\n%s", wantPath, fallbackStep)
+		t.Fatalf("compiled Windows artifact fallback did not preserve the token usage path %q:\n%s", wantPath, fallbackStep)
 	}
-	if strings.Contains(fallbackStep, "/tmp/gh-aw/") {
-		t.Fatalf("compiled Windows artifact fallback retained a host-incompatible POSIX path:\n%s", fallbackStep)
-	}
+
 }
 
 func TestJobManager_GetJob(t *testing.T) {
@@ -1127,7 +1041,7 @@ func TestWindowsAuthoredScriptPaths(t *testing.T) {
 	const script = "echo example-org/gh-aw/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n"
 	fields := map[string]any{"name": "Example", "run": script}
 	got := windowsStepFields(fields, nil)
-	if decoded := decodeWindowsWSLRunScript(t, got["run"].(string)); decoded != "echo example-org/gh-aw-setup/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n" || fields["run"] != script {
+	if decoded := decodeWindowsWSLRunScript(t, got["run"].(string)); decoded != "echo example-org/gh-aw/actions/example\ncat <<'EOF'\nshell: pwsh\nrun: ignored\nEOF\n" || fields["run"] != script {
 		t.Fatalf("unexpected Windows script: %q", decoded)
 	}
 
@@ -1162,7 +1076,7 @@ func TestWindowsHookStringEnvironment(t *testing.T) {
 	action := windowsStepFields(map[string]any{"uses": "example/action@v1", "env": env}, nil)
 	script, _ := run["run"].(string)
 	host, _ := action["env"].(map[string]any)
-	if !strings.Contains(wslArray(script, "allowedEnvironmentVariables"), "HOOK_PATH") || host["HOOK_PATH"] != "${{ runner.temp }}/gh-aw/example" || env["HOOK_PATH"] != "/tmp/gh-aw/example" {
+	if !strings.Contains(wslArray(script, "allowedEnvironmentVariables"), "HOOK_PATH") || host["HOOK_PATH"] != "/tmp/gh-aw/example" || env["HOOK_PATH"] != "/tmp/gh-aw/example" {
 		t.Fatalf("incorrect hook environment: %v, original %v", host, env)
 	}
 }
@@ -1190,7 +1104,7 @@ const { main } = require('${{ runner.temp }}/gh-aw/actions/example.cjs');
 		t.Fatal(err)
 	}
 	text := out.String()
-	if !strings.Contains(text, "uses: github/gh-aw-setup/actions/setup@v1 # release") ||
+	if !strings.Contains(text, "uses: github/gh-aw/actions/setup@v1 # release") ||
 		strings.Count(text, "const actionsDir =") != 1 || !strings.Contains(text, "require(path.join(actionsDir, 'example.cjs'))") {
 		t.Fatalf("Windows setup reference or nested helper import changed:\n%s", text)
 	}

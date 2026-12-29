@@ -598,7 +598,7 @@ func TestAdaptiveRoutingPreservesExplicitPermissionDenialsAndRuntimeBypass(t *te
 
 func TestAdaptiveRoutingWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(t *testing.T) {
 	// Windows prepare step must resolve setup_globals and prepare_routing_history via process.env.RUNNER_TEMP
-	// and gh-aw-setup/actions rather than interpolating ${{ runner.temp }} inside a JS string literal.
+	// and gh-aw/actions rather than interpolating ${{ runner.temp }} inside a JS string literal.
 	winSrc := adaptiveRoutingSource(" workflow_dispatch", "runs-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  adaptive: true\n")
 	winCompiled := compileAdaptiveRouting(t, winSrc, "", nil)
 	require.NoError(t, winCompiled.err)
@@ -612,7 +612,7 @@ func TestAdaptiveRoutingWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 		}
 	}
 	require.NotEmpty(t, prepScript)
-	assert.Contains(t, prepScript, "path.join(process.env.RUNNER_TEMP, 'gh-aw-setup', 'actions')")
+	assert.Contains(t, prepScript, "path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions')")
 	assert.NotContains(t, prepScript, "${{ runner.temp }}")
 
 	// Finalized max run time must reflect runner-capped timeouts (e.g. ubuntu-slim safe_outputs = 15m)
