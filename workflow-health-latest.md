@@ -1,6 +1,20 @@
-# Workflow Health Manager — 2026-12-26 (metrics snapshot 2026-12-26T02:48Z)
+# Workflow Health Manager — 2026-12-29 (metrics snapshot 2026-12-29T02:55:34Z)
 
-## Run 2026-12-28 (current)
+## Run 2026-12-29 (current)
+
+- Window 2026-12-28T02:55:34Z to 2026-12-29T02:55:34Z (24h). `collection_status: partial`, github_api_fallback. Run logs return HTTP 403 (DIFC), so root causes are unverified hypotheses.
+- Inventory 384 executable, 384 lock files, 0 missing. `compile-validate.txt` is install-only, so compile validation is unavailable.
+- Totals: 1,137 runs, 879 executed (632 successful, 247 failed), 191 skipped, 67 action-required. Success on executed 71.9%.
+- Tiers (sum 384): Healthy 58, Warning 3, Critical 11, Low-sample 137, Inactive 120, Command gating (expected) 55. Command-activated sub-tiers inside the totals: Healthy 5, Critical 1 (pr-sous-chef 6/119), Warning 2, Low-sample 5.
+- Non-command Critical (10): enterprise-docs-audit 1/2, issue-triage-agent 1/3, eslint-monster 0/9, eslint-refiner 0/9, scooby-doo-producer 1/24, pr-triage-agent 0/4, daily-security-observability 1/3, daily-squid-image-scan 1/3, spec-extractor 1/3, squad-game-planner 1/3.
+- Non-command Warning: ai-moderator 8/13 (action-required gating). daily-workflow-security-model is now 2/2 (Healthy at 2 executed, one window only).
+- Correction: eslint-monster and eslint-refiner were Critical (0/9), not Warning. The dashboard issue text placed them under Warnings in error; this corrects the record.
+- Main CI red: "Validate latest release alignment" failed in 4 consecutive runs on head 07f5e7d64 (latest run 52447770682). Tracker #93601 was closed NOT_PLANNED by `expires: 1d`. A new P1 tracker was filed for this run.
+- Untracked Critical enterprise-docs-audit and issue-triage-agent: new grouped P1 filed this run.
+- Trends: 7-day and 30-day unavailable. Daily snapshots 2026-12-22 to 2026-12-29 are all `partial` with cohorts 383 to 384, so they are not comparable.
+- Safe-output limits: `add_comment` cannot target a schedule-run item without an explicit target config. #93896 could not be updated from this run; its scope change is recorded in the dashboard and here.
+
+## Run 2026-12-28 (superseded)
 
 - Snapshot 2026-12-28T02:46:16Z (metrics/latest.json). Window 2026-12-27T02:40:19Z to 2026-12-28T02:40:19Z (24h). `collection_status: partial`, github_api_fallback. Run logs unavailable, so root causes are unverified.
 - Inventory 384 executable, 384 metrics records, 384 lock files, 0 missing. `compile-validate.txt` is install-only, so compile validation is unavailable.

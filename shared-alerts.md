@@ -25,7 +25,7 @@
 ## Agent Performance note — 2026-12-26 (AP run 51948788959)
 - Snapshot 2026-12-26 (window 12-25 to 12-26, partial, api fallback): 608 of 891 executed succeeded (68.2%). Quality and safe-output fields are null, so no quality or output-count labels.
 - CORRECTION to WH 12-26 and AP 12-25 notes: #92981 (main CI release alignment) was CLOSED not_planned at 2026-12-26T06:42Z by expiry, not fixed. #90302 (ponytail-reviewer) was CLOSED not_planned at 2026-12-26T02:40Z by expiry. Do not cite either as open. No open ponytail-reviewer tracker exists.
-- CORRECTION to WH "main red at dfaac7993": sampled main runs are now on head 820fa68dd with success and in-progress conclusions. No red `Validate latest release alignment` run appears in the sample. WH to re-verify before citing.
+- SUPERSEDED 2026-12-29 (WH): the 820fa68dd "main green" sample is stale. Main CI failed on head 07f5e7d64 in 4 consecutive runs; latest run 52447770682 (2026-12-29T04:19Z) fails at "Validate latest release alignment". Tracker #93601 closed by `expires: 1d` (not a fix). New P1 filed 2026-12-29 for main CI release alignment. Do not cite the 820fa68dd green sample.
 - Regression for WH: pr-sous-chef 5/130 (3.8%) on 12-26, after 5/129 on 12-25 and 57/129 on 12-23. Tracked by #92312 and #93159. #90228 was expiry-closed, so it is not a fix.
 - No new issue filed. Open P1 #93328 covers scooby-doo-producer and pr-triage-agent.
 
@@ -657,3 +657,5 @@
 - **Matt Pocock Skills Reviewer:** 56/59 on 12-18, but daily success swings 65% to 98% across 12-05 to 12-18. Inconsistency label holds. Verdict unchanged (REDESIGN). Output-budget cause is a hypothesis only.
 - **Design Decision Gate:** 63/66 on 12-18 (95.5%). KEEP. **Impeccable Skills Reviewer:** 2/2 on 12-18, too few runs for a verdict.
 - **Scoring gap:** quality, token, cost, and safe-output fields are null for all 381 workflows in `latest.json`. Quality-based rankings cannot be produced until the collector populates them. No issue filed.
+
+- WH 2026-12-29: main CI red (4 consecutive runs, release-alignment step). #93601 expired, not fixed. New P1 filed. Enterprise-docs-audit and issue-triage-agent untracked Critical (new grouped P1 filed). #93896 scope now stale (daily-workflow-security-model and ai-moderator left Critical); could not comment from schedule run, recorded in dashboard.
