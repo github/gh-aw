@@ -16,10 +16,11 @@ const frontmatter = source.split("---")[1];
 const maxFileBytes = Number(frontmatter.match(/max-file-size: (\d+)/)[1]);
 const maxPatchBytes = Number(frontmatter.match(/max-patch-size: (\d+)/)[1]);
 const gate = source.match(/    validation:\n      script: \|\n([\s\S]*?)\n  - id: lifecycle/)[1].replace(/^        /gm, "");
+const preNoopFilter = source.match(/# Step 5: Validate workflow-run classification and success-rate semantics\njq -e '\n([\s\S]*?)\n' /)[1];
 const prune = source.match(/node <<'NODE'\n([\s\S]*?)\nNODE/)[1];
 const example = JSON.parse(source.match(/Create a JSON object following this schema:\n\n```json\n([\s\S]*?)\n```/)[1]);
 const tempDirs = [];
-const migratedSnapshotBytes = 460000;
+const migratedSnapshotBytes = 470000;
 
 function temporaryDirectory() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "metrics-contract-"));
@@ -158,6 +159,18 @@ describe("Metrics Collector serialized storage contract", () => {
         runs.action_required = null;
       },
     ],
+    [
+      "missing cancelled counts",
+      runs => {
+        delete runs.cancelled;
+      },
+    ],
+    [
+      "negative cancelled counts",
+      runs => {
+        runs.cancelled = -1;
+      },
+    ],
   ])("rejects %s", (_, mutate) => {
     const root = snapshotWithMutation(data => mutate(data.workflows["workflow-0"].workflow_runs));
     expect(() => runGate(root)).toThrow("Workflow run counts must be non-negative integers: workflow-0.");
@@ -214,9 +227,10 @@ describe("Metrics Collector serialized storage contract", () => {
   it("accepts zero executions only with a null success rate", () => {
     const root = snapshotWithMutation(data => {
       Object.assign(data.workflows["workflow-0"].workflow_runs, {
-        total: 0,
+        total: 13,
         successful: 0,
         failed: 0,
+        cancelled: 13,
         skipped: 0,
         action_required: 0,
         executed: 0,
@@ -239,6 +253,32 @@ describe("Metrics Collector serialized storage contract", () => {
       });
     });
     expect(() => runGate(root)).toThrow("Workflow executed count or success rate is inconsistent: workflow-0.");
+  });
+
+  it("counts cancelled runs in totals but not executions or success rates", () => {
+    const root = snapshotWithMutation(data => {
+      Object.assign(data.workflows["workflow-0"].workflow_runs, {
+        total: 15,
+        successful: 6,
+        failed: 1,
+        cancelled: 5,
+        skipped: 2,
+        action_required: 1,
+        executed: 7,
+        success_rate: 6 / 7,
+      });
+    });
+    expect(() => runGate(root)).not.toThrow();
+  });
+
+  it("applies the same cancelled-run contract in pre-noop validation", () => {
+    const data = JSON.parse(snapshot());
+    const runs = data.workflows["workflow-0"].workflow_runs;
+    Object.assign(runs, { total: 3, successful: 1, failed: 0, cancelled: 2, skipped: 0, action_required: 0, executed: 1, success_rate: 1 });
+    const validate = () => execFileSync("jq", ["-e", preNoopFilter], { input: JSON.stringify(data), stdio: "pipe" });
+    expect(validate).not.toThrow();
+    delete runs.cancelled;
+    expect(validate).toThrow();
   });
 
   it("requires a partial status and note for unclassified conclusions", () => {
@@ -270,8 +310,10 @@ describe("Metrics Collector serialized storage contract", () => {
   });
 
   it("classifies startup_failure as a failed completed run", () => {
-    expect(source).toContain('Failed runs (conclusion: "failure", "cancelled", "timed_out", "startup_failure")');
+    expect(source).toContain('Failed runs (conclusion: "failure", "timed_out", "startup_failure")');
     expect(source).toContain("`startup_failure` as failed because it is a completed run that did not succeed.");
+    expect(source).toContain('Cancelled runs (conclusion: "cancelled")');
+    expect(source).toContain("`startup_failure` as `failed`; and count `cancelled`, `skipped`, and `action_required` separately.");
   });
 
   it.each(["bootstrap", "next-day", "both-replaced"])("measures the actual %s staged diff, including prefixes and headers", mode => {
