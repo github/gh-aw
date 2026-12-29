@@ -211,6 +211,10 @@ JobTopologyOrder ≜
 | `getPushFallbackAsPullRequest` | `TestFormalPushFallback_DefaultsToTrue` | Push fallback-as-pull-request defaults to true when config is nil |
 | `JobTopologyOrder` | `TestFormalJobTopology_PipelineOrderEnforced` | Compiled job pipeline preserves pre_activation→activation→agent→detection→safe_outputs order |
 
+### Coverage map sync
+
+Checked 2026-12-29 against `pkg/workflow/security_architecture_sg_formal_test.go`: all behavioral coverage rows match the test function names.
+
 ### Generated Test Suite
 
 The 24 test functions above are implemented in

@@ -4,8 +4,10 @@ A narrowly scoped [Lean 4 pilot](lean/README.md) adds an executable snapshot
 classifier, proof obligations, and a production differential harness. The TLA+
 module and configuration remain unchanged as the baseline; Lean is not a
 replacement for their publication, aggregation, or temporal checks. Lean
-execution was denied during authoring, so its proof and correspondence verdicts
-remain pending.
+verification has since passed, as recorded in the
+[Lean pilot report](lean/README.md). The latest CI run
+[47773908697](https://github.com/github/gh-aw/actions/runs/47773908697)
+predates these review changes, so CI must verify the updated revision separately.
 
 `OutcomeEvaluation.tla` specifies snapshot-based outcome classification and its
 typed reporting contract. `OutcomeEvaluation.cfg` checks a finite abstraction of
@@ -101,19 +103,19 @@ separately pinned JRE 21 installation.
 | Shared fixtures | All 95 cases; 455 generated states, 390 distinct states, zero queued states |
 
 All ten negative controls below produced exit 12 and their required named
-invariant violations. Six Node tests passed in
+invariant violations. Thirteen Node guard/projector tests passed in
 [`lean/check.test.mjs`](lean/check.test.mjs), including normalized endpoint
 selection, malformed IDs, and numeric-versus-string boundary regressions.
 Complete configs, source/tool/input hashes, commands, exit statuses, and logs
 are retained in the run-level report. These are finite checks, not a Go refinement
-proof or a Lean verdict.
+proof; Lean verification is reported above.
 
 ## Historical bounds and controls
 
 The following are the last recorded TLC 2.19 results (official v1.7.4
 distribution) before the dispatch-ID correction. TLC was not rerun then because
 `TLA2TOOLS_JAR` was not configured. The shared corpus now contains 95 cases,
-all projected by `check.mjs`; verification was pending at that time.
+all projected by `check.mjs`; TLA+ verification was pending at that time.
 The controls column identifies what each positive run is paired with; mutation
 controls must fail with the exact invariant named below.
 

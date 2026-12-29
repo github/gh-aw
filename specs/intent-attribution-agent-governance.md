@@ -4,8 +4,8 @@ title: Intent Attribution & Agent Governance Specification
 version: 2.0.0
 status: Partially Implemented
 date: 2026-06-09
-last_updated: 2026-11-03
-replaces: objective-mapping-portfolio-reporting.md
+last_updated: 2026-11-09
+replaces: "historical: objective-mapping-portfolio-reporting.md (target not found)"
 ---
 
 # Intent Attribution & Agent Governance Specification
