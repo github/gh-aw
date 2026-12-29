@@ -226,8 +226,10 @@ describe("shared Docker daemon lease", () => {
     const actions = path.join(root, "gh-aw-setup", "actions");
     fs.mkdirSync(actions, { recursive: true });
     fs.writeFileSync(path.join(actions, "mcp-scripts-server.pid"), "owner\tinvalid\n");
+    const node = path.join(root, "node");
+    fs.writeFileSync(node, '#!/bin/sh\n[ "$2" = assert ] && [ -z "$3" ]\n', { mode: 0o700 });
     const result = spawnSync("bash", [path.resolve(__dirname, "../sh/stop_mcp_scripts_server.sh"), actions], {
-      env: { ...process.env, RUNNER_ENVIRONMENT: "github-hosted" },
+      env: { ...process.env, RUNNER_ENVIRONMENT: "self-hosted", GH_AW_NODE: node },
       encoding: "utf8",
     });
     expect(result.status).toBe(1);

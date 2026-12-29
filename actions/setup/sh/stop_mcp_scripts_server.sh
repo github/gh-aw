@@ -8,7 +8,7 @@ PID_FILE="${ACTIONS_DIR}/mcp-scripts-server.pid"
 
 if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
   # shellcheck source=assert_docker_lease.sh
-  source "${SCRIPT_DIR}/assert_docker_lease.sh"
+  source "${SCRIPT_DIR}/assert_docker_lease.sh" ""
 fi
 
 if [[ ! -e "$PID_FILE" ]]; then
