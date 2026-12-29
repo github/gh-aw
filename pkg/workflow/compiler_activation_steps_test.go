@@ -238,8 +238,8 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		assert.Contains(t, steps, "Checkout base repository snapshot")
 		assert.Contains(t, steps, "Check workflow lock file")
 		assert.Contains(t, steps, "Check compile-agentic version")
-		assert.Equal(t, "", ctx.outputs["comment_id"])
-		assert.Equal(t, "", ctx.outputs["comment_repo"])
+		assert.Empty(t, ctx.outputs["comment_id"])
+		assert.Empty(t, ctx.outputs["comment_repo"])
 	})
 
 	t.Run("returns text output errors", func(t *testing.T) {
@@ -777,8 +777,8 @@ func TestActivationStepsEnsureActivationCommentOutputs(t *testing.T) {
 
 		ensureActivationCommentOutputs(ctx)
 
-		assert.Equal(t, "", ctx.outputs["comment_id"])
-		assert.Equal(t, "", ctx.outputs["comment_repo"])
+		assert.Empty(t, ctx.outputs["comment_id"])
+		assert.Empty(t, ctx.outputs["comment_repo"])
 	})
 
 	t.Run("preserves existing outputs", func(t *testing.T) {

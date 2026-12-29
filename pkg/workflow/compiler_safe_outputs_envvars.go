@@ -87,7 +87,7 @@ func addJobLevelWorkflowMetadata(utcOffset string, envVars map[string]string, da
 	// combines the runtime repository (to identify the caller repo) with the compile-time
 	// workflow ID (filename without extension), producing a stable "owner/repo/workflow-id"
 	// form used for close-older-issues disambiguation.
-	envVars["GH_AW_CALLER_WORKFLOW_ID"] = fmt.Sprintf("${{ github.repository }}/%s", workflowID)
+	envVars["GH_AW_CALLER_WORKFLOW_ID"] = "${{ github.repository }}/" + workflowID
 
 	// Add workflow metadata that's common to all steps
 	envVars["GH_AW_WORKFLOW_NAME"] = data.DisplayName

@@ -510,7 +510,7 @@ func NeedsScalarQuotes(text string, env bool) bool {
 	if env && !strings.Contains(text, "${{") {
 		return true
 	}
-	if strings.HasPrefix(text, "? ") || strings.ContainsAny(text, "\r\n\t") || token.IsNeedQuoted(text) {
+	if text == "?" || strings.HasPrefix(text, "? ") || strings.ContainsAny(text, "\r\n\t") || token.IsNeedQuoted(text) {
 		return true
 	}
 	plain := yaml.Node{Kind: yaml.ScalarNode, Value: text}

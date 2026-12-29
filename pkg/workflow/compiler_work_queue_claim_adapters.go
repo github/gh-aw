@@ -240,9 +240,7 @@ func workQueuePreparedCustomJobSteps(so *SafeOutputsConfig, name string, access 
 	for rawName, config := range so.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
 			customSteps = config.Steps
-			for key, value := range config.Env {
-				access.env[key] = value
-			}
+			maps.Copy(access.env, config.Env)
 			if !isEmptyRunsOnValue(config.RunsOn) {
 				access.runsOn = config.RunsOn
 			}

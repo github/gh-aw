@@ -57,5 +57,5 @@ func TestEnsureActivationCommentOutputs(t *testing.T) {
 	ensureActivationCommentOutputs(ctx)
 
 	assert.Equal(t, "existing", ctx.outputs["comment_id"])
-	assert.Equal(t, "", ctx.outputs["comment_repo"])
+	assert.Empty(t, ctx.outputs["comment_repo"])
 }
