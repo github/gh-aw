@@ -28,7 +28,7 @@ None: the slide counts the built-in grader registry, not workflow runs. Graders 
 
 ## 2. Window & snapshot
 
-- No window: a registry snapshot. Baseline: 6 Dec 2026 (registry last changed 5 Dec 2026, #84751).
+- No window: a registry snapshot. Baseline: 29 Dec 2026 (default allowlist grew from 10 to 70 on 7 Dec 2026, #85588; the 6 Dec 2026 snapshot showed 10 defaults).
 - Roll forward: set the footer and notes snapshot to the day you rerun the helper.
 
 ## 3. Sources
@@ -47,7 +47,7 @@ node docs/src/cracktro/refresh/grade-the-session-not-just-the-answer.mjs > "$TMP
 
 Local, read-only (evaluates only the slide's data block in a `vm` sandbox). Output: `registry`, `slide`, `defaults`, `optIn`, `callModel`, `byCategory[]` (`graders`, `defaults`), `byProvenance`, `drift` (`missing`, `extra`, `defMismatch`, `noModelClaimFound`). Exit 1 on drift.
 
-Slide snapshot (6 Dec 2026): registry 77, slide 77, defaults 10, opt-in 67, callModel 0; by question 9 / 8 / 5 / 7 / 12 / 9 / 27 (defaults 4 / 4 / 1 / 0 / 1 / 0 / 0); provenance native 12, adapted 23, inspired 30, related 11, direct 1. The historical slide and its voice track do not update automatically when the current allowlist changes; the helper reports that drift.
+Slide snapshot (29 Dec 2026): registry 77, slide 77, defaults 70, opt-in 7, callModel 0; by question 9 / 8 / 5 / 7 / 12 / 9 / 27 (defaults 9 / 6 / 5 / 6 / 8 / 9 / 27); provenance native 12, adapted 23, inspired 30, related 11, direct 1. The opt-ins are the graders that need a reference trajectory, reference patch, configured constraints or a process model. The slide and its voice track do not update automatically when the current allowlist changes; the helper reports that drift.
 
 ## 5. Update steps
 
