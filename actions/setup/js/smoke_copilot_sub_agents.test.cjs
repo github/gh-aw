@@ -72,9 +72,10 @@ describe("Copilot sub-agent smoke evidence", () => {
     await expect(assertEvidence(data)).rejects.toThrow("haiku-whoami must be the first sub-agent invoked");
   });
 
-  test("accepts the served dated Claude model identity", async () => {
+  test("accepts a dated Claude model identity", async () => {
     const data = evidence();
-    data.events[1].data.model = "copilot-completions/claude-haiku-5-5-20261007";
+    // Synthetic date: recorded runs serve Haiku 5.5 without one.
+    data.events[1].data.model = "copilot-completions/claude-haiku-5-5-20990101";
     await expect(assertEvidence(data)).resolves.toBeUndefined();
   });
 
