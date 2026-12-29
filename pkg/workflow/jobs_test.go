@@ -1111,7 +1111,7 @@ func renderStepForRunner(text, runsOn, name string) string {
 		panic("missing steps")
 	}
 	job := &Job{Name: name, RunsOn: runsOn, Env: doc.Agent.Env, steps: testStepList([]string{body})}
-	steps, err := windowsSteps(job, "")
+	steps, err := windowsSteps(job, nil)
 	if err != nil {
 		panic(err)
 	}
@@ -1181,7 +1181,7 @@ const { main } = require('${{ runner.temp }}/gh-aw/actions/example.cjs');
 	if err := job.steps.Lower(job.Name, nil, &actions.Workflow{}); err != nil {
 		t.Fatal(err)
 	}
-	steps, err := windowsSteps(job, "")
+	steps, err := windowsSteps(job, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

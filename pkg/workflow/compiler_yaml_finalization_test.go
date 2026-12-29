@@ -63,7 +63,7 @@ func TestYAMLFinalizationInventories(t *testing.T) {
 	})}))
 	var body strings.Builder
 	body.WriteString("env:\n  KEEP: ${{ secrets.ENV_ONLY }}\n")
-	_, err := jobs.writeChangedJobs(&body, &jobChanges{steps: workflowyaml.StepChanges{Pins: compiler.finalPinContext()}, stripTelemetry: true}, "")
+	_, err := jobs.writeChangedJobs(&body, &jobChanges{steps: workflowyaml.StepChanges{Pins: compiler.finalPinContext()}, stripTelemetry: true})
 	require.NoError(t, err)
 	doc := yamlFinalization{
 		data: &WorkflowData{
@@ -102,7 +102,7 @@ func TestLateChangesPreserveReusableWorkflowAndVersionNotes(t *testing.T) {
 	fields := map[string]any{"uses": "actions/checkout@" + sha + " # v4"}
 	require.NoError(t, jobs.AddJob(&Job{Name: "build", RunsOn: "ubuntu-latest", steps: authoredStep(fields)}))
 	var body strings.Builder
-	_, err := jobs.writeChangedJobs(&body, &changes, "")
+	_, err := jobs.writeChangedJobs(&body, &changes)
 	require.NoError(t, err)
 	require.Contains(t, body.String(), "uses: "+reusable)
 	require.Contains(t, body.String(), "uses: mirror/actions-checkout@"+sha+" # v4")

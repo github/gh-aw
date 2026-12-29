@@ -234,7 +234,7 @@ func generateWorkflowJobsBody(yaml *strings.Builder, env string, cache string, j
 
 	// Generate jobs section using JobManager — write directly to avoid an
 	// intermediate string allocation.
-	return jobs.writeChangedJobs(yaml, changes, env)
+	return jobs.writeChangedJobs(yaml, changes)
 }
 
 type workflowHashes struct {
@@ -418,7 +418,11 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		}
 	}
 	effects := c.settings.dryRunEffects()
-	changes := jobChanges{steps: workflowyaml.StepChanges{Config: repoConfig, Pins: c.finalPinContext()}, stripTelemetry: effects.StripTelemetry}
+	changes := jobChanges{
+		steps:          workflowyaml.StepChanges{Config: repoConfig, Pins: c.finalPinContext()},
+		stripTelemetry: effects.StripTelemetry,
+		workflowEnv:    c.workflowEnvForJobs(renderData.Env).values,
+	}
 	var envPrefix string
 	env := renderData.Env.YAML
 	if effects.StripTelemetry {
@@ -434,6 +438,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 				return nil, err
 			}
 		}
+		changes.workflowEnv = parseEnvYAMLSection(envPrefix + env)
 	}
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)

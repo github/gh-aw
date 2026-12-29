@@ -80,7 +80,7 @@ func (jm *JobManager) validateWindowsStepEnvironments() error {
 	return nil
 }
 
-func windowsSteps(job *Job, workflowEnv string) (jobsteps.List, error) {
+func windowsSteps(job *Job, workflowEnv map[string]any) (jobsteps.List, error) {
 	if _, framework := runtimeFeaturesBuiltInJobNames[job.Name]; !framework || !isWindowsWSLRunner(job.RunsOn) ||
 		(job.Name == string(constants.ReportExperimentsJobName) && !job.experimentsBrokerReporter) {
 		return job.steps, nil
@@ -93,7 +93,7 @@ func windowsSteps(job *Job, workflowEnv string) (jobsteps.List, error) {
 		return job.steps, nil
 	}
 	env := validWindowsEnvironmentVariableNames(buildRenderedJobEnv(job))
-	env = append(env, validWindowsEnvironmentVariableNames(parseEnvYAMLSection(workflowEnv))...)
+	env = append(env, validWindowsEnvironmentVariableNames(workflowEnv)...)
 	out := jobsteps.Generated(windowsWSLBootstrapStep(), nil)
 	for i, fields := range steps {
 		updated := windowsStepFields(fields, env)

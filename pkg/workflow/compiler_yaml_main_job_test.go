@@ -54,7 +54,7 @@ func TestExternalInstallationWindowsAliases(t *testing.T) {
 	for _, block := range blocks {
 		require.Contains(t, renderAgentSteps(t, &result), strings.Join(block, "\n"))
 	}
-	steps, err := windowsSteps(&Job{Name: "agent", RunsOn: "windows-latest", steps: result.steps}, "")
+	steps, err := windowsSteps(&Job{Name: "agent", RunsOn: "windows-latest", steps: result.steps}, nil)
 	require.NoError(t, err)
 	var out strings.Builder
 	require.NoError(t, steps.WriteYAML(&out))
@@ -83,7 +83,7 @@ func TestWindowsAgentSetupStepLayout(t *testing.T) {
 	var result agentResult
 	require.NoError(t, writeCustomSteps(&result, fields, customStepLayout{}, NewCompiler().report.Warning))
 	render := func(list jobsteps.List) string {
-		steps, err := windowsSteps(&Job{Name: "agent", RunsOn: "windows-latest", steps: list}, "")
+		steps, err := windowsSteps(&Job{Name: "agent", RunsOn: "windows-latest", steps: list}, nil)
 		require.NoError(t, err)
 		return renderAgentSteps(t, &agentResult{steps: steps})
 	}
