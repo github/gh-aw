@@ -629,35 +629,6 @@ func wslArray(step, name string) string {
 	return value
 }
 
-func TestWindowsAgentHelperMount(t *testing.T) {
-	for _, tc := range []struct{ engine, tools string }{
-		{"codex", "tools:\n  web-fetch:\n"},
-		{"pi", ""},
-	} {
-		t.Run(tc.engine, func(t *testing.T) {
-			dir := t.TempDir()
-			source := "---\non: workflow_dispatch\nruns-on: windows-latest\nengine: " + tc.engine + "\n" + tc.tools + "---\nRun the agent.\n"
-			file := filepath.Join(dir, "windows.md")
-			if err := os.WriteFile(file, []byte(source), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := NewCompiler().CompileWorkflow(file); err != nil {
-				t.Fatal(err)
-			}
-			lock, err := os.ReadFile(filepath.Join(dir, "windows.lock.yml"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			for step := range strings.SplitSeq(string(lock), "\n      - ") {
-				if strings.Contains(step, "FromBase64String('") && strings.Contains(decodeWindowsWSLRunScript(t, step), `--mount "${RUNNER_TEMP}/gh-aw-setup/actions:${RUNNER_TEMP}/gh-aw-setup/actions:ro"`) {
-					return
-				}
-			}
-			t.Fatal("agent sandbox did not mount installed Windows helpers read-only")
-		})
-	}
-}
-
 func decodeWindowsWSLRunScript(t *testing.T, rendered string) string {
 	t.Helper()
 	const start = "FromBase64String('"

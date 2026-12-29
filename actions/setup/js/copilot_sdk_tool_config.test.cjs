@@ -217,7 +217,7 @@ describe("loadCopilotSDKMCPServers", () => {
     withConfig({ mcpServers: { "web-fetch": { type: "stdio", command: "ignored", args: ["ignored"] } } }, file => {
       vi.stubEnv("RUNNER_TEMP", "/runner-temp");
       expect(loadCopilotSDKMCPServers(validToolConfig({ permissions: { allowedTools: ["read", "web-fetch"] } }), file)).toEqual({
-        "web-fetch": { type: "stdio", command: "node", args: [join(__dirname, "web_fetch_mcp_server.cjs")], tools: ["web_fetch"] },
+        "web-fetch": { type: "stdio", command: "node", args: [join("/runner-temp", "gh-aw/actions/web_fetch_mcp_server.cjs")], tools: ["web_fetch"] },
       });
       expect(() => loadCopilotSDKMCPServers(validToolConfig(), file)).toThrow("HTTP gateway");
     });

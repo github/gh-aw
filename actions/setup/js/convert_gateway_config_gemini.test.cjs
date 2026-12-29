@@ -137,7 +137,7 @@ describe("convert_gateway_config_gemini", () => {
       process.env.GH_AW_WEB_FETCH_MCP = "1";
       expect(JSON.parse(main()).mcpServers["web-fetch"]).toEqual({
         command: "node",
-        args: [join(__dirname, "web_fetch_mcp_server.cjs")],
+        args: [join(tempDir, "gh-aw/actions/web_fetch_mcp_server.cjs")],
       });
       process.env.GH_AW_WEB_FETCH_MCP_NVX = "1";
       expect(JSON.parse(main()).mcpServers["web-fetch"].args).toEqual(["/workspace/.gh-aw-nvx/gh-aw/actions/web_fetch_mcp_server.cjs"]);

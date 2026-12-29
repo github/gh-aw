@@ -374,7 +374,7 @@ func TestAgyMCPConfigurationAdapter(t *testing.T) {
 			require.NoError(t, err)
 			if tt.webFetch {
 				expected, err := json.Marshal(map[string]any{"mcpServers": map[string]any{
-					"web-fetch": map[string]any{"command": "node", "args": []string{filepath.Join(filepath.Dir(shared), "web_fetch_mcp_server.cjs")}},
+					"web-fetch": map[string]any{"command": "node", "args": []string{filepath.Join(dir, "gh-aw/actions/web_fetch_mcp_server.cjs")}},
 				}})
 				require.NoError(t, err)
 				assert.JSONEq(t, string(expected), string(data))

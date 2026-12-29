@@ -58,7 +58,8 @@ function subagentArgs(agent, promptPath) {
   if (!Array.isArray(inherited) || !Array.isArray(lazyArgs) || [...inherited, ...lazyArgs].some(arg => typeof arg !== "string")) throw new Error("Invalid Pi sub-agent arguments");
   if (lazyNativeSkills && agent.tools) requireGuidanceReader(agent, inherited);
   const args = [...inherited, ...lazyArgs, ...readWorkflowSkillArgs(), "--no-extensions", "--model", agent.model];
-  for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs"]) args.push("--extension", path.join(__dirname, file));
+  const actionsDir = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw/actions") : __dirname;
+  for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs"]) args.push("--extension", path.join(actionsDir, file));
   for (const builtin of ["mcp", "codemode", "tool-search"]) args.push("--extension", `builtin:${builtin}`);
   if (agent.tools) args.push("--tools", agent.tools.join(","));
   if (agent.thinking) args.push("--thinking", agent.thinking);
