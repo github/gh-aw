@@ -8,7 +8,7 @@ set -e
 
 umask 077
 MCP_SCRIPTS_DIR="${RUNNER_TEMP}/gh-aw/mcp-scripts"
-SCRIPT_DIR="$(dirname -- "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 MCP_SCRIPTS_PID_FILE="${SCRIPT_DIR}/mcp-scripts-server.pid"
 
 if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
