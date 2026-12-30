@@ -117,6 +117,10 @@ This command upgrades all Markdown files in the workflow directory (default .git
 			targetOrg, _ := cmd.Flags().GetString("org")
 			repoGlobs, _ := cmd.Flags().GetStringSlice("repos")
 
+			if jsonOutput && !auditFlag {
+				return errors.New("--json requires --audit; use --jsonl for structured upgrade messages")
+			}
+
 			var rolloutErr error
 			targetOrg, rolloutErr = configureOrgRollout(cmd, targetOrg, targetRepo, createPR, createIssue)
 			if rolloutErr != nil {
@@ -250,6 +254,7 @@ This command upgrades all Markdown files in the workflow directory (default .git
 	addOrgRolloutFlags(cmd)
 	cmd.Flags().StringSlice("repos", nil, "Limit --org or --enterprise to repositories matching one or more glob patterns")
 	addJSONFlag(cmd)
+	cmd.Flags().Lookup("json").Usage = "Output dependency audit results as JSON (requires --audit)"
 
 	// Register completions
 	RegisterEngineFlagCompletion(cmd)

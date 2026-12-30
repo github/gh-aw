@@ -480,7 +480,18 @@ func TestConnectorDevelopmentHelpAndInvalidOptions(t *testing.T) {
 	}
 	require.Contains(t, output, "Setup credential phase: agent, context, safe-output, or inference")
 	require.Contains(t, output, "test phase (required): agent, context, safe-output, or trigger (offline)")
+	require.Contains(t, output, "--timeout duration")
+	require.Contains(t, output, "Bare integers are minutes and exceed the limit")
 	require.NotContains(t, output, "--grant")
+	require.NoError(t, NewConnectorCommand().Flags().Parse([]string{"--timeout", "10s"}))
+	cmd := NewConnectorCommand()
+	require.NoError(t, cmd.Flags().Parse([]string{"--timeout", "10"}))
+	timeout, err := cmd.Flags().GetDuration("timeout")
+	require.NoError(t, err)
+	_, err = decodeDevelopmentConnectorArguments(&connectorDevelopmentOptions{capability: "read", arguments: "{}", timeout: timeout})
+	require.ErrorContains(t, err, "--timeout must be greater than zero")
+	_, err = decodeDevelopmentConnectorArguments(&connectorDevelopmentOptions{capability: "read", arguments: "{}", timeout: 0})
+	require.ErrorContains(t, err, "--timeout must be greater than zero")
 	for _, args := range [][]string{{}, {"demo"}, {"demo", "unknown"}, {"demo", "setup", "extra"}} {
 		_, err := executeDevelopmentCommand(args...)
 		require.Error(t, err)

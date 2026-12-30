@@ -214,7 +214,8 @@ Scope and flag behavior:
 - repo scope uses --repo owner/repo, or the current repository when --repo is omitted.
 - org scope uses --org when provided; otherwise it infers the organization from --repo (or the current repository).
 - ent scope requires --enterprise <slug>.
-- --visibility controls access when creating org or ent variables (all|private|selected). Existing variables keep their visibility.
+- --visibility controls access when creating org or ent variables (all|private|selected; default: all). Existing variables keep their visibility.
+- Unlike env update, env otel defaults to private because it also configures secrets.
 - --dry-run previews planned changes and exits without applying updates.
 - --yes skips the confirmation prompt for real updates; it has no effect with --dry-run.`,
 		Args: cobra.MaximumNArgs(1),

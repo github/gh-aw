@@ -20,6 +20,7 @@ func newJSONSchemaCommand(output io.Writer) *cobra.Command {
 		Short: "Generate JSON Schemas for structured command output",
 		Long:  "Generate the JSON Schema for audit, UAS DTW, logs, or cached logs JSONL items.",
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` json-schema audit
+  ` + string(constants.CLIExtensionPrefix) + ` json-schema uas-dtw
   ` + string(constants.CLIExtensionPrefix) + ` json-schema logs
   ` + string(constants.CLIExtensionPrefix) + ` json-schema logs-jsonl`,
 		Args:      cobra.ExactArgs(1),

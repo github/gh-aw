@@ -28,14 +28,14 @@ The `gh aw` CLI extension enables developers to create, manage, and execute AI-p
 
 ### Timeout flag formats
 
-The `--timeout` flag accepts integer minutes or a Go duration. Bare integers with leading zeros are decimal. Limits and precision depend on the command:
+The `--timeout` flag accepts integer minutes or a Go duration on most commands. Bare integers with leading zeros are decimal. Limits and precision depend on the command:
 
 | Command | Accepted value | Default | Example | Meaning of `0` |
 |---------|----------------|---------|---------|----------------|
 | `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |
 | `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |
 | `value` | Positive integer minutes or Go duration | `5m` | `--timeout 10m` | Rejected |
-| `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
+| `connector test` | Go duration greater than zero and at most `20s`; bare integers are minutes, so no positive integer fits the limit | `20s` | `--timeout 10s` | Rejected |
 | `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |
 | `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |
 | `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |
@@ -129,6 +129,8 @@ See the [setup-cli action README](https://github.com/github/gh-aw/blob/main/acti
 | `-h`, `--help` | Show help (`gh aw help [command]` for command-specific help) |
 | `-v`, `--verbose` | Enable verbose output showing detailed information |
 | `--banner` | Display ASCII logo banner with purple GitHub color theme |
+| `--ignore-gh-aw-version` | Skip the `gh_aw_version` compatibility check for this invocation |
+| `--update-gh-aw-version[=range]` | Set `gh_aw_version` in `aw.json` to the running version or the supplied compatible range |
 | `--version` | Print the current version |
 
 For invalid nested command paths, `gh aw` now fails explicitly instead of falling back to parent help output. For example, `gh aw secrets gh --help` returns an unknown-command error rather than reprinting `gh aw secrets` help.
@@ -414,8 +416,7 @@ even if the repository has no workflows, unless a workflow still references the 
 `engine.agent: agentic-workflows` and legacy agent imports, use the dispatcher skill, and recompile workflows before
 retrying cleanup. It also refreshes
 `.github/skills/agentic-workflows/SKILL.md` when it differs from the bundled
-template. The cleanup and skill refresh are skipped when instruction-file updates
-are disabled.
+template.
 
 Use `--disable-codemod` (repeatable) to skip specific codemod IDs by name. Unlike the `--no-X` flags used elsewhere in the CLI (which toggle boolean options), `--disable-codemod` takes a codemod ID as its value and can be specified multiple times, so the `--no-codemod` pattern does not apply here.
 
@@ -1593,7 +1594,7 @@ gh aw upgrade --org my-org --create-issue --yes  # Auto-accept per-repo confirma
 
 **Options:** `--dir/-d`, `--engine/-e`, `--repo/-r`, `--no-fix`, `--no-actions`, `--no-compile`, `--no-mcp`, `--no-skill`, `--disable-codemod`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge)), `--create-issue`, `--org`, `--enterprise`, `--repos`, `--interactive/-i`, `--dry-run`, `--concurrency`, `--replace-existing`, `--yes/-y`, `--audit`, `--json/-j`, `--jsonl`, `--approve`, `--pre-releases`
 
-`--jsonl` uses the same [structured message contract](/gh-aw/specs/update-upgrade-jsonl-specification/) as `update`; it is separate from the dependency audit's `--json` format.
+`--json` requires `--audit`. `--jsonl` uses the same [structured message contract](/gh-aw/specs/update-upgrade-jsonl-specification/) as `update`; it is separate from the dependency audit's `--json` format.
 
 The dispatcher skill is updated by default. Legacy agent cleanup runs when a workflow uses Copilot (including when the engine is omitted) or `.github/agents/agentic-workflows.md` exists. The Copilot setup-steps workflow is created when a workflow uses Copilot, or updated if it already exists. An explicit `--engine` overrides workflow engine detection. Use `--no-mcp` or `--no-skill` to skip the corresponding file. The deprecated `--no-agent` flag remains accepted and skips legacy agent cleanup.
 
@@ -1804,12 +1805,12 @@ gh aw work-queue stats --repo owner/repo
 
 | Subcommand | Options and behavior |
 | --- | --- |
-| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
+| `replay` (`read`) | Validates the ledger and lists Work states. `--sha` replays a queue-branch commit instead of the head; `--run-id` or `--file` replays a captured activation snapshot. These options are mutually exclusive and read only. For snapshot replay, `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
 | `stats` | Counts Work, Claims, and dispatches per pool. |
 | `state` | `--graph`, `--pool`, `--state`, and `--search` filter rows; `--offset` (default: 0) and `--limit` (1–256, default: 80) paginate the result. |
 | `inspect` | Exactly one of `--work-id` or `--claim-id` selects the Work or Claim; shows metadata, dependencies, dispatch, run, and effects. |
 | `tui` (`interactive`) | Keyboard-driven Work/Claim browser with checked operator actions. |
-| `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), and `--priority` 1–5 (default: 3; 1 is dispatched first). |
+| `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--blocked-by` specifies up to 64 prerequisite Work IDs, comma-separated or repeated. Without `--graph-id`, dependent Work joins the first prerequisite's graph and pool (unless `--pool` is set), with a payload-hash node key (unless `--node-key` is set). Otherwise, `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), and `--priority` 1–5 (default: 3; 1 is dispatched first). |
 | `submit-graph` | `--file` reads a JSON array of 1–256 complete `Work` operations, admitted atomically. |
 | `cancel-work` | `--work-id` selects available Work (comma-separated or repeated, maximum 256); `--reason` defaults to `operator`. Claimed Work must be released first. |
 | `release` | `--dispatch-id` selects a dispatch; `--reason` defaults to `operator`. Its open Claims' Work returns to the pool, or is cancelled after `max_attempts`. |
