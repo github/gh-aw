@@ -969,6 +969,7 @@ function resolveOpenAICompatibleEndpointFromReflect(options) {
  *   model: string,
  *   providers: Array<{ name: string, type: "openai" | "azure" | "anthropic", baseUrl: string, wireApi?: "completions" | "responses" }>,
  *   models: Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } }, maxOutputTokens?: number }>,
+ *   longContextThresholds?: Record<string, number>,
  *   configuredModelNotFound?: boolean,
  * } | null}
  */
@@ -995,6 +996,8 @@ function resolveMultiProviderFromReflect(options) {
   const providers = [];
   /** @type {Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } }, maxOutputTokens?: number }>} */
   const models = [];
+  /** @type {Record<string, number>} Prompt size at which each qualified model starts to cost more. */
+  const longContextThresholds = {};
 
   // Track used provider names to avoid duplicates when multiple endpoints share the same
   // provider label (e.g. two "copilot" entries at different ports).
@@ -1077,6 +1080,11 @@ function resolveMultiProviderFromReflect(options) {
           // Without a requested limit, Copilot applies its own default, seen cutting replies off at 16,000 tokens.
           ...(metadata?.max_output_tokens ? { maxOutputTokens: metadata.max_output_tokens } : {}),
         });
+        const pricing = modelMetadata?.pricing;
+        if (pricing?.long_context && pricing.default?.threshold) {
+          // A sub-agent can use the model through the other wire API.
+          for (const api of wireApis) longContextThresholds[`copilot-${api}${suffix}/${modelId}`] = pricing.default.threshold;
+        }
       }
       logger(`sdk-mode(multi): split provider="${providerName}" into responses/completions modelCount=${endpointModels.length} baseUrl="${baseUrl}"`);
       continue;
@@ -1146,7 +1154,7 @@ function resolveMultiProviderFromReflect(options) {
   }
 
   logger(`sdk-mode(multi): resolved ${providers.length} providers, ${models.length} models (primary model: ${primaryModel})`);
-  return { model: primaryModel, providers, models };
+  return { model: primaryModel, providers, models, longContextThresholds };
 }
 
 if (typeof module !== "undefined" && module.exports) {

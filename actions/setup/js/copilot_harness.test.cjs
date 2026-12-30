@@ -6704,7 +6704,10 @@ process.stdout.write("done\\n");`
   it("SDK mode binds a dual-endpoint automatic child without making a sibling bare pin ambiguous", async () => {
     const reflect = selectorReflect();
     const copilot = reflect.endpoints.find(endpoint => endpoint.provider === "copilot");
-    copilot.model_metadata = [{ id: "gpt-5.3-codex", capabilities: { supports: { vision: true } } }];
+    copilot.model_metadata = [
+      { id: "gpt-5.3-codex", capabilities: { supports: { vision: true } } },
+      { id: "claude-sonnet-5.5", pricing: { default: { threshold: 200000 }, long_context: { threshold: 936000 } } },
+    ];
     copilot.routing_models.find(model => model.model_id === "gpt-5.3-codex").max_output_tokens = 128000;
     const run = await runHarness({
       sdk: true,
@@ -6726,6 +6729,7 @@ process.stdout.write("done\\n");`
       expect.arrayContaining([
         { id: "gpt-5.3-codex", provider: "copilot-responses", capabilities: { supports: { vision: true } }, maxOutputTokens: 128000 },
         { id: "gpt-5.3-codex", provider: "copilot-completions", capabilities: { supports: { vision: true } }, maxOutputTokens: 128000 },
+        expect.objectContaining({ id: "claude-sonnet-5.5", maxPromptTokens: 400000 }),
       ])
     );
     const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));

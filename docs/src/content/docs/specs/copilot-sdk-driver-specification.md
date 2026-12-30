@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 2.6.0<br />
+**Version**: 2.7.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -485,6 +485,14 @@ built-in driver MUST record the limits of the selected main and sub-agent models
 the SDK session log as `output_token_limits: <provider>/<model>=<limit>`, separated by
 commas. Models without a supplied limit are left out.
 
+When the harness supplies a long-context price threshold for the session model, the
+built-in driver MUST start background compaction at 80% of that threshold and block on it
+at 95%. The threshold MUST NOT become a hard prompt limit, because the SDK rejects a
+request above that limit. Sub-agents MUST use their own model's threshold when one is
+supplied. The driver MUST record the thresholds of the main and sub-agent models through
+the SDK session log as `compaction_ceilings: <provider>/<model>=<threshold>`, separated by
+commas. Without a threshold for the session model, the SDK's compaction defaults apply.
+
 A main-session model call that stops at the output-token cap also resolves
 `sendAndWait` normally. The driver MUST treat the latest top-level call as
 truncated when its `assistant.usage` reports a `length`, `max_tokens`, or
@@ -537,6 +545,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-008**: Driver does not read, require, or error on absence of `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`, or `GH_TOKEN`.
 - **T-CSD-009**: AWF-published `maxOutputTokens` values are reflected in provider model entries and passed unchanged through `sessionConfig.inference`.
 - **T-CSD-010**: Declared Copilot fallback limits are capped to the minimum known limit; if any declared fallback is unknown, all output limits are cleared.
+- **T-CSD-011**: With a supplied price threshold, compaction starts at 80% and blocks at 95% of it, the prompt limit stays above it, and the threshold is recorded as `compaction_ceilings`; without one, SDK defaults are unchanged.
 
 #### 8.1.2 Permission Tests
 
@@ -591,6 +600,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Log-level and timeout fallback behavior       | T-CSD-004..006       | 1     | Required    |
 | AWF output-limit reflection and SDK inference propagation | T-CSD-009 | 1     | Required    |
 | Copilot fallback output-limit capping and fail-closed clearing | T-CSD-010 | 1     | Required    |
+| Compaction before a long-context price threshold | T-CSD-011 | 1     | Required    |
 | Default permission delegation                 | T-CSD-101            | 2     | Required    |
 | Allow-all permission behavior                 | T-CSD-102            | 2     | Required    |
 | Scoped `read` default-deny and explicit allow | T-CSD-103..104       | 2     | Required    |
@@ -688,6 +698,11 @@ This specification MUST be revalidated whenever any of the following occurs:
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 2.7.0 (Draft Specification) — 2026-12-29
+
+- Required compaction before a supplied long-context price threshold, without making it a hard prompt limit, and a session log record of the thresholds used.
+- Added conformance test T-CSD-011 with matching compliance checklist coverage.
 
 ### Version 2.6.0 (Draft Specification) — 2026-12-29
 

@@ -2650,6 +2650,7 @@ async function main() {
       model: multiProvider.model,
       providers: multiProvider.providers,
       models: fitOutputLimitsToFallbacks(multiProvider.models, loadAwfConfigData()?.apiProxy?.fallbackModels),
+      longContextThresholds: multiProvider.longContextThresholds,
     });
 
     const uniqueProviderBaseUrls = [...new Set(multiProvider.providers.map(provider => String(provider.baseUrl || "").trim()).filter(Boolean))];
