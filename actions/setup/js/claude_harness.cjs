@@ -83,6 +83,8 @@ const { buildCatalogFromReflect, hasAuthoredDefaultAlias, isModelCatalogDisabled
 const { applyClaudeSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const { resolveFixedEndpointAWFModelRouting, mapAWFRoutingEffort, recordAWFModelRoutingOutcome, getAWFModelRoutingFailureCode, canUseAWFMainModelSelector, getAWFMainModelIntent, selectModelFromAWF } = require("./awf_model_routing.cjs");
 const CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS = 3000;
+// Claude Code compacts this far below its compaction window, to leave room for the summary.
+const CLAUDE_COMPACTION_RESERVE_TOKENS = 33000;
 
 // Pattern to detect Anthropic API overload errors (HTTP 529).
 // Matches "overloaded_error" from the Anthropic error type field, and the
@@ -566,6 +568,27 @@ function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedMo
   return applySettings(Object.keys(modelOverrides).length ? JSON.stringify({ modelOverrides }) : "");
 }
 
+/**
+ * Make Claude Code compact at 80% of the prompt size where the session's model starts to cost
+ * more per token. AWF also lists a threshold for models whose price does not rise there; they
+ * keep Claude Code's default, as does a workflow with its own compaction setting.
+ * @param {NodeJS.ProcessEnv} childEnv
+ * @param {any} reflectData
+ * @returns {string} the threshold record for the session file, or "" when nothing was set
+ */
+function applyPriceAwareCompaction(childEnv, reflectData) {
+  if (childEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW || childEnv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE || childEnv.GH_AW_CLAUDE_SETTINGS?.includes("autoCompactWindow")) return "";
+  const provider = canonicalProviderName(normalizeReflectProviderName(childEnv.GH_AW_LLM_PROVIDER, "anthropic"));
+  const dashed = id => String(id || "").replaceAll(".", "-");
+  const model = dashed(splitModelIdentifier(childEnv.ANTHROPIC_MODEL || "").base);
+  const endpoints = (reflectData?.endpoints ?? []).filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === provider);
+  const metadata = endpoints.flatMap(endpoint => endpoint.model_metadata ?? []).find(entry => dashed(entry?.id) === model);
+  const { default: base, long_context: long } = metadata?.pricing ?? {};
+  if (!base?.threshold || !(long?.input > base.input)) return "";
+  childEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(Math.round(base.threshold * 0.8) + CLAUDE_COMPACTION_RESERVE_TOKENS);
+  return `compaction_ceilings: ${provider}/${metadata.id}=${base.threshold}`;
+}
+
 /** @param {NodeJS.ProcessEnv} env */
 function canResolveOmittedClaudeModel(env) {
   const phase = (env.GH_AW_PHASE || "").trim().toLowerCase();
@@ -687,6 +710,9 @@ async function main() {
       process.exit(1);
     }
     resolvedSubagentModels.push(...subagents.resolutions.map(resolution => resolution.model));
+    const compactionRecord = applyPriceAwareCompaction(childEnv, reflectData);
+    // Claude's own status records reach the unified session, so this one does too.
+    if (compactionRecord) process.stdout.write(`${JSON.stringify({ type: "system", subtype: "status", message: compactionRecord })}\n`);
   }
 
   initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflectData, resolvedSubagentModels);

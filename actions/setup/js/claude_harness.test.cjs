@@ -667,6 +667,47 @@ process.exit(1);`,
     });
   });
 
+  describe("compaction before a long-context price jump", () => {
+    // Prices and thresholds as AWF v0.30.4 published them for run 52643950054.
+    const reflectData = {
+      models_fetch_complete: true,
+      endpoints: [
+        {
+          provider: "copilot",
+          configured: true,
+          port: 10002,
+          base_url: "http://api-proxy:10002",
+          models: ["claude-haiku-5.5", "claude-sonnet-5.5"],
+          model_metadata: [
+            { id: "claude-haiku-5.5", pricing: { default: { input: 0.1, threshold: 100000 }, long_context: { input: 0.5, threshold: 936000 } } },
+            { id: "claude-sonnet-5.5", pricing: { default: { input: 2, threshold: 200000 }, long_context: { input: 2, threshold: 936000 } } },
+          ],
+        },
+      ],
+    };
+    const record = "compaction_ceilings: copilot/claude-haiku-5.5=100000";
+
+    it.each([
+      ["sets the window on a model whose price rises", "claude-haiku-5.5", {}, "113000", record],
+      ["keeps the default when the long-context price is the same", "claude-sonnet-5.5", {}, null, null],
+      ["keeps a window from the workflow", "claude-haiku-5.5", { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, "300000", null],
+      ["keeps a percentage from the workflow", "claude-haiku-5.5", { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "50" }, null, null],
+      ["keeps a window from the workflow's Claude settings", "claude-haiku-5.5", { GH_AW_CLAUDE_SETTINGS: '{"autoCompactWindow":300000}' }, null, null],
+    ])("%s", (_name, model, extraEnv, window, expectedRecord) => {
+      const { result, calls } = runHarnessWithStub({
+        reflectData,
+        extraEnv: { GH_AW_SAFE_OUTPUTS: "", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: model, ...extraEnv },
+        stubScript: `require("fs").appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ window: process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? null }) + "\\n");
+console.log(JSON.stringify({ type: "result", subtype: "success", result: "done" }));`,
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls).toEqual([{ window }]);
+      const statuses = result.stdout.split("\n").filter(line => line.includes('"subtype":"status"'));
+      const events = require("./claude_session.cjs").normalizeClaudeSession(statuses.map(line => JSON.parse(line)));
+      expect(events.map(event => [event.type, event.data.message])).toEqual(expectedRecord ? [["session.info", expectedRecord]] : []);
+    });
+  });
+
   describe("AWF model routing", () => {
     const routedReflect = {
       endpoints: [{ provider: "github", configured: true, port: 43123, base_url: "http://api-proxy:43123", models: ["claude-opus-5"] }],
