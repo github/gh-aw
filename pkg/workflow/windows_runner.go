@@ -80,7 +80,7 @@ func (jm *JobManager) validateWindowsStepEnvironments() error {
 	return nil
 }
 
-func windowsSteps(job *Job) (jobsteps.List, error) {
+func windowsSteps(job *Job, workflowEnv map[string]any) (jobsteps.List, error) {
 	if _, framework := runtimeFeaturesBuiltInJobNames[job.Name]; !framework || !isWindowsWSLRunner(job.RunsOn) ||
 		(job.Name == string(constants.ReportExperimentsJobName) && !job.experimentsBrokerReporter) {
 		return job.steps, nil
@@ -93,9 +93,21 @@ func windowsSteps(job *Job) (jobsteps.List, error) {
 		return job.steps, nil
 	}
 	env := validWindowsEnvironmentVariableNames(buildRenderedJobEnv(job))
+	// Agent sandbox exclusions do not cover arbitrary shell steps.
+	for name := range workflowEnv {
+		if isWindowsEnvironmentVariableName(name) && !slices.Contains(otlpSandboxExcludedEnvVarNames, strings.ToUpper(name)) {
+			env = append(env, name)
+		}
+	}
 	out := jobsteps.Generated(windowsWSLBootstrapStep(), nil)
 	for i, fields := range steps {
-		updated := windowsStepFields(fields, env)
+		stepEnv := env
+		for _, name := range job.steps.ExporterEnv(i) {
+			if _, exists := workflowEnv[name]; exists {
+				stepEnv = append(stepEnv, name)
+			}
+		}
+		updated := windowsStepFields(fields, stepEnv)
 		uses, _ := updated["uses"].(string)
 		node := strings.HasPrefix(uses, "actions/setup-node@")
 		id, _ := updated["id"].(string)
@@ -411,6 +423,9 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 		"GITHUB_ACTION",
 		"GITHUB_ACTIONS",
 		"GITHUB_API_URL",
+		"GITHUB_AW_OTEL_JOB_START_MS",
+		"GITHUB_AW_OTEL_PARENT_SPAN_ID",
+		"GITHUB_AW_OTEL_TRACE_ID",
 		"GITHUB_BASE_REF",
 		"GITHUB_EVENT_NAME",
 		"GITHUB_EVENT_PATH",

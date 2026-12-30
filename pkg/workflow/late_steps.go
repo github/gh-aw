@@ -10,6 +10,7 @@ import (
 )
 
 type jobChanges struct {
+	workflowEnv    map[string]any
 	steps          workflowyaml.StepChanges
 	stripTelemetry bool
 }
