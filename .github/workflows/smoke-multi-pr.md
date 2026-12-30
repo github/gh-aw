@@ -52,9 +52,9 @@ safe-outputs:
   messages:
     append-only-comments: true
     footer: "> 🧪 *Multi PR smoke test by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
-    run-started: "🧪 [{workflow_name}]({run_url}) is now testing multiple PR creation..."
-    run-success: "✅ [{workflow_name}]({run_url}) successfully created multiple PRs."
-    run-failure: "❌ [{workflow_name}]({run_url}) failed to create multiple PRs. Check the logs."
+    run-started: "🧪 [{workflow_name}]({run_url}) started testing creation of two pull requests."
+    run-success: "✅ [{workflow_name}]({run_url}) completed. Check the summary comment, if available, for the two PR links and CRLF verification."
+    run-failure: "❌ [{workflow_name}]({run_url}) {status}. Open the run logs for details."
 timeout-minutes: 10
 imports:
   - shared/otlp.md

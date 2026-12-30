@@ -14,7 +14,7 @@ This page covers two safe outputs for invoking the [GitHub Copilot cloud agent](
 - **[`create-agent-session`](#create-agent-session)** — Spawn a new Copilot agent session to work on a task
 - **[`assign-to-agent`](#assign-to-agent)** — Assign Copilot to an existing issue or pull request
 
-Both safe outputs require a fine-grained PAT — see [Authentication](#authentication) below.
+Both safe outputs require a personal access token (PAT) — see [Authentication](#authentication) below.
 
 <Image src={copilotCloudAgentFlow} alt="Create an agent session through a new issue, or assign Copilot to an existing issue or pull request." />
 
@@ -100,7 +100,7 @@ When an `allowed` list is configured, existing agent assignees not in the list a
 
 ## Authentication
 
-Both safe outputs require a fine-grained PAT. The default `GITHUB_TOKEN` lacks the necessary permissions.
+Both safe outputs require a personal access token (PAT). The default `GITHUB_TOKEN` lacks the necessary permissions.
 
 See the [official GitHub Copilot cloud agent API documentation](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api#using-the-issues-api) for full details on token requirements.
 
@@ -112,20 +112,19 @@ If you see `Bad credentials`, replace or renew the selected user token and check
 
 ### Using a Personal Access Token (PAT)
 
-The required token type and permissions depend on whether you own the repository or an organization owns it.
+The required permissions depend on the safe output and the token type.
 
-**Fine-grained PAT** — requires these repository permissions:
+**Fine-grained PAT** — for `assign-to-agent`, grant these repository permissions:
 - Read access to **metadata**
 - Read and write access to **actions**, **contents**, **issues**, and **pull requests**
 
-**Classic PAT** — requires the `repo` scope.
+For `create-agent-session`, grant read and write access to **Agent tasks**; see the [Start a task API documentation](https://docs.github.com/en/rest/agent-tasks/agent-tasks#start-a-task).
 
-1. **Create a PAT** — choose one of:
-   - **Fine-grained PAT** with the permissions listed above.
-   - **Classic PAT** with the `repo` scope.
+**Classic PAT** — for `assign-to-agent`, requires the `repo` scope.
 
-   - [User-owned repositories](https://github.com/settings/personal-access-tokens/new?name=GH_AW_AGENT_TOKEN&description=GitHub+Agentic+Workflows+-+Agent+assignment&actions=write&contents=write&issues=write&pull_requests=write): Resource owner = your user account; Repository access = "Public repositories" or specific repos
-   - [Organization-owned repositories](https://github.com/settings/personal-access-tokens/new?name=GH_AW_AGENT_TOKEN&description=GitHub+Agentic+Workflows+-+Agent+assignment&actions=write&contents=write&issues=write&pull_requests=write): Resource owner = the organization; Repository access = specific repositories that will use the workflow
+1. **Create a PAT** with the permissions listed above using the [pre-filled fine-grained PAT form](https://github.com/settings/personal-access-tokens/new?name=GH_AW_AGENT_TOKEN&description=GitHub+Agentic+Workflows+-+Agent+assignment&actions=write&contents=write&issues=write&pull_requests=write). For `create-agent-session`, also select the **Agent tasks** permission on the form. For `assign-to-agent`, you can instead create a classic PAT with the `repo` scope. On the fine-grained PAT form, set:
+   - **User-owned repositories**: Resource owner = your user account; Repository access = "Public repositories" or specific repos
+   - **Organization-owned repositories**: Resource owner = the organization; Repository access = specific repositories that will use the workflow
 
 2. Add to repository secrets:
 
@@ -141,11 +140,7 @@ The Copilot assignment API requires a Personal Access Token (fine-grained PAT wi
 
 ### Using a magic secret
 
-Alternatively, you can set the magic secret `GH_AW_AGENT_TOKEN` to a suitable PAT (see the above guide for creating one). This secret name is known to GitHub Agentic Workflows and does not need to be explicitly referenced in your workflow.
-
-```bash wrap
-gh aw secrets set GH_AW_AGENT_TOKEN --value "<your-pat-token>"
-```
+Set the magic secret `GH_AW_AGENT_TOKEN` to a suitable PAT as described in step 2 above. This secret name is known to GitHub Agentic Workflows and does not need to be explicitly referenced in your workflow.
 
 <Video
     src="/gh-aw/videos/create-pat-org-agent.mp4"
