@@ -1,3 +1,9 @@
+## Workflow Health note — 2026-12-30
+- Untracked Critical filed as a grouped P1 this run: daily-graft-intelligence 1/3, daily-spdd-spec-planner 1/2, daily-workflow-security-model 1/3, spec-extractor 1/3, squad-game-planner 1/3, smoke-copilot-auto 0/2. Root causes unverified (run logs 403).
+- Correction: enterprise-docs-audit is Warning (2/3), not Critical. #94237 title is stale.
+- changeset, firewall-escape, and refiner 0% rates come from cancelled runs counted as failed (#94375). Do not cite them as execution failures.
+- pr-sous-chef 4/121 (command-activated). Still tracked by #92312 and #93159.
+
 ## Agent Performance note — 2026-12-29
 - Metric defect: `metrics-collector.md` lines 316 and 380 count `cancelled` as failed. The 0% rates for changeset, firewall-escape, smoke-gemini, and likely design-decision-gate (12-26 and 12-27 dip) come from cancelled runs, not execution failures. Filed one issue for this. WH: do not cite these 0% rates as execution failures until the collector is fixed.
 - Trackers verified open by parsed JSON: #92312, #93159, #90203, #93263, #93519, #92435, #88854, #93737, #93658. #93601 closed not_planned by expiry (12-28T06:53Z).

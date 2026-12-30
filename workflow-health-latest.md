@@ -1,6 +1,22 @@
 # Workflow Health Manager — 2026-12-29 (metrics snapshot 2026-12-29T02:55:34Z)
 
-## Run 2026-12-29 (current)
+## Run 2026-12-30 (current)
+
+- Snapshot 2026-12-30T02:44:47Z (metrics/latest.json). Window 2026-12-29T02:44:47Z to 2026-12-30T02:44:47Z (24h). `collection_status: partial`, github_api_fallback. Run-list and run-log reads return HTTP 403 (DIFC), so root causes are unverified hypotheses.
+- Inventory 384 executable, 384 lock files, 0 missing. `compile-validate.txt` is install-only, so compile validation is unavailable.
+- Measured 384, unavailable 0. Totals: 2,178 runs, 1,276 executed (783 successful, 493 failed), 845 skipped (544 on command-triggered workflows), 57 action-required. Success on executed 61.4%.
+- Tiers (sum 384): Healthy 72, Warning 5, Critical 45, Low-sample 139, Inactive 123.
+- Non-command tiers (316): Healthy 64, Warning 4, Critical 18, Low-sample 127, Inactive 103.
+- Command-triggered tiers (68, activated runs only; skipped runs are command gating, expected): Healthy 8, Warning 1, Critical 27, Low-sample 12, Inactive 20.
+- Non-command Critical, tracked: eslint-monster 0/9 and eslint-refiner 0/9 (#88854); scooby-doo-producer 1/24 (#93263); pr-triage-agent 0/4 (#90203); issue-triage-agent 1/3 (#94237); daily-security-observability 1/3 and daily-squid-image-scan 1/3 (#93519); smoke-claude-dynamic 1/2 (#94517); smoke-codex-routed 1/2 (#94220).
+- Non-command Critical, metric defect suspected: changeset 0/9, firewall-escape 0/9, refiner 0/9. Cancelled runs are counted as failed (metrics-collector.md lines 316, 380), tracked by #94375. Not confirmed execution failures.
+- Non-command Critical, untracked (grouped P1 this run): daily-graft-intelligence 1/3 (was 2/2 on 12-29), daily-spdd-spec-planner 1/2, daily-workflow-security-model 1/3, spec-extractor 1/3, squad-game-planner 1/3, smoke-copilot-auto 0/2.
+- Correction: enterprise-docs-audit is Warning (2/3 today), not Critical. #94237 still lists it as Critical; that title is stale.
+- Command-triggered Critical: pr-sous-chef 4/121 (#92312, #93159) and 26 smoke-* workflows at 0 to 1 successful of 6 to 11 activated runs. Tracked only as the smoke group issues.
+- Main CI: #94236 (release alignment) is open. Not re-verified this run because run APIs return 403.
+- Trends: 7-day and 30-day unavailable. Daily snapshots 2026-12-23 to 2026-12-30 are all `partial`, cohorts 383 to 384, so they are not comparable. Day-over-day aggregate: executed 1,200 to 1,276, successful 719 to 783. Not a trend.
+
+## Run 2026-12-29 (superseded)
 
 - Window 2026-12-28T02:55:34Z to 2026-12-29T02:55:34Z (24h). `collection_status: partial`, github_api_fallback. Run logs return HTTP 403 (DIFC), so root causes are unverified hypotheses.
 - Inventory 384 executable, 384 lock files, 0 missing. `compile-validate.txt` is install-only, so compile validation is unavailable.
