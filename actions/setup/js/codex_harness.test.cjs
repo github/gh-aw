@@ -164,8 +164,8 @@ describe("codex_harness.cjs", () => {
       expect(calls[0].args).toContain(limit);
       const { normalizeCodexSession } = require("./codex_session.cjs");
       const records = result.stdout
-        .trim()
         .split("\n")
+        .filter(line => line.startsWith("{"))
         .map(line => JSON.parse(line));
       expect(normalizeCodexSession(records)).toContainEqual(expect.objectContaining({ type: "session.info", data: expect.objectContaining({ message: `compaction_ceilings: copilot/${model}=272000` }) }));
     });
