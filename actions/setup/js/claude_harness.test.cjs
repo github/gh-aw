@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { spawnSync } from "child_process";
 import { createRequire } from "module";
 import fs from "fs";
@@ -686,17 +686,26 @@ process.exit(1);`,
       ],
     };
     const record = "compaction_ceilings: copilot/claude-haiku-5.5=100000";
+    const haiku = { ANTHROPIC_MODEL: "claude-haiku-5.5" };
+    const settingsDir = makeHarnessTempDir("claude-settings-");
+    const settingsFile = path.join(settingsDir, "settings.json");
+    fs.writeFileSync(settingsFile, '{"autoCompactWindow":300000}');
+    afterAll(() => fs.rmSync(settingsDir, { recursive: true, force: true }));
 
     it.each([
-      ["sets the window on a model whose price rises", "claude-haiku-5.5", {}, "113000", record],
-      ["keeps the default when the long-context price is the same", "claude-sonnet-5.5", {}, null, null],
-      ["keeps a window from the workflow", "claude-haiku-5.5", { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, "300000", null],
-      ["keeps a percentage from the workflow", "claude-haiku-5.5", { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "50" }, null, null],
-      ["keeps a window from the workflow's Claude settings", "claude-haiku-5.5", { GH_AW_CLAUDE_SETTINGS: '{"autoCompactWindow":300000}' }, null, null],
-    ])("%s", (_name, model, extraEnv, window, expectedRecord) => {
+      ["sets the window on a model whose price rises", haiku, [], "113000", record],
+      ["sets the window next to unrelated Claude settings", haiku, ["--settings", '{"theme":"dark"}'], "113000", record],
+      ["keeps the default when the long-context price is the same", { ANTHROPIC_MODEL: "claude-sonnet-5.5" }, [], null, null],
+      ["keeps the default in threat detection", { ...haiku, GH_AW_PHASE: "detection" }, [], null, null],
+      ["keeps a window from engine.env", { ...haiku, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, [], "300000", null],
+      ["keeps a percentage from engine.env", { ...haiku, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "50" }, [], null, null],
+      ["keeps a window from inline settings", haiku, ['--settings={"autoCompactWindow":300000}'], null, null],
+      ["keeps a window from a settings file", haiku, ["--settings", settingsFile], null, null],
+    ])("%s", (_name, extraEnv, extraArgs, window, expectedRecord) => {
       const { result, calls } = runHarnessWithStub({
         reflectData,
-        extraEnv: { GH_AW_SAFE_OUTPUTS: "", GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: model, ...extraEnv },
+        extraArgs,
+        extraEnv: { GH_AW_SAFE_OUTPUTS: "", GH_AW_LLM_PROVIDER: "github", ...extraEnv },
         stubScript: `require("fs").appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ window: process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? null }) + "\\n");
 console.log(JSON.stringify({ type: "result", subtype: "success", result: "done" }));`,
       });

@@ -528,6 +528,16 @@ function readClaudeSettings(settings) {
 }
 
 /**
+ * @param {string[]} args
+ * @returns {string | null} the inline JSON or file path passed to --settings
+ */
+function getClaudeSettingsArg(args) {
+  const index = args.findIndex(arg => arg === "--settings" || arg.startsWith("--settings="));
+  if (index < 0) return null;
+  return args[index] === "--settings" ? args[index + 1] : args[index].slice("--settings=".length);
+}
+
+/**
  * Preserve user settings, otherwise supply Copilot Claude ID mappings from the live
  * inventory and resolved models. Detector-owned settings take precedence during detection.
  * @param {string[]} args
@@ -539,7 +549,7 @@ function readClaudeSettings(settings) {
 function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedModels = []) {
   const settingsIndex = args.findIndex(arg => arg === "--settings" || arg.startsWith("--settings="));
   if (settingsIndex >= 0 && !isDetectionPhase(env.GH_AW_PHASE)) return args;
-  const detectorSettings = settingsIndex >= 0 ? readClaudeSettings(args[settingsIndex] === "--settings" ? args[settingsIndex + 1] : args[settingsIndex].slice("--settings=".length)) : null;
+  const detectorSettings = settingsIndex >= 0 ? readClaudeSettings(getClaudeSettingsArg(args) ?? "") : null;
   const applySettings = settings => {
     if (!detectorSettings) return settings ? [...args, "--settings", settings] : args;
     // Replace the entire permissions object; configured allow rules or modes
@@ -569,15 +579,33 @@ function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedMo
 }
 
 /**
+ * The compaction window variable outranks --settings, so look for a workflow's choice in both.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string[]} args
+ * @returns {boolean}
+ */
+function hasOwnCompactionSetting(env, args) {
+  if (env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE) return true;
+  const settings = getClaudeSettingsArg(args);
+  if (!settings) return false;
+  try {
+    return readClaudeSettings(settings).autoCompactWindow !== undefined;
+  } catch {
+    return false; // Claude Code reports unreadable settings itself.
+  }
+}
+
+/**
  * Make Claude Code compact at 80% of the prompt size where the session's model starts to cost
  * more per token. AWF also lists a threshold for models whose price does not rise there; they
- * keep Claude Code's default, as does a workflow with its own compaction setting.
+ * keep Claude Code's default, as do threat detection and a workflow with its own setting.
  * @param {NodeJS.ProcessEnv} childEnv
  * @param {any} reflectData
+ * @param {string[]} args the final Claude arguments, including --settings
  * @returns {string} the threshold record for the session file, or "" when nothing was set
  */
-function applyPriceAwareCompaction(childEnv, reflectData) {
-  if (childEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW || childEnv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE || childEnv.GH_AW_CLAUDE_SETTINGS?.includes("autoCompactWindow")) return "";
+function applyPriceAwareCompaction(childEnv, reflectData, args) {
+  if (isDetectionPhase(childEnv.GH_AW_PHASE) || hasOwnCompactionSetting(childEnv, args)) return "";
   const provider = canonicalProviderName(normalizeReflectProviderName(childEnv.GH_AW_LLM_PROVIDER, "anthropic"));
   const dashed = id => String(id || "").replaceAll(".", "-");
   const model = dashed(splitModelIdentifier(childEnv.ANTHROPIC_MODEL || "").base);
@@ -710,12 +738,12 @@ async function main() {
       process.exit(1);
     }
     resolvedSubagentModels.push(...subagents.resolutions.map(resolution => resolution.model));
-    const compactionRecord = applyPriceAwareCompaction(childEnv, reflectData);
-    // Claude's own status records reach the unified session, so this one does too.
-    if (compactionRecord) process.stdout.write(`${JSON.stringify({ type: "system", subtype: "status", message: compactionRecord })}\n`);
   }
 
   initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflectData, resolvedSubagentModels);
+  const compactionRecord = applyPriceAwareCompaction(childEnv, reflectData, initialArgs);
+  // Claude's own status records reach the unified session, so this one does too.
+  if (compactionRecord) process.stdout.write(`${JSON.stringify({ type: "system", subtype: "status", message: compactionRecord })}\n`);
   const freshRetryArgs = stripContinueArgs(initialArgs);
   const continueBaseArgs = freshRetryArgs;
   const safeInitialArgs = initialArgs;

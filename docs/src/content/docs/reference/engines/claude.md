@@ -62,7 +62,7 @@ Some models charge more for every token once a prompt passes a size threshold. F
 
 When AWF publishes a higher long-context price for the session's model, the harness sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` so that compaction starts at about 80% of the threshold. The threshold is not a hard limit: a larger first prompt still runs, and the session compacts right after it. The window applies to the whole session, including sub-agents on other models. Models whose price doesn't rise keep Claude Code's default, and so does threat detection.
 
-To choose your own compaction point, set `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in `engine.env`. Claude Code compacts about 33,000 tokens before the window. `usage/aw_session.jsonl` records the threshold in a `session.info` event that starts with `compaction_ceilings:`.
+To choose your own compaction point, set `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in `engine.env`, or pass `autoCompactWindow` with `--settings`. Claude Code compacts about 33,000 tokens before the window. `usage/aw_session.jsonl` records the threshold in a `session.info` event that starts with `compaction_ceilings:`.
 
 ## Session trace mapping
 
