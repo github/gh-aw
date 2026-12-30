@@ -569,9 +569,10 @@ function parseCodexConfigOverride(expression, keyName) {
  * and config.toml so concrete pins are preserved and runtime efforts feed POST /select-model.
  * @param {string[]} args
  * @param {string} [codexHome]
- * @returns {{ hasCliModel: boolean, cliModel: string, cliModelMatch: CodexCliModelMatch | null, cliModelMatches: CodexCliModelMatch[], hasCliEffort: boolean, cliEffort: string, tomlModel: string, tomlEffort: string }}
+ * @returns {{ hasCliModel: boolean, cliModel: string, cliModelMatch: CodexCliModelMatch | null, cliModelMatches: CodexCliModelMatch[], hasCliEffort: boolean, cliEffort: string, tomlModel: string, tomlEffort: string, hasCompactionSetting: boolean }}
  */
 function extractCodexRuntimeOverrides(args, codexHome = "") {
+  let hasCompactionSetting = false;
   /** @type {CodexCliModelMatch | null} */
   let modelFlagMatch = null;
   /** @type {CodexCliModelMatch | null} */
@@ -610,6 +611,7 @@ function extractCodexRuntimeOverrides(args, codexHome = "") {
       configPrefix = "-c=model=";
       configExpr = arg.slice("-c=".length);
     }
+    if (/^\s*["']?model_(?:auto_compact_token_limit|context_window)["']?\s*=/.test(configExpr || (arg.startsWith("-c") ? arg.slice(2) : ""))) hasCompactionSetting = true;
     if (!configExpr) continue;
     const configModel = parseCodexConfigOverride(configExpr, "model");
     if (configModel !== null) {
@@ -645,6 +647,7 @@ function extractCodexRuntimeOverrides(args, codexHome = "") {
         if (!assignment) continue;
         const rawKey = assignment[1].trim();
         const keyName = rawKey.replace(/^["']|["']$/g, "");
+        if (keyName === "model_auto_compact_token_limit" || keyName === "model_context_window") hasCompactionSetting = true;
         let value = assignment[2];
         /** @type {'"""' | "'''" | null} */
         const delimiter = value.startsWith('"""') ? '"""' : value.startsWith("'''") ? "'''" : null;
@@ -672,7 +675,7 @@ function extractCodexRuntimeOverrides(args, codexHome = "") {
   }
   // Codex applies its dedicated model flag after generic -c overrides.
   const cliModelMatch = modelFlagMatch ?? modelConfigMatch;
-  return { hasCliModel: cliModelMatch !== null, cliModel: cliModelMatch?.value ?? "", cliModelMatch, cliModelMatches, hasCliEffort, cliEffort, tomlModel, tomlEffort };
+  return { hasCliModel: cliModelMatch !== null, cliModel: cliModelMatch?.value ?? "", cliModelMatch, cliModelMatches, hasCliEffort, cliEffort, tomlModel, tomlEffort, hasCompactionSetting };
 }
 
 /**
@@ -706,6 +709,7 @@ function replaceCodexModelArgInPlace(args, wireModel) {
  * POST /select-model for unshadowed automatic selection when supported.
  * @param {{
  *   args: string[],
+ *   overrides?: ReturnType<typeof extractCodexRuntimeOverrides>,
  *   env?: NodeJS.ProcessEnv,
  *   reflectData?: any,
  *   codexHome?: string,
@@ -721,7 +725,7 @@ async function resolveCodexNonRoutedModelSelection(options) {
   const provider = env.GH_AW_LLM_PROVIDER || "openai";
   const codexModelEnvVar = getCodexModelEnvVar(env);
   const envModel = codexModelEnvVar ? applyModelFallback(env, codexModelEnvVar, logger) : "";
-  const overrides = extractCodexRuntimeOverrides(options.args, options.codexHome ?? env.CODEX_HOME ?? "");
+  const overrides = options.overrides ?? extractCodexRuntimeOverrides(options.args, options.codexHome ?? env.CODEX_HOME ?? "");
   const effectiveModel = overrides.hasCliModel ? overrides.cliModel : envModel || overrides.tomlModel || "";
   const isMainLaunch = !isDetectionPhase(env.GH_AW_PHASE);
   const selectorEnabled = canUseAWFMainModelSelector(options.reflectData, env);
@@ -1407,6 +1411,8 @@ async function main() {
     return;
   }
   let resolvedModel;
+  let mainModelReflectData = reflectData;
+  const overrides = extractCodexRuntimeOverrides(resolvedArgs, process.env.CODEX_HOME);
   if (modelRoutingRequired) {
     const result = resolveCodexModelRouting(reflectData, resolvedArgs);
     if (result.error || !result.selection) {
@@ -1414,7 +1420,6 @@ async function main() {
       process.exit(1);
       return;
     }
-    const overrides = extractCodexRuntimeOverrides(resolvedArgs, process.env.CODEX_HOME);
     const provider = process.env.GH_AW_LLM_PROVIDER || "openai";
     await recordRoutedBaseline({
       engine: "codex",
@@ -1432,13 +1437,16 @@ async function main() {
     try {
       const nonRouted = await resolveCodexNonRoutedModelSelection({
         args: resolvedArgs,
+        overrides,
         env: process.env,
         reflectData,
         codexHome: process.env.CODEX_HOME || "",
         refetchReflectData: async () => {
           if (process.env.AWF_REFLECT_ENABLED !== "1") return null;
           const refreshed = await fetchAWFReflect({ logger: log });
-          return refreshed.ok && refreshed.reflectData ? refreshed.reflectData : null;
+          if (!refreshed.ok || !refreshed.reflectData) return null;
+          mainModelReflectData = refreshed.reflectData;
+          return mainModelReflectData;
         },
         logger: log,
       });
@@ -1459,6 +1467,20 @@ async function main() {
   // their resolved models before Codex starts; any failure stops the run before spawn.
   // Threat detection uses no sub-agents.
   if (!isDetectionPhase(process.env.GH_AW_PHASE)) {
+    if (resolvedArgs[0] === "exec" && resolvedModel && !overrides.hasCompactionSetting) {
+      const provider = canonicalProviderName(normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "openai"));
+      const model = splitModelIdentifier(resolvedModel).base;
+      const endpoints = (mainModelReflectData?.endpoints ?? []).filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === provider);
+      const metadata = endpoints.flatMap(endpoint => endpoint.model_metadata ?? []).find(entry => typeof entry?.id === "string" && entry.id.toLowerCase() === model.toLowerCase());
+      const { default: base, long_context: long } = metadata?.pricing ?? {};
+      if (base?.threshold > 0 && long?.input > base.input) {
+        // Leave room for tool output and the summary request itself.
+        const limit = Math.floor(base.threshold * 0.8);
+        resolvedArgs = ["exec", "-c", `model_auto_compact_token_limit=${limit}`, ...resolvedArgs.slice(1)];
+        const message = `compaction_ceilings: ${provider}/${model}=${base.threshold}`;
+        process.stdout.write(`${JSON.stringify({ type: "session.info", data: { message } })}\n`);
+      }
+    }
     const subagents = await applyCodexSubagentModels({
       reflectData,
       refetchReflectData: async () => {
