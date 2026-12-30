@@ -1471,7 +1471,7 @@ async function main() {
       const provider = canonicalProviderName(normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "openai"));
       const model = splitModelIdentifier(resolvedModel).base;
       const endpoints = (mainModelReflectData?.endpoints ?? []).filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === provider);
-      const metadata = endpoints.flatMap(endpoint => endpoint.model_metadata ?? []).find(entry => entry?.id === model);
+      const metadata = endpoints.flatMap(endpoint => endpoint.model_metadata ?? []).find(entry => typeof entry?.id === "string" && entry.id.toLowerCase() === model.toLowerCase());
       const { default: base, long_context: long } = metadata?.pricing ?? {};
       if (base?.threshold > 0 && long?.input > base.input) {
         // Leave room for tool output and the summary request itself.

@@ -155,7 +155,7 @@ describe("codex_harness.cjs", () => {
     const model = "gpt-6.1-terra";
     const env = { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "copilot" };
     const pricing = { default: { input: 1, threshold: 272000 }, long_context: { input: 2 } };
-    const reflectData = { endpoints: [{ provider: "copilot", configured: true, model_metadata: [{ id: model, pricing }] }] };
+    const reflectData = { endpoints: [{ provider: "copilot", configured: true, model_metadata: [{ id: "GPT-6.1-Terra", pricing }] }] };
     const limit = "model_auto_compact_token_limit=217600";
 
     it("uses prices discovered while resolving the main model", () => {
