@@ -223,6 +223,11 @@ func (job *List) Fields() ([]map[string]any, error) {
 	return fields, nil
 }
 
+func (job *List) ExporterEnv(i int) []string {
+	run, _ := job.steps[i].typed.(actions.RunStep)
+	return run.ExporterEnv
+}
+
 func (job *List) FixedRetention(i int) bool {
 	action, _ := job.steps[i].typed.(actions.ActionStep)
 	return action.FixedRetention
