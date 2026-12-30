@@ -281,7 +281,7 @@ outputs were applied.
       max-patch-size: 2048            # Optional: per-output cap on git patch size in KB (overrides global; default: 4096 KB, max: 10240)
       max-patch-files: 50             # Optional: per-output cap on unique files in the patch (overrides global; default: 100)
       stacked: true                   # Optional: allow PRs based on another PR branch from the same run (default: true; set false on GHES without stacked-PR support)
-      max-artifacts: 1                # Optional: PR artifacts per created PR via the `artifacts` field (0-5; default: 0 = disabled; GitHub.com only; requires AI threat detection)
+      max-artifacts: 1                # Optional: PR artifacts per created PR via the `artifacts` field (0-5; default: 0 = disabled; GitHub.com and workflow repository only; requires AI threat detection; published only after detection succeeds)
       review:                         # Optional: separate identity for protected-file/detection caution reviews (exactly one of github-token or github-app)
         github-token: ${{ secrets.REVIEW_TOKEN }}
   ```
