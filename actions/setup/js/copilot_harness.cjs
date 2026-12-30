@@ -1244,7 +1244,7 @@ function fitOutputLimitsToFallbacks(models, fallbackModels) {
   if (!Array.isArray(fallbackModels) || fallbackModels.length === 0) return models;
   const fallbackLimits = fallbackModels.map(entry => {
     const id = String(entry).replace(/^(?:copilot|github-copilot|github)\//i, "");
-    return models.find(model => model.id === id)?.maxOutputTokens ?? 0;
+    return models.find(model => model.id === id && isCopilotProviderName(model.provider))?.maxOutputTokens ?? 0;
   });
   const ceiling = Math.min(...fallbackLimits);
   return models.map(({ maxOutputTokens, ...model }) => (maxOutputTokens && ceiling ? { ...model, maxOutputTokens: Math.min(maxOutputTokens, ceiling) } : model));

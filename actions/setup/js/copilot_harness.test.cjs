@@ -6736,6 +6736,7 @@ process.stdout.write("done\\n");`
 
   it("keeps SDK output limits within what every declared fallback model allows", () => {
     const models = [
+      { id: "claude-sonnet-5", provider: "anthropic" },
       { id: "claude-haiku-5.5", provider: "copilot-completions", maxOutputTokens: 128000 },
       { id: "claude-sonnet-5", provider: "copilot-completions", maxOutputTokens: 64000 },
       { id: "gpt-4o", provider: "copilot-completions", maxOutputTokens: 4096 },
@@ -6743,8 +6744,8 @@ process.stdout.write("done\\n");`
     ];
     const limits = fallbackModels => fitOutputLimitsToFallbacks(models, fallbackModels).map(model => model.maxOutputTokens);
     expect(fitOutputLimitsToFallbacks(models, undefined)).toBe(models);
-    expect(limits(["copilot/claude-haiku-5.5", "claude-sonnet-5"])).toEqual([64000, 64000, 4096, undefined]);
-    for (const unknown of ["copilot/unpublished", "openai/claude-sonnet-5"]) expect(limits(["claude-sonnet-5", unknown])).toEqual([undefined, undefined, undefined, undefined]);
+    expect(limits(["copilot/claude-haiku-5.5", "claude-sonnet-5"])).toEqual([undefined, 64000, 64000, 4096, undefined]);
+    for (const unknown of ["copilot/unpublished", "openai/claude-sonnet-5"]) expect(new Set(limits(["claude-sonnet-5", unknown]))).toEqual(new Set([undefined]));
   });
 
   it("SDK mode rejects an omitted-effort child that lands on the main model when the main session sets reasoning effort", async () => {
