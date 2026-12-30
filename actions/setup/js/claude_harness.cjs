@@ -40,6 +40,7 @@ const { mergeTerminalRetryAfterMs } = require("./copilot_retry_after.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { isGitHubProviderCybersecurityPolicyRejection } = require("./github_provider_policy_rejection.cjs");
 const fs = require("fs");
+const path = require("path");
 const { openDurableSession, observeDurableSession } = require("./durable_native_session.cjs");
 const { runProcess } = require("./process_runner.cjs");
 const { applyClaudeRuntimeTimeouts } = require("./tool_timeouts.cjs");
@@ -514,12 +515,14 @@ function removeClaudeRoutingOverrides(args) {
 }
 
 /**
+ * Read inline JSON, or a file relative to the directory Claude Code starts in.
  * @param {string} settings
  * @returns {Record<string, any>}
  */
 function readClaudeSettings(settings) {
+  const claudeCwd = process.env.GH_AW_ENGINE_CWD || process.env.GITHUB_WORKSPACE || "";
   try {
-    const value = JSON.parse(settings.trim().startsWith("{") ? settings : fs.readFileSync(settings, "utf8"));
+    const value = JSON.parse(settings.trim().startsWith("{") ? settings : fs.readFileSync(path.resolve(claudeCwd, settings), "utf8"));
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected settings object");
     return value;
   } catch {
@@ -528,11 +531,20 @@ function readClaudeSettings(settings) {
 }
 
 /**
+ * Claude Code uses the last --settings.
+ * @param {string[]} args
+ * @returns {number}
+ */
+function findClaudeSettingsIndex(args) {
+  return args.map(arg => arg === "--settings" || arg.startsWith("--settings=")).lastIndexOf(true);
+}
+
+/**
  * @param {string[]} args
  * @returns {string | null} the inline JSON or file path passed to --settings
  */
 function getClaudeSettingsArg(args) {
-  const index = args.findIndex(arg => arg === "--settings" || arg.startsWith("--settings="));
+  const index = findClaudeSettingsIndex(args);
   if (index < 0) return null;
   return args[index] === "--settings" ? args[index + 1] : args[index].slice("--settings=".length);
 }
@@ -547,7 +559,7 @@ function getClaudeSettingsArg(args) {
  * @returns {string[]}
  */
 function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedModels = []) {
-  const settingsIndex = args.findIndex(arg => arg === "--settings" || arg.startsWith("--settings="));
+  const settingsIndex = findClaudeSettingsIndex(args);
   if (settingsIndex >= 0 && !isDetectionPhase(env.GH_AW_PHASE)) return args;
   const detectorSettings = settingsIndex >= 0 ? readClaudeSettings(getClaudeSettingsArg(args) ?? "") : null;
   const applySettings = settings => {
@@ -712,6 +724,8 @@ async function main() {
     throw error;
   }
 
+  // A catalogue refresh for sub-agents may no longer list the session's model or its price.
+  const mainModelReflectData = reflectData;
   // Sub-agent models are resolved on routed runs too, but a pre-existing noop must not
   // make startup depend on sub-agent model availability. Threat detection uses no
   // sub-agents, so it neither reads, resolves, records nor writes agent files.
@@ -741,7 +755,7 @@ async function main() {
   }
 
   initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflectData, resolvedSubagentModels);
-  const compactionRecord = applyPriceAwareCompaction(childEnv, reflectData, initialArgs);
+  const compactionRecord = applyPriceAwareCompaction(childEnv, mainModelReflectData, initialArgs);
   // Claude's own status records reach the unified session, so this one does too.
   if (compactionRecord) process.stdout.write(`${JSON.stringify({ type: "system", subtype: "status", message: compactionRecord })}\n`);
   const freshRetryArgs = stripContinueArgs(initialArgs);

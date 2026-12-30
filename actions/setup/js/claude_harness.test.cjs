@@ -688,8 +688,7 @@ process.exit(1);`,
     const record = "compaction_ceilings: copilot/claude-haiku-5.5=100000";
     const haiku = { ANTHROPIC_MODEL: "claude-haiku-5.5" };
     const settingsDir = makeHarnessTempDir("claude-settings-");
-    const settingsFile = path.join(settingsDir, "settings.json");
-    fs.writeFileSync(settingsFile, '{"autoCompactWindow":300000}');
+    fs.writeFileSync(path.join(settingsDir, "settings.json"), '{"autoCompactWindow":300000}');
     afterAll(() => fs.rmSync(settingsDir, { recursive: true, force: true }));
 
     it.each([
@@ -699,8 +698,8 @@ process.exit(1);`,
       ["keeps the default in threat detection", { ...haiku, GH_AW_PHASE: "detection" }, [], null, null],
       ["keeps a window from engine.env", { ...haiku, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, [], "300000", null],
       ["keeps a percentage from engine.env", { ...haiku, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "50" }, [], null, null],
-      ["keeps a window from inline settings", haiku, ['--settings={"autoCompactWindow":300000}'], null, null],
-      ["keeps a window from a settings file", haiku, ["--settings", settingsFile], null, null],
+      ["keeps a window from the last inline settings", haiku, ["--settings", '{"theme":"dark"}', '--settings={"autoCompactWindow":300000}'], null, null],
+      ["keeps a window from a settings file in Claude's directory", { ...haiku, GH_AW_ENGINE_CWD: settingsDir }, ["--settings", "settings.json"], null, null],
     ])("%s", (_name, extraEnv, extraArgs, window, expectedRecord) => {
       const { result, calls } = runHarnessWithStub({
         reflectData,
@@ -2685,6 +2684,25 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       extraEnv: { ...copilotAliasEnv, GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/claude-haiku-4.5"], "worker-model": ["copilot/claude-haiku-4.5"] }) },
     },
     {
+      scenario: "keeps the main model's price threshold when a sub-agent refresh no longer lists it",
+      replies: [
+        {
+          endpoints: [
+            {
+              ...selectorReflect.endpoints[0],
+              models: ["claude-haiku-5.5"],
+              model_metadata: [{ id: "claude-haiku-5.5", pricing: { default: { input: 0.1, threshold: 100000 }, long_context: { input: 0.5 } } }],
+            },
+          ],
+        },
+        copilotReflect,
+      ],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "claude-haiku-5.5", workerModel: "claude-haiku-4.5", compactWindow: "113000" },
+      stagedAgent: true,
+      extraEnv: { GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "claude-haiku-5.5", GH_AW_MODEL_ALIASES: JSON.stringify({ "worker-model": ["copilot/claude-haiku-4.5"] }) },
+    },
+    {
       scenario: "keeps a concrete CLI model above the authored Copilot default",
       replies: [copilotReflect],
       events: ["/reflect", "launch", "/reflect"],
@@ -2738,11 +2756,11 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       stubScript: `
         const fs = require("node:fs");
         const path = require("node:path");
-        const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl } = process.env;
+        const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl, CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactWindow } = process.env;
         const workerPath = path.join(process.env.GITHUB_WORKSPACE, ".claude", "agents", "worker.md");
         const workerModel = fs.existsSync(workerPath) ? JSON.parse(fs.readFileSync(workerPath, "utf8").split("\\n", 3)[1]).model : undefined;
         const modelArg = process.argv.find(arg => arg.startsWith("--model="));
-        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel, modelArg }) + "\\n");
+        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel, modelArg, compactWindow }) + "\\n");
       `,
     });
     expect(result.status, result.stderr).toBe(launch ? 0 : 1);
