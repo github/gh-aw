@@ -603,8 +603,10 @@ function readAWFResolvedConfig(sourcePath) {
     const { SystemRoot } = process.env;
     if (!SystemRoot) throw new Error(`${ERR_VALIDATION}: Missing Windows system root`);
     const reader = "process.stdout.write(require(process.env.GH_AW_READER).readAWFResolvedConfig(process.argv[1]))";
-    const result = childProcess.spawnSync(path.join(SystemRoot, "System32", "wsl.exe"), ["--distribution", "Ubuntu", "--user", "root", "--exec", "/usr/local/bin/node", "--input-type=commonjs", "-e", reader, sourcePath], {
+    const result = childProcess.spawnSync(path.join(SystemRoot, "System32", "wsl.exe"), ["--distribution", "Ubuntu", "--user", "root", "--exec", "/usr/bin/node", "--input-type=commonjs", "-e", reader, sourcePath], {
       encoding: "utf8",
+      timeout: 60_000,
+      maxBuffer: Infinity,
       env: { SystemRoot, WSLENV: "GH_AW_READER/p", GH_AW_READER: __filename },
     });
     if (result.error || result.status !== 0) {
