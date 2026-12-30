@@ -128,7 +128,7 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
     const reflectPreload = path.join(dir, "reflect-fixture.cjs");
     fs.writeFileSync(
       reflectPreload,
-      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});reflect.AWF_REFLECT_OUTPUT_PATH=${JSON.stringify(path.join(dir, "awf-reflect.json"))};const data=${JSON.stringify(reflectData)};reflect.fetchAWFReflect=async()=>{fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
+      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});reflect.AWF_REFLECT_OUTPUT_PATH=${JSON.stringify(path.join(dir, "awf-reflect.json"))};const snapshots=${JSON.stringify([].concat(reflectData))};reflect.fetchAWFReflect=async()=>{const data=snapshots.length>1?snapshots.shift():snapshots[0];fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
     );
     childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS || ""} --require=${JSON.stringify(reflectPreload)}`;
   }
@@ -157,6 +157,14 @@ describe("codex_harness.cjs", () => {
     const pricing = { default: { input: 1, threshold: 272000 }, long_context: { input: 2 } };
     const reflectData = { endpoints: [{ provider: "copilot", configured: true, model_metadata: [{ id: model, pricing }] }] };
     const limit = "model_auto_compact_token_limit=217600";
+
+    it("uses prices discovered while resolving the main model", () => {
+      const incomplete = { model_aliases: { terra: ["copilot/gpt-6.1*"] }, models_fetch_complete: false, endpoints: [{ provider: "copilot", configured: true, models: null }] };
+      const refreshed = { models_fetch_complete: true, endpoints: [{ ...reflectData.endpoints[0], models: [model] }] };
+      const { result, calls } = runHarnessFixture("", { args: ["-m", "copilot/terra"], reflectData: [incomplete, refreshed], env });
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls[0].args).toContain(limit);
+    });
 
     it("launches below the price jump and records the ceiling in the unified session", () => {
       const { result, calls } = runHarnessFixture("", { args: ["-m", model], reflectData, env });

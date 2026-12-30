@@ -1411,6 +1411,7 @@ async function main() {
     return;
   }
   let resolvedModel;
+  let mainModelReflectData = reflectData;
   const overrides = extractCodexRuntimeOverrides(resolvedArgs, process.env.CODEX_HOME);
   if (modelRoutingRequired) {
     const result = resolveCodexModelRouting(reflectData, resolvedArgs);
@@ -1443,7 +1444,9 @@ async function main() {
         refetchReflectData: async () => {
           if (process.env.AWF_REFLECT_ENABLED !== "1") return null;
           const refreshed = await fetchAWFReflect({ logger: log });
-          return refreshed.ok && refreshed.reflectData ? refreshed.reflectData : null;
+          if (!refreshed.ok || !refreshed.reflectData) return null;
+          mainModelReflectData = refreshed.reflectData;
+          return mainModelReflectData;
         },
         logger: log,
       });
@@ -1467,7 +1470,7 @@ async function main() {
     if (resolvedArgs[0] === "exec" && resolvedModel && !overrides.hasCompactionSetting) {
       const provider = canonicalProviderName(normalizeReflectProviderName(process.env.GH_AW_LLM_PROVIDER, "openai"));
       const model = splitModelIdentifier(resolvedModel).base;
-      const endpoints = (reflectData?.endpoints ?? []).filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === provider);
+      const endpoints = (mainModelReflectData?.endpoints ?? []).filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === provider);
       const metadata = endpoints.flatMap(endpoint => endpoint.model_metadata ?? []).find(entry => entry?.id === model);
       const { default: base, long_context: long } = metadata?.pricing ?? {};
       if (base?.threshold > 0 && long?.input > base.input) {
