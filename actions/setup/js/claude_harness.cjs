@@ -85,6 +85,7 @@ const { applyClaudeSubagentModels, isDetectionPhase } = require("./engine_subage
 const { resolveFixedEndpointAWFModelRouting, mapAWFRoutingEffort, recordAWFModelRoutingOutcome, getAWFModelRoutingFailureCode, canUseAWFMainModelSelector, getAWFMainModelIntent, selectModelFromAWF } = require("./awf_model_routing.cjs");
 const CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS = 3000;
 // Claude Code compacts this far below its compaction window, to leave room for the summary.
+// Measured on 2.1.348 with a fake model server; a later CLI may move the point.
 const CLAUDE_COMPACTION_RESERVE_TOKENS = 33000;
 
 // Pattern to detect Anthropic API overload errors (HTTP 529).
