@@ -24,6 +24,7 @@ engine:
   id: copilot
   copilot-sdk: true
 strict: true
+max-turns: 800
 timeout-minutes: 90
 network:
   allowed: [defaults, github]
