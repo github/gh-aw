@@ -48,7 +48,14 @@ describe("mount_mcp_as_cli.cjs", () => {
 
   it("writes Bash paths even when Windows Node generates the wrapper", () => {
     const root = path.join(process.env.RUNNER_TEMP || "/home/runner/work/_temp", "gh-aw");
-    const script = generateCLIWrapperScript("safeoutputs", "http://example.test/mcp/safeoutputs", path.join(root, "mcp-cli", "tools", "safeoutputs.json"), "fixture-agent", path.join(root, "actions", "mcp_cli_bridge.cjs"));
+    const { relative, sep } = path;
+    let script;
+    try {
+      Object.assign(path, { relative: path.win32.relative, sep: path.win32.sep });
+      script = generateCLIWrapperScript("safeoutputs", "http://example.test/mcp/safeoutputs", path.win32.join(root, "mcp-cli", "tools", "safeoutputs.json"), "fixture-agent", path.win32.join(root, "actions", "mcp_cli_bridge.cjs"));
+    } finally {
+      Object.assign(path, { relative, sep });
+    }
     expect(script).toContain('"${CLI_DIR}/../../actions/mcp_cli_bridge.cjs"');
     expect(script).toContain('"${CLI_DIR}/../tools/safeoutputs.json"');
   });
