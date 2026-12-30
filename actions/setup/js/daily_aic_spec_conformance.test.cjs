@@ -304,6 +304,43 @@ describe("daily AIC specification: basic conformance", () => {
     expect(client.listArtifacts).not.toHaveBeenCalled();
   });
 
+  it("T-AIC-DG-022 excludes usage that ages out of the window during quota recovery", async () => {
+    const windowMs = 24 * 60 * 60_000;
+    const expiringRun = { ...run(8), created_at: new Date(now - windowMs + 30_000).toISOString() };
+    const { getWorkflowRun, listWorkflowRuns, listJobsForWorkflowRun } = github.rest.actions;
+    // The workflow-specific endpoint can return rows outside the local window.
+    listWorkflowRuns.mockResolvedValue(response({ workflow_runs: [run(2), expiringRun] }));
+
+    const expiringUsageDownloaded = Promise.withResolvers();
+    const downloadUsage = client.downloadArtifact.getMockImplementation();
+    client.downloadArtifact.mockImplementation(async (id, options) => {
+      const result = await downloadUsage(id, options);
+      if (id === expiringRun.id) expiringUsageDownloaded.resolve();
+      return result;
+    });
+    const listJobs = listJobsForWorkflowRun.getMockImplementation();
+    listJobsForWorkflowRun.mockImplementation(async options => {
+      if (options.run_id === 2 && Date.now() === now) {
+        await expiringUsageDownloaded.promise;
+        throw apiError(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(now / 1000 + 60) }, "rate limit");
+      }
+      return listJobs(options);
+    });
+
+    const cachePath = path.join(directory, "scan.jsonl");
+    const waitForQuotaReset = vi.fn(async delay => {
+      expect(outputs).toMatchObject({ daily_ai_credits_guardrail_status: "not_run", daily_ai_credits_total: "", daily_ai_credits_estimated: "", daily_ai_credits_exceeded: "false" });
+      expect(JSON.parse(fs.readFileSync(cachePath, "utf8"))).toMatchObject({ run_id: expiringRun.id, source: "recorded", aic: 10 });
+      vi.setSystemTime(now + delay);
+    });
+    await guardrail.main({ cachePath, recovery: { runAttempt: "1", sleep: waitForQuotaReset } });
+
+    expect(waitForQuotaReset).toHaveBeenCalledExactlyOnceWith(61_000);
+    expect(getWorkflowRun).toHaveBeenCalledTimes(2);
+    expect(listWorkflowRuns).toHaveBeenCalledTimes(2);
+    expectDecision("under_budget", 4);
+  });
+
   it("T-AIC-DG-022 recovers an intermittent current-run read without estimating", async () => {
     github.rest.actions.getWorkflowRun.mockRejectedValueOnce(Object.assign(new Error("offline"), { code: "ECONNRESET" }));
     await check();
