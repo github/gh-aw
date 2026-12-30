@@ -46,6 +46,13 @@ describe("mount_mcp_as_cli.cjs", () => {
     }
   });
 
+  it("writes Bash paths even when Windows Node generates the wrapper", () => {
+    const root = path.join(process.env.RUNNER_TEMP || "/home/runner/work/_temp", "gh-aw");
+    const script = generateCLIWrapperScript("safeoutputs", "http://example.test/mcp/safeoutputs", path.join(root, "mcp-cli", "tools", "safeoutputs.json"), "fixture-agent", path.join(root, "actions", "mcp_cli_bridge.cjs"));
+    expect(script).toContain('"${CLI_DIR}/../../actions/mcp_cli_bridge.cjs"');
+    expect(script).toContain('"${CLI_DIR}/../tools/safeoutputs.json"');
+  });
+
   it("runs CLI wrappers after the runtime tree is relocated into an NVX workspace", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nvx-cli-relocated-"));
     const runtime = path.join(root, "runtime with spaces");
