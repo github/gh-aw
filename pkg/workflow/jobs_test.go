@@ -408,7 +408,7 @@ func TestRenderStepForRunner(t *testing.T) {
 		"# runner-guard:ignore RGS-012 --",
 		"https://raw.githubusercontent.com/nodejs/release-keys/481637f813e912c4aa3622d7964ab426c97b8e8d/gpg/pubring.kbx",
 		"ln -sfn \"$install_dir\" /usr/local/lib/nodejs/current",
-		`export PATH="/usr/local/lib/nodejs/current/bin:${HOME}/.local/bin:$PATH"`,
+		`export PATH="/usr/local/lib/nodejs/current/bin:$PATH:${HOME}/.local/bin"`,
 	} {
 		if !strings.Contains(got, expected) {
 			t.Errorf("Windows job did not bootstrap the Linux Node.js runtime (%q):\n%s", expected, got)
