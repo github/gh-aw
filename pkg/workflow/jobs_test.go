@@ -366,7 +366,7 @@ func TestRenderStepForRunner(t *testing.T) {
 		"& $wsl.Source --status",
 		"--install --web-download --distribution Ubuntu --no-launch",
 		"Start-Process -FilePath $wsl.Source -ArgumentList '--distribution Ubuntu --user root --exec sleep infinity' -WindowStyle Hidden",
-		"apt-get install -y --no-install-recommends ca-certificates curl docker.io gh git gpgv jq nodejs npm xz-utils",
+		"apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 gh git gpgv jq nodejs npm xz-utils",
 		"WSL is unavailable",
 	} {
 		if !strings.Contains(got, expected) {
@@ -408,7 +408,7 @@ func TestRenderStepForRunner(t *testing.T) {
 		"# runner-guard:ignore RGS-012 --",
 		"https://raw.githubusercontent.com/nodejs/release-keys/481637f813e912c4aa3622d7964ab426c97b8e8d/gpg/pubring.kbx",
 		"ln -sfn \"$install_dir\" /usr/local/lib/nodejs/current",
-		`export PATH="/usr/local/lib/nodejs/current/bin:$PATH"`,
+		`export PATH="/usr/local/lib/nodejs/current/bin:$PATH:${HOME}/.local/bin"`,
 	} {
 		if !strings.Contains(got, expected) {
 			t.Errorf("Windows job did not bootstrap the Linux Node.js runtime (%q):\n%s", expected, got)
