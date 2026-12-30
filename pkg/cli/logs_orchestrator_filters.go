@@ -270,31 +270,7 @@ func buildProcessedRun(ctx context.Context, result DownloadResult, verbose, logF
 		}
 	}
 
-	return ProcessedRun{
-		Run:                     run,
-		AwContext:               result.AwContext,
-		TaskDomain:              result.TaskDomain,
-		BehaviorFingerprint:     result.BehaviorFingerprint,
-		AgenticAssessments:      result.AgenticAssessments,
-		AccessAnalysis:          result.AccessAnalysis,
-		FirewallAnalysis:        result.FirewallAnalysis,
-		RedactedDomainsAnalysis: result.RedactedDomainsAnalysis,
-		MissingTools:            result.MissingTools,
-		MissingData:             result.MissingData,
-		Noops:                   result.Noops,
-		Incomplete:              result.Incomplete,
-		ContinuationRequests:    result.ContinuationRequests,
-		MCPFailures:             result.MCPFailures,
-		MCPToolUsage:            result.MCPToolUsage,
-		SkillActivations:        result.SkillActivations,
-		TokenUsage:              result.TokenUsage,
-		ModelRouting:            result.ModelRouting,
-		WorkingSet:              result.WorkingSet,
-		Ledger:                  result.Ledger,
-		WorkQueue:               result.WorkQueue,
-		Friction:                result.Friction,
-		GitHubRateLimitUsage:    result.GitHubRateLimitUsage,
-		JobDetails:              result.JobDetails,
-		SafeOutputs:             result.SafeOutputs,
-	}
+	processed := result.RunAnalysis.processedRun()
+	processed.Run = run
+	return processed
 }

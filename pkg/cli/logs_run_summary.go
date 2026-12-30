@@ -26,30 +26,9 @@ func finalizeAndSaveRunSummary(ctx context.Context, result *DownloadResult, runO
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to list artifacts for run %d: %v", result.Run.DatabaseID, listErr)))
 	}
 
-	processedRun := ProcessedRun{
-		Run:                     result.Run,
-		AccessAnalysis:          result.AccessAnalysis,
-		FirewallAnalysis:        result.FirewallAnalysis,
-		RedactedDomainsAnalysis: result.RedactedDomainsAnalysis,
-		MissingTools:            result.MissingTools,
-		MissingData:             result.MissingData,
-		Noops:                   result.Noops,
-		Incomplete:              result.Incomplete,
-		ContinuationRequests:    result.ContinuationRequests,
-		MCPFailures:             result.MCPFailures,
-		SkillActivations:        result.SkillActivations,
-		MCPToolUsage:            result.MCPToolUsage,
-		TokenUsage:              result.TokenUsage,
-		ModelRouting:            result.ModelRouting,
-		GatewaySteeringEvents:   result.GatewaySteeringEvents,
-		WorkingSet:              result.WorkingSet,
-		Ledger:                  result.Ledger,
-		WorkQueue:               result.WorkQueue,
-		Friction:                result.Friction,
-		GitHubRateLimitUsage:    result.GitHubRateLimitUsage,
-		JobDetails:              jobDetails,
-		SafeOutputs:             result.SafeOutputs,
-	}
+	// Derived fields (AwContext, TaskDomain, ...) are still unset on result at this point.
+	processedRun := result.RunAnalysis.processedRun()
+	processedRun.JobDetails = jobDetails
 	awContext, _, _, taskDomain, behaviorFingerprint, agenticAssessments := deriveRunAgenticAnalysis(processedRun, metrics)
 	result.AwContext = awContext
 	result.TaskDomain = taskDomain
@@ -63,39 +42,14 @@ func finalizeAndSaveRunSummary(ctx context.Context, result *DownloadResult, runO
 }
 
 func newRunSummary(result *DownloadResult, metrics LogMetrics, jobDetails []JobInfoWithDuration, artifacts []string) *RunSummary {
+	analysis := result.RunAnalysis
+	analysis.Metrics = metrics
+	analysis.JobDetails = jobDetails
 	return &RunSummary{
-		CLIVersion:  GetVersion(),
-		RunID:       result.Run.DatabaseID,
-		ProcessedAt: time.Now(),
-		RunAnalysis: RunAnalysis{
-			Run:                     result.Run,
-			Metrics:                 metrics,
-			AwContext:               result.AwContext,
-			TaskDomain:              result.TaskDomain,
-			BehaviorFingerprint:     result.BehaviorFingerprint,
-			AgenticAssessments:      result.AgenticAssessments,
-			AccessAnalysis:          result.AccessAnalysis,
-			FirewallAnalysis:        result.FirewallAnalysis,
-			RedactedDomainsAnalysis: result.RedactedDomainsAnalysis,
-			MissingTools:            result.MissingTools,
-			MissingData:             result.MissingData,
-			Noops:                   result.Noops,
-			Incomplete:              result.Incomplete,
-			ContinuationRequests:    result.ContinuationRequests,
-			MCPFailures:             result.MCPFailures,
-			SkillActivations:        result.SkillActivations,
-			MCPToolUsage:            result.MCPToolUsage,
-			TokenUsage:              result.TokenUsage,
-			ModelRouting:            result.ModelRouting,
-			GatewaySteeringEvents:   result.GatewaySteeringEvents,
-			WorkingSet:              result.WorkingSet,
-			Ledger:                  result.Ledger,
-			WorkQueue:               result.WorkQueue,
-			Friction:                result.Friction,
-			GitHubRateLimitUsage:    result.GitHubRateLimitUsage,
-			JobDetails:              jobDetails,
-			SafeOutputs:             result.SafeOutputs,
-		},
+		CLIVersion:    GetVersion(),
+		RunID:         result.Run.DatabaseID,
+		ProcessedAt:   time.Now(),
+		RunAnalysis:   analysis,
 		ArtifactsList: artifacts,
 	}
 }

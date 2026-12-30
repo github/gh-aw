@@ -337,6 +337,40 @@ type RunAnalysis struct {
 	SafeOutputs             []CreatedItemReport         `json:"safe_outputs,omitempty"`            // Entities affected by safe-output handlers
 }
 
+// processedRun builds a ProcessedRun carrying every analysis report held in a.
+// Callers adjust individual fields (for example Run or PolicyAnalysis) on the
+// returned value when they differ from the stored analysis.
+func (a *RunAnalysis) processedRun() ProcessedRun {
+	return ProcessedRun{
+		Run:                     a.Run,
+		AwContext:               a.AwContext,
+		TaskDomain:              a.TaskDomain,
+		BehaviorFingerprint:     a.BehaviorFingerprint,
+		AgenticAssessments:      a.AgenticAssessments,
+		AccessAnalysis:          a.AccessAnalysis,
+		FirewallAnalysis:        a.FirewallAnalysis,
+		RedactedDomainsAnalysis: a.RedactedDomainsAnalysis,
+		MissingTools:            a.MissingTools,
+		MissingData:             a.MissingData,
+		Noops:                   a.Noops,
+		Incomplete:              a.Incomplete,
+		ContinuationRequests:    a.ContinuationRequests,
+		MCPFailures:             a.MCPFailures,
+		SkillActivations:        a.SkillActivations,
+		GatewaySteeringEvents:   a.GatewaySteeringEvents,
+		MCPToolUsage:            a.MCPToolUsage,
+		TokenUsage:              a.TokenUsage,
+		ModelRouting:            a.ModelRouting,
+		WorkingSet:              a.WorkingSet,
+		Ledger:                  a.Ledger,
+		WorkQueue:               a.WorkQueue,
+		Friction:                a.Friction,
+		GitHubRateLimitUsage:    a.GitHubRateLimitUsage,
+		JobDetails:              a.JobDetails,
+		SafeOutputs:             a.SafeOutputs,
+	}
+}
+
 // RunSummary represents a complete summary of a workflow run's artifacts and metrics.
 // This file is written to each run folder as "run_summary.json" to cache processing results
 // and avoid re-downloading and re-processing already analyzed runs.

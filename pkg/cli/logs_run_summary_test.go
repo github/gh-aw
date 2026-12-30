@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -62,4 +63,40 @@ func TestNewRunSummaryCarriesGatewaySteeringEvents(t *testing.T) {
 	summary := newRunSummary(result, LogMetrics{}, nil, nil)
 
 	assert.Equal(t, events, summary.GatewaySteeringEvents)
+}
+
+// TestRunAnalysisProcessedRunCopiesAllSharedFields guards against a new RunAnalysis
+// field being added without being carried into ProcessedRun.
+func TestRunAnalysisProcessedRunCopiesAllSharedFields(t *testing.T) {
+	t.Parallel()
+	analysis := RunAnalysis{}
+	populated := reflect.ValueOf(&analysis).Elem()
+	for i := range populated.NumField() {
+		field := populated.Field(i)
+		name := populated.Type().Field(i).Name
+		switch field.Kind() {
+		case reflect.Pointer:
+			field.Set(reflect.New(field.Type().Elem()))
+		case reflect.Slice:
+			field.Set(reflect.MakeSlice(field.Type(), 1, 1))
+		case reflect.Struct:
+			if name == "Run" {
+				analysis.Run = WorkflowRun{DatabaseID: 42}
+			}
+		}
+	}
+
+	processed := analysis.processedRun()
+	processedValue := reflect.ValueOf(processed)
+	for i := range populated.NumField() {
+		name := populated.Type().Field(i).Name
+		if name == "Metrics" {
+			continue // LogMetrics is not carried by ProcessedRun.
+		}
+		got := processedValue.FieldByName(name)
+		if !assert.True(t, got.IsValid(), "ProcessedRun has no field %s", name) {
+			continue
+		}
+		assert.Equal(t, populated.Field(i).Interface(), got.Interface(), "field %s not copied", name)
+	}
 }
