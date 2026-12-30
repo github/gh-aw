@@ -2015,6 +2015,25 @@ describe("pi_models_json.cjs", () => {
           ...options,
         });
 
+      it("records one price ceiling for each distinct gateway model", async () => {
+        const models = ["gpt-5.6-luna", "claude-sonnet-5"];
+        const model_metadata = models.map((id, index) => ({ id, pricing: { default: { input: 1, threshold: index ? 100000 : 272000 }, long_context: { input: 2 } } }));
+        await runAutomatic({
+          fetchSelectModel: async () => selectedResponse({}),
+          fetchReflect: async () => ({
+            ok: true,
+            reflectData: {
+              models_fetch_complete: true,
+              endpoints: [{ provider: "copilot", configured: true, port: 10002, models, model_metadata }],
+              model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["copilot"] },
+            },
+          }),
+        });
+        const gateway = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"];
+        expect(gateway.models.map(model => model.contextWindow)).toEqual([272000, 100000]);
+        expect(fs.readFileSync(path.join(tmpDir, "compaction-ceiling"), "utf8")).toBe("copilot/gpt-5.6-luna=272000, copilot/claude-sonnet-5=100000");
+      });
+
       it.each(["high", "xhigh", "max", "none", null])("applies AWF's endpoint and effort=%s despite stale Pi metadata or shared thinking defaults", async effort => {
         process.env.GH_AW_PI_SUBAGENT_ARGS = '["--print","--thinking","high"]';
         fs.writeFileSync(path.join(tmpDir, "settings.json"), JSON.stringify({ defaultThinkingLevel: "high" }));
