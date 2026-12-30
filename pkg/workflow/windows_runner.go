@@ -489,7 +489,7 @@ func windowsWSLScriptSetup(encodedScript string) []string {
 		"$reader = [System.IO.StreamReader]::new($decompressor, [System.Text.Encoding]::UTF8)",
 		"try { $scriptContent = $reader.ReadToEnd() } finally { $reader.Dispose() }",
 		// WSL drops Linux directories added to the Windows runner's GITHUB_PATH by rootless installs.
-		"$scriptContent = 'unset GH_AW_NODE_BIN; export PATH=\"/usr/local/lib/nodejs/current/bin:/root/.local/bin:$PATH\"; cd \"$GH_AW_WSL_WORKING_DIRECTORY\"' + \"`n\" + $scriptContent",
+		"$scriptContent = 'unset GH_AW_NODE_BIN; export PATH=\"/usr/local/lib/nodejs/current/bin:${HOME}/.local/bin:$PATH\"; cd \"$GH_AW_WSL_WORKING_DIRECTORY\"' + \"`n\" + $scriptContent",
 		"$scriptDirectory = Join-Path $env:RUNNER_TEMP 'gh-aw'",
 		"New-Item -ItemType Directory -Force -Path $scriptDirectory | Out-Null",
 		"$hostScriptPath = Join-Path $scriptDirectory ('wsl-' + [guid]::NewGuid().ToString('N') + '.sh')",
