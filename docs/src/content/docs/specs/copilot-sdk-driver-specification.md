@@ -478,10 +478,12 @@ is classified as `request_rejection`, not an intentional noop or task success.
 Nested-agent refusals do not independently establish main-session rejection.
 
 When the harness supplies an output limit for a model, the driver MUST pass it to the
-SDK unchanged. Before the first prompt, the built-in driver MUST record the limits of
-the main and sub-agent models through the SDK session log as
-`output_token_limits: <provider>/<model>=<limit>`, separated by commas. Models without
-a supplied limit are left out.
+SDK unchanged. For declared Copilot fallback models, the supplied limits MUST be capped
+to the minimum known limit across all declared fallbacks; if any declared fallback has
+no known limit, limits MUST be omitted for all models. Before the first prompt, the
+built-in driver MUST record the limits of the selected main and sub-agent models through
+the SDK session log as `output_token_limits: <provider>/<model>=<limit>`, separated by
+commas. Models without a supplied limit are left out.
 
 A main-session model call that stops at the output-token cap also resolves
 `sendAndWait` normally. The driver MUST treat the latest top-level call as
@@ -533,6 +535,8 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-006**: Non-numeric or non-positive `COPILOT_SDK_SEND_TIMEOUT_MS` falls back to default `600000`.
 - **T-CSD-007**: In SDK mode, harness and driver receive the same non-empty `COPILOT_CONNECTION_TOKEN`, and token values are not logged.
 - **T-CSD-008**: Driver does not read, require, or error on absence of `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`, or `GH_TOKEN`.
+- **T-CSD-009**: AWF-published `maxOutputTokens` values are reflected in provider model entries and passed unchanged through `sessionConfig.inference`.
+- **T-CSD-010**: Declared Copilot fallback limits are capped to the minimum known limit; if any declared fallback is unknown, all output limits are cleared.
 
 #### 8.1.2 Permission Tests
 
@@ -557,6 +561,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 
 - **T-CSD-201**: Lifecycle logs include connection, session, prompt, completion, and failure markers.
 - **T-CSD-202**: Permission denial logs include compact request summary.
+- **T-CSD-203**: Before the first prompt, selected main/sub-agent output limits are logged as `output_token_limits: <provider>/<model>=<limit>`; models without limits are omitted.
 
 #### 8.1.4 Content-Filter Evidence Tests
 
@@ -584,6 +589,8 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Connection token generation and propagation   | T-CSD-007            | 1     | Required    |
 | Token isolation (no GitHub platform tokens)   | T-CSD-008            | 1     | Required    |
 | Log-level and timeout fallback behavior       | T-CSD-004..006       | 1     | Required    |
+| AWF output-limit reflection and SDK inference propagation | T-CSD-009 | 1     | Required    |
+| Copilot fallback output-limit capping and fail-closed clearing | T-CSD-010 | 1     | Required    |
 | Default permission delegation                 | T-CSD-101            | 2     | Required    |
 | Allow-all permission behavior                 | T-CSD-102            | 2     | Required    |
 | Scoped `read` default-deny and explicit allow | T-CSD-103..104       | 2     | Required    |
@@ -598,6 +605,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Content-filter retry and outcome behavior     | T-CSD-304..305       | 1     | Required    |
 | Output-token exhaustion detection and outcome | T-CSD-306..307       | 1     | Required    |
 | Output-token exhaustion recovery              | T-CSD-308..309       | 1     | Required    |
+| Selected model output-limit session logging   | T-CSD-203            | 3     | Recommended |
 | Lifecycle logging coverage                    | T-CSD-201            | 3     | Recommended |
 
 ---
@@ -683,7 +691,8 @@ This specification MUST be revalidated whenever any of the following occurs:
 
 ### Version 2.6.0 (Draft Specification) — 2026-12-29
 
-- Required harness-supplied output limits to reach the SDK unchanged and to be recorded through the SDK session log.
+- Required harness-supplied output limits to reach the SDK unchanged, cap declared Copilot fallbacks to the minimum known limit (or clear limits when any fallback is unknown), and record selected model limits through the SDK session log.
+- Added conformance tests T-CSD-009, T-CSD-010, and T-CSD-203 with matching compliance checklist coverage.
 
 ### Version 2.5.0 (Draft Specification) — 2026-12-26
 
