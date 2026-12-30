@@ -112,7 +112,7 @@ describe("pi_models_json.cjs", () => {
   describe("AWF model routing", () => {
     it.each([
       { price: 0.5, expected: 100000 },
-      { price: 0.5, expected: 100000, suffix: "?reasoning_effort=low" },
+      { price: 0.5, expected: 100000, suffix: "?effort=low" },
       { price: 0.1, expected: 200000 },
       { price: 0.5, configured: 120000, expected: 120000 },
       { price: 0.5, configured: 120000, window: "90000", expected: 90000 },
@@ -135,7 +135,7 @@ describe("pi_models_json.cjs", () => {
             provider: "copilot",
             configured: true,
             port: 10002,
-            models: [id],
+            models: ["claude-haiku-5.5"],
             routing_models: [{ model_id: id, candidate_metadata_complete: true, supported_endpoints: ["/v1/messages"] }],
             model_metadata: [{ id: "claude-haiku-5.5", pricing: { default: { input: 0.1, threshold: 100000 }, long_context: { input: price } } }],
           },
