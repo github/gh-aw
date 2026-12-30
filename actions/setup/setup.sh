@@ -123,7 +123,22 @@ debug_log "Created directory: ${DESTINATION}"
 # On persistent runners, a previous AWF run may leave this directory (or subdirectories
 # like sandbox/firewall/) owned by root. Plain rm -rf fails with EACCES in that case,
 # so we fall back to sudo rm -rf which is available passwordless on GitHub-hosted runners.
-if [[ -n "${GH_AW_WSL_WORKING_DIRECTORY:-}" && ! -L /tmp/gh-aw ]] && mountpoint -q /tmp/gh-aw; then
+if [[ "${RUNNER_OS:-}" == Windows && "$(uname -o)" == Msys ]]; then
+  # Git Bash maps /tmp to user temp, not the workspace drive mounted by WSL.
+  workspace="${GITHUB_WORKSPACE:?}"
+  if [[ ! "$workspace" =~ ^[A-Za-z]: ]]; then
+    echo "::error::Windows setup requires a workspace on a local drive."
+    exit 1
+  fi
+  shared="$(cygpath -u "${workspace:0:2}\\tmp\\gh-aw")"
+  if [[ -d "$shared" ]]; then
+    if [[ -L "$shared" || "$shared" -ef "$GH_AW_ROOT" ]]; then
+      echo "::error::The Windows shared directory must be a real directory separate from runner temp."
+      exit 1
+    fi
+    find "$shared" -mindepth 1 -delete
+  fi
+elif [[ -n "${GH_AW_WSL_WORKING_DIRECTORY:-}" && ! -L /tmp/gh-aw ]] && mountpoint -q /tmp/gh-aw; then
   # Script mode runs inside WSL. Keep the Windows share mounted.
   find /tmp/gh-aw -mindepth 1 -delete
 elif [ -d /tmp/gh-aw ] && [ ! -w /tmp/gh-aw ]; then
