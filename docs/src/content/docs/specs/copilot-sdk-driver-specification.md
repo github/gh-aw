@@ -487,11 +487,16 @@ commas. Models without a supplied limit are left out.
 
 When the harness supplies a long-context price threshold for the session model, the
 built-in driver MUST start background compaction at 80% of that threshold and block on it
-at 95%. The threshold MUST NOT become a hard prompt limit, because the SDK rejects a
-request above that limit. Sub-agents MUST use their own model's threshold when one is
-supplied. The driver MUST record the thresholds of the main and sub-agent models through
-the SDK session log as `compaction_ceilings: <provider>/<model>=<threshold>`, separated by
-commas. Without a threshold for the session model, the SDK's compaction defaults apply.
+at 95%. The SDK rejects a request above a model's prompt limit, so the driver MUST set
+that limit to twice the threshold, not to the threshold itself. In such a session, sub-agents MUST use their own model's
+threshold when one is supplied, and the driver MUST record the thresholds of the main and
+sub-agent models through the SDK session log as
+`compaction_ceilings: <provider>/<model>=<threshold>`, separated by commas.
+
+Without a threshold for the session model, the SDK's compaction defaults MUST apply to the
+whole session, including sub-agents whose model has one. The SDK takes one set of compaction
+percentages per session, so lowering them for a sub-agent would also make the main model
+compact far below its real limit.
 
 A main-session model call that stops at the output-token cap also resolves
 `sendAndWait` normally. The driver MUST treat the latest top-level call as
@@ -545,7 +550,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-008**: Driver does not read, require, or error on absence of `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`, or `GH_TOKEN`.
 - **T-CSD-009**: AWF-published `maxOutputTokens` values are reflected in provider model entries and passed unchanged through `sessionConfig.inference`.
 - **T-CSD-010**: Declared Copilot fallback limits are capped to the minimum known limit; if any declared fallback is unknown, all output limits are cleared.
-- **T-CSD-011**: With a supplied price threshold, compaction starts at 80% and blocks at 95% of it, the prompt limit stays above it, and the threshold is recorded as `compaction_ceilings`; without one, SDK defaults are unchanged.
+- **T-CSD-011**: With a price threshold for the session model, compaction starts at 80% and blocks at 95% of each supplied threshold, prompt limits stay above it, and the thresholds in use are recorded as `compaction_ceilings`. Without one for the session model, SDK defaults are unchanged, even when a sub-agent model has one.
 
 #### 8.1.2 Permission Tests
 
