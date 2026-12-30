@@ -1,0 +1,3 @@
+{"id":"topic_haiku","question":"Does the requested issue contain a three-line 5-7-5 haiku about the supplied topic, defaulting to Windows runners?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-30T02:06:11.193Z","runid":"52658068103"}
+{"id":"windows_runner_note","question":"Does the requested issue include a one-line note confirming the Windows runner context?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-30T02:06:11.193Z","runid":"52658068103"}
+{"id":"single_issue_scope","question":"Does the agent request exactly one issue without performing unrelated actions?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-30T02:06:11.193Z","runid":"52658068103"}
