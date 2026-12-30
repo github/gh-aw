@@ -798,20 +798,22 @@ async function main(options = {}) {
     api = overrides.api;
   }
   Object.assign(metadata, overrides);
-  // Keep one price snapshot even if subagent selection refreshes /reflect.
+  // Subagent discovery can fill gaps in the original prices, but must not replace them.
   const priceSnapshot = reflectData;
   const ceilings = [];
   const windowFor = id => {
     if (contextWindow) return contextWindow;
     if (id === modelId && overrides.contextWindow !== undefined) return overrides.contextWindow;
     if (canonicalProviderName(provider) !== "copilot") return undefined;
-    const pricing = findCopilotModelMetadata(priceSnapshot, baseUrl, id.split("?")[0])?.pricing;
+    const baseId = id.split("?")[0];
+    const pricing = findCopilotModelMetadata(priceSnapshot, baseUrl, baseId)?.pricing ?? findCopilotModelMetadata(reflectData, baseUrl, baseId)?.pricing;
     const threshold = pricing?.default?.threshold;
     if (!Number.isSafeInteger(threshold) || threshold <= 0 || !(pricing.long_context?.input > pricing.default.input)) return undefined;
-    ceilings.push(`copilot/${id}=${threshold}`);
+    const entry = `copilot/${id}=${threshold}`;
+    if (id === modelId) ceilings.unshift(entry);
+    else ceilings.push(entry);
     return threshold;
   };
-  const mainWindow = windowFor(modelId);
   if (routingEndpoints && overrides.api !== undefined) metadata.api = api;
   const reflectedReasoning = resolvePiReasoningForModel({ provider, modelId, reflectData });
   const beforeMainTier = tierSelection ? { reasoning: reflectedReasoning ?? metadata.reasoning, thinkingLevelMap: metadata.thinkingLevelMap } : null;
@@ -978,7 +980,7 @@ async function main(options = {}) {
       models.push({ ...payload.providers["aw-gateway"].models[0], api: childApi });
     }
   }
-  const modelsJSON = buildModelsJSON({ baseUrl, apiKeyEnvVar, modelId, api, provider, nativeProvider, contextWindow: mainWindow, metadata, models, logger });
+  const modelsJSON = buildModelsJSON({ baseUrl, apiKeyEnvVar, modelId, api, provider, nativeProvider, contextWindow: windowFor(modelId), metadata, models, logger });
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, modelsJSON, { encoding: "utf8", mode: 0o600 });
   // Model setup runs outside Pi's streaming log. The provider emits this once at startup.

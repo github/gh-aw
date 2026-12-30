@@ -2387,6 +2387,11 @@ describe("pi_models_json.cjs", () => {
                 {
                   provider: "copilot",
                   configured: true,
+                  port: 10002,
+                  model_metadata: [
+                    { id: "gpt-5.6-luna", pricing: { default: { input: 1, threshold: 272000 }, long_context: { input: 2 } } },
+                    { id: "claude-sonnet-5", pricing: { default: { input: 1, threshold: 200000 }, long_context: { input: 2 } } },
+                  ],
                   models: ["gpt-5.6-luna", "claude-sonnet-5"],
                   routing_models: [{ model_id: "claude-sonnet-5", supported_reasoning_efforts: [] }],
                 },
@@ -2411,7 +2416,8 @@ describe("pi_models_json.cjs", () => {
         expect(agents.find(agent => agent.name === "helper")).toMatchObject({ modelId: "claude-sonnet-5" });
         expect(agents.find(agent => agent.name === "reviewer")).toMatchObject({ modelId: "claude-sonnet-5", thinking: "off" });
         const models = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
-        expect(models.find(model => model.id === "claude-sonnet-5")).toMatchObject({ api: "openai-completions", reasoning: false });
+        expect(models.find(model => model.id === "gpt-5.6-luna").contextWindow).toBe(272000);
+        expect(models.find(model => model.id === "claude-sonnet-5")).toMatchObject({ api: "openai-completions", reasoning: false, contextWindow: 200000 });
       });
 
       it("keeps the original conflict when AWF has no eligible alternative", async () => {
