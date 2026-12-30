@@ -1128,7 +1128,7 @@ function resolveMultiProviderFromReflect(options) {
     // Provisional diagnostic: the caller may still refresh /reflect, so this wording must not
     // match the unsupported-model classifier (agent_error_patterns.cjs MODEL_NOT_SUPPORTED_PATTERN).
     logger(`sdk-mode(multi): no awf-reflect endpoint lists the configured model "${configuredModel}"; not selecting a different model`);
-    return { model: "", providers, models, configuredModelNotFound: true };
+    return { model: "", providers, models, longContextThresholds, configuredModelNotFound: true };
   }
   if (!primaryModel && models.length > 0) {
     primaryModel = `${models[0].provider}/${models[0].id}`;

@@ -2626,8 +2626,8 @@ async function main() {
                   logger: log,
                 }).bound
               : null;
-            // The refresh no longer lists the main model, so keep its price threshold too.
-            multiProvider = rebound ? { ...rebound, longContextThresholds: previous.longContextThresholds } : previous;
+            // The refresh no longer lists the main model, so keep its price threshold next to the new ones.
+            multiProvider = rebound ? { ...rebound, longContextThresholds: { ...rebuilt?.longContextThresholds, ...previous.longContextThresholds } } : previous;
           }
           return multiProvider;
         },

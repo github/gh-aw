@@ -6739,7 +6739,7 @@ process.stdout.write("done\\n");`
     expect(byName["z-pinned"]).not.toHaveProperty("reasoningEffort");
   });
 
-  it("SDK mode keeps the main model's price threshold when a sub-agent refresh no longer lists that model", async () => {
+  it("SDK mode keeps every price threshold when a sub-agent refresh no longer lists the main model", async () => {
     const pricing = { default: { threshold: 100000 }, long_context: { threshold: 936000 } };
     const listing = models => {
       const reflect = recordedReflect();
@@ -6759,7 +6759,7 @@ process.stdout.write("done\\n");`
     expect(run.result.status, run.result.stderr).toBe(0);
     const session = await captureHarnessSDKSession(run);
     expect(session.model).toBe("copilot-completions/claude-haiku-5.5");
-    expect(session.inference.models).toContainEqual(expect.objectContaining({ id: "claude-haiku-5.5", maxPromptTokens: 200000 }));
+    for (const id of ["claude-haiku-5.5", "claude-sonnet-5.5"]) expect(session.inference.models).toContainEqual(expect.objectContaining({ id, maxPromptTokens: 200000 }));
     expect(session.state.infiniteSessions).toBeDefined();
   });
 
