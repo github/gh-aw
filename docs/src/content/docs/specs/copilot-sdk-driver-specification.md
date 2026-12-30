@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 2.5.0<br />
+**Version**: 2.6.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -680,6 +680,10 @@ This specification MUST be revalidated whenever any of the following occurs:
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 2.6.0 (Draft Specification) — 2026-12-29
+
+- Required harness-supplied output limits to reach the SDK unchanged and to be recorded through the SDK session log.
 
 ### Version 2.5.0 (Draft Specification) — 2026-12-26
 
