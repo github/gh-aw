@@ -112,11 +112,12 @@ describe("pi_models_json.cjs", () => {
   describe("AWF model routing", () => {
     it.each([
       { price: 0.5, expected: 100000 },
+      { price: 0.5, expected: 100000, suffix: "?reasoning_effort=low" },
       { price: 0.1, expected: 200000 },
       { price: 0.5, configured: 120000, expected: 120000 },
       { price: 0.5, configured: 120000, window: "90000", expected: 90000 },
-    ])("uses the routed model price unless overridden: %j", async ({ price, configured, window, expected }) => {
-      const id = "claude-haiku-5.5";
+    ])("uses the routed model price unless overridden: %j", async ({ price, configured, window, expected, suffix = "" }) => {
+      const id = `claude-haiku-5.5${suffix}`;
       Object.assign(process.env, {
         GH_AW_MODEL_ROUTING: "1",
         AWF_REFLECT_ENABLED: "1",
@@ -136,7 +137,7 @@ describe("pi_models_json.cjs", () => {
             port: 10002,
             models: [id],
             routing_models: [{ model_id: id, candidate_metadata_complete: true, supported_endpoints: ["/v1/messages"] }],
-            model_metadata: [{ id, pricing: { default: { input: 0.1, threshold: 100000 }, long_context: { input: price } } }],
+            model_metadata: [{ id: "claude-haiku-5.5", pricing: { default: { input: 0.1, threshold: 100000 }, long_context: { input: price } } }],
           },
         ],
         routing: { status: "selected", selection: { provider: "github", wire_model: id, endpoint: "/v1/messages" } },
@@ -152,7 +153,7 @@ describe("pi_models_json.cjs", () => {
       const { parsePiLog } = await import("./parse_pi_log.cjs");
       const events = parsePiLog([...stderrOutput, '{"type":"session","version":3,"id":"test"}'].join("\n")).logEntries;
       const messages = events.filter(event => event.type === "session.info").map(event => event.data.message);
-      expect(messages).toEqual(expected === 100000 ? [`compaction_ceilings: copilot/${id}=100000`] : []);
+      expect(messages).toEqual(expected === 100000 ? ["compaction_ceilings: copilot/claude-haiku-5.5=100000"] : []);
     });
 
     it.each([
@@ -2014,6 +2015,13 @@ describe("pi_models_json.cjs", () => {
           }),
           ...options,
         });
+
+      it("uses the workflow context window for both main and distinct subagent models", async () => {
+        process.env.GH_AW_PI_CONTEXT_WINDOW = "90000";
+        await runAutomatic({ fetchSelectModel: async () => selectedResponse({}) });
+        const gateway = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"];
+        expect(gateway.models.map(model => model.contextWindow)).toEqual([90000, 90000]);
+      });
 
       it("records one price ceiling for each distinct gateway model", async () => {
         const models = ["gpt-5.6-luna", "claude-sonnet-5"];

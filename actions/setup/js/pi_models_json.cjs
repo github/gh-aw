@@ -809,7 +809,7 @@ async function main(options = {}) {
     const pricing = findCopilotModelMetadata(priceSnapshot, baseUrl, baseId)?.pricing ?? findCopilotModelMetadata(reflectData, baseUrl, baseId)?.pricing;
     const threshold = pricing?.default?.threshold;
     if (!Number.isSafeInteger(threshold) || threshold <= 0 || !(pricing.long_context?.input > pricing.default.input)) return undefined;
-    const entry = `copilot/${id}=${threshold}`;
+    const entry = `copilot/${baseId}=${threshold}`;
     if (id === modelId) ceilings.unshift(entry);
     else ceilings.push(entry);
     return threshold;

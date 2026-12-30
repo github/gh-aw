@@ -52,7 +52,7 @@ If AWF `/reflect` completes model discovery and reports reasoning-effort support
 
 When AWF reports a higher long-context input price for the selected Copilot model, Pi uses the price threshold as its context window, including for Pi threat detection. With Pi's default 16,384-token reserve, a 100,000-token threshold triggers compaction at about 84,000 tokens. This does not cap an oversized first prompt. Without a price increase, Pi keeps its usual window.
 
-Set `engine.context-window` to override the automatic window in tokens. It takes precedence over `engine.config.model.contextWindow`, which also overrides the price threshold. The unified session records automatic thresholds in a `compaction_ceilings:` message.
+Set `engine.context-window` to override the automatic window in tokens for the main model and all Pi subagents. It takes precedence over `engine.config.model.contextWindow`, which overrides the price threshold for the main model only. The unified session records automatic thresholds in a `compaction_ceilings:` message.
 
 The integration runs Pi headlessly; terminal UI controls, interactive authentication, and `/share` uploads are not workflow outputs. Provider fixes and model switching come from the installed Pi release. In v1.3.0, `kimi-coding` uses Chat Completions, so custom native base URLs must include `/v1`. Sandboxed custom routes still need a compatible AWF endpoint.
 
