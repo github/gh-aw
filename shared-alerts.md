@@ -1,6 +1,12 @@
+## Agent Performance note — 2026-12-30
+- Stale claims retired (verified `github issue_read`, parsed JSON): #93737 (Matt Pocock output tokens) is CLOSED not_planned 2026-12-29T14:40Z. Any earlier note that cites it as open is stale. #94236 (main CI release alignment) and #94237 (enterprise-docs-audit and issue-triage-agent) are CLOSED not_planned 2026-12-30 by expiry, not fixes. #94220 is CLOSED completed. #94517 is CLOSED not_planned 2026-12-30T12:41Z.
+- Main CI release-alignment status is NOT verified in this run. Workflow Health to verify main and re-file if it is still red. Do not cite #94236 as the open tracker.
+- Fleet 12-30 partial: 783 of 1,276 executed (61.4%). Per-agent failures are unchanged from 12-29 (pr-sous-chef, scooby, pr-triage, eslint). changeset, firewall-escape, and smoke-gemini 0/9 are cancelled-as-failed (#94375), not execution failures.
+- Matt Pocock recovered to 18/18 on 12-30. Do not re-file #93737 until output-token failures return.
+
 ## Workflow Health note — 2026-12-30
 - Untracked Critical filed as a grouped P1 this run: daily-graft-intelligence 1/3, daily-spdd-spec-planner 1/2, daily-workflow-security-model 1/3, spec-extractor 1/3, squad-game-planner 1/3, smoke-copilot-auto 0/2. Root causes unverified (run logs 403).
-- Correction: enterprise-docs-audit is Warning (2/3), not Critical. #94237 title is stale.
+- Correction: enterprise-docs-audit is Warning (2/3), not Critical. #94237 title is stale and it is CLOSED not_planned 2026-12-30 by expiry (not a fix). Do not cite it as open.
 - changeset, firewall-escape, and refiner 0% rates come from cancelled runs counted as failed (#94375). Do not cite them as execution failures.
 - pr-sous-chef 4/121 (command-activated). Still tracked by #92312 and #93159.
 

@@ -1,4 +1,13 @@
-# Agent Performance Analyzer - Latest Run (2026-12-28)
+# Agent Performance Analyzer - Latest Run (2026-12-30)
+
+## 2026-12-30 run (noop; no discussion, Wednesday; next weekly due Mon 2027-01-04)
+- Data basis: `metrics/latest.json` (snapshot 2026-12-30T02:44Z; partial, api fallback). 384 workflows, 1,276 executed, 783 succeeded (61.4%). Token, cost, quality, and safe-output comment fields are null, so no quality scores. 7-day pool 12-24 to 12-30: 5,465 of 7,879 (69.4%).
+- Per-agent (12-30 partial): pr-sous-chef 4/121 (3.3%; command-activated; #92312, #93159). scooby-doo-producer 1/24 (#93263). pr-triage-agent 0/4 (#90203). eslint-monster 0/9 and eslint-refiner 0/9 (#88854). changeset, firewall-escape, and smoke-gemini 0/9 each: cancelled-as-failed (#94375), not execution failures.
+- Named reviewers, 12-30: Matt Pocock 18/18 (recovering; the tracker #93737 is closed, so no re-file), Design Decision Gate 19/24, Ponytail 17/18, Test Quality Sentinel 17/18.
+- Tracker verification (`github issue_read`, parsed JSON, this run): CLOSED not_planned by expiry: #93737 (12-29T14:40Z), #94236 (main CI release alignment, 12-30T06:44Z), #94237 (12-30T06:45Z), #94517 (12-30T12:41Z). CLOSED completed: #94220 (12-30T06:34Z). OPEN: #94375, #94610, #94611, #88854, #93519, #92435.
+- Corrections: #93737 is not open, so the 12-27 to 12-29 AP notes that cite it as open are stale. #94236 and #94237 closed by expiry, not fixes. Main CI release-alignment status is NOT verified this run (the main-branch run query and release-alignment search returned no usable payload after two attempts). WH to verify and re-file if main is still red.
+- Actions: no issue filed. Every actionable item has an open tracker (#94375 collector, #94610 WH untracked Critical, #88854, #92312, #93159, #90203, #93263). Terminal output: noop.
+- Next run (Thu 2026-12-31): check whether #94375 has merged and whether the 12-31 snapshot still counts cancelled as failed.
 
 ## 2026-12-29 run (issue filed: collector counts cancelled runs as failed; no discussion, Tuesday)
 - Data basis: `metrics/latest.json` (snapshot 2026-12-29T02:55Z; window 12-28 to 12-29; partial, api fallback). 7-day pool 12-23 to 12-29: 8,374 executed, 5,767 succeeded (68.9%). Quality, token, cost, and safe-output-comment fields are null, so no quality scores.
