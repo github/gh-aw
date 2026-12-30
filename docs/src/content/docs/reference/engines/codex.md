@@ -99,6 +99,12 @@ Use `${ENV_VAR}` inside TOML strings to reference an environment value configure
 
 For shell environment filtering, use either `[shell_environment_policy.filters]` or the legacy `include_only`/`exclude` arrays. Selecting one representation replaces inherited settings from the other; declaring both in the same custom configuration is a compile-time error.
 
+## Automatic compaction
+
+When the firewall reports a higher long-context input price for the selected model, gh-aw sets Codex's `model_auto_compact_token_limit` to 80% of the price threshold. For example, a 272,000-token threshold gives a 217,600-token limit. The unified session records the price threshold in a `compaction_ceilings:` message.
+
+Codex can compact sooner if its context window is smaller. The limit does not truncate the first prompt or prevent a large tool result from crossing the threshold. Without a published price increase, Codex keeps its defaults. Setting `model_auto_compact_token_limit` or `model_context_window` in `engine.config` or a `-c`/`--config` argument takes precedence.
+
 ## Context-rebuild circuit breaker
 
 The Codex harness enables a context-rebuild circuit breaker by default to limit excessive repeated input processing, such as runaway context-rebuilding loops. It stops a run when **both** `rebuild_factor >= 25` and `cumulative_input_tokens >= 1,000,000`. The factor is cumulative input tokens divided by the largest single request's input tokens, calculated from token-usage records. It is not a count of actual context resets or compactions: a long run making steady progress can also cross the threshold. After this attempt emits `noop`, any non-diagnostic task output, or a `report_missing_data` or `report_incomplete` diagnostic, the breaker allows Codex to finish; `report_missing_tool` does not exempt the run. A separate post-result watchdog handles slow shutdown.

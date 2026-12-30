@@ -151,6 +151,42 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
 }
 
 describe("codex_harness.cjs", () => {
+  describe("price-aware compaction", () => {
+    const model = "gpt-6.1-terra";
+    const env = { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "copilot" };
+    const pricing = { default: { input: 1, threshold: 272000 }, long_context: { input: 2 } };
+    const reflectData = { endpoints: [{ provider: "copilot", configured: true, model_metadata: [{ id: model, pricing }] }] };
+    const limit = "model_auto_compact_token_limit=217600";
+
+    it("launches below the price jump and records the ceiling in the unified session", () => {
+      const { result, calls } = runHarnessFixture("", { args: ["-m", model], reflectData, env });
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls[0].args).toContain(limit);
+      const { normalizeCodexSession } = require("./codex_session.cjs");
+      const records = result.stdout
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line));
+      expect(normalizeCodexSession(records)).toContainEqual(expect.objectContaining({ type: "session.info", data: expect.objectContaining({ message: `compaction_ceilings: copilot/${model}=272000` }) }));
+    });
+
+    it.each([
+      ["missing prices", [], "", undefined],
+      ["flat prices", [], "", { ...pricing, long_context: { input: 1 } }],
+      ["native TOML", [], '"model_auto_compact_token_limit" = 300000', pricing],
+      ["a context window", [], "model_context_window = 300000", pricing],
+      ["separate arguments", ["-c", "model_auto_compact_token_limit = 123456"], "", pricing],
+      ["attached arguments", ["-cmodel_auto_compact_token_limit=123456"], "", pricing],
+      ["long arguments", ["--config=model_context_window=300000"], "", pricing],
+    ])("leaves %s alone", (_name, args, config, prices) => {
+      const endpoint = { ...reflectData.endpoints[0], model_metadata: [{ id: model, pricing: prices }] };
+      const { result, calls } = runHarnessFixture("", { args: ["-m", model, ...args], config, reflectData: { endpoints: [endpoint] }, env });
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls[0].args).not.toContain(limit);
+      expect(result.stdout).not.toContain("compaction_ceilings:");
+    });
+  });
+
   describe("successful main-session progress", () => {
     it.each([
       { type: "thread.started" },
