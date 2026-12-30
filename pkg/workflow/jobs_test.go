@@ -366,7 +366,8 @@ func TestRenderStepForRunner(t *testing.T) {
 		"& $wsl.Source --status",
 		"--install --web-download --distribution Ubuntu --no-launch",
 		"Start-Process -FilePath $wsl.Source -ArgumentList '--distribution Ubuntu --user root --exec sleep infinity' -WindowStyle Hidden",
-		"apt-get install -y --no-install-recommends ca-certificates curl docker.io gh git gpgv jq nodejs npm xz-utils",
+		"apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 gh git gpgv jq nodejs npm xz-utils",
+		`export PATH="/usr/local/lib/nodejs/current/bin:/root/.local/bin:$PATH"`,
 		"WSL is unavailable",
 	} {
 		if !strings.Contains(got, expected) {
