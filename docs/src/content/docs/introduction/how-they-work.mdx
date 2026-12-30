@@ -5,11 +5,16 @@ sidebar:
   order: 2
 ---
 
+import { Image } from 'astro:assets';
+import howTheyWorkStructure from '../../../assets/diagrams/how-they-work-2026-08-31.svg';
+
 GitHub Agentic Workflows compiles Markdown workflow files into [GitHub Actions](https://docs.github.com/en/actions) workflows that run AI agents for complex, multi-step repository tasks. GitHub Actions supplies the triggers, runners, logs, and job orchestration; `gh-aw` adds the AI engine, natural-language instructions, and security controls for agent execution.
 
 ## Workflow Structure
 
 Each workflow contains [frontmatter](/gh-aw/reference/glossary/#frontmatter) (the YAML configuration section between `---` markers) and markdown instructions. The frontmatter defines [triggers](/gh-aw/reference/triggers/) (when the workflow runs), [permissions](/gh-aw/reference/permissions/) (what it can access), and [tools](/gh-aw/reference/tools/) (what capabilities the AI has), while the markdown contains natural language task descriptions. This declarative structure enables reliable, secure agentic programming by sandboxing AI capabilities and triggering at the right moments.
+
+<Image src={howTheyWorkStructure} alt="Diagram of a workflow file: YAML frontmatter declares triggers, permissions, and tools and limits what the AI engine can do, while the Markdown instructions direct the engine's task." />
 
 ```aw wrap
 ---
