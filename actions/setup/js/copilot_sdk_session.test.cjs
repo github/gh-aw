@@ -350,6 +350,19 @@ describe("copilot_sdk_session runtime configuration", () => {
       expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: completed"]);
     });
 
+    it("records the output limits of the models the session uses", async () => {
+      const provider = "copilot-completions";
+      const { recorded } = await runReplies([answered], {
+        model: `${provider}/claude-haiku-5.5`,
+        providers: [{ name: provider, type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" }],
+        models: [
+          { id: "claude-haiku-5.5", provider, maxOutputTokens: 128000 },
+          { id: "claude-sonnet-5", provider, maxOutputTokens: 64000 },
+        ],
+      });
+      expect(recorded).toEqual(["output_token_limits: copilot-completions/claude-haiku-5.5=128000"]);
+    });
+
     it("sends nothing once the original time budget is spent", async () => {
       vi.stubEnv("COPILOT_SDK_SEND_TIMEOUT_MS", "60000");
       const { result, sendAndWait, recorded } = await runReplies([truncated, answered], { logDelayMs: 60000 });
