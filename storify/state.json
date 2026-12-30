@@ -1,21 +1,20 @@
 {
   "last_run_window": {
-    "start": "2026-12-28T07:52:49Z",
-    "end": "2026-12-29T07:52:49Z",
-    "coverage": "Partial cached subset: 370 non-Storify in-window rows span 2026-12-28T17:14:15Z through 2026-12-29T07:50:48Z, leaving the first 9h21m26s unobserved. Two other cached rows were still in progress at cutoff. The summary reports 365 executed runs (237 success, 128 failures, including one intentional failure); 16 of 36 eligible failure clusters have precomputed coverage and 20 remain. Canonical episodes and edges are zero. Continuation-request evidence is unavailable for all 371 rows. Storage-limit continuation is count=3000, start_date=2026-12-28T07:55:24Z, end_date=2026-12-28T18:01:33Z, before_run_id=52345172561, max_storage=1024, prune_older_runs=true; no fleet refetch was made."
+    "start": "2026-12-29T07:52:40Z",
+    "end": "2026-12-30T07:52:40Z",
+    "coverage": "Partial cached subset: requested window 2026-12-29T07:52:40Z–2026-12-30T07:52:40Z; 316 rows span 2026-12-29T20:15:58Z through cutoff, leaving the first 12h23m18s unobserved. 312 rows completed (203 success, 109 failure); 4 were in progress at snapshot. Summary marks 309 executed (203 success, 106 executed failures) and 3 non-executions; it reports 130 errors and 1 intentional failure. 26 clusters total, 25 eligible, 12 covered by five selected cached audits, 13 remain; zero canonical episodes/edges. Continuation-request evidence is unavailable in all 316 rows; summary has no stale_warning field. Storage continuation: count=3000, start_date=2026-12-29T07:55:39Z, end_date=2026-12-29T20:21:18Z, before_run_id=52604997610, max_storage=1024, prune_older_runs=true. No fleet refetch was made."
   },
   "key_themes": [
-    "Scooby producer remained stalled: 15/15 observed runs failed at identical agent preparation and safe-output control boundaries. Automated issue #94265 was posted by Daily AgentRx Trace Optimizer with no replies before another failure; cause and claim lineage remain unknown.",
-    "Step Name Alignment repeated GitHub App token generation failures in safe_outputs and conclusion. Issue #93590 expired automatically; merged PR #92357 restored reporting fallback but did not change token minting.",
-    "Parse agent logs failed in two workflows: JSweep after a successful Copilot CLI execution and Smoke Claude Copilot Auto after a failed Claude CLI execution. No shared cause or remediation is established.",
-    "A separate conclusion/Handle agent failure aftermath cluster spans 85 runs across 19 workflows; PR Sous Chef accounts for 66/66 observed runs. Its latest representative had agent, detection, and safe_outputs success before conclusion failed.",
-    "The inspected issue/PR histories show no human-directed correction. The summary reports 11 steering events without run-level attribution; canonical episodes/edges are zero, 20 eligible clusters remain, and continuation-request evidence is unavailable across the cache."
+    "Work queue dispatch boundaries stayed stalled: 12 unique Scooby producer run IDs share paired Prepare and trusted-control failures. Bot issue #94631 received no replies, and later runs repeated the boundary; the exact error and producer-to-queue lineage remain unverified.",
+    "The Execute GitHub Copilot CLI boundary failed in 7 unique runs across 5 workflows. Automated reports contain HTTP 400 and 422 request rejections and a distinct 403 organization-billing failure, so a shared cause is not established.",
+    "Step Name Alignment run #52674516581 failed Generate GitHub App token in both safe_outputs and conclusion. Issue #94603 is open with no replies; merged PR #92357 restored reporting fallback but did not change token minting.",
+    "No human-directed correction was verified in the selected issue threads. The summary records 9 steering events without run-level attribution; canonical episodes and edges are zero."
   ],
   "carry_forward_questions": [
-    "Does issue #94265 receive human triage, and do subsequent Scooby runs pass the Prepare and trusted-work-queue-control steps? Can a run-level claim link and the underlying step error be recovered?",
-    "Does Step Name Alignment mint the GitHub App token after the reporting fallback merge and automatic expiry of #93590? What is the actual token-generation error?",
-    "Do the JSweep and Smoke Claude Copilot Auto log-parser failures recur, and can their different surrounding CLI outcomes be separated from the parser symptom?",
-    "Does the conclusion/Handle agent failure cluster continue, especially in PR Sous Chef, and what exact conclusion-step error explains the aftermath signal?",
-    "Can a later authorized snapshot cover the missing 2026-12-28T07:52:49Z–17:14:14Z interval and attribute the 11 steering events? Continuation-request telemetry is currently unavailable for all 371 rows."
+    "Does the next Scooby Doo Producer run pass Prepare scooby-snack issue work and Process trusted work queue controls after issue #94631, and can the actual prepare-step error be recovered?",
+    "Do the Copilot CLI boundary failures continue across the five workflows, and can HTTP 400, HTTP 422, and the HTTP 403 billing rejection be separated into distinct causes?",
+    "Does Step Name Alignment mint its GitHub App token on the next run, and does issue #94603 receive human triage?",
+    "Can a later authorized snapshot cover 2026-12-29T07:52:40Z–20:15:57Z and attribute the 9 steering events? Continuation-request evidence is unavailable for all 316 cached rows.",
+    "Can the JSweep cached audit discrepancy be resolved? Its audit says threat detection did not start, while run_summary.json records detection as completed successfully."
   ]
 }
