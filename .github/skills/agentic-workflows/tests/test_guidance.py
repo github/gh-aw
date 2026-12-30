@@ -44,6 +44,35 @@ def checklist(text):
 
 
 class GuidanceTests(unittest.TestCase):
+    def test_ci_optimization_is_a_lazy_authoring_topic(self):
+        topic = "ci-optimization.md"
+        for name, heading in (
+            ("create-agentic-workflow.md", "Load only matching topic references:"),
+            ("update-agentic-workflow.md", "Load these additional files only when relevant:"),
+        ):
+            guide = ROOT / ".github/aw" / name
+            prefix = guide.read_bytes()[:7500].split(b"<!-- instruction-prefix-end -->")[0]
+            with self.subTest(guide=name):
+                required, _, optional = prefix.decode().partition(heading)
+                self.assertNotIn(topic, required)
+                self.assertIn(f"]({topic})", optional.split("\n## ", 1)[0])
+        fallback = json.loads((ROOT / "pkg/cli/data/agentic_workflows_fallback_aw_files.json").read_text())
+        self.assertIn(topic, fallback)
+        router, inventory = (SKILL / "SKILL.md").read_text().split("<!-- instruction-prefix-end -->")
+        self.assertNotIn(topic, router)
+        self.assertIn(f"`.github/aw/{topic}`", inventory)
+
+    def test_ci_optimization_scenario_guidance_survives_prefix_reads(self):
+        guide = (ROOT / ".github/aw/ci-optimization.md").read_bytes()
+        prefix, marker, _ = guide.partition(b"<!-- instruction-prefix-end -->")
+        self.assertLessEqual(len(prefix) + len(marker), 7500)
+        contract = normalized(prefix.decode())
+        scenarios = FIXTURES["ci_optimization"]
+        for case in scenarios["common"] + scenarios["cases"]:
+            with self.subTest(case=case["id"]):
+                for rule in case["required"]:
+                    self.assertIn(rule, contract)
+
     def test_agentic_engine_selection_routes_survive_prefix_reads(self):
         for name in (
             "create-agentic-workflow.md", "designer.md",
