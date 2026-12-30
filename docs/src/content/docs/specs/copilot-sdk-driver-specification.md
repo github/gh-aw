@@ -477,6 +477,12 @@ success recovery. The harness stops retries, and an absent terminal safe output
 is classified as `request_rejection`, not an intentional noop or task success.
 Nested-agent refusals do not independently establish main-session rejection.
 
+When the harness supplies an output limit for a model, the driver MUST pass it to the
+SDK unchanged. Before the first prompt, the built-in driver MUST record the limits of
+the main and sub-agent models through the SDK session log as
+`output_token_limits: <provider>/<model>=<limit>`, separated by commas. Models without
+a supplied limit are left out.
+
 A main-session model call that stops at the output-token cap also resolves
 `sendAndWait` normally. The driver MUST treat the latest top-level call as
 truncated when its `assistant.usage` reports a `length`, `max_tokens`, or

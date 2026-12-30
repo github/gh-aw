@@ -1071,9 +1071,9 @@ describe("awf_reflect.cjs", () => {
         { id: "gpt-5-mini", capabilities: { supports: { vision: false } } },
       ],
       routing_models: [
-        { model_id: "claude-haiku-4.5", supported_endpoints: ["/chat/completions", "/v1/messages"] },
-        { model_id: "gpt-5.6-luna", supported_endpoints: ["/responses", "ws:/responses"] },
-        { model_id: "gpt-5-mini", supported_endpoints: ["/chat/completions", "/responses", "ws:/responses"] },
+        { model_id: "claude-haiku-4.5", supported_endpoints: ["/chat/completions", "/v1/messages"], max_output_tokens: 64000 },
+        { model_id: "gpt-5.6-luna", supported_endpoints: ["/responses", "ws:/responses"], max_output_tokens: 128000 },
+        { model_id: "gpt-5-mini", supported_endpoints: ["/chat/completions", "/responses", "ws:/responses"], max_output_tokens: null },
         { model_id: "gpt-4o", supported_endpoints: ["/chat/completions", "/responses"] },
         { model_id: "unsupported", supported_endpoints: ["/v1/messages"] },
       ],
@@ -1086,8 +1086,8 @@ describe("awf_reflect.cjs", () => {
         { name: "copilot-completions", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" },
       ]);
       expect(result.models).toEqual([
-        { id: "claude-haiku-4.5", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
-        { id: "gpt-5.6-luna", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
+        { id: "claude-haiku-4.5", provider: "copilot-completions", capabilities: { supports: { vision: true } }, maxOutputTokens: 64000 },
+        { id: "gpt-5.6-luna", provider: "copilot-responses", capabilities: { supports: { vision: true } }, maxOutputTokens: 128000 },
         { id: "gpt-5-mini", provider: "copilot-responses" },
         { id: "gpt-4o", provider: "copilot-completions" },
       ]);

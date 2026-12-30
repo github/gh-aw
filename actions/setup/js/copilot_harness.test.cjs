@@ -70,6 +70,7 @@ const {
   shouldRetryFailedExecution,
   shouldContinueCopilotSessionAfterFailure,
   resolveAWFModelRoutingSelection,
+  fitOutputLimitsToFallbacks,
   applyCopilotRoutingSelection,
   applyCopilotRoutingArgs,
   isCrashSignalExitCode,
@@ -6702,7 +6703,9 @@ process.stdout.write("done\\n");`
 
   it("SDK mode binds a dual-endpoint automatic child without making a sibling bare pin ambiguous", async () => {
     const reflect = selectorReflect();
-    reflect.endpoints.find(endpoint => endpoint.provider === "copilot").model_metadata = [{ id: "gpt-5.3-codex", capabilities: { supports: { vision: true } } }];
+    const copilot = reflect.endpoints.find(endpoint => endpoint.provider === "copilot");
+    copilot.model_metadata = [{ id: "gpt-5.3-codex", capabilities: { supports: { vision: true } } }];
+    copilot.routing_models.find(model => model.model_id === "gpt-5.3-codex").max_output_tokens = 128000;
     const run = await runHarness({
       sdk: true,
       reflect,
@@ -6721,14 +6724,27 @@ process.stdout.write("done\\n");`
     const session = await captureHarnessSDKSession(run);
     expect(session.inference.models).toEqual(
       expect.arrayContaining([
-        { id: "gpt-5.3-codex", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
-        { id: "gpt-5.3-codex", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
+        { id: "gpt-5.3-codex", provider: "copilot-responses", capabilities: { supports: { vision: true } }, maxOutputTokens: 128000 },
+        { id: "gpt-5.3-codex", provider: "copilot-completions", capabilities: { supports: { vision: true } }, maxOutputTokens: 128000 },
       ])
     );
     const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));
     expect(byName["auto-child"]).toMatchObject({ model: "copilot-completions/gpt-5.3-codex", reasoningEffort: "low" });
     expect(byName["z-pinned"]).toMatchObject({ model: "copilot-responses/gpt-5.3-codex" });
     expect(byName["z-pinned"]).not.toHaveProperty("reasoningEffort");
+  });
+
+  it("keeps SDK output limits within what every declared fallback model allows", () => {
+    const models = [
+      { id: "claude-haiku-5.5", provider: "copilot-completions", maxOutputTokens: 128000 },
+      { id: "claude-sonnet-5", provider: "copilot-completions", maxOutputTokens: 64000 },
+      { id: "gpt-4o", provider: "copilot-completions", maxOutputTokens: 4096 },
+      { id: "unpublished", provider: "copilot-completions" },
+    ];
+    const limits = fallbackModels => fitOutputLimitsToFallbacks(models, fallbackModels).map(model => model.maxOutputTokens);
+    expect(fitOutputLimitsToFallbacks(models, undefined)).toBe(models);
+    expect(limits(["copilot/claude-haiku-5.5", "claude-sonnet-5"])).toEqual([64000, 64000, 4096, undefined]);
+    for (const unknown of ["copilot/unpublished", "openai/claude-sonnet-5"]) expect(limits(["claude-sonnet-5", unknown])).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it("SDK mode rejects an omitted-effort child that lands on the main model when the main session sets reasoning effort", async () => {

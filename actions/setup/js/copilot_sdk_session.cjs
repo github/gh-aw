@@ -774,13 +774,15 @@ async function runCopilotSDKSession({
 
     // session.log() persists to the CLI's own event log, which the unified session is
     // built from. It replaces this driver's events.jsonl, so writeDriverEvent is not enough.
-    /** @param {"attempted" | "completed" | "truncated" | "failed"} status */
-    const recordOutputTokenRecovery = status =>
+    /** @param {string} message */
+    const recordSessionInfo = message =>
       withCleanupTimeout(
         Promise.resolve()
-          .then(() => session.log(`output_token_recovery: ${status}`))
-          .catch(err => log(`warning: could not record output-token recovery "${status}": ${getErrorMessage(err)}`))
+          .then(() => session.log(message))
+          .catch(err => log(`warning: could not record "${message}": ${getErrorMessage(err)}`))
       );
+    /** @param {"attempted" | "completed" | "truncated" | "failed"} status */
+    const recordOutputTokenRecovery = status => recordSessionInfo(`output_token_recovery: ${status}`);
 
     /**
      * Ask the same session once for the reply that the output-token cap cut off.
@@ -807,6 +809,10 @@ async function runCopilotSDKSession({
         log(`warning: output-token recovery failed: ${getErrorMessage(err)}`);
       }
     };
+
+    const sessionModels = new Set([sessionModel, ...customAgents.map(agent => agent.model)]);
+    const outputLimits = (providerModels ?? []).filter(entry => entry.maxOutputTokens && sessionModels.has(`${entry.provider}/${entry.id}`)).map(entry => `${entry.provider}/${entry.id}=${entry.maxOutputTokens}`);
+    if (outputLimits.length > 0) await recordSessionInfo(`output_token_limits: ${outputLimits.join(", ")}`);
 
     log("sending prompt...");
     const sendTimeoutMs = getEnvPositiveIntOrDefault("COPILOT_SDK_SEND_TIMEOUT_MS", SDK_SEND_TIMEOUT_MS_DEFAULT);
