@@ -142,6 +142,8 @@ func TestConstantValues(t *testing.T) {
 		{"SafeOutputsHyphenJobName", string(SafeOutputsHyphenJobName), "safe-outputs"},
 		{"UploadAssetsJobName", string(UploadAssetsJobName), "upload_assets"},
 		{"UploadCodeScanningJobName", string(UploadCodeScanningJobName), "upload_code_scanning_sarif"},
+		{"UploadCodeScanningStepID", string(UploadCodeScanningStepID), "upload_code_scanning_sarif"},
+		{"UploadCodeCoverageStepID", string(UploadCodeCoverageStepID), "upload_code_coverage"},
 		{"ConclusionJobName", string(ConclusionJobName), "conclusion"},
 		{"ConclusionAdmissionJobName", string(ConclusionAdmissionJobName), "conclusion_admission"},
 		{"UnlockJobName", string(UnlockJobName), "unlock"},

@@ -146,7 +146,7 @@ func buildCodeScanningUploadSteps(refs actionrefs.References, prefix, restoreTok
 	}, refs.StrictPin)))
 	upload := actions.ActionStep{Uses: refs.StrictPin("github/codeql-action/upload-sarif")}
 	upload.Name = "Upload SARIF to GitHub Code Scanning"
-	upload.ID = actions.StepID(constants.UploadCodeScanningJobName)
+	upload.ID = constants.UploadCodeScanningStepID
 	upload.SetWith("token", actions.Literal(uploadToken))
 	upload.SetWith("sarif_file", actions.Literal(path.Join(constants.SarifArtifactDownloadPath.String(), constants.SarifFileName.String())))
 	upload.SetWith("ref", actions.Literal("${{ github.ref }}"))

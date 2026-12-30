@@ -3,10 +3,12 @@ package actions
 import (
 	"fmt"
 	"regexp"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
-type JobID string
-type StepID string
+type JobID = constants.JobName
+type StepID = constants.StepID
 type OutputName string
 
 var identifierPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)

@@ -37,7 +37,7 @@ func artipackedCheckoutLintPaths(graph *actions.Workflow, positions checkoutPosi
 			if !strings.HasPrefix(uses, "actions/checkout@") || with["persist-credentials"] != true {
 				continue
 			}
-			if job.ID == actions.JobID(constants.AgentJobName) &&
+			if job.ID == constants.AgentJobName &&
 				(!checkoutWithinCleanupDiscovery(with) || i+1 >= len(owned) || owned[i+1] == 0 || !isVerifiedCheckoutCleanup(job.Steps[i+1])) { //nolint:uncheckedsliceindex // The next step is checked against both sequence lengths.
 				continue
 			}

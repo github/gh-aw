@@ -119,6 +119,9 @@ const DeferredPromptStepName = "Resolve deferred prompt expressions"
 // DeferredPromptStepID anchors the compiler/linter contract for GH_AW_DEFERRED_* bindings.
 const DeferredPromptStepID StepID = "resolve_deferred_prompt"
 
+const UploadCodeScanningStepID StepID = "upload_code_scanning_sarif"
+const UploadCodeCoverageStepID StepID = "upload_code_coverage"
+
 // KnownBuiltInJobNames contains all known built-in workflow job names (including aliases).
 // It is used for O(1) membership checks when validating or filtering user-defined job
 // names to avoid collisions with framework-generated jobs. For example, workflow code

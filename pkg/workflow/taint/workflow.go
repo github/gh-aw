@@ -211,7 +211,7 @@ func (a *analyzer) job(job *actions.Job, workflow *actions.Workflow, outputs sco
 		return err
 	}
 	a.emit(Site{Kind: Display, Path: path + ".name"}, sources)
-	if job.ID == actions.JobID(constants.ActivationJobName) {
+	if job.ID == constants.ActivationJobName {
 		a.promptScope = maps.Clone(env)
 		maps.Copy(a.promptScope, persisted)
 	}
