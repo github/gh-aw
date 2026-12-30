@@ -34,6 +34,7 @@
 const { fetchAWFReflect, AWF_API_PROXY_REFLECT_URL, AWF_REFLECT_OUTPUT_PATH, AWF_REFLECT_TIMEOUT_MS, AWF_MODELS_URL_TIMEOUT_MS } = require("./awf_reflect.cjs");
 const { emitInfrastructureIncomplete } = require("./safeoutputs_cli.cjs");
 const fs = require("fs");
+const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { getProviderErrorDetails } = require("./pi_provider_error.cjs");
 
@@ -403,6 +404,13 @@ function piProviderExtension(pi) {
   let providerRequestCount = 0;
   let successfulProviderResponseCount = 0;
   registerConfiguredProviders(pi, log);
+  if (process.env.PI_CODING_AGENT_DIR && process.env.GH_AW_PI_SUBAGENT_CHILD !== "1") {
+    const ceilingPath = path.join(process.env.PI_CODING_AGENT_DIR, "compaction-ceiling");
+    if (fs.existsSync(ceilingPath)) {
+      const message = `compaction_ceilings: ${fs.readFileSync(ceilingPath, "utf8")}`;
+      process.stderr.write(`${JSON.stringify({ type: "pi.compaction", message })}\n`);
+    }
+  }
 
   // Process isolation is the attribution boundary: the parent and every
   // sub-agent run as separate Pi processes that each load this extension.

@@ -36,7 +36,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { canonicalProviderName, fetchAWFReflect, getCatalogModelEntry, normalizeReflectProviderName, resolveProviderEndpointFromReflect, hasAzureOIDCProviderEndpoint } = require("./awf_reflect.cjs");
+const { canonicalProviderName, fetchAWFReflect, findCopilotModelMetadata, getCatalogModelEntry, normalizeReflectProviderName, resolveProviderEndpointFromReflect, hasAzureOIDCProviderEndpoint } = require("./awf_reflect.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { loadModelsJson } = require("./model_costs.cjs");
 const { openPiDurableSession } = require("./durable_native_session.cjs");
@@ -127,7 +127,7 @@ function buildModelsJSON(options) {
   // Pi's built-in github-copilot catalog lists claude-sonnet-5 with a 1M context window.
   const fallbackContextWindow = isCopilotProvider && modelId === "claude-sonnet-5" ? COPILOT_CLAUDE_SONNET_5_CONTEXT_WINDOW : undefined;
   const resolvedContextWindow = resolveContextWindow(configuredContextWindow, logger);
-  const contextWindow = resolvedContextWindow === undefined ? fallbackContextWindow : resolvedContextWindow;
+  const contextWindow = resolvedContextWindow ?? fallbackContextWindow;
   return JSON.stringify({
     providers: {
       "aw-gateway": {
@@ -798,6 +798,11 @@ async function main(options = {}) {
     api = overrides.api;
   }
   Object.assign(metadata, overrides);
+  // Snapshot the main model's price before subagent selection can refresh /reflect.
+  const pricing = canonicalProviderName(provider) === "copilot" ? findCopilotModelMetadata(reflectData, baseUrl, modelId.split("?")[0])?.pricing : undefined;
+  const threshold = pricing?.default?.threshold;
+  const useCeiling = !contextWindow && overrides.contextWindow === undefined && Number.isSafeInteger(threshold) && threshold > 0 && pricing.long_context?.input > pricing.default.input;
+  const mainWindow = contextWindow || overrides.contextWindow || (useCeiling ? threshold : undefined);
   if (routingEndpoints && overrides.api !== undefined) metadata.api = api;
   const reflectedReasoning = resolvePiReasoningForModel({ provider, modelId, reflectData });
   const beforeMainTier = tierSelection ? { reasoning: reflectedReasoning ?? metadata.reasoning, thinkingLevelMap: metadata.thinkingLevelMap } : null;
@@ -964,9 +969,13 @@ async function main(options = {}) {
       models.push({ ...payload.providers["aw-gateway"].models[0], api: childApi });
     }
   }
-  const modelsJSON = buildModelsJSON({ baseUrl, apiKeyEnvVar, modelId, api, provider, nativeProvider, contextWindow, metadata, models, logger });
+  const modelsJSON = buildModelsJSON({ baseUrl, apiKeyEnvVar, modelId, api, provider, nativeProvider, contextWindow: mainWindow, metadata, models, logger });
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, modelsJSON, { encoding: "utf8", mode: 0o600 });
+  // Model setup runs outside Pi's streaming log. The provider emits this once at startup.
+  const ceilingPath = path.join(agentDir, "compaction-ceiling");
+  if (useCeiling) fs.writeFileSync(ceilingPath, `copilot/${modelId}=${threshold}`, { mode: 0o600 });
+  else fs.rmSync(ceilingPath, { force: true });
   const selectionPath = path.join(agentDir, "model-routing-selection.json");
   if (routingSelection) {
     fs.writeFileSync(selectionPath, JSON.stringify(routingSelection), { encoding: "utf8", mode: 0o600 });

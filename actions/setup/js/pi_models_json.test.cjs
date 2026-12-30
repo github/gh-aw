@@ -111,6 +111,51 @@ describe("pi_models_json.cjs", () => {
 
   describe("AWF model routing", () => {
     it.each([
+      { price: 0.5, expected: 100000 },
+      { price: 0.1, expected: 200000 },
+      { price: 0.5, configured: 120000, expected: 120000 },
+      { price: 0.5, configured: 120000, window: "90000", expected: 90000 },
+    ])("uses the routed model price unless overridden: %j", async ({ price, configured, window, expected }) => {
+      const id = "claude-haiku-5.5";
+      Object.assign(process.env, {
+        GH_AW_MODEL_ROUTING: "1",
+        AWF_REFLECT_ENABLED: "1",
+        GH_AW_PI_GATEWAY_SECRET_ENV: "COPILOT_GITHUB_TOKEN",
+        GH_AW_PI_GATEWAY_FALLBACK_PORT: "10002",
+        PI_CODING_AGENT_DIR: tmpDir,
+        GH_AW_PI_MODEL_ROUTING_MODEL_FILE: path.join(tmpDir, "routed-model"),
+        GH_AW_PI_CONFIG: JSON.stringify({ model: { contextWindow: configured } }),
+        GH_AW_PI_CONTEXT_WINDOW: window || "",
+      });
+      const reflectData = {
+        models_fetch_complete: true,
+        endpoints: [
+          {
+            provider: "copilot",
+            configured: true,
+            port: 10002,
+            models: [id],
+            routing_models: [{ model_id: id, candidate_metadata_complete: true, supported_endpoints: ["/v1/messages"] }],
+            model_metadata: [{ id, pricing: { default: { input: 0.1, threshold: 100000 }, long_context: { input: price } } }],
+          },
+        ],
+        routing: { status: "selected", selection: { provider: "github", wire_model: id, endpoint: "/v1/messages" } },
+      };
+      await piModelsJson.main({
+        loadSDK: async () => ({ ModelRuntime: { create: async () => ({ getModel: () => ({ api: "anthropic-messages", contextWindow: 200000 }) }) } }),
+        fetchReflect: async () => ({ ok: true, reflectData }),
+      });
+      const [model] = JSON.parse(fs.readFileSync(path.join(tmpDir, "models.json"), "utf8")).providers["aw-gateway"].models;
+      expect(model).toMatchObject({ id, contextWindow: expected });
+      const { default: provider } = await import("./pi_provider.cjs");
+      provider({ registerProvider: vi.fn(), on: vi.fn() });
+      const { parsePiLog } = await import("./parse_pi_log.cjs");
+      const events = parsePiLog([...stderrOutput, '{"type":"session","version":3,"id":"test"}'].join("\n")).logEntries;
+      const messages = events.filter(event => event.type === "session.info").map(event => event.data.message);
+      expect(messages).toEqual(expected === 100000 ? [`compaction_ceilings: copilot/${id}=100000`] : []);
+    });
+
+    it.each([
       { args: ["--model", "gpt-5.4"], selections: 0 },
       { args: ["--thinking=high"], selections: 1 },
     ])("uses $args only for the no-routing baseline", async ({ args, selections }) => {
