@@ -35,7 +35,7 @@ if ($LASTEXITCODE -ne 0) { throw 'WSL could not select the Ubuntu distribution.'
 # Systemd services do not keep WSL alive between steps. The runner cleans up this process at job end.
 Start-Process -FilePath $wsl.Source -ArgumentList '--distribution Ubuntu --user root --exec sleep infinity' -WindowStyle Hidden
 $env:WSLENV = 'GITHUB_WORKSPACE/p:RUNNER_TEMP/p:RUNNER_TOOL_CACHE/p'
-& $wsl.Source --distribution Ubuntu --user root --exec bash -lc 'set -euo pipefail; test -d "$GITHUB_WORKSPACE"; test -d "$RUNNER_TEMP"; workspace=$(wslpath -w "$GITHUB_WORKSPACE"); shared="${workspace:0:2}\tmp\gh-aw"; test ! -L /tmp/gh-aw; if mountpoint -q /tmp/gh-aw; then umount /tmp/gh-aw; fi; if [ -d /tmp/gh-aw ]; then rmdir /tmp/gh-aw; fi; mkdir -p "$RUNNER_TEMP/gh-aw" "$(wslpath -u "$shared")"; mkdir /tmp/gh-aw; mount -t drvfs "$shared" /tmp/gh-aw -o metadata,uid=0,gid=0; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y --no-install-recommends ca-certificates curl docker.io gh git gpgv jq nodejs npm xz-utils; if ! pgrep -x dockerd >/dev/null; then nohup dockerd --host=unix:///var/run/docker.sock >"$RUNNER_TEMP/gh-aw/dockerd.log" 2>&1 </dev/null & fi; for attempt in $(seq 1 60); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; echo "WSL Docker daemon did not become ready." >&2; tail -n 50 "$RUNNER_TEMP/gh-aw/dockerd.log"; exit 1'
+& $wsl.Source --distribution Ubuntu --user root --exec bash -lc 'set -euo pipefail; test -d "$GITHUB_WORKSPACE"; test -d "$RUNNER_TEMP"; workspace=$(wslpath -w "$GITHUB_WORKSPACE"); shared="${workspace:0:2}\tmp\gh-aw"; test ! -L /tmp/gh-aw; if mountpoint -q /tmp/gh-aw; then umount /tmp/gh-aw; fi; if [ -d /tmp/gh-aw ]; then rmdir /tmp/gh-aw; fi; mkdir -p "$RUNNER_TEMP/gh-aw" "$(wslpath -u "$shared")"; mkdir /tmp/gh-aw; mount -t drvfs "$shared" /tmp/gh-aw -o metadata,uid=0,gid=0; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 gh git gpgv jq nodejs npm xz-utils; if ! pgrep -x dockerd >/dev/null; then nohup dockerd --host=unix:///var/run/docker.sock >"$RUNNER_TEMP/gh-aw/dockerd.log" 2>&1 </dev/null & fi; for attempt in $(seq 1 60); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; echo "WSL Docker daemon did not become ready." >&2; tail -n 50 "$RUNNER_TEMP/gh-aw/dockerd.log"; exit 1'
 if ($LASTEXITCODE -ne 0) { throw 'WSL bootstrap failed to install Linux tools, start Docker, or map required paths.' }
 `}
 	step.Name = "Initialize WSL runtime"
@@ -350,7 +350,8 @@ func windowsWSLScriptSetup(encodedScript string) []string {
 		"$decompressor = [System.IO.Compression.DeflateStream]::new($compressedStream, [System.IO.Compression.CompressionMode]::Decompress)",
 		"$reader = [System.IO.StreamReader]::new($decompressor, [System.Text.Encoding]::UTF8)",
 		"try { $scriptContent = $reader.ReadToEnd() } finally { $reader.Dispose() }",
-		"$scriptContent = 'unset GH_AW_NODE_BIN; export PATH=\"/usr/local/lib/nodejs/current/bin:$PATH\"; cd \"$GH_AW_WSL_WORKING_DIRECTORY\"' + \"`n\" + $scriptContent",
+		// WSL drops Linux GITHUB_PATH entries. Keep rootless tools behind system tools.
+		"$scriptContent = 'unset GH_AW_NODE_BIN; export PATH=\"/usr/local/lib/nodejs/current/bin:$PATH:${HOME}/.local/bin\"; cd \"$GH_AW_WSL_WORKING_DIRECTORY\"' + \"`n\" + $scriptContent",
 		"$scriptDirectory = Join-Path $env:RUNNER_TEMP 'gh-aw'",
 		"New-Item -ItemType Directory -Force -Path $scriptDirectory | Out-Null",
 		"$hostScriptPath = Join-Path $scriptDirectory ('wsl-' + [guid]::NewGuid().ToString('N') + '.sh')",
