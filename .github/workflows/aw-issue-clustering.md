@@ -24,6 +24,8 @@ engine:
   id: copilot
   copilot-sdk: true
 strict: true
+max-turns: 800
+max-turn-cache-misses: 20 # eight readers start together, and each first call is a miss
 timeout-minutes: 90
 network:
   allowed: [defaults, github]

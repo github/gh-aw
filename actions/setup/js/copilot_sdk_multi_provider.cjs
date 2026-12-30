@@ -31,14 +31,15 @@ function isValidModelConfig(m) {
  * Parse the GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON env var.
  *
  * Returns `null` when the env var is unset or contains invalid JSON.
- * On success returns `{ model, providers, models }` where the shapes match the
- * Copilot SDK `NamedProviderConfig` / `ProviderModelConfig` types.
+ * On success returns `{ model, providers, models, longContextThresholds }`, where the
+ * providers and models match the Copilot SDK `NamedProviderConfig` / `ProviderModelConfig` types.
  *
  * @param {string | undefined} value
  * @returns {{
  *   model: string,
  *   providers: import("@microsoft/copilot-sdk").NamedProviderConfig[],
  *   models: import("@microsoft/copilot-sdk").ProviderModelConfig[],
+ *   longContextThresholds: Record<string, number>,
  * } | null}
  */
 function parseMultiProviderJson(value) {
@@ -52,7 +53,7 @@ function parseMultiProviderJson(value) {
     if (!parsed.providers.every(isValidProviderConfig)) return null;
     if (!parsed.models.every(isValidModelConfig)) return null;
     const model = typeof parsed.model === "string" ? parsed.model.trim() : "";
-    return { model, providers: parsed.providers, models: parsed.models };
+    return { model, providers: parsed.providers, models: parsed.models, longContextThresholds: parsed.longContextThresholds ?? {} };
   } catch {
     return null;
   }

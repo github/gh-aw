@@ -2598,7 +2598,7 @@ async function main() {
         modelsJson,
         sdkSession: { effort: resolveRoutingReasoningEffort(process.env) || null },
         refreshProviderConfig: async reflectData => {
-          const previous = multiProvider || { model: "", providers: [], models: [] };
+          const previous = multiProvider || { model: "", providers: [], models: [], longContextThresholds: {} };
           const rebuilt = resolveMultiProviderFromReflect({
             model: configuredModel,
             wireApi: process.env.COPILOT_PROVIDER_WIRE_API,
@@ -2626,7 +2626,8 @@ async function main() {
                   logger: log,
                 }).bound
               : null;
-            multiProvider = rebound || previous;
+            // The refresh no longer lists the main model, so its earlier price threshold fills the gap.
+            multiProvider = rebound ? { ...rebound, longContextThresholds: { ...previous.longContextThresholds, ...rebuilt?.longContextThresholds } } : previous;
           }
           return multiProvider;
         },
@@ -2650,6 +2651,7 @@ async function main() {
       model: multiProvider.model,
       providers: multiProvider.providers,
       models: fitOutputLimitsToFallbacks(multiProvider.models, loadAwfConfigData()?.apiProxy?.fallbackModels),
+      longContextThresholds: multiProvider.longContextThresholds,
     });
 
     const uniqueProviderBaseUrls = [...new Set(multiProvider.providers.map(provider => String(provider.baseUrl || "").trim()).filter(Boolean))];

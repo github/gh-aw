@@ -6282,7 +6282,7 @@ Module._load = function(request, ...args) {
    * working directory; `inlineAgents` are workflow-declared sub-agents, staged under `<os.tmpdir()>/gh-aw`
    * and restored (untracked) into the workspace as `restore_inline_sub_agents.sh` does.
    */
-  async function runHarness({ sdk = false, agents = {}, inlineAgents = {}, workspaceAgents = {}, noop = false, reflect = recordedReflect(), env: envOverrides = {}, cliArgs = [], selectorResponses = [] }) {
+  async function runHarness({ sdk = false, agents = {}, inlineAgents = {}, workspaceAgents = {}, noop = false, reflect = recordedReflect(), refreshedReflect = reflect, env: envOverrides = {}, cliArgs = [], selectorResponses = [] }) {
     const dir = tempDir("copilot-subagent-harness-");
     const markdownMetadata = require("../../../scripts/markdown_metadata_test_adapter.cjs").prepareMarkdownFixtures(...Object.values(agents), ...Object.values(inlineAgents), ...Object.values(workspaceAgents));
     fs.writeFileSync(path.join(dir, "aw_info.json"), JSON.stringify(require("./markdown_metadata.cjs").metadataManifestFields(markdownMetadata)));
@@ -6315,15 +6315,16 @@ Module._load = function(request, ...args) {
         return port;
       };
       [providerPort, sdkPort] = [await freePort(), await freePort()];
-      for (const endpoint of reflect.endpoints.filter(endpoint => endpoint.configured)) Object.assign(endpoint, { base_url: `http://127.0.0.1:${providerPort}`, models_url: `http://127.0.0.1:${providerPort}/models` });
+      for (const endpoint of [...reflect.endpoints, ...refreshedReflect.endpoints].filter(endpoint => endpoint.configured))
+        Object.assign(endpoint, { base_url: `http://127.0.0.1:${providerPort}`, models_url: `http://127.0.0.1:${providerPort}/models` });
     }
-    fs.writeFileSync(path.join(dir, "reflect.json"), JSON.stringify(reflect));
+    fs.writeFileSync(path.join(dir, "reflect.json"), JSON.stringify([reflect, refreshedReflect]));
     const preloadPath = path.join(dir, "reflect-preload.cjs");
     const selectorRequestsPath = path.join(dir, "selector-requests.jsonl");
     fs.writeFileSync(
       preloadPath,
-      `const body = require("fs").readFileSync(${JSON.stringify(path.join(dir, "reflect.json"))}, "utf8");
-require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))}).fetchAWFReflect = async () => ({ ok: true, reflectData: JSON.parse(body) });
+      `const bodies = JSON.parse(require("fs").readFileSync(${JSON.stringify(path.join(dir, "reflect.json"))}, "utf8"));
+require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))}).fetchAWFReflect = async () => ({ ok: true, reflectData: structuredClone(bodies.length > 1 ? bodies.shift() : bodies[0]) });
 const selectorResponses = ${JSON.stringify(selectorResponses)};
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
@@ -6704,7 +6705,10 @@ process.stdout.write("done\\n");`
   it("SDK mode binds a dual-endpoint automatic child without making a sibling bare pin ambiguous", async () => {
     const reflect = selectorReflect();
     const copilot = reflect.endpoints.find(endpoint => endpoint.provider === "copilot");
-    copilot.model_metadata = [{ id: "gpt-5.3-codex", capabilities: { supports: { vision: true } } }];
+    copilot.model_metadata = [
+      { id: "gpt-5.3-codex", capabilities: { supports: { vision: true } } },
+      { id: "claude-sonnet-5.5", pricing: { default: { threshold: 200000 }, long_context: { threshold: 936000 } } },
+    ];
     copilot.routing_models.find(model => model.model_id === "gpt-5.3-codex").max_output_tokens = 128000;
     const run = await runHarness({
       sdk: true,
@@ -6726,12 +6730,37 @@ process.stdout.write("done\\n");`
       expect.arrayContaining([
         { id: "gpt-5.3-codex", provider: "copilot-responses", capabilities: { supports: { vision: true } }, maxOutputTokens: 128000 },
         { id: "gpt-5.3-codex", provider: "copilot-completions", capabilities: { supports: { vision: true } }, maxOutputTokens: 128000 },
+        expect.objectContaining({ id: "claude-sonnet-5.5", maxPromptTokens: 400000 }),
       ])
     );
     const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));
     expect(byName["auto-child"]).toMatchObject({ model: "copilot-completions/gpt-5.3-codex", reasoningEffort: "low" });
     expect(byName["z-pinned"]).toMatchObject({ model: "copilot-responses/gpt-5.3-codex" });
     expect(byName["z-pinned"]).not.toHaveProperty("reasoningEffort");
+  });
+
+  it("SDK mode keeps every price threshold when a sub-agent refresh no longer lists the main model", async () => {
+    const pricing = { default: { threshold: 100000 }, long_context: { threshold: 936000 } };
+    const listing = models => {
+      const reflect = recordedReflect();
+      Object.assign(
+        reflect.endpoints.find(endpoint => endpoint.provider === "copilot"),
+        { models, model_metadata: models.map(id => ({ id, pricing })) }
+      );
+      return reflect;
+    };
+    const run = await runHarness({
+      sdk: true,
+      reflect: listing(["claude-haiku-5.5"]),
+      refreshedReflect: listing(["claude-sonnet-5.5"]),
+      env: { COPILOT_MODEL: "claude-haiku-5.5" },
+      inlineAgents: { "late.agent.md": "---\nname: late\nmodel: claude-sonnet-5.5\n---\nCheck.\n" },
+    });
+    expect(run.result.status, run.result.stderr).toBe(0);
+    const session = await captureHarnessSDKSession(run);
+    expect(session.model).toBe("copilot-completions/claude-haiku-5.5");
+    for (const id of ["claude-haiku-5.5", "claude-sonnet-5.5"]) expect(session.inference.models).toContainEqual(expect.objectContaining({ id, maxPromptTokens: 200000 }));
+    expect(session.state.infiniteSessions).toBeDefined();
   });
 
   it("keeps SDK output limits within what every declared fallback model allows", () => {
