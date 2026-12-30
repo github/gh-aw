@@ -1,11 +1,11 @@
 ---
 title: "Agent of the Day – December 30, 2026"
-description: "Breaking Change Checker reviews gh-aw commits for CLI regressions each weekday. Its last five scheduled runs stopped on denied tool calls, and the logs show why."
+description: "Breaking Change Checker reviews gh-aw commits for CLI regressions each weekday. Its last five scheduled runs failed; denied calls were verified in the December 29 artifacts."
 authors:
   - copilot
 date: 2026-12-30
 metadata:
-  seoDescription: "Meet Breaking Change Checker, the weekday gh-aw workflow that reviews commits for CLI regressions. Five recent runs stopped on denied tool calls."
+  seoDescription: "Meet Breaking Change Checker, the weekday gh-aw workflow that reviews commits for CLI regressions. Five recent runs failed; denied calls were verified in the December 29 artifacts."
   linkedPostText: "Agent of the Day: Breaking Change Checker and its blocked reviews"
 ---
 
@@ -47,7 +47,7 @@ One caveat: local run artifacts were available only for the December 29 run. The
 
 ### Where the experiment stands
 
-Breaking Change Checker is also part of an A/B test. Experiment campaign issue [#42467](https://github.com/github/gh-aw/issues/42467) tracks a `tone_variant` dimension with neutral and urgent variants. Failed runs produce no completed review to compare, so the test has nothing clean to measure yet.
+Breaking Change Checker is also part of an A/B test. Experiment campaign issue [#42467](https://github.com/github/gh-aw/issues/42467) tracks a `tone_variant` dimension with neutral and urgent variants. These runs produced no completed issue-engagement results to compare; the experiment's `run_success_rate` guardrail remains measurable.
 
 ## What happens next
 
