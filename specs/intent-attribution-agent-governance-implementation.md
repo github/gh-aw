@@ -20,7 +20,7 @@ The existing implementation provides the initial attribution and reporting found
 5. Direct issue labels are used as a fallback
 6. Outcome summaries aggregate attempted and accepted weights
 7. Per-label breakdowns aggregate accepted, rejected, and pending outcomes
-8. `PolicyCompiler` output shape is defined by `pkg/intent/policy.go` (`ExecutionPolicy`, `PolicyRule`, `PolicyCompiler`) and runtime gate wiring by `pkg/intent/governance.go`
+8. `PolicyCompiler` output shape is defined by `pkg/intent/policy.go` (`ExecutionPolicy`, `PolicyRule`, `PolicyCompiler`), and `pkg/intent/governance.go` provides an authorization helper that is not wired into runtime execution.
 
 These capabilities remain supported.
 
@@ -56,18 +56,18 @@ keys, the first-detected date, and the on-call maintainer as the default assigne
 ensures that aspirational migration language does not mask persistent, unaddressed
 configuration drift.
 
-**Status (2026-11-29)**: The escalation norm is **planned, not implemented or verified** in this
+**Status (2026-12-30)**: The escalation norm is **planned, not implemented or verified** in this
 repository. **Owner:** Intent Attribution maintainers.
 
 ### Operations
 
 **Owner:** Intent Attribution maintainers.
 
-**Deferred implementation:** The CI check in
-`.github/workflows/intent-attribution-drift.yml` that invokes a `pkg/intent` drift comparison,
-tracks consecutive warnings by affected key, fails on the third consecutive run, and opens or
-updates the tracking issue with affected keys, first-detected date, and the on-call maintainer
-as assignee is deferred. **Owner:** Intent Attribution maintainers. Until that check exists and
+**Deferred implementation:** The planned CI check, tentatively named
+`.github/workflows/intent-attribution-drift.yml`, would invoke a `pkg/intent` drift comparison,
+track consecutive warnings by affected key, fail on the third consecutive run, and open or
+update the tracking issue with affected keys, first-detected date, and the on-call maintainer
+as assignee. **Owner:** Intent Attribution maintainers. Until that check exists and
 is verified, the escalation norm is not enforced. The workflow file does not currently exist.
 The planned trigger is a scheduled CI run on the default branch, so persistent drift can be
 detected without a policy change. The check is expected to emit sync warnings and, upon
@@ -93,7 +93,7 @@ escalation, a failing check and the tracking issue described above.
 
 **Risk**: Policy constraints defined in `.github/intent-policy.json` (or the equivalent `rules` array) have no runtime effect until the orchestrator calls `Authorizer.AuthorizeTool` and enforces `WriteScope`, `HumanApprovalRequired`, and `RequiredChecks`. Any policy compiled by `PolicyCompiler.Compile()` today is purely advisory.
 
-**Status (2026-11-29)**: Orchestrator wiring for `Authorizer.AuthorizeTool` is **deferred**; no
+**Status (2026-12-30)**: Orchestrator wiring for `Authorizer.AuthorizeTool` is **deferred**; no
 feature-flagged call path is implemented. **Owner:** Intent Attribution maintainers. Until the
 policy model, enforcement boundary, and feature-flag behavior are validated, `ExecutionPolicy`
 remains advisory and the risk described above remains.
