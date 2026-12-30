@@ -439,7 +439,13 @@ func TestWindowsWSLPathForwarding(t *testing.T) {
 $env:NPM_CONFIG_USERCONFIG = 'C:\Users\runner\.npmrc'
 $env:GITHUB_OUTPUT = 'D:/temp/output'
 $env:GH_AW_SAFE_OUTPUTS = '/tmp/gh-aw/outputs.jsonl'
+$env:GH_AW_TMP_DIR = ''
 ` + setup + `
+if ($env:GH_AW_TMP_DIR -ne '/tmp/gh-aw') { throw 'Wrong WSL shared directory' }
+$env:WSLENV -split ':'
+$env:GH_AW_TMP_DIR = 'D:\custom'
+` + setup + `
+if ($env:GH_AW_TMP_DIR -ne 'D:\custom') { throw 'Overwrote explicit temporary directory' }
 $env:WSLENV -split ':'
 `
 	out, err := exec.CommandContext(t.Context(), pwsh, "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
@@ -447,7 +453,7 @@ $env:WSLENV -split ':'
 		t.Fatalf("WSL environment setup failed: %v\n%s", err, out)
 	}
 	entries := strings.Fields(string(out))
-	for _, want := range []string{"GH_AW_WSL_WORKING_DIRECTORY", "GH_AW_SAFE_OUTPUTS", "NPM_CONFIG_USERCONFIG/p", "GITHUB_OUTPUT/p"} {
+	for _, want := range []string{"GH_AW_WSL_WORKING_DIRECTORY", "GH_AW_SAFE_OUTPUTS", "GH_AW_TMP_DIR", "GH_AW_TMP_DIR/p", "NPM_CONFIG_USERCONFIG/p", "GITHUB_OUTPUT/p"} {
 		if !slices.Contains(entries, want) {
 			t.Errorf("missing WSLENV entry %q in %s", want, out)
 		}

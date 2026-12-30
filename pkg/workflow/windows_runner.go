@@ -315,6 +315,7 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 		"GH_AW_SAFE_OUTPUTS",
 		"GH_AW_SAFE_OUTPUTS_CONFIG_PATH",
 		"GH_AW_SAFE_OUTPUTS_TOOLS_PATH",
+		"GH_AW_TMP_DIR",
 		"GH_AW_WSL_WORKING_DIRECTORY",
 		"HOME",
 		"TEMP",
@@ -333,6 +334,7 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 		"$workingDirectory = (& wsl.exe --distribution Ubuntu --user root --exec wslpath -u (Get-Location).Path).Trim()",
 		"if ($LASTEXITCODE -ne 0) { throw 'WSL could not map the step working directory.' }",
 		"$env:GH_AW_WSL_WORKING_DIRECTORY = $workingDirectory",
+		"if (-not $env:GH_AW_TMP_DIR) { $env:GH_AW_TMP_DIR = '/tmp/gh-aw' }",
 		"$processEnvironment = [System.Environment]::GetEnvironmentVariables('Process')",
 		"$environmentNames = $allowedEnvironmentVariables | Where-Object { $processEnvironment.Contains($_) }",
 		// WSL drops values already in Linux form (including the working directory) if marked /p.

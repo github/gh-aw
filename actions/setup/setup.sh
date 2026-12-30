@@ -123,7 +123,10 @@ debug_log "Created directory: ${DESTINATION}"
 # On persistent runners, a previous AWF run may leave this directory (or subdirectories
 # like sandbox/firewall/) owned by root. Plain rm -rf fails with EACCES in that case,
 # so we fall back to sudo rm -rf which is available passwordless on GitHub-hosted runners.
-if [ -d /tmp/gh-aw ] && [ ! -w /tmp/gh-aw ]; then
+if [[ -n "${GH_AW_WSL_WORKING_DIRECTORY:-}" && ! -L /tmp/gh-aw ]] && mountpoint -q /tmp/gh-aw; then
+  # Script mode runs inside WSL. Keep the Windows share mounted.
+  find /tmp/gh-aw -mindepth 1 -delete
+elif [ -d /tmp/gh-aw ] && [ ! -w /tmp/gh-aw ]; then
   debug_log "/tmp/gh-aw exists but is not writable (likely root-owned from prior run); using sudo to remove"
   if command -v sudo >/dev/null 2>&1; then
     sudo -n rm -rf /tmp/gh-aw
