@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"path"
@@ -36,7 +35,7 @@ if ($LASTEXITCODE -ne 0) { throw 'WSL could not select the Ubuntu distribution.'
 # Systemd services do not keep WSL alive between steps. The runner cleans up this process at job end.
 Start-Process -FilePath $wsl.Source -ArgumentList '--distribution Ubuntu --user root --exec sleep infinity' -WindowStyle Hidden
 $env:WSLENV = 'GITHUB_WORKSPACE/p:RUNNER_TEMP/p:RUNNER_TOOL_CACHE/p'
-& $wsl.Source --distribution Ubuntu --user root --exec bash -lc 'set -euo pipefail; test -d "$GITHUB_WORKSPACE"; test -d "$RUNNER_TEMP"; mkdir -p "$RUNNER_TEMP/gh-aw"; if [ -L /tmp/gh-aw ]; then [ "$(readlink -f /tmp/gh-aw)" = "$(readlink -f "$RUNNER_TEMP/gh-aw")" ]; elif [ -e /tmp/gh-aw ]; then echo "WSL bootstrap cannot map /tmp/gh-aw: the path already exists."; exit 1; else ln -s "$RUNNER_TEMP/gh-aw" /tmp/gh-aw; fi; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 gh git gpgv jq nodejs npm xz-utils; if ! pgrep -x dockerd >/dev/null; then nohup dockerd --host=unix:///var/run/docker.sock >"$RUNNER_TEMP/gh-aw/dockerd.log" 2>&1 </dev/null & fi; for attempt in $(seq 1 60); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; echo "WSL Docker daemon did not become ready." >&2; tail -n 50 "$RUNNER_TEMP/gh-aw/dockerd.log"; exit 1'
+& $wsl.Source --distribution Ubuntu --user root --exec bash -lc 'set -euo pipefail; test -d "$GITHUB_WORKSPACE"; test -d "$RUNNER_TEMP"; workspace=$(wslpath -w "$GITHUB_WORKSPACE"); shared="${workspace:0:2}\tmp\gh-aw"; test ! -L /tmp/gh-aw; if mountpoint -q /tmp/gh-aw; then umount /tmp/gh-aw; fi; if [ -d /tmp/gh-aw ]; then rmdir /tmp/gh-aw; fi; mkdir -p "$RUNNER_TEMP/gh-aw" "$(wslpath -u "$shared")"; mkdir /tmp/gh-aw; mount -t drvfs "$shared" /tmp/gh-aw -o metadata,uid=0,gid=0; export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y --no-install-recommends ca-certificates curl docker.io docker-compose-v2 gh git gpgv jq nodejs npm xz-utils; if ! pgrep -x dockerd >/dev/null; then nohup dockerd --host=unix:///var/run/docker.sock >"$RUNNER_TEMP/gh-aw/dockerd.log" 2>&1 </dev/null & fi; for attempt in $(seq 1 60); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; echo "WSL Docker daemon did not become ready." >&2; tail -n 50 "$RUNNER_TEMP/gh-aw/dockerd.log"; exit 1'
 if ($LASTEXITCODE -ne 0) { throw 'WSL bootstrap failed to install Linux tools, start Docker, or map required paths.' }
 `}
 	step.Name = "Initialize WSL runtime"
@@ -177,12 +176,11 @@ func windowsMapping(fields map[string]any) map[string]any {
 	for key, value := range fields {
 		out[key] = windowsValue(value)
 	}
-	// Normalize helper imports before relocating the setup directory,
-	// including in authored parallel children.
+	// Normalize helper imports in authored parallel children as well.
 	inputs, _ := fields["with"].(map[string]any)
 	if script, ok := inputs["script"].(string); ok && strings.Contains(script, "require('${{ runner.temp }}/gh-aw/actions/") {
 		if with, ok := out["with"].(map[string]any); ok {
-			with["script"] = windowsValue(workflowyaml.RunnerTempScript(script))
+			with["script"] = workflowyaml.RunnerTempScript(script)
 		}
 	}
 	return out
@@ -190,15 +188,12 @@ func windowsMapping(fields map[string]any) map[string]any {
 
 func windowsValue(value any) any {
 	switch v := value.(type) {
-	case string:
-		v = strings.ReplaceAll(v, "gh-aw/actions", "gh-aw-setup/actions")
-		return strings.ReplaceAll(v, "'gh-aw', 'actions'", "'gh-aw-setup', 'actions'")
 	case map[string]any:
 		return windowsMapping(v)
 	case map[string]string:
 		out := make(map[string]any, len(v))
 		for key, text := range v {
-			out[key] = windowsValue(text)
+			out[key] = text
 		}
 		return out
 	case []any:
@@ -211,56 +206,9 @@ func windowsValue(value any) any {
 	return value
 }
 
-// Encode whole paths after runner.temp expands. Safe-job filenames can contain
-// quotes and braces, which must stay literal inside the Actions format string.
-func windowsRecoveryRoots(text string) string {
-	var entries []json.RawMessage
-	if err := json.Unmarshal([]byte(text), &entries); err != nil || entries == nil {
-		// Leave non-list values on authored steps for their consumer to validate.
-		return text
-	}
-	roots := make([]string, len(entries))
-	escapeBraces := strings.NewReplacer("{", "{{", "}", "}}")
-	for i, entry := range entries {
-		var root string
-		if err := json.Unmarshal(entry, &root); err != nil {
-			return text
-		}
-		if root != constants.GhAwRootDir && !strings.HasPrefix(root, constants.GhAwRootDir+"/") {
-			roots[i] = string(entry)
-			continue
-		}
-		suffix := strings.TrimPrefix(root, constants.GhAwRootDir)
-		suffix = escapeBraces.Replace(suffix)
-		roots[i] = `${{ toJSON(format('{0}/gh-aw` + escapeActionsSingleQuotedString(suffix) + `', runner.temp)) }}`
-	}
-	return "[" + strings.Join(roots, ",") + "]"
-}
-
 func windowsStepFields(fields map[string]any, jobEnv []string) map[string]any {
 	updated := windowsMapping(fields)
 	env, _ := updated["env"].(map[string]any)
-	if _, action := updated["uses"].(string); action {
-		for k, v := range env {
-			if text, ok := v.(string); ok {
-				text = strings.ReplaceAll(text, constants.TmpGhAwDir, constants.GhAwRootDir)
-				if k == "GH_AW_RECOVERY_ADDITIONAL_ROOTS" {
-					text = windowsRecoveryRoots(text)
-				}
-				env[k] = text
-			}
-		}
-		with, _ := updated["with"].(map[string]any)
-		if paths, ok := with["path"].(string); ok && windowsArtifactPath(paths) {
-			lines := strings.Split(paths, "\n")
-			for i, line := range lines {
-				if windowsArtifactPath(strings.TrimSpace(line)) {
-					lines[i] = strings.Replace(line, constants.TmpGhAwDir, constants.GhAwRootDir, 1)
-				}
-			}
-			with["path"] = strings.Join(lines, "\n")
-		}
-	}
 	shell, _ := updated["shell"].(string)
 	if script, ok := updated["run"].(string); ok && isWindowsPOSIXShell(shell) && !windowsRunFirst(updated) {
 		name, _ := updated["name"].(string)
@@ -282,112 +230,24 @@ func windowsRunFirst(fields map[string]any) bool {
 	return false
 }
 
-func windowsArtifactPath(value string) bool {
-	return value == constants.TmpGhAwDir || strings.HasPrefix(value, constants.TmpGhAwDirSlash)
-}
-
 func rewriteWindowsPathOutputs(stepName, script string) string {
-	copyCommand := fmt.Sprintf("cp %q %s", awfConfigRuntimePathExpr, constants.AWFConfigFilePath)
-	guardedCopy := fmt.Sprintf(
-		"if [ %q -ef %q ]; then :; else %s; fi",
-		awfConfigRuntimePathExpr,
-		constants.AWFConfigFilePath,
-		copyCommand,
-	)
-	script = strings.ReplaceAll(script, copyCommand, guardedCopy)
-	script = rewriteWindowsSafeCopyPaths(script)
-
-	switch stepName {
-	case "Set runtime paths":
-		for _, outputPath := range []struct {
-			name string
-			file string
-		}{
-			{name: "GH_AW_SAFE_OUTPUTS", file: "outputs.jsonl"},
-			{name: "GH_AW_SAFE_OUTPUTS_CONFIG_PATH", file: "config.json"},
-			{name: "GH_AW_SAFE_OUTPUTS_TOOLS_PATH", file: "tools.json"},
-		} {
-			artifactPath := path.Join(constants.GhAwRootDirShell, "safeoutputs", outputPath.file)
-			source := fmt.Sprintf(`echo "%s=%s"`, outputPath.name, artifactPath)
-			target := fmt.Sprintf(`echo "%s=$(wslpath -w "%s")"`, outputPath.name, artifactPath)
-			script = strings.ReplaceAll(script, source, target)
-		}
-		return script
-	case "Setup agent output environment variable":
-		var updated strings.Builder
-		for _, line := range strings.SplitAfter(script, "\n") {
-			trimmed := strings.TrimSpace(line)
-			const prefix = `echo "GH_AW_AGENT_OUTPUT=`
-			const suffix = `" >> "$GITHUB_OUTPUT"`
-			if strings.HasPrefix(trimmed, prefix) && strings.HasSuffix(trimmed, suffix) {
-				path := strings.TrimSuffix(strings.TrimPrefix(trimmed, prefix), suffix)
-				if path == constants.TmpGhAwDir || strings.HasPrefix(path, constants.TmpGhAwDirSlash) {
-					hostPath := `"` + constants.GhAwRootDirShell + strings.TrimPrefix(path, constants.TmpGhAwDir) + `"`
-					replacement := `echo "GH_AW_AGENT_OUTPUT=$(wslpath -w ` + hostPath + `)" >> "$GITHUB_OUTPUT"`
-					line = strings.Replace(line, trimmed, replacement, 1)
-				}
-			}
-			updated.WriteString(line)
-		}
-		return updated.String()
-	default:
+	if stepName != "Set runtime paths" {
 		return script
 	}
-}
-
-// The WSL bootstrap makes /tmp/gh-aw a symlink to $RUNNER_TEMP/gh-aw, and
-// safe_copy.sh refuses symlinked path components, so its arguments are given
-// the runner-temp paths instead.
-func rewriteWindowsSafeCopyPaths(script string) string {
-	const helperSuffix = "/actions/safe_copy.sh"
-	if !strings.Contains(script, helperSuffix) {
-		return script
+	for _, outputPath := range []struct {
+		name string
+		file string
+	}{
+		{name: "GH_AW_SAFE_OUTPUTS", file: "outputs.jsonl"},
+		{name: "GH_AW_SAFE_OUTPUTS_CONFIG_PATH", file: "config.json"},
+		{name: "GH_AW_SAFE_OUTPUTS_TOOLS_PATH", file: "tools.json"},
+	} {
+		artifactPath := path.Join(constants.GhAwRootDirShell, "safeoutputs", outputPath.file)
+		source := fmt.Sprintf(`echo "%s=%s"`, outputPath.name, artifactPath)
+		target := fmt.Sprintf(`echo "%s=$(wslpath -w "%s")"`, outputPath.name, artifactPath)
+		script = strings.ReplaceAll(script, source, target)
 	}
-	var updated strings.Builder
-	for _, line := range strings.SplitAfter(script, "\n") {
-		if strings.Contains(line, helperSuffix) {
-			line = rewriteWindowsSafeCopyLine(line)
-		}
-		updated.WriteString(line)
-	}
-	return updated.String()
-}
-
-func rewriteWindowsSafeCopyLine(line string) string {
-	const tokenTerminators = " \t;\n\"'"
-	var rendered strings.Builder
-	for {
-		index := strings.Index(line, constants.TmpGhAwDir)
-		if index < 0 {
-			rendered.WriteString(line)
-			return rendered.String()
-		}
-		end := index + len(constants.TmpGhAwDir)
-		previous := byte(' ')
-		if index > 0 {
-			previous = line[index-1]
-		}
-		if end < len(line) && !strings.ContainsRune("/"+tokenTerminators, rune(line[end])) {
-			rendered.WriteString(line[:end])
-			line = line[end:]
-			continue
-		}
-		switch previous {
-		case '"':
-			rendered.WriteString(line[:index] + constants.GhAwRootDirShell)
-			line = line[end:]
-		case ' ', '\t':
-			tokenEnd := len(line)
-			if offset := strings.IndexAny(line[end:], tokenTerminators); offset >= 0 {
-				tokenEnd = end + offset
-			}
-			rendered.WriteString(line[:index] + `"` + constants.GhAwRootDirShell + line[end:tokenEnd] + `"`)
-			line = line[tokenEnd:]
-		default:
-			rendered.WriteString(line[:end])
-			line = line[end:]
-		}
-	}
+	return script
 }
 
 func windowsWSLRunWrapper(script string, environmentVariables []string) []string {
@@ -455,6 +315,7 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 		"GH_AW_SAFE_OUTPUTS",
 		"GH_AW_SAFE_OUTPUTS_CONFIG_PATH",
 		"GH_AW_SAFE_OUTPUTS_TOOLS_PATH",
+		"GH_AW_TMP_DIR",
 		"GH_AW_WSL_WORKING_DIRECTORY",
 		"HOME",
 		"TEMP",
@@ -473,6 +334,7 @@ func windowsWSLEnvironmentSetup(environmentVariables []string) []string {
 		"$workingDirectory = (& wsl.exe --distribution Ubuntu --user root --exec wslpath -u (Get-Location).Path).Trim()",
 		"if ($LASTEXITCODE -ne 0) { throw 'WSL could not map the step working directory.' }",
 		"$env:GH_AW_WSL_WORKING_DIRECTORY = $workingDirectory",
+		"if (-not $env:GH_AW_TMP_DIR) { $env:GH_AW_TMP_DIR = '/tmp/gh-aw' }",
 		"$processEnvironment = [System.Environment]::GetEnvironmentVariables('Process')",
 		"$environmentNames = $allowedEnvironmentVariables | Where-Object { $processEnvironment.Contains($_) }",
 		// WSL drops values already in Linux form (including the working directory) if marked /p.
