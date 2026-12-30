@@ -826,12 +826,14 @@ func copilotCommandBinding(config *EngineConfig) (key string, generated bool) {
 			return "", false
 		}
 	}
-	key = "GH_AW_COPILOT_COMMAND"
+	var keyBuilder strings.Builder
+	keyBuilder.WriteString("GH_AW_COPILOT_COMMAND")
 	for {
+		key = keyBuilder.String()
 		if _, exists := config.Env[key]; !exists {
 			return key, true
 		}
-		key += "_"
+		keyBuilder.WriteByte('_')
 	}
 }
 

@@ -381,7 +381,8 @@ func formatStepBlocks(lines []string, step *yaml.Node, opts StepOptions, authorT
 			if value.Style == yaml.LiteralStyle && strings.HasPrefix(value.Value, "\n") {
 				lines[line] = strings.Replace(lines[line], "|2", "|", 1)
 				if opts.SeparateLeadingBlocks {
-					lines[line+strings.Count(strings.TrimSuffix(value.Value, "\n"), "\n")+1] += "\n"
+					// Each YAML line receives at most one trailing newline here.
+					lines[line+strings.Count(strings.TrimSuffix(value.Value, "\n"), "\n")+1] += "\n" //nolint:stringsconcatloop
 				}
 			} else if strings.IndexFunc(value.Value, func(r rune) bool { return r > 0xffff }) >= 0 {
 				formatQuotedBlock(lines, key, value)
