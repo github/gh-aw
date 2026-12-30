@@ -682,7 +682,12 @@ func TestRenderStepForRunnerSeparatesArtifactAndSetupPaths(t *testing.T) {
 	if !strings.Contains(got, "path: /tmp/gh-aw/agent_output.json") {
 		t.Fatalf("Windows artifact path changed:\n%s", got)
 	}
-	for _, want := range []string{`workspace=$(wslpath -w "$GITHUB_WORKSPACE")`, `shared="${workspace:0:2}\tmp\gh-aw"`, `mkdir /tmp/gh-aw; mount -t drvfs "$shared" /tmp/gh-aw -o metadata,uid=0,gid=0`} {
+	for _, want := range []string{
+		`workspace=$(wslpath -w "$GITHUB_WORKSPACE")`,
+		`shared="${workspace:0:2}\tmp\gh-aw"`,
+		`test ! -L /tmp/gh-aw; if mountpoint -q /tmp/gh-aw; then umount /tmp/gh-aw; fi`,
+		`mkdir /tmp/gh-aw; mount -t drvfs "$shared" /tmp/gh-aw -o metadata,uid=0,gid=0`,
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Missing WSL shared directory setup %q", want)
 		}
