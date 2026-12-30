@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { spawnSync } from "child_process";
 import { createRequire } from "module";
 import fs from "fs";
@@ -664,6 +664,56 @@ process.exit(1);`,
       const env = { GH_AW_LLM_PROVIDER: "anthropic", GH_AW_LLM_PROVIDER_EXPLICIT: "1", ANTHROPIC_MODEL: "copilot/claude-sonnet-4-6", ANTHROPIC_BASE_URL: "https://custom.example/anthropic" };
       expect(await buildClaudeChildEnv(null, env, () => {})).toMatchObject({ ANTHROPIC_MODEL: "claude-sonnet-4-6", ANTHROPIC_BASE_URL: env.ANTHROPIC_BASE_URL });
       expect(await buildClaudeChildEnv(null, { ANTHROPIC_MODEL: "anthropic/custom-model" }, () => {})).toMatchObject({ ANTHROPIC_MODEL: "anthropic/custom-model" });
+    });
+  });
+
+  describe("compaction before a long-context price jump", () => {
+    // Prices and thresholds as AWF v0.30.4 published them for run 52643950054.
+    const reflectData = {
+      models_fetch_complete: true,
+      endpoints: [
+        {
+          provider: "copilot",
+          configured: true,
+          port: 10002,
+          base_url: "http://api-proxy:10002",
+          models: ["claude-haiku-5.5", "claude-sonnet-5.5"],
+          model_metadata: [
+            { id: "claude-haiku-5.5", pricing: { default: { input: 0.1, threshold: 100000 }, long_context: { input: 0.5, threshold: 936000 } } },
+            { id: "claude-sonnet-5.5", pricing: { default: { input: 2, threshold: 200000 }, long_context: { input: 2, threshold: 936000 } } },
+          ],
+        },
+      ],
+    };
+    const record = "compaction_ceilings: copilot/claude-haiku-5.5=100000";
+    const haiku = { ANTHROPIC_MODEL: "claude-haiku-5.5" };
+    const settingsDir = makeHarnessTempDir("claude-settings-");
+    fs.writeFileSync(path.join(settingsDir, "settings.json"), '{"autoCompactWindow":300000}');
+    afterAll(() => fs.rmSync(settingsDir, { recursive: true, force: true }));
+
+    it.each([
+      ["sets the window on a model whose price rises", haiku, [], "113000", record],
+      ["sets the window next to unrelated Claude settings", haiku, ["--settings", '{"theme":"dark"}'], "113000", record],
+      ["keeps the default when the long-context price is the same", { ANTHROPIC_MODEL: "claude-sonnet-5.5" }, [], null, null],
+      ["keeps the default for a model without published prices", { ANTHROPIC_MODEL: "claude-opus-5" }, [], null, null],
+      ["keeps the default in threat detection", { ...haiku, GH_AW_PHASE: "detection" }, [], null, null],
+      ["keeps a window from engine.env", { ...haiku, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }, [], "300000", null],
+      ["keeps a percentage from engine.env", { ...haiku, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "50" }, [], null, null],
+      ["keeps a window from the last inline settings", haiku, ["--settings", '{"theme":"dark"}', '--settings={"autoCompactWindow":300000}'], null, null],
+      ["keeps a window from a settings file in Claude's directory", { ...haiku, GH_AW_ENGINE_CWD: settingsDir }, ["--settings", "settings.json"], null, null],
+    ])("%s", (_name, extraEnv, extraArgs, window, expectedRecord) => {
+      const { result, calls } = runHarnessWithStub({
+        reflectData,
+        extraArgs,
+        extraEnv: { GH_AW_SAFE_OUTPUTS: "", GH_AW_LLM_PROVIDER: "github", ...extraEnv },
+        stubScript: `require("fs").appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ window: process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? null }) + "\\n");
+console.log(JSON.stringify({ type: "result", subtype: "success", result: "done" }));`,
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls).toEqual([{ window }]);
+      const statuses = result.stdout.split("\n").filter(line => line.includes('"subtype":"status"'));
+      const events = require("./claude_session.cjs").normalizeClaudeSession(statuses.map(line => JSON.parse(line)));
+      expect(events.map(event => [event.type, event.data.message])).toEqual(expectedRecord ? [["session.info", expectedRecord]] : []);
     });
   });
 
@@ -2635,6 +2685,25 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       extraEnv: { ...copilotAliasEnv, GH_AW_MODEL_ALIASES: JSON.stringify({ "": ["copilot/claude-haiku-4.5"], "worker-model": ["copilot/claude-haiku-4.5"] }) },
     },
     {
+      scenario: "keeps the main model's price threshold when a sub-agent refresh no longer lists it",
+      replies: [
+        {
+          endpoints: [
+            {
+              ...selectorReflect.endpoints[0],
+              models: ["claude-haiku-5.5"],
+              model_metadata: [{ id: "claude-haiku-5.5", pricing: { default: { input: 0.1, threshold: 100000 }, long_context: { input: 0.5 } } }],
+            },
+          ],
+        },
+        copilotReflect,
+      ],
+      events: ["/reflect", "/reflect", "launch", "/reflect"],
+      launch: { model: "claude-haiku-5.5", workerModel: "claude-haiku-4.5", compactWindow: "113000" },
+      stagedAgent: true,
+      extraEnv: { GH_AW_LLM_PROVIDER: "github", ANTHROPIC_MODEL: "claude-haiku-5.5", GH_AW_MODEL_ALIASES: JSON.stringify({ "worker-model": ["copilot/claude-haiku-4.5"] }) },
+    },
+    {
       scenario: "keeps a concrete CLI model above the authored Copilot default",
       replies: [copilotReflect],
       events: ["/reflect", "launch", "/reflect"],
@@ -2688,11 +2757,11 @@ describe("Claude non-routed AWF POST /select-model tier selection", () => {
       stubScript: `
         const fs = require("node:fs");
         const path = require("node:path");
-        const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl } = process.env;
+        const { ANTHROPIC_MODEL: model, CLAUDE_CODE_EFFORT_LEVEL: effort, ANTHROPIC_BASE_URL: baseUrl, CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactWindow } = process.env;
         const workerPath = path.join(process.env.GITHUB_WORKSPACE, ".claude", "agents", "worker.md");
         const workerModel = fs.existsSync(workerPath) ? JSON.parse(fs.readFileSync(workerPath, "utf8").split("\\n", 3)[1]).model : undefined;
         const modelArg = process.argv.find(arg => arg.startsWith("--model="));
-        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel, modelArg }) + "\\n");
+        fs.appendFileSync(process.env.CLAUDE_HARNESS_STUB_CALLS, JSON.stringify({ event: "launch", model, effort, baseUrl, workerModel, modelArg, compactWindow }) + "\\n");
       `,
     });
     expect(result.status, result.stderr).toBe(launch ? 0 : 1);
