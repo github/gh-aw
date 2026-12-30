@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-30",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/copilot-cloud-agent.mdx",
+      "docs/src/content/docs/reference/frontmatter.md (headings only)"
+    ],
+    "cli": [
+      "gh aw compile (help output)"
+    ],
+    "messages": [
+      ".github/workflows/smoke-multi-pr.md",
+      ".github/workflows/poem-bot.md"
+    ],
+    "validation": [
+      "pkg/linters/errormessage/testdata/src/errormessage/validation_target_validation.go (linter testdata, not rated)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "copilot-cloud-agent.mdx lines 138-140: GitHub App caution states limitation and exact token fallback order",
+    "compile help: 13 commented examples and well-defined action-mode section"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/copilot-cloud-agent.mdx",
+      "priority": "high",
+      "issue": "Lines 17/103 say fine-grained PAT required but 121-125 document classic PAT; lines 127-128 two identical PAT links; magic secret section repeats step 2 command"
+    },
+    {
+      "file": ".github/workflows/smoke-multi-pr.md",
+      "priority": "medium",
+      "issue": "Lines 55-57 run-success claims PRs created without verification; run-failure asserts cause; ellipsis in run-started. Recompile after edit"
+    }
+  ],
+  "other_observations": [
+    "poem-bot.md line 146 run-failure has no next step; persona intentional, not tasked",
+    "Validation sampler picked linter testdata under pkg/linters/*/testdata; should exclude testdata directories",
+    "compile help already tracked in 2026-12-23 issue"
+  ],
+  "issue_filed": "so_StRo1t5aSumn"
+}

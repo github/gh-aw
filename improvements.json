@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-29",
+  "last_updated": "2026-12-30",
   "pending_tasks": [
+    {
+      "file": ".github/workflows/smoke-multi-pr.md",
+      "created": "2026-12-30",
+      "status": "pending",
+      "issue": "Filed in 2026-12-30 issue (so_StRo1t5aSumn), Task 2. Lines 55-57 run-success overclaims, run-failure asserts cause and lacks {status}, run-started ellipsis. Recompile after edit (derived lock)"
+    },
+    {
+      "file": "docs/src/content/docs/reference/copilot-cloud-agent.mdx",
+      "created": "2026-12-30",
+      "status": "pending",
+      "issue": "Filed in 2026-12-30 issue (so_StRo1t5aSumn), Task 1. Supersedes the 2026-11-23 entry. Lines 17/103 fine-grained-only claim vs classic PAT lines 121-125; identical links lines 127-128; magic secret section duplicates step 2. Confirm classic PAT support before editing"
+    },
     {
       "file": "pkg/workflow/agent_validation.go",
       "created": "2026-12-29",
