@@ -2598,7 +2598,7 @@ async function main() {
         modelsJson,
         sdkSession: { effort: resolveRoutingReasoningEffort(process.env) || null },
         refreshProviderConfig: async reflectData => {
-          const previous = multiProvider || { model: "", providers: [], models: [] };
+          const previous = multiProvider || { model: "", providers: [], models: [], longContextThresholds: {} };
           const rebuilt = resolveMultiProviderFromReflect({
             model: configuredModel,
             wireApi: process.env.COPILOT_PROVIDER_WIRE_API,
@@ -2626,7 +2626,8 @@ async function main() {
                   logger: log,
                 }).bound
               : null;
-            multiProvider = rebound || previous;
+            // The refresh no longer lists the main model, so keep its price threshold too.
+            multiProvider = rebound ? { ...rebound, longContextThresholds: previous.longContextThresholds } : previous;
           }
           return multiProvider;
         },
