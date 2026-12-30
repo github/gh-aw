@@ -1,0 +1,59 @@
+{
+ "date": "2026-12-30",
+ "window": "merged PRs in last 7 days",
+ "window_start": "2026-12-23T10:17:59Z",
+ "prs": 13,
+ "prs_partial_access": 1,
+ "messages_collected": 385,
+ "messages_by_kind_collected": {
+  "comment": 194,
+  "review": 101,
+  "review_comment": 90
+ },
+ "automation_excluded": 183,
+ "empty_review_containers": 72,
+ "duplicates_removed": 2,
+ "scored": 128,
+ "scored_by_group": {
+  "copilot": 86,
+  "human": 42
+ },
+ "avg": 0.039,
+ "median": 0.0,
+ "pos_pct": 35.9,
+ "neu_pct": 48.4,
+ "neg_pct": 15.6,
+ "copilot_avg": 0.033,
+ "human_avg": 0.05,
+ "stage_avg": {
+  "early": 0.012,
+  "mid": 0.045,
+  "late": 0.062
+ },
+ "sensitivity_drop_templated": 0.045,
+ "top_topic": "Testing & CI (70.3%)",
+ "top_keywords": [
+  "tests",
+  "fixed",
+  "validation",
+  "merged",
+  "test",
+  "ci",
+  "final",
+  "pass"
+ ],
+ "kmeans_k": 8,
+ "kmeans_silhouette": 0.075,
+ "latency_h2c_min": 38.2,
+ "latency_c2h_min": 219.8,
+ "prs_no_scored_discussion": [
+  94052
+ ],
+ "pr_body_title_sentiment": -0.06,
+ "comment_source": "live pull_request_read; pre-fetched comment files were all {} (0/13)",
+ "sentiment_tool": "TextBlob",
+ "neutral_band": 0.05,
+ "lemmatizer": false,
+ "run_id": "52728439107",
+ "charts_dir": "/tmp/gh-aw/agent/nlp/charts"
+}
