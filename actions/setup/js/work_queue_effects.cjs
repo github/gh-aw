@@ -1,4 +1,5 @@
 // @ts-check
+// @safe-outputs-exempt USE-001 — work-queue runtime module, not a safe-output handler; it raises queueError with the work queue's own stable error codes (for example claim_scope_invalid), so the E001-E010 handler error codes do not apply.
 "use strict";
 
 // The effect gate of Claim executions: every REST and GraphQL write a Claim

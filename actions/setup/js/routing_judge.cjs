@@ -1,4 +1,5 @@
 // @ts-check
+// @safe-outputs-exempt USE-001 — routing judge runtime, not a safe-output handler; it only inspects safe-output items for routing decisions and never applies them, so the E001-E010 handler error codes do not apply.
 /// <reference types="@actions/github-script" />
 "use strict";
 

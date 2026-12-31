@@ -1,4 +1,5 @@
 // @ts-check
+// @safe-outputs-exempt USE-001 — Copilot SDK session runner, not a safe-output handler; it only reads the safe-outputs file to detect a terminal item, and its configuration errors are plain Errors, so the E001-E010 handler error codes do not apply.
 
 /**
  * Copilot SDK Session Runner
