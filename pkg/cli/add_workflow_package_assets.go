@@ -22,6 +22,14 @@ func packageInstallableWorkflowName(installable resolvedPackageInstallable) stri
 	return strings.TrimSuffix(base, path.Ext(base))
 }
 
+func localPackageSkillDirPath(packageDir, packageRoot, dir string) string {
+	baseDir := packageDir
+	if strings.HasPrefix(filepath.ToSlash(dir), constants.GithubDir) {
+		baseDir = packageRoot
+	}
+	return filepath.Clean(filepath.Join(baseDir, filepath.FromSlash(dir)))
+}
+
 func resolveLocalPackageSkillFiles(packageDir, packageRoot string, explicitSkillDirs []string) ([]resolvedPackageSkillFile, []string, error) {
 	addWorkflowPackageAssetsLog.Printf("Resolving package skill files: dir=%s, explicit_dirs=%d", packageDir, len(explicitSkillDirs))
 	seenSkillDirs := make(map[string]struct{})
@@ -38,11 +46,7 @@ func resolveLocalPackageSkillFiles(packageDir, packageRoot string, explicitSkill
 	}
 
 	for _, dir := range explicitSkillDirs {
-		baseDir := packageDir
-		if strings.HasPrefix(filepath.ToSlash(dir), constants.GithubDir) {
-			baseDir = packageRoot
-		}
-		appendIfNew(filepath.Join(baseDir, filepath.FromSlash(dir)))
+		appendIfNew(localPackageSkillDirPath(packageDir, packageRoot, dir))
 	}
 	autoScanned, err := scanLocalPackageSkillDirs(packageDir)
 	if err != nil {
@@ -57,11 +61,7 @@ func resolveLocalPackageSkillFiles(packageDir, packageRoot string, explicitSkill
 
 	manifestSkillDirSet := make(map[string]struct{}, len(explicitSkillDirs))
 	for _, dir := range explicitSkillDirs {
-		baseDir := packageDir
-		if strings.HasPrefix(filepath.ToSlash(dir), constants.GithubDir) {
-			baseDir = packageRoot
-		}
-		manifestSkillDirSet[filepath.Clean(filepath.Join(baseDir, filepath.FromSlash(dir)))] = struct{}{}
+		manifestSkillDirSet[localPackageSkillDirPath(packageDir, packageRoot, dir)] = struct{}{}
 	}
 
 	var skillFiles []resolvedPackageSkillFile
