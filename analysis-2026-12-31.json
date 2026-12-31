@@ -1,0 +1,311 @@
+{
+  "overall": {
+    "messages_total": 58,
+    "messages_with_text": 55,
+    "avg_polarity": 0.118,
+    "pos": 26,
+    "neu": 23,
+    "neg": 6
+  },
+  "by_type": [
+    {
+      "type": "comment",
+      "mean": 0.143,
+      "count": 39
+    },
+    {
+      "type": "pr_body",
+      "mean": -0.094,
+      "count": 5
+    },
+    {
+      "type": "review",
+      "mean": 0.084,
+      "count": 8
+    },
+    {
+      "type": "review_comment",
+      "mean": 0.236,
+      "count": 3
+    }
+  ],
+  "by_kind": [
+    {
+      "kind": "bot",
+      "mean": 0.142,
+      "count": 36
+    },
+    {
+      "kind": "copilot",
+      "mean": 0.051,
+      "count": 10
+    },
+    {
+      "kind": "human",
+      "mean": 0.029,
+      "count": 6
+    },
+    {
+      "kind": "unknown",
+      "mean": 0.236,
+      "count": 3
+    }
+  ],
+  "by_pr": [
+    {
+      "pr": "92177",
+      "avg": 0.174,
+      "n": 4
+    },
+    {
+      "pr": "92178",
+      "avg": 0.036,
+      "n": 5
+    },
+    {
+      "pr": "92561",
+      "avg": 0.104,
+      "n": 26
+    },
+    {
+      "pr": "94052",
+      "avg": -0.158,
+      "n": 2
+    },
+    {
+      "pr": "94497",
+      "avg": 0.179,
+      "n": 18
+    }
+  ],
+  "stage_means": {
+    "early": 0.2,
+    "mid": 0.193,
+    "late": 0.082
+  },
+  "stage_prs": 4,
+  "rapid_shifts": [
+    [
+      "92561",
+      0.75
+    ],
+    [
+      "92561",
+      -0.75
+    ],
+    [
+      "94497",
+      0.85
+    ],
+    [
+      "94497",
+      -0.75
+    ],
+    [
+      "94497",
+      1.07
+    ],
+    [
+      "94497",
+      -1.0
+    ]
+  ],
+  "topics": [
+    {
+      "cluster": 0,
+      "size": 12,
+      "terms": [
+        "following outstanding",
+        "outstanding",
+        "little",
+        "little prep",
+        "help",
+        "help assignment"
+      ]
+    },
+    {
+      "cluster": 1,
+      "size": 8,
+      "terms": [
+        "failing",
+        "failing checks",
+        "checks",
+        "check",
+        "failing check",
+        "pass"
+      ]
+    },
+    {
+      "cluster": 2,
+      "size": 35,
+      "terms": [
+        "quality",
+        "test",
+        "test quality",
+        "reviewer",
+        "completed",
+        "ponytail"
+      ]
+    }
+  ],
+  "top_keywords": [
+    [
+      "quality",
+      25
+    ],
+    [
+      "test",
+      23
+    ],
+    [
+      "requested",
+      19
+    ],
+    [
+      "reviewer",
+      16
+    ],
+    [
+      "completed",
+      16
+    ],
+    [
+      "following",
+      14
+    ],
+    [
+      "tests",
+      13
+    ],
+    [
+      "failing",
+      12
+    ],
+    [
+      "ponytail",
+      12
+    ],
+    [
+      "little",
+      12
+    ],
+    [
+      "prep",
+      12
+    ],
+    [
+      "help",
+      12
+    ],
+    [
+      "assignment",
+      12
+    ],
+    [
+      "outstanding",
+      12
+    ],
+    [
+      "work",
+      12
+    ]
+  ],
+  "top_bigrams": [
+    [
+      "test quality",
+      20
+    ],
+    [
+      "little prep",
+      12
+    ],
+    [
+      "prep help",
+      12
+    ],
+    [
+      "help assignment",
+      12
+    ],
+    [
+      "assignment requested",
+      12
+    ],
+    [
+      "requested following",
+      12
+    ],
+    [
+      "following outstanding",
+      12
+    ],
+    [
+      "outstanding work",
+      12
+    ],
+    [
+      "quality sentinel",
+      11
+    ],
+    [
+      "reviewer completed",
+      10
+    ],
+    [
+      "claude haiku",
+      8
+    ],
+    [
+      "ponytail sec",
+      8
+    ],
+    [
+      "id' ldg",
+      8
+    ],
+    [
+      "quality analysis",
+      7
+    ],
+    [
+      "failing checks",
+      6
+    ]
+  ],
+  "most_positive": [
+    {
+      "pr": "94497",
+      "type": "comment",
+      "polarity": 1.0,
+      "clean": "test quality sentinel report test quality score excellent analyzed test functions table subtests no sampling design implementation violation s metrics"
+    }
+  ],
+  "most_negative": [
+    {
+      "pr": "94497",
+      "type": "comment",
+      "polarity": -0.1,
+      "clean": "ponytail sec reviewer completed the ponytail sec security review security review by ponytail sec reviewer using ponytail sec copilot requested auto routed claude haiku xhigh aic"
+    }
+  ],
+  "pr_titles": {
+    "94497": "Support attested custom Cloud Hypervisor guest rootfs in strict mode",
+    "94052": "Correct VulnHunter count and clarify multi-repo links",
+    "92561": "Bump Firewall to v0.30.3 and MCP Gateway to v0.6.1",
+    "92178": "Clarify GHE data-residency endpoint settings",
+    "92177": "Document GHCR blob host for self-hosted runners"
+  },
+  "type_counts": {
+    "comment": 39,
+    "review": 11,
+    "pr_body": 5,
+    "review_comment": 3
+  },
+  "kind_counts": {
+    "bot": 36,
+    "copilot": 13,
+    "human": 6,
+    "unknown": 3
+  },
+  "no_text_messages": 3
+}
