@@ -66,9 +66,9 @@ safe-outputs:
   noop:
   messages:
     footer: "> 🦴 *Scooby-Dooby-Doo by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
-    run-started: "🐕 Ruh-roh! [{workflow_name}]({run_url}) is sniffing out Scooby Snacks on this {event_type}..."
-    run-success: "🦴 Scooby-Dooby-Doo! [{workflow_name}]({run_url}) handed the Scooby Snack to Copilot! 🐾"
-    run-failure: "🐕 Ruh-roh... [{workflow_name}]({run_url}) {status}. No Scooby Snacks today... 😢"
+    run-started: "🐕 [{workflow_name}]({run_url}) started on this {event_type} to review one assigned Scooby Snack issue."
+    run-success: "🦴 [{workflow_name}]({run_url}) completed. Check the issue for the Copilot assignment, or the run log if it was skipped."
+    run-failure: "🐕 [{workflow_name}]({run_url}) {status}. Review the run log for the failing step."
 evals:
   - id: assignment_or_failed_claim
     question: Did the agent either request exactly one Copilot assignment for the assigned scooby-snack issue and finish the Claim as completed, or emit a scoped noop and finish the Claim as failed when the issue was no longer eligible?
