@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -39,6 +40,53 @@ func TestCLIHelpClarifiesToolsAndFilters(t *testing.T) {
 	for _, cmd := range []*cobra.Command{NewLogsCommand(), NewForecastCommand(), NewTrialCommand(validateEngineStub)} {
 		assert.Contains(t, cmd.UsageString(), "--timeout minutes|duration")
 	}
+}
+
+func TestCLIHelpClarifiesFlagBehavior(t *testing.T) {
+	t.Parallel()
+
+	for _, cmd := range []*cobra.Command{NewDeployCommand(validateEngineStub), NewPRTransferSubcommand()} {
+		assert.Contains(t, cmd.Flags().Lookup("create-pull-request").Usage, "Gates --auto-merge only")
+		assert.Contains(t, cmd.Flags().Lookup("create-pull-request").Usage, "always creates a pull request")
+	}
+
+	env := NewEnvCommand()
+	update, _, err := env.Find([]string{"update"})
+	require.NoError(t, err)
+	otel, _, err := env.Find([]string{"otel"})
+	require.NoError(t, err)
+	assert.Equal(t, "all", update.Flags().Lookup("visibility").DefValue)
+	assert.Equal(t, "private", otel.Flags().Lookup("visibility").DefValue)
+	assert.Contains(t, update.Flags().Lookup("visibility").Usage, "secrets")
+	assert.Contains(t, otel.Flags().Lookup("visibility").Usage, "secrets and variables")
+
+	initHelp := NewInitCommand().UsageString()
+	assert.Contains(t, initHelp, "--codespaces[=repo1,repo2]")
+	assert.NotContains(t, initHelp, `--codespaces string[=" "]`)
+	root := &cobra.Command{Use: "gh aw"}
+	root.PersistentFlags().Bool("global-example", false, "Global example")
+	initCmd := NewInitCommand()
+	root.AddCommand(initCmd)
+	var help bytes.Buffer
+	initCmd.SetOut(&help)
+	require.NoError(t, initCmd.Help())
+	assert.Contains(t, help.String(), "--codespaces[=repo1,repo2]")
+	assert.Contains(t, help.String(), "--global-example")
+
+	for _, tc := range []struct {
+		cmd     *cobra.Command
+		deftext string
+	}{
+		{NewAuditCommand(), "default 0s"},
+		{NewHealthCommand(), "default 2m0s"},
+		{NewLogsCommand(), "default 0"},
+		{NewForecastCommand(), "default 0"},
+		{NewTrialCommand(validateEngineStub), "default 30"},
+	} {
+		assert.Contains(t, tc.cmd.Flags().Lookup("timeout").Usage, "0 disables the deadline")
+		assert.Regexp(t, `(?m)--timeout[^\n]*`+tc.deftext, tc.cmd.UsageString())
+	}
+	assert.Contains(t, NewConnectorCommand().UsageString(), "--timeout duration")
 }
 
 func TestRestrictedRepositoryFlagHelp(t *testing.T) {

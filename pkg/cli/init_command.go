@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"slices"
 	"strings"
@@ -163,6 +164,19 @@ After running this command, you can:
 	// the no-value sentinel. The existing strings.TrimSpace call in RunE normalises it to ""
 	// (current repo only), while still distinguishing flag-present from flag-absent via Changed.
 	cmd.Flags().Lookup("codespaces").NoOptDefVal = " "
+	usage := cmd.UsageFunc()
+	cmd.SetUsageFunc(func(c *cobra.Command) error {
+		out := c.OutOrStderr()
+		var buf bytes.Buffer
+		c.SetOut(&buf)
+		err := usage(c)
+		c.SetOut(out)
+		_, writeErr := fmt.Fprint(out, strings.ReplaceAll(buf.String(), `--codespaces string[=" "]`, "--codespaces[=repo1,repo2]"))
+		if err != nil {
+			return err
+		}
+		return writeErr
+	})
 	cmd.Flags().Bool("completions", false, "Install shell completion for the detected shell (bash, zsh, fish, or PowerShell)")
 	cmd.Flags().Bool("create-pull-request", false, "Create a pull request with the initialization changes")
 	addPRMessageFlag(cmd)

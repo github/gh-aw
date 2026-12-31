@@ -66,6 +66,8 @@ in command arguments. Noninteractive use requires --endpoint and --headers-stdin
 Repeat --repo, --org, and --enterprise to configure multiple targets. Without
 targets, use the current repository. --scope restricts targets to repo, org, or ent.
 Selected visibility requires --selected entries (owner/repo for org; org for ent).
+The visibility default is private because this command configures secrets as well
+as variables; env update defaults to all for new variables.
 Enterprise scope expands to its visible organizations, since GitHub has no enterprise
 Actions secrets API. Selected enterprises configure only the named organizations,
 with private repository visibility. Other enterprise visibility applies to each org.
@@ -98,7 +100,7 @@ OTLP settings still win.`,
 	cmd.Flags().BoolVar(&o.headersStdin, "headers-stdin", false, "Read secret exporter headers from stdin")
 	cmd.Flags().BoolVarP(&o.yes, "yes", "y", false, "Approve the displayed targets without prompting")
 	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, "Validate and preflight without probing the exporter or saving settings")
-	cmd.Flags().StringVar(&o.visibility, "visibility", defaultsVisibilityPriv, "Org/enterprise access: all|private|selected")
+	cmd.Flags().StringVar(&o.visibility, "visibility", defaultsVisibilityPriv, "Org/enterprise access for secrets and variables (all|private|selected); private by default because this command configures secrets")
 	cmd.Flags().StringSliceVar(&o.selected, "selected", nil, "Selected owner/repo (org) or organization (enterprise); repeatable")
 	return cmd
 }
