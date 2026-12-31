@@ -19,7 +19,7 @@ var scannerLocalLog = logger.New("cli:scanner_local")
 const (
 	localScannerTrustEnv = "GH_AW_TRUST_LOCAL_SCANNERS"
 
-	minZizmorVersion     = "1.33.1"
+	minZizmorVersion     = "1.34.0"
 	minPoutineVersion    = "1.1.7"
 	minActionlintVersion = "1.7.12"
 	minSyftVersion       = "1.58.0"

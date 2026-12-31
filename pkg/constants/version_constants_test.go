@@ -34,14 +34,14 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		got  Version
 		want Version
 	}{
-		{"Claude Code", DefaultClaudeCodeVersion, "2.1.348"},
+		{"Claude Code", DefaultClaudeCodeVersion, "2.1.358"},
 		{"Copilot CLI", DefaultCopilotVersion, "1.0.115"},
 		{"Copilot SDK", DefaultCopilotSDKVersion, "1.0.16"},
 		{"Codex", DefaultCodexVersion, "0.178.0"},
 		{"Gemini CLI", DefaultGeminiVersion, "0.64.0"},
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
-		{"Pi CLI", DefaultPiVersion, "1.10.0"},
-		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.4.1"},
+		{"Pi CLI", DefaultPiVersion, "1.11.0"},
+		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.4.2"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
 		{"Model routing supported efforts", AWFRoutingSupportedEffortsMinVersion, "v0.29.22"},
 		{"Adaptive routing", AWFAdaptiveRoutingMinVersion, "v0.29.24"},

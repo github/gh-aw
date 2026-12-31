@@ -337,7 +337,7 @@ func TestSpec_Constants_CheckState(t *testing.T) {
 // TestSpec_Constants_DockerImages validates the documented default scanner images.
 func TestSpec_Constants_DockerImages(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516", cli.ZizmorImage, "ZizmorImage should match the README specification")
+	assert.Equal(t, "ghcr.io/zizmorcore/zizmor:1.34.0@sha256:7f345fd799c6c70a228d2e32e36cd5cf679fd622bc4431bc9cd8a8c02cda27c3", cli.ZizmorImage, "ZizmorImage should match the README specification")
 	assert.Equal(t, "ghcr.io/boostsecurityio/poutine:1.1.7@sha256:14eeef60f4af81a0216c06814904d22ab559ab43634b9fd1c31d922987e05fba", cli.PoutineImage, "PoutineImage should match the README specification")
 	assert.Equal(t, "rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667", cli.ActionlintImage, "ActionlintImage should match the README specification")
 	assert.Equal(t, "ghcr.io/vigilant-llc/runner-guard:3.1.5@sha256:2df426ef96d21f1622e05b21329f26bd263fc46110609cefb6afe43457613ac0", cli.RunnerGuardImage, "RunnerGuardImage should match the README specification")
