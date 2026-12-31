@@ -1,20 +1,19 @@
 {
   "last_run_window": {
-    "start": "2026-12-29T07:52:40Z",
-    "end": "2026-12-30T07:52:40Z",
-    "coverage": "Partial cached subset: requested window 2026-12-29T07:52:40Z–2026-12-30T07:52:40Z; 316 rows span 2026-12-29T20:15:58Z through cutoff, leaving the first 12h23m18s unobserved. 312 rows completed (203 success, 109 failure); 4 were in progress at snapshot. Summary marks 309 executed (203 success, 106 executed failures) and 3 non-executions; it reports 130 errors and 1 intentional failure. 26 clusters total, 25 eligible, 12 covered by five selected cached audits, 13 remain; zero canonical episodes/edges. Continuation-request evidence is unavailable in all 316 rows; summary has no stale_warning field. Storage continuation: count=3000, start_date=2026-12-29T07:55:39Z, end_date=2026-12-29T20:21:18Z, before_run_id=52604997610, max_storage=1024, prune_older_runs=true. No fleet refetch was made."
+    "start": "2026-12-30T07:52:34Z",
+    "end": "2026-12-31T07:52:34Z",
+    "coverage": "Partial cached subset: 340 runs before cutoff span 2026-12-30T16:07:19Z through 2026-12-31T07:50:42Z, leaving the first 8h14m45s unobserved after the 1 GB storage limit. 338 completed (197 success, 141 failure); 2 were in progress. The 341st row is the Daily Storify run created exactly at the cutoff and is excluded. Failure investigation covered 12 of 19 eligible clusters across five cached representatives; 7 clusters remain uncovered and 136 failed runs are cluster-covered. Canonical episode/edge arrays are empty. The summary records 7 steering events without run attribution, continuation-request evidence is unavailable for all 341 rows, and stale_warning is null. No fleet refetch was made."
   },
   "key_themes": [
-    "Work queue dispatch boundaries stayed stalled: 12 unique Scooby producer run IDs share paired Prepare and trusted-control failures. Bot issue #94631 received no replies, and later runs repeated the boundary; the exact error and producer-to-queue lineage remain unverified.",
-    "The Execute GitHub Copilot CLI boundary failed in 7 unique runs across 5 workflows. Automated reports contain HTTP 400 and 422 request rejections and a distinct 403 organization-billing failure, so a shared cause is not established.",
-    "Step Name Alignment run #52674516581 failed Generate GitHub App token in both safe_outputs and conclusion. Issue #94603 is open with no replies; merged PR #92357 restored reporting fallback but did not change token minting.",
-    "No human-directed correction was verified in the selected issue threads. The summary records 9 steering events without run-level attribution; canonical episodes and edges are zero."
+    "Scooby Doo Producer had 16 cached runs in paired Prepare and trusted work-queue control clusters. AgentRx opened #94931 after automatically closing #94631; later producer runs still failed and no human reply was visible. Root cause and queue lineage remain unverified.",
+    "The Execute GitHub Copilot CLI boundary affected 7 unique runs across 5 workflows. Current automated issue reports distinguish HTTP 400, 403 and 422; the common step is observed, but a shared cause is not.",
+    "Step Name Alignment run 52897048800 failed GitHub App token generation in safe_outputs and conclusion after the prior reporting-fallback PR #92357; open issue #94886 has no comments and the minting cause is unknown.",
+    "No human-directed intervention was tied to the selected episodes. The summary records 7 steering events without run attribution; canonical episode/edge arrays are empty and the 1 GB storage limit left the first 8h14m45s of the requested window unobserved."
   ],
   "carry_forward_questions": [
-    "Does the next Scooby Doo Producer run pass Prepare scooby-snack issue work and Process trusted work queue controls after issue #94631, and can the actual prepare-step error be recovered?",
-    "Do the Copilot CLI boundary failures continue across the five workflows, and can HTTP 400, HTTP 422, and the HTTP 403 billing rejection be separated into distinct causes?",
-    "Does Step Name Alignment mint its GitHub App token on the next run, and does issue #94603 receive human triage?",
-    "Can a later authorized snapshot cover 2026-12-29T07:52:40Z–20:15:57Z and attribute the 9 steering events? Continuation-request evidence is unavailable for all 316 cached rows.",
-    "Can the JSweep cached audit discrepancy be resolved? Its audit says threat detection did not start, while run_summary.json records detection as completed successfully."
+    "Does the next Scooby Doo Producer run pass Prepare scooby-snack issue work and Process trusted work queue controls, and can it expose the prepare-step error if it fails?",
+    "Do Copilot CLI failures continue across the five workflows, and do the 400, 403 and 422 reports remain distinct after any human triage?",
+    "Does Step Name Alignment mint its GitHub App token on the next run, and does issue #94886 receive a human response?",
+    "Can a later pre-downloaded snapshot cover 2026-12-30T07:52:34Z–16:07:18Z without a fleet refetch, and can the 7 steering events be attributed?"
   ]
 }
