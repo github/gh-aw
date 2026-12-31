@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-30",
+  "last_updated": "2026-12-31",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/custom-safe-outputs.md",
+      "created": "2026-12-31",
+      "status": "pending",
+      "issue": "Filed in 2026-12-31 issue (so_2AGx6V54SP2j), Task 1. Move optional 'Recording execution outcomes' (lines 91-103) after Step 2; 'safe-job' at lines 81/195 -> 'custom job'; github-script@v8 line 141 -> @v9.0.0; Security section line 528 to bullets. Check inbound anchors before renaming heading. Docs-only"
+    },
+    {
+      "file": ".github/workflows/scooby-doo-worker.md",
+      "created": "2026-12-31",
+      "status": "pending",
+      "issue": "Filed in 2026-12-31 issue (so_2AGx6V54SP2j), Task 2. Supersedes the 2026-12-14 not-filed entry. Lines 69-71: neutral run-started/run-success/run-failure wording, persona kept. Recompile after edit (derived lock)"
+    },
+    {
+      "file": ".github/workflows/necromancer.md",
+      "created": "2026-12-31",
+      "status": "pending",
+      "issue": "Not tasked. Line 181 run-success fires on noop path (same as 2026-11-29 entry); line 180 ellipsis. Recompile after edit"
+    },
     {
       "file": ".github/workflows/smoke-multi-pr.md",
       "created": "2026-12-30",

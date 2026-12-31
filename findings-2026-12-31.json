@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-31",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/custom-safe-outputs.md",
+      "docs/src/content/docs/blog/2026-12-22-agent-of-the-day.md"
+    ],
+    "cli": [
+      "gh aw run (help output)"
+    ],
+    "messages": [
+      ".github/workflows/scooby-doo-worker.md",
+      ".github/workflows/necromancer.md"
+    ],
+    "validation": [
+      "pkg/workflow/tools_validation_github.go (lines 119-206; sampled file was the _test.go)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "tools_validation_github.go line 165: error states problem, valid values and YAML example",
+    "gh aw run help: 11 commented examples; --dry-run states no workflow run is started"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/custom-safe-outputs.md",
+      "priority": "high",
+      "issue": "Optional 'Recording execution outcomes' (lines 91-103) precedes Step 1; 'safe-job' at lines 81/195; github-script@v8 line 141 vs @v9.0.0 line 225; Security section line 528 one sentence"
+    },
+    {
+      "file": ".github/workflows/scooby-doo-worker.md",
+      "priority": "high",
+      "issue": "Lines 69-71: run-started copied from producer; run-success claims hand-off even on skip path; run-failure asserts outcome, no next step"
+    }
+  ],
+  "other_observations": [
+    "necromancer.md line 181 run-success fires on noop path; line 180 ellipsis (not tasked)",
+    "Validation sampler again returned a _test.go file; should exclude tests and testdata",
+    "2026-12-22 agent-of-the-day post is professional; no change proposed"
+  ],
+  "issue_filed": "so_2AGx6V54SP2j"
+}
