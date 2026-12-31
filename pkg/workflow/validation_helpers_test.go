@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/fileutil"
+	"github.com/github/gh-aw/pkg/validationerror"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -128,7 +129,7 @@ func TestValidateIntRange(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateIntRange(tt.value, tt.min, tt.max, tt.fieldName)
+			err := validationerror.ValidateIntRange(tt.value, tt.min, tt.max, tt.fieldName)
 
 			if tt.wantError {
 				if err == nil {
@@ -299,7 +300,7 @@ func TestValidateIntRangeWithRealWorldValues(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateIntRange(tt.value, tt.min, tt.max, tt.fieldName)
+			err := validationerror.ValidateIntRange(tt.value, tt.min, tt.max, tt.fieldName)
 
 			if tt.wantError {
 				if err == nil {

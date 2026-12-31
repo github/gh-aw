@@ -6,7 +6,7 @@
 //
 // # Available Helper Functions
 //
-//   - validateIntRange() - Validates that an integer value is within a specified range
+//   - validationerror.ValidateIntRange() - Validates that an integer value is within a specified range (shared)
 //   - containsTrigger() - Reports whether an 'on:' section includes a named trigger
 //
 // # Design Rationale
@@ -24,60 +24,11 @@
 package workflow
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 var validationHelpersLog = logger.New("workflow:validation_helpers")
-
-// nestedYAMLExample renders a dotted field path (e.g. "sandbox.mcp.port") as a
-// nested YAML mapping example with the given scalar value on the innermost key
-// (e.g. "sandbox:\n  mcp:\n    port: 1"). Fields without dots are rendered as a
-// single "field: value" line.
-func nestedYAMLExample(fieldName string, value any) string {
-	parts := strings.Split(fieldName, ".")
-	var b strings.Builder
-	for i, part := range parts {
-		indent := strings.Repeat("  ", i)
-		if i == len(parts)-1 {
-			fmt.Fprintf(&b, "%s%s: %v", indent, part, value)
-		} else {
-			fmt.Fprintf(&b, "%s%s:\n", indent, part)
-		}
-	}
-	return b.String()
-}
-
-// validateIntRange validates that a value is within the specified inclusive range [min, max].
-// It returns an error if the value is outside the range, with a descriptive message
-// including the field name and the actual value.
-//
-// Parameters:
-//   - value: The integer value to validate
-//   - min: The minimum allowed value (inclusive)
-//   - max: The maximum allowed value (inclusive)
-//   - fieldName: A human-readable name for the field being validated (used in error messages)
-//
-// Returns:
-//   - nil if the value is within range
-//   - error with a descriptive message if the value is outside the range
-//
-// Example:
-//
-//	err := validateIntRange(port, 1, 65535, "port")
-//	if err != nil {
-//	    return err
-//	}
-func validateIntRange(value, min, max int, fieldName string) error {
-	if value < min || value > max {
-		return fmt.Errorf("%s must be between %d and %d, got %d. Expected an integer in this inclusive range. Example:\n%s",
-			fieldName, min, max, value, nestedYAMLExample(fieldName, min))
-	}
-	return nil
-}
 
 // containsTrigger reports whether the given 'on:' section value includes
 // the named trigger. It handles the three GitHub Actions forms:
