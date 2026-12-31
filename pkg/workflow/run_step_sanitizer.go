@@ -47,6 +47,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -300,7 +301,7 @@ func replaceSanitizedRunStepExpression(run string, expression sanitizedExpressio
 			case bare:
 				// An unquoted expansion would be word-split and globbed, letting
 				// attacker-controlled data add arguments to the command.
-				reference = `"` + reference + `"`
+				reference = strconv.Quote(reference)
 			case !powershell && strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", first):
 				// Bash otherwise consumes the adjacent suffix as part of the name.
 				reference = "${" + expression.EnvVar + "}"

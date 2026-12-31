@@ -40,7 +40,9 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 
@@ -584,7 +586,8 @@ func sandboxedRunStepInnerShell(shell string) (string, error) {
 // sandboxedRunStepWorkdirCommand returns the `cd` prefix that restores the
 // step's working directory inside AWF (whose default working directory is HOME).
 func sandboxedRunStepWorkdirCommand(workingDir string) (string, error) {
-	if strings.ContainsAny(workingDir, "{}\"'`$\\\n\r") {
+	// Non-printable characters are rejected so strconv.Quote below emits the path verbatim.
+	if strings.ContainsAny(workingDir, "{}\"'`$\\\n\r") || strings.ContainsFunc(workingDir, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return "", NewValidationError("working-directory", workingDir, "sandboxed run steps require a literal working-directory",
 			"Use a literal path relative to the workspace (e.g., 'packages/app') without expressions or quotes.")
 	}
@@ -592,9 +595,9 @@ func sandboxedRunStepWorkdirCommand(workingDir string) (string, error) {
 	case workingDir == "" || workingDir == ".":
 		return `cd "$GITHUB_WORKSPACE"`, nil
 	case strings.HasPrefix(workingDir, "/"):
-		return `cd "` + workingDir + `"`, nil
+		return "cd " + strconv.Quote(workingDir), nil
 	default:
-		return `cd "$GITHUB_WORKSPACE/` + strings.TrimPrefix(workingDir, "./") + `"`, nil
+		return "cd " + strconv.Quote("$GITHUB_WORKSPACE/"+strings.TrimPrefix(workingDir, "./")), nil
 	}
 }
 

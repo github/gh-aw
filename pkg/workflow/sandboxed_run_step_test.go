@@ -430,6 +430,7 @@ func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
 		{"expansion in custom shell", "- run: x\n  shell: 'perl *.pl {0}'\n  network: {}\n", "must use a literal executable"},
 		{"multiline custom shell", "- run: x\n  shell: |\n    perl {0}\n  network: {}\n", "must be a single-line template"},
 		{"expression working directory", "- run: x\n  working-directory: ${{ inputs.dir }}\n  network: {}\n", "literal working-directory"},
+		{"control character working directory", "- run: x\n  working-directory: \"a\\u0007b\"\n  network: {}\n", "literal working-directory"},
 		{"wildcard all", "- run: x\n  network:\n    allowed: [\"*\"]\n", "allow-all wildcard"},
 		{"expression domain", "- run: x\n  network:\n    allowed: [\"${{ vars.HOST }}\"]\n", "characters that are not allowed"},
 		{"unknown ecosystem", "- run: x\n  network:\n    allowed: [nodez]\n", "not a valid ecosystem identifier"},
