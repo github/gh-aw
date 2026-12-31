@@ -124,14 +124,14 @@ steps:
       # Note: go list may also emit errors for syntax issues; grep filters to only cycle errors
       IMPORT_CYCLES=$(go list ./... 2>&1 | grep -iE "import cycle|cycle not allowed" || true)
 
-      jq -n \
+      jq \
         --argjson blocker "$FILE_LINES_BLOCKER" \
         --argjson warning "$FILE_LINES_WARNING" \
         --argjson func_lines "$FUNCTION_LINES" \
         --argjson max_exports "$MAX_EXPORTS" \
-        --argjson files "$FILES_JSON" \
         --arg import_cycles "$IMPORT_CYCLES" \
-        '{noop: false, thresholds: {file_lines_blocker: $blocker, file_lines_warning: $warning, function_lines: $func_lines, max_exports: $max_exports}, files: $files, import_cycles: $import_cycles}' \
+        '{noop: false, thresholds: {file_lines_blocker: $blocker, file_lines_warning: $warning, function_lines: $func_lines, max_exports: $max_exports}, files: ., import_cycles: $import_cycles}' \
+        <<< "$FILES_JSON" \
         > /tmp/gh-aw/agent/arch-metrics.json
 
       FILE_COUNT=$(echo "$CHANGED_FILES" | wc -l | tr -d ' ')
