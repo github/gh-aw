@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +45,20 @@ func TestArchitectureGuardianCollectsExportCounts(t *testing.T) {
 		"module.mjs":   "export const value = 1;\n",
 		"combined.js":  "exports.value = 1;\nexport const other = 2;\n",
 	}
+	expectedCounts := map[string]int{
+		"empty.go": 0, "exported.go": 1, "empty.js": 0,
+		"commonjs.cjs": 1, "module.mjs": 1, "combined.js": 2,
+	}
+	for i := range 10 {
+		name := fmt.Sprintf("large%d.go", i)
+		var content strings.Builder
+		content.WriteString("package guardian\n")
+		for j := range 50 {
+			fmt.Fprintf(&content, "func private%d_%d%s() {}\n", i, j, strings.Repeat("a", 300))
+		}
+		files[name] = content.String()
+		expectedCounts[name] = 0
+	}
 	for name, content := range files {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600))
 	}
@@ -69,6 +84,7 @@ func TestArchitectureGuardianCollectsExportCounts(t *testing.T) {
 
 	data, err := os.ReadFile(filepath.Join(outputDir, "arch-metrics.json"))
 	require.NoError(t, err)
+	require.Greater(t, len(data), 128*1024)
 	var metrics struct {
 		Noop  bool `json:"noop"`
 		Files []struct {
@@ -82,8 +98,5 @@ func TestArchitectureGuardianCollectsExportCounts(t *testing.T) {
 	for _, file := range metrics.Files {
 		counts[file.File] = file.ExportCount
 	}
-	require.Equal(t, map[string]int{
-		"empty.go": 0, "exported.go": 1, "empty.js": 0,
-		"commonjs.cjs": 1, "module.mjs": 1, "combined.js": 2,
-	}, counts)
+	require.Equal(t, expectedCounts, counts)
 }
