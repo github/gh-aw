@@ -1,6 +1,19 @@
-# Workflow Health Manager — 2026-12-29 (metrics snapshot 2026-12-29T02:55:34Z)
+# Workflow Health Manager — 2026-12-31 (metrics snapshot 2026-12-31T02:43:29Z)
 
-## Run 2026-12-30 (current)
+## Run 2026-12-31 (current)
+
+- Snapshot 2026-12-31T02:43:29Z (metrics/latest.json). Window 2026-12-30T02:43:29Z to 2026-12-31T02:43:29Z (24h). `collection_status: partial`, github_api_fallback. Run logs return HTTP 403 (DIFC); job and step conclusions via `gh run view --json jobs` are readable.
+- Inventory 384 executable, 384 lock files, 0 missing. `compile-validate.txt` is install-only, so compile validation is unavailable.
+- Measured 384, unavailable 0. Totals: 975 runs, 795 executed (566 successful, 229 failed), 163 skipped, 17 action-required. Success on executed 71.2%.
+- Tiers (sum 384): Healthy 63, Warning 2, Critical 11, Low-sample 118, Inactive 190.
+- Non-command tiers (316): Healthy 56, Warning 2 (daily-tlc-test-expert 2/3, jsweep 2/3), Critical 10, Low-sample 114, Inactive 134.
+- Command-triggered tiers (68, YAML `on:` parse, activated runs only; skipped runs are command gating, expected): Healthy 7, Critical 1 (pr-sous-chef 5/128), Low-sample 4, Inactive 56. The earlier regex cohort of 70 wrongly included jsweep (its `command:` is an LSP setting).
+- Comparison with the 12-30 dashboard (#94611): non-comparable (different cohort and tier method). Trends unavailable; daily snapshots 2026-12-23 to 2026-12-30 are all partial.
+- Main CI: RED. Five consecutive runs on 143f3d381 (latest 2026-12-31T04:10:48Z) fail at Validate latest release alignment / Compare latest releases. ci.yml requires the latest gh-aw and gh-aw-actions releases to match and be stable. gh-aw has no stable latest (v1.5.x are prereleases); gh-aw-actions latest is v1.2.2. New untracked P1s filed this run: main CI release alignment and issue-triage-agent (1/3, no tracker). #93601 and #94236 were closed by expiry, not fixed.
+- #94610 (12-30 grouped P1): daily-graft-intelligence 2/2, daily-spdd-spec-planner 2/2, daily-workflow-security-model 2/2, spec-extractor 3/3, and enterprise-docs-audit 2/2 are healthy at 2 to 3 executed runs (weak signal). smoke-copilot-auto is Inactive (0 executed, 1 skipped). squad-game-planner 1/3 and issue-triage-agent 1/3 remain Critical. issue-triage-agent's latest dispatch run 52774541412 fails at Execute Pi CLI.
+- eslint-monster and eslint-refiner 0/9 each. Latest failing steps: monster "Run ESLint factory pre-check" (run 52716439579), refiner "Restore legacy and immutable Claim memory read-only" (run 52716419336). Run conclusions are failure, not cancelled. The earlier shared safe_outputs attribution for refiner is stale. #88854 not updated this run (schedule-run comment target limits); status recorded here.
+
+## Run 2026-12-30 (superseded)
 
 - Snapshot 2026-12-30T02:44:47Z (metrics/latest.json). Window 2026-12-29T02:44:47Z to 2026-12-30T02:44:47Z (24h). `collection_status: partial`, github_api_fallback. Run-list and run-log reads return HTTP 403 (DIFC), so root causes are unverified hypotheses.
 - Inventory 384 executable, 384 lock files, 0 missing. `compile-validate.txt` is install-only, so compile validation is unavailable.
