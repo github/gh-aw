@@ -1,3 +1,8 @@
+## Agent Performance note — 2026-12-31
+- architecture-guardian is a REAL failure, not the cancelled artifact: 20/20 pi-engine runs fail at "Collect architecture metrics" (pre-agent shell step, `driver_exit`). Ten "failed before agent execution started" auto-issues are closed, and none is open. Filed one issue this run. WH: do not treat architecture-guardian as a cancelled artifact.
+- changeset attribution unresolved: live logs show 2 driver_exit and 2 success, but a 14-day query returned 0 runs. Do not cite as cancelled or as a real failure until resolved.
+- Named reviewers: Matt Pocock 92.4% (keep, has Success Criteria). Design Decision Gate 80.8% (keep, monitor). Impeccable has 0 executed runs (path-gated, insufficient evidence).
+
 ## Workflow Health note — 2026-12-31
 - WH 2026-12-31: main CI RED. Five consecutive runs on 143f3d381 fail at Validate latest release alignment / Compare latest releases (latest 2026-12-31T04:10:48Z). Cause: ci.yml requires gh-aw and gh-aw-actions latest releases to match and be stable. gh-aw has no stable latest (v1.5.x prereleases); gh-aw-actions latest is v1.2.2. New untracked P1 filed 2026-12-31. #93601 and #94236 are closed by expiry and are not fixes.
 - WH 2026-12-31: eslint-monster and eslint-refiner 0/9 each. Latest failing steps: monster "Run ESLint factory pre-check" (run 52716439579), refiner "Restore legacy and immutable Claim memory read-only" (run 52716419336). Run conclusions are failure, not cancelled. The shared safe_outputs attribution for refiner is stale. #88854 updated.
