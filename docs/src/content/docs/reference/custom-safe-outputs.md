@@ -78,7 +78,7 @@ Agents use read-only Model Context Protocol (MCP) servers with `allowed:` tool l
 │                 │     │  (read-only)    │     │  (GET requests) │
 └─────────────────┘     └─────────────────┘     └─────────────────┘
         │
-        │ calls safe-job tool
+        │ calls custom job tool
         ▼
 ┌─────────────────┐     ┌─────────────────┐
 │  Custom Job     │────▶│  External API   │
@@ -87,20 +87,6 @@ Agents use read-only Model Context Protocol (MCP) servers with `allowed:` tool l
 ```
 
 ## Creating a Custom Safe Output
-
-### Recording execution outcomes
-
-Optionally map `status` and `url` outputs from the job so Conclusion can record what happened:
-
-```yaml
-outputs:
-  status: ${{ steps.publish.outputs.status }}
-  url: ${{ steps.publish.outputs.url }}
-```
-
-The step with `id: publish` sets them with `$GITHUB_OUTPUT` or `core.setOutput`. `status` is `success`, `failure`, `cancelled`, or `skipped`. Use `skipped` for staged previews and intentional no-ops. Set `url` only to the absolute URI the service returns, never one the agent suggested.
-
-Conclusion records a `safe_output.result` event in `usage/aw_session.jsonl`. Without an explicit status, the Actions job result is used. Failed, cancelled, and skipped jobs never report a URL. A successful job without a URL proves execution, not creation of an identifiable resource. Custom scripts instead return `{ success: true, url: canonicalResourceUri }` after the service confirms the operation.
 
 ### Step 1: Define the Shared Configuration
 
@@ -138,7 +124,7 @@ safe-outputs:
           type: string
       steps:
         - name: Add comment to Notion page
-          uses: actions/github-script@v8
+          uses: actions/github-script@v9.0.0
           env:
             NOTION_TOKEN: "${{ secrets.NOTION_TOKEN }}"
           with:
@@ -192,10 +178,24 @@ imports:
 
 Analyze the issue: "${{ steps.sanitized.outputs.text }}"
 
-Search for the GitHub Issues page in Notion using the read-only Notion tools, then add a summary comment using the notion-add-comment safe-job.
+Search for the GitHub Issues page in Notion using the read-only Notion tools, then add a summary comment using the notion-add-comment custom job.
 ```
 
 The agent queries with read-only tools, and the safe job runs with write permissions after the agent completes.
+
+### Optional: Recording execution outcomes
+
+Optionally map `status` and `url` outputs from the job so Conclusion can record what happened:
+
+```yaml
+outputs:
+  status: ${{ steps.publish.outputs.status }}
+  url: ${{ steps.publish.outputs.url }}
+```
+
+The step with `id: publish` sets them with `$GITHUB_OUTPUT` or `core.setOutput`. `status` is `success`, `failure`, `cancelled`, or `skipped`. Use `skipped` for staged previews and intentional no-ops. Set `url` only to the absolute URI the service returns, never one the agent suggested.
+
+Conclusion records a `safe_output.result` event in `usage/aw_session.jsonl`. Without an explicit status, the Actions job result is used. Failed, cancelled, and skipped jobs never report a URL. A successful job without a URL proves execution, not creation of an identifiable resource. Custom scripts instead return `{ success: true, url: canonicalResourceUri }` after the service confirms the operation.
 
 ## Safe Job Reference
 
@@ -525,7 +525,10 @@ Jobs with duplicate names cause compilation errors. Rename one to resolve the co
 
 ## Security
 
-Store secrets in GitHub Secrets and pass them through environment variables. Limit job permissions to the minimum required, and validate all inputs.
+- Store secrets in GitHub Secrets and pass them through `env:`; never place them in `inputs` or agent-visible text.
+- Set `permissions:` on each job to the minimum required.
+- Treat every field in `GH_AW_AGENT_OUTPUT` as untrusted agent output: validate, sanitize, and enforce item counts before calling an external service.
+- Set `url` outputs only from service responses, as described under [Recording execution outcomes](#optional-recording-execution-outcomes).
 
 ## Staged Mode Support
 
