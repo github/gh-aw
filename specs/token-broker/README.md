@@ -105,8 +105,9 @@ under a minute.
 
 Deadlock policy (reviewed 2026-12-08): `check.sh` passes TLC's `-deadlock`
 option, which **disables** deadlock checking; the intended checks are the
-listed invariants and temporal properties, not deadlock freedom. Unlike the
-daily-AIC configurations, which set `CHECK_DEADLOCK FALSE`, the token-broker
+listed invariants and temporal properties, not deadlock freedom. This avoids
+deadlock reports but means a passing run cannot establish their absence. Unlike
+the daily-AIC configurations, which set `CHECK_DEADLOCK FALSE`, the token-broker
 `.cfg` files currently omit that setting and rely on the runner option.
 The two forms express the same policy, not opposite behaviors. When invoking
 TLC directly on these configurations, retain `-deadlock` for parity with
