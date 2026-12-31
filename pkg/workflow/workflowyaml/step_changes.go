@@ -43,8 +43,10 @@ func (c StepChanges) Apply(fields map[string]any) error {
 		if _, present := fields["with"]; present && with == nil {
 			return errors.New("artifact upload with must be an input mapping; use with: {path: report.txt}")
 		}
-		inputs := make(map[string]any, len(with)+1)
-		maps.Copy(inputs, with)
+		inputs := maps.Clone(with)
+		if inputs == nil {
+			inputs = make(map[string]any, 1)
+		}
 		fallback := "0"
 		if value, ok := with["retention-days"]; ok {
 			fallback = fmt.Sprint(value)
