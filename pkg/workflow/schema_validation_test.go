@@ -337,6 +337,43 @@ func TestGitHubActionsSchemaCancelTimeout(t *testing.T) {
 	}
 }
 
+func TestGitHubActionsSchemaStrategyRequiresMatrix(t *testing.T) {
+	schema, err := getCompiledSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		name     string
+		strategy any
+		valid    bool
+	}{
+		{"missing matrix", map[string]any{"fail-fast": false}, false},
+		{"matrix with options", map[string]any{
+			"matrix":    map[string]any{"os": []any{"ubuntu-latest"}},
+			"fail-fast": false,
+		}, true},
+		{"whole-expression strategy", "${{ inputs.strategy }}", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			workflow := map[string]any{
+				"on": "push",
+				"jobs": map[string]any{
+					"test": map[string]any{
+						"runs-on":  "ubuntu-latest",
+						"strategy": tt.strategy,
+						"steps":    []any{map[string]any{"run": "echo hello"}},
+					},
+				},
+			}
+			err := schema.Validate(workflow)
+			if (err == nil) != tt.valid {
+				t.Errorf("schema.Validate() error = %v, want valid = %v", err, tt.valid)
+			}
+		})
+	}
+}
+
 func TestExtractSchemaErrorField(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -848,6 +848,7 @@
               ]
             }
           },
+          "required": ["matrix"],
           "additionalProperties": false
         },
         {
