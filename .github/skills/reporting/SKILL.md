@@ -1,7 +1,6 @@
 ---
-description: Report formatting guidelines for gh-aw workflows (header levels, collapsible details, run-ID links)
+{"name":"reporting","description":"Workflow instructions for reporting."}
 ---
-
 - Use `###` (or lower) headers only.
 - Keep summary and critical actions visible; move long detail into `<details>` blocks.
 - Structure reports as: overview → key metrics/issues → collapsible detail → next actions.
