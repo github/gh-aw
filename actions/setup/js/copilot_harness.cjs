@@ -1193,7 +1193,7 @@ function resolveSDKSubagentTargetProvider(configuredModel, providerConfig, refle
  * @param {CopilotSDKProviderConfig | null | undefined} providerConfig
  * @param {object | null | undefined} modelsJson
  * @param {any} reflectData
- * @returns {{ providerName: string, qualifiedModel: string, modelEntry: { id: string, provider: string, capabilities?: { supports: { vision: boolean } } } } | null}
+ * @returns {{ providerName: string, qualifiedModel: string, modelEntry: { id: string, provider: string, capabilities?: { supports: { vision: boolean } }, maxOutputTokens?: number } } | null}
  */
 function bindSDKSubagentSelection(selection, providerConfig, modelsJson, reflectData) {
   if (!providerConfig || !Array.isArray(providerConfig.providers)) return null;
@@ -1228,13 +1228,31 @@ function bindSDKSubagentSelection(selection, providerConfig, modelsJson, reflect
         sourceEntry || findCopilotModelMetadata(reflectData, chosen.baseUrl, selection.wire_model),
         sourceEntry ? null : getCatalogModelEntry(modelsJson ?? null, selection.wire_model, "github-copilot", true)
       ),
+      ...(sourceEntry?.maxOutputTokens ? { maxOutputTokens: sourceEntry.maxOutputTokens } : {}),
     },
   };
 }
 
 /**
+ * AWF keeps a request's output limit when it switches to a declared fallback model, so no
+ * limit may exceed what every fallback allows. An unknown fallback limit clears them all.
+ * @param {CopilotSDKProviderConfig["models"]} models
+ * @param {unknown} fallbackModels
+ * @returns {CopilotSDKProviderConfig["models"]}
+ */
+function fitOutputLimitsToFallbacks(models, fallbackModels) {
+  if (!Array.isArray(fallbackModels) || fallbackModels.length === 0) return models;
+  const fallbackLimits = fallbackModels.map(entry => {
+    const id = String(entry).replace(/^(?:copilot|github-copilot|github)\//i, "");
+    return models.find(model => model.id === id && isCopilotProviderName(model.provider))?.maxOutputTokens ?? 0;
+  });
+  const ceiling = Math.min(...fallbackLimits);
+  return models.map(({ maxOutputTokens, ...model }) => (maxOutputTokens && ceiling ? { ...model, maxOutputTokens: Math.min(maxOutputTokens, ceiling) } : model));
+}
+
+/**
  * @typedef {import("./awf_model_routing.cjs").SelectedAWFModel["selection"]} CopilotSubagentSelection
- * @typedef {{ model?: string, providers: Array<{ name: string, type?: string, baseUrl?: string, wireApi?: string }>, models: Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } } }> }} CopilotSDKProviderConfig
+ * @typedef {{ model?: string, providers: Array<{ name: string, type?: string, baseUrl?: string, wireApi?: string }>, models: Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } }, maxOutputTokens?: number }> }} CopilotSDKProviderConfig
  * @typedef {{ name: string, configuredModel: string, resolvedModel: string, model: string, effort?: string | null, selection?: CopilotSubagentSelection, publishSelection?: () => void }} CopilotSubagentResolution
  * @typedef {{ args: string[], wireApi: string }} CopilotCLISubagentSession
  * @typedef {{ effort?: string | null }} CopilotSDKSubagentSession
@@ -2580,7 +2598,7 @@ async function main() {
         modelsJson,
         sdkSession: { effort: resolveRoutingReasoningEffort(process.env) || null },
         refreshProviderConfig: async reflectData => {
-          const previous = multiProvider || { model: "", providers: [], models: [] };
+          const previous = multiProvider || { model: "", providers: [], models: [], longContextThresholds: {} };
           const rebuilt = resolveMultiProviderFromReflect({
             model: configuredModel,
             wireApi: process.env.COPILOT_PROVIDER_WIRE_API,
@@ -2608,7 +2626,8 @@ async function main() {
                   logger: log,
                 }).bound
               : null;
-            multiProvider = rebound || previous;
+            // The refresh no longer lists the main model, so its earlier price threshold fills the gap.
+            multiProvider = rebound ? { ...rebound, longContextThresholds: { ...previous.longContextThresholds, ...rebuilt?.longContextThresholds } } : previous;
           }
           return multiProvider;
         },
@@ -2628,7 +2647,12 @@ async function main() {
     providerType = refreshedPrimaryProvider?.type ?? "openai";
     const configuredProviderWireApi = process.env.COPILOT_PROVIDER_WIRE_API;
     providerWireApi = configuredProviderWireApi === "responses" || configuredProviderWireApi === "completions" ? configuredProviderWireApi : refreshedPrimaryProvider?.wireApi || "";
-    multiProviderJson = JSON.stringify({ model: multiProvider.model, providers: multiProvider.providers, models: multiProvider.models });
+    multiProviderJson = JSON.stringify({
+      model: multiProvider.model,
+      providers: multiProvider.providers,
+      models: fitOutputLimitsToFallbacks(multiProvider.models, loadAwfConfigData()?.apiProxy?.fallbackModels),
+      longContextThresholds: multiProvider.longContextThresholds,
+    });
 
     const uniqueProviderBaseUrls = [...new Set(multiProvider.providers.map(provider => String(provider.baseUrl || "").trim()).filter(Boolean))];
     if (uniqueProviderBaseUrls.length === 0) {
@@ -3524,6 +3548,7 @@ if (typeof module !== "undefined" && module.exports) {
     formatInferenceEndpointForLog,
     logCopilotInferenceConfiguration,
     loadAwfConfigData,
+    fitOutputLimitsToFallbacks,
     resolveLongRunTokenThreshold,
   };
 }

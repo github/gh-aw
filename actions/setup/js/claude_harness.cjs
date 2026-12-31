@@ -40,6 +40,7 @@ const { mergeTerminalRetryAfterMs } = require("./copilot_retry_after.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { isGitHubProviderCybersecurityPolicyRejection } = require("./github_provider_policy_rejection.cjs");
 const fs = require("fs");
+const path = require("path");
 const { openDurableSession, observeDurableSession } = require("./durable_native_session.cjs");
 const { runProcess } = require("./process_runner.cjs");
 const { applyClaudeRuntimeTimeouts } = require("./tool_timeouts.cjs");
@@ -83,6 +84,9 @@ const { buildCatalogFromReflect, hasAuthoredDefaultAlias, isModelCatalogDisabled
 const { applyClaudeSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
 const { resolveFixedEndpointAWFModelRouting, mapAWFRoutingEffort, recordAWFModelRoutingOutcome, getAWFModelRoutingFailureCode, canUseAWFMainModelSelector, getAWFMainModelIntent, selectModelFromAWF } = require("./awf_model_routing.cjs");
 const CLAUDE_DISCOVERY_REFRESH_TIMEOUT_MS = 3000;
+// Claude Code compacts this far below its compaction window, to leave room for the summary.
+// Measured on 2.1.348 with a fake model server; a later CLI may move the point.
+const CLAUDE_COMPACTION_RESERVE_TOKENS = 33000;
 
 // Pattern to detect Anthropic API overload errors (HTTP 529).
 // Matches "overloaded_error" from the Anthropic error type field, and the
@@ -512,17 +516,38 @@ function removeClaudeRoutingOverrides(args) {
 }
 
 /**
+ * Read inline JSON, or a file relative to the directory Claude Code starts in.
  * @param {string} settings
  * @returns {Record<string, any>}
  */
 function readClaudeSettings(settings) {
+  const claudeCwd = process.env.GH_AW_ENGINE_CWD || process.env.GITHUB_WORKSPACE || "";
   try {
-    const value = JSON.parse(settings.trim().startsWith("{") ? settings : fs.readFileSync(settings, "utf8"));
+    const value = JSON.parse(settings.trim().startsWith("{") ? settings : fs.readFileSync(path.resolve(claudeCwd, settings), "utf8"));
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected settings object");
     return value;
   } catch {
     throw new Error("Cannot compose Claude detection settings: expected a JSON object or a readable JSON settings file");
   }
+}
+
+/**
+ * Claude Code uses the last --settings.
+ * @param {string[]} args
+ * @returns {number}
+ */
+function findClaudeSettingsIndex(args) {
+  return args.map(arg => arg === "--settings" || arg.startsWith("--settings=")).lastIndexOf(true);
+}
+
+/**
+ * @param {string[]} args
+ * @returns {string | null} the inline JSON or file path passed to --settings
+ */
+function getClaudeSettingsArg(args) {
+  const index = findClaudeSettingsIndex(args);
+  if (index < 0) return null;
+  return args[index] === "--settings" ? args[index + 1] : args[index].slice("--settings=".length);
 }
 
 /**
@@ -535,9 +560,9 @@ function readClaudeSettings(settings) {
  * @returns {string[]}
  */
 function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedModels = []) {
-  const settingsIndex = args.findIndex(arg => arg === "--settings" || arg.startsWith("--settings="));
+  const settingsIndex = findClaudeSettingsIndex(args);
   if (settingsIndex >= 0 && !isDetectionPhase(env.GH_AW_PHASE)) return args;
-  const detectorSettings = settingsIndex >= 0 ? readClaudeSettings(args[settingsIndex] === "--settings" ? args[settingsIndex + 1] : args[settingsIndex].slice("--settings=".length)) : null;
+  const detectorSettings = settingsIndex >= 0 ? readClaudeSettings(getClaudeSettingsArg(args) ?? "") : null;
   const applySettings = settings => {
     if (!detectorSettings) return settings ? [...args, "--settings", settings] : args;
     // Replace the entire permissions object; configured allow rules or modes
@@ -564,6 +589,45 @@ function applyClaudeSettingsEnv(args, env = process.env, reflectData, resolvedMo
     if (id.startsWith("claude-") && id.includes(".")) modelOverrides[id.replaceAll(".", "-")] = id;
   }
   return applySettings(Object.keys(modelOverrides).length ? JSON.stringify({ modelOverrides }) : "");
+}
+
+/**
+ * The compaction window variable outranks --settings, so look for a workflow's choice in both.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string[]} args
+ * @returns {boolean}
+ */
+function hasOwnCompactionSetting(env, args) {
+  if (env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE) return true;
+  const settings = getClaudeSettingsArg(args);
+  if (!settings) return false;
+  try {
+    return readClaudeSettings(settings).autoCompactWindow !== undefined;
+  } catch {
+    return false; // Claude Code reports unreadable settings itself.
+  }
+}
+
+/**
+ * Make Claude Code compact at 80% of the prompt size where the session's model starts to cost
+ * more per token. AWF also lists a threshold for models whose price does not rise there; they
+ * keep Claude Code's default, as do threat detection and a workflow with its own setting.
+ * @param {NodeJS.ProcessEnv} childEnv
+ * @param {any} reflectData
+ * @param {string[]} args the final Claude arguments, including --settings
+ * @returns {string} the threshold record for the session file, or "" when nothing was set
+ */
+function applyPriceAwareCompaction(childEnv, reflectData, args) {
+  if (isDetectionPhase(childEnv.GH_AW_PHASE) || hasOwnCompactionSetting(childEnv, args)) return "";
+  const provider = canonicalProviderName(normalizeReflectProviderName(childEnv.GH_AW_LLM_PROVIDER, "anthropic"));
+  const dashed = id => String(id || "").replaceAll(".", "-");
+  const model = dashed(splitModelIdentifier(childEnv.ANTHROPIC_MODEL || "").base);
+  const endpoints = (reflectData?.endpoints ?? []).filter(endpoint => endpoint?.configured === true && canonicalProviderName(endpoint.provider) === provider);
+  const metadata = endpoints.flatMap(endpoint => endpoint.model_metadata ?? []).find(entry => dashed(entry?.id) === model);
+  const { default: base, long_context: long } = metadata?.pricing ?? {};
+  if (!base?.threshold || !(long?.input > base.input)) return "";
+  childEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(Math.round(base.threshold * 0.8) + CLAUDE_COMPACTION_RESERVE_TOKENS);
+  return `compaction_ceilings: ${provider}/${metadata.id}=${base.threshold}`;
 }
 
 /** @param {NodeJS.ProcessEnv} env */
@@ -661,6 +725,8 @@ async function main() {
     throw error;
   }
 
+  // A catalogue refresh for sub-agents may no longer list the session's model or its price.
+  const mainModelReflectData = reflectData;
   // Sub-agent models are resolved on routed runs too, but a pre-existing noop must not
   // make startup depend on sub-agent model availability. Threat detection uses no
   // sub-agents, so it neither reads, resolves, records nor writes agent files.
@@ -690,6 +756,9 @@ async function main() {
   }
 
   initialArgs = applyClaudeSettingsEnv(initialArgs, childEnv, reflectData, resolvedSubagentModels);
+  const compactionRecord = applyPriceAwareCompaction(childEnv, mainModelReflectData, initialArgs);
+  // Claude's own status records reach the unified session, so this one does too.
+  if (compactionRecord) process.stdout.write(`${JSON.stringify({ type: "system", subtype: "status", message: compactionRecord })}\n`);
   const freshRetryArgs = stripContinueArgs(initialArgs);
   const continueBaseArgs = freshRetryArgs;
   const safeInitialArgs = initialArgs;

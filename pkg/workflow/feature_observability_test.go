@@ -334,6 +334,22 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	assert.NotContains(t, compiled, "mint-otlp-oidc-token")
 }
 
+func TestCompileWindowsDryRunEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "windows.md")
+	source := "---\non: workflow_dispatch\nruns-on: windows-latest\nengine: copilot\n---\nInspect the repository.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+	compiler := NewFileCompiler(CompilerOptions{Approve: true, DryRun: true})
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "windows.lock.yml"))
+	require.NoError(t, err)
+	step := extractWorkflowStepByName(t, string(lock), "Create gh-aw temp directory")
+	allowed := wslArray(step, "allowedEnvironmentVariables")
+	assert.Equal(t, 1, strings.Count(allowed, "'DO_NOT_TRACK'"))
+	assert.Equal(t, 1, strings.Count(allowed, "'OTEL_SDK_DISABLED'"))
+	assert.NotContains(t, allowed, "'OTEL_EXPORTER_OTLP_HEADERS'")
+}
+
 func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -343,6 +359,11 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 		custom    bool
 	}{
 		{
+			name:      "default credentials",
+			source:    "gh-aw.workflow.name=",
+			inherited: true,
+		},
+		{
 			name:      "enabled",
 			config:    "observability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n    resource-attributes:\n      service.namespace: workflow-telemetry\n",
 			source:    "service.namespace=workflow-telemetry",
@@ -350,7 +371,7 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 		},
 		{
 			name:      "authored workflow environment",
-			config:    "env:\n  OTEL_RESOURCE_ATTRIBUTES: service.namespace=authored\nobservability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n",
+			config:    "env:\n  MY_SETTING: example\n  OTEL_RESOURCE_ATTRIBUTES: service.namespace=authored\nobservability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n",
 			source:    "service.namespace=authored",
 			inherited: true,
 		},
@@ -390,13 +411,24 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 			}
 
 			gateway := extractWorkflowStepByName(t, string(lock), "Start MCP Gateway")
-			_, allowed, ok := strings.Cut(gateway, "$allowedEnvironmentVariables = @(")
-			require.True(t, ok)
-			allowed, _, _ = strings.Cut(allowed, "\n")
+			allowed := wslArray(gateway, "allowedEnvironmentVariables")
+			assert.Contains(t, allowed, "'GITHUB_AW_OTEL_PARENT_SPAN_ID'")
+			assert.Contains(t, allowed, "'GITHUB_AW_OTEL_TRACE_ID'")
+			assert.NotContains(t, allowed, "'GH_AW_OTLP_ENDPOINTS'")
+			_, hasHeaders := doc.Env["OTEL_EXPORTER_OTLP_HEADERS"]
+			assert.Equal(t, hasHeaders, strings.Contains(allowed, "'OTEL_EXPORTER_OTLP_HEADERS'"))
+			if doc.Env["GH_AW_OTLP_IF_MISSING"] == "ignore" {
+				assert.Contains(t, allowed, "'GH_AW_OTLP_IF_MISSING'")
+				conclusion := extractWorkflowStepByName(t, string(lock), "Emit OTLP job conclusion before artifacts")
+				assert.Contains(t, wslArray(conclusion, "allowedEnvironmentVariables"), "'GITHUB_AW_OTEL_JOB_START_MS'")
+				ordinary := wslArray(extractWorkflowStepByName(t, string(lock), "Create gh-aw temp directory"), "allowedEnvironmentVariables")
+				assert.Contains(t, ordinary, "'GH_AW_OTLP_IF_MISSING'")
+				assert.NotContains(t, ordinary, "'OTEL_EXPORTER_OTLP_HEADERS'")
+				assert.NotContains(t, ordinary, "'GH_AW_OTLP_ENDPOINTS'")
+			}
 			script := decodeWindowsWSLRunScript(t, gateway)
-			assert.Equal(t, tc.inherited, strings.Contains(gateway, "OTEL_RESOURCE_ATTRIBUTES: ${{ env.OTEL_RESOURCE_ATTRIBUTES }}"))
-			assert.Equal(t, tc.inherited, strings.Contains(allowed, "'OTEL_RESOURCE_ATTRIBUTES'"))
-			assert.LessOrEqual(t, strings.Count(allowed, "'OTEL_RESOURCE_ATTRIBUTES'"), 1)
+			assert.NotContains(t, gateway, "OTEL_RESOURCE_ATTRIBUTES: ${{ env.OTEL_RESOURCE_ATTRIBUTES }}")
+			assert.Equal(t, tc.source != "", strings.Contains(allowed, "'OTEL_RESOURCE_ATTRIBUTES'"))
 			assert.Equal(t, tc.inherited, strings.Contains(script, "-e OTEL_RESOURCE_ATTRIBUTES"))
 			assert.Contains(t, gateway, "$env:WSLENV = $wslEnvironment")
 			if tc.custom {
@@ -405,9 +437,12 @@ func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
 				assert.Contains(t, script, "__GH_AW_MCP_GATEWAY_CUSTOM_ENV__")
 			}
 			otherSteps := strings.Replace(string(lock), gateway, "", 1)
+			if doc.Env["MY_SETTING"] != "" {
+				assert.Contains(t, allowed, "'MY_SETTING'")
+			}
 			for line := range strings.SplitSeq(otherSteps, "\n") {
 				if strings.Contains(line, "$allowedEnvironmentVariables = @(") {
-					assert.NotContains(t, line, "'OTEL_RESOURCE_ATTRIBUTES'")
+					assert.Equal(t, tc.source != "", strings.Contains(line, "'OTEL_RESOURCE_ATTRIBUTES'"))
 				}
 			}
 		})

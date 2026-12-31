@@ -2258,6 +2258,27 @@ Custom secret: my-secret-123456789012`;
           });
         });
         describe("AWF_RESOLVED_CONFIG", () => {
+          it("reads through the same validator in WSL on Windows and rejects partial output on failure", () => {
+            const { readAWFResolvedConfig } = require("./redact_secrets.cjs");
+            const source = "/run/awf-config-audit/run-abcdef/awf-resolved-config.json";
+            const spawn = vi.spyOn(require("child_process"), "spawnSync");
+            vi.stubGlobal("process", { ...process, platform: "win32", env: { SystemRoot: "C:\\Windows" } });
+            try {
+              spawn.mockReturnValueOnce({ status: 0, stdout: "{}" });
+              expect(readAWFResolvedConfig(source)).toBe("{}");
+              expect(spawn).toHaveBeenCalledWith(
+                expect.stringMatching(/wsl\.exe$/),
+                expect.arrayContaining([expect.stringContaining("readAWFResolvedConfig"), source]),
+                expect.objectContaining({ env: expect.objectContaining({ GH_AW_READER: require.resolve("./redact_secrets.cjs") }) })
+              );
+              spawn.mockReturnValueOnce({ status: 1, stdout: "{}", stderr: "private diagnostic" });
+              expect(() => readAWFResolvedConfig(source)).toThrow(/Could not read AWF resolved configuration in WSL$/);
+            } finally {
+              spawn.mockRestore();
+              vi.unstubAllGlobals();
+            }
+          });
+
           it.each(["", "/tmp/secret.json", "/run/awf-config-audit/run-abcdef/other.json", "/run/awf-config-audit/run-abcdef/awf-resolved-config.json\n/tmp/secret.json"])("rejects unsafe publication path %j without reading it", source => {
             const { readAWFResolvedConfig } = require("./redact_secrets.cjs");
             const read = vi.spyOn(fs, "lstatSync");

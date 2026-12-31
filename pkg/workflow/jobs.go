@@ -246,8 +246,12 @@ func (jm *JobManager) writeChangedJobs(b *strings.Builder, changes *jobChanges) 
 	b.WriteString("jobs:\n")
 
 	var positions checkoutPositions
+	var workflowEnv map[string]any
+	if changes != nil {
+		workflowEnv = changes.workflowEnv
+	}
 	for name, job := range jm.ordered {
-		steps, err := windowsSteps(job)
+		steps, err := windowsSteps(job, workflowEnv)
 		if err != nil {
 			return nil, err
 		}

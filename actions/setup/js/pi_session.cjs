@@ -493,6 +493,8 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       if (subagentInvocations.get(raw.agent ?? raw.agentName ?? "unknown") === invocationId) {
         subagentInvocations.delete(raw.agent ?? raw.agentName ?? "unknown");
       }
+    } else if (raw.type === "pi.compaction") {
+      emit(raw, "session.info", { message: raw.message });
     } else if (raw.type === "session") {
       if (sourceEngine === "pi" && typeof raw.id === "string" && raw.id.trim()) conversationId = raw.id;
       const init = emit(raw, "session.init", { sourceEngine, sessionId: raw.id, cwd: raw.cwd, model: raw.model });

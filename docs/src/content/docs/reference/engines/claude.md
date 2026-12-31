@@ -56,6 +56,14 @@ Retries resume the session ID with a short continuation prompt. `CLAUDE_CODE_MAX
 
 The harness resolves [model aliases](/gh-aw/reference/engines/#model-aliases) before Claude Code starts, so `model: copilot/opus` on GitHub Copilot inference runs on the newest live Opus. `sonnet`, `opus`, and `haiku` use gh-aw's alias map, not Claude Code's built-in meaning, on every provider. `auto` keeps Claude's rule: on Copilot inference it picks the newest Sonnet, then Opus, then Haiku. Exact ids pass through unchanged, after Claude Code's model-id overrides.
 
+### Compaction and long-context prices
+
+Some models charge more for every token once a prompt passes a size threshold. For example, `claude-haiku-5.5` on GitHub Copilot inference costs five times more above 100,000 tokens. Claude Code gives it a window of a million tokens and would compact only near the end of that.
+
+When AWF publishes a higher long-context input price for the session's model, the harness sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` so that compaction starts at about 80% of the threshold. The threshold is not a hard limit: a larger first prompt still runs, and the session compacts right after it. The window applies to the whole session, including sub-agents on other models. Models whose input price doesn't rise keep Claude Code's default, and so does threat detection.
+
+To choose your own compaction point, set `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in `engine.env`, or pass `autoCompactWindow` with `--settings`. Claude Code compacts about 33,000 tokens before the window. `usage/aw_session.jsonl` records the threshold in a `session.info` event that starts with `compaction_ceilings:`.
+
 ## Session trace mapping
 
 `agent-session.jsonl` retains parsed native events; conclusion projects essential payloads into `usage/aw_session.jsonl`. Older artifacts may contain only `agent-stdio.log`.

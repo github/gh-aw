@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 2.5.0<br />
+**Version**: 2.7.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -477,6 +477,27 @@ success recovery. The harness stops retries, and an absent terminal safe output
 is classified as `request_rejection`, not an intentional noop or task success.
 Nested-agent refusals do not independently establish main-session rejection.
 
+When the harness supplies an output limit for a model, the driver MUST pass it to the
+SDK unchanged. For declared Copilot fallback models, the supplied limits MUST be capped
+to the minimum known limit across all declared fallbacks; if any declared fallback has
+no known limit, limits MUST be omitted for all models. Before the first prompt, the
+built-in driver MUST record the limits of the selected main and sub-agent models through
+the SDK session log as `output_token_limits: <provider>/<model>=<limit>`, separated by
+commas. Models without a supplied limit are left out.
+
+When the harness supplies a long-context price threshold for the session model, the
+built-in driver MUST start background compaction at 80% of that threshold and block on it
+at 95%. The SDK rejects a request above a model's prompt limit, so the driver MUST set
+that limit to twice the threshold, not to the threshold itself. In such a session, sub-agents MUST use their own model's
+threshold when one is supplied, and the driver MUST record the thresholds of the main and
+sub-agent models through the SDK session log as
+`compaction_ceilings: <provider>/<model>=<threshold>`, separated by commas.
+
+Without a threshold for the session model, the SDK's compaction defaults MUST apply to the
+whole session, including sub-agents whose model has one. The SDK takes one set of compaction
+percentages per session, so lowering them for a sub-agent would also make the main model
+compact far below its real limit.
+
 A main-session model call that stops at the output-token cap also resolves
 `sendAndWait` normally. The driver MUST treat the latest top-level call as
 truncated when its `assistant.usage` reports a `length`, `max_tokens`, or
@@ -527,6 +548,9 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-006**: Non-numeric or non-positive `COPILOT_SDK_SEND_TIMEOUT_MS` falls back to default `600000`.
 - **T-CSD-007**: In SDK mode, harness and driver receive the same non-empty `COPILOT_CONNECTION_TOKEN`, and token values are not logged.
 - **T-CSD-008**: Driver does not read, require, or error on absence of `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`, or `GH_TOKEN`.
+- **T-CSD-009**: AWF-published `maxOutputTokens` values are reflected in provider model entries and passed unchanged through `sessionConfig.inference`.
+- **T-CSD-010**: Declared Copilot fallback limits are capped to the minimum known limit; if any declared fallback is unknown, all output limits are cleared.
+- **T-CSD-011**: With a price threshold for the session model, compaction starts at 80% and blocks at 95% of each supplied threshold, prompt limits stay above it, and the thresholds in use are recorded as `compaction_ceilings`. Without one for the session model, SDK defaults are unchanged, even when a sub-agent model has one.
 
 #### 8.1.2 Permission Tests
 
@@ -551,6 +575,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 
 - **T-CSD-201**: Lifecycle logs include connection, session, prompt, completion, and failure markers.
 - **T-CSD-202**: Permission denial logs include compact request summary.
+- **T-CSD-203**: Before the first prompt, selected main/sub-agent output limits are logged as `output_token_limits: <provider>/<model>=<limit>`; models without limits are omitted.
 
 #### 8.1.4 Content-Filter Evidence Tests
 
@@ -578,6 +603,9 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Connection token generation and propagation   | T-CSD-007            | 1     | Required    |
 | Token isolation (no GitHub platform tokens)   | T-CSD-008            | 1     | Required    |
 | Log-level and timeout fallback behavior       | T-CSD-004..006       | 1     | Required    |
+| AWF output-limit reflection and SDK inference propagation | T-CSD-009 | 1     | Required    |
+| Copilot fallback output-limit capping and fail-closed clearing | T-CSD-010 | 1     | Required    |
+| Compaction before a long-context price threshold | T-CSD-011 | 1     | Required    |
 | Default permission delegation                 | T-CSD-101            | 2     | Required    |
 | Allow-all permission behavior                 | T-CSD-102            | 2     | Required    |
 | Scoped `read` default-deny and explicit allow | T-CSD-103..104       | 2     | Required    |
@@ -592,6 +620,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Content-filter retry and outcome behavior     | T-CSD-304..305       | 1     | Required    |
 | Output-token exhaustion detection and outcome | T-CSD-306..307       | 1     | Required    |
 | Output-token exhaustion recovery              | T-CSD-308..309       | 1     | Required    |
+| Selected model output-limit session logging   | T-CSD-203            | 3     | Recommended |
 | Lifecycle logging coverage                    | T-CSD-201            | 3     | Recommended |
 
 ---
@@ -674,6 +703,16 @@ This specification MUST be revalidated whenever any of the following occurs:
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 2.7.0 (Draft Specification) — 2026-12-29
+
+- Required compaction before a supplied long-context price threshold, without making it a hard prompt limit, and a session log record of the thresholds used.
+- Added conformance test T-CSD-011 with matching compliance checklist coverage.
+
+### Version 2.6.0 (Draft Specification) — 2026-12-29
+
+- Required harness-supplied output limits to reach the SDK unchanged, cap declared Copilot fallbacks to the minimum known limit (or clear limits when any fallback is unknown), and record selected model limits through the SDK session log.
+- Added conformance tests T-CSD-009, T-CSD-010, and T-CSD-203 with matching compliance checklist coverage.
 
 ### Version 2.5.0 (Draft Specification) — 2026-12-26
 

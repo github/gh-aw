@@ -968,7 +968,8 @@ function resolveOpenAICompatibleEndpointFromReflect(options) {
  * @returns {{
  *   model: string,
  *   providers: Array<{ name: string, type: "openai" | "azure" | "anthropic", baseUrl: string, wireApi?: "completions" | "responses" }>,
- *   models: Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } } }>,
+ *   models: Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } }, maxOutputTokens?: number }>,
+ *   longContextThresholds?: Record<string, number>,
  *   configuredModelNotFound?: boolean,
  * } | null}
  */
@@ -993,8 +994,10 @@ function resolveMultiProviderFromReflect(options) {
 
   /** @type {Array<{ name: string, type: "openai" | "azure" | "anthropic", baseUrl: string, wireApi?: "completions" | "responses" }>} */
   const providers = [];
-  /** @type {Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } } }>} */
+  /** @type {Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } }, maxOutputTokens?: number }>} */
   const models = [];
+  /** @type {Record<string, number>} Prompt size at which each qualified model starts to cost more. */
+  const longContextThresholds = {};
 
   // Track used provider names to avoid duplicates when multiple endpoints share the same
   // provider label (e.g. two "copilot" entries at different ports).
@@ -1070,7 +1073,18 @@ function resolveMultiProviderFromReflect(options) {
         const provider = `copilot-${wireApi}${suffix}`;
         const modelMetadata = findModelMetadata(endpoint, modelId);
         const capabilityCatalogEntry = getCatalogModelEntry(options?.modelsJson ?? null, modelId, "github-copilot", true);
-        models.push({ id: modelId, provider, ...copilotModelCapabilities(provider, modelMetadata, capabilityCatalogEntry) });
+        models.push({
+          id: modelId,
+          provider,
+          ...copilotModelCapabilities(provider, modelMetadata, capabilityCatalogEntry),
+          // Without a requested limit, Copilot applies its own default, seen cutting replies off at 16,000 tokens.
+          ...(metadata?.max_output_tokens ? { maxOutputTokens: metadata.max_output_tokens } : {}),
+        });
+        const pricing = modelMetadata?.pricing;
+        if (pricing?.long_context && pricing.default?.threshold) {
+          // A sub-agent can use the model through the other wire API.
+          for (const api of wireApis) longContextThresholds[`copilot-${api}${suffix}/${modelId}`] = pricing.default.threshold;
+        }
       }
       logger(`sdk-mode(multi): split provider="${providerName}" into responses/completions modelCount=${endpointModels.length} baseUrl="${baseUrl}"`);
       continue;
@@ -1114,7 +1128,7 @@ function resolveMultiProviderFromReflect(options) {
     // Provisional diagnostic: the caller may still refresh /reflect, so this wording must not
     // match the unsupported-model classifier (agent_error_patterns.cjs MODEL_NOT_SUPPORTED_PATTERN).
     logger(`sdk-mode(multi): no awf-reflect endpoint lists the configured model "${configuredModel}"; not selecting a different model`);
-    return { model: "", providers, models, configuredModelNotFound: true };
+    return { model: "", providers, models, longContextThresholds, configuredModelNotFound: true };
   }
   if (!primaryModel && models.length > 0) {
     primaryModel = `${models[0].provider}/${models[0].id}`;
@@ -1140,7 +1154,7 @@ function resolveMultiProviderFromReflect(options) {
   }
 
   logger(`sdk-mode(multi): resolved ${providers.length} providers, ${models.length} models (primary model: ${primaryModel})`);
-  return { model: primaryModel, providers, models };
+  return { model: primaryModel, providers, models, longContextThresholds };
 }
 
 if (typeof module !== "undefined" && module.exports) {

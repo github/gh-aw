@@ -92,6 +92,12 @@ const DENIAL_GUARD_FORCE_EXIT_MS_DEFAULT = 15 * 1000;
 // Override via the GH_AW_SDK_IDLE_MS environment variable.
 const SDK_POST_COMPLETION_IDLE_MS_DEFAULT = 30 * 1000;
 
+// The SDK refuses a request above a model's prompt limit, so a price threshold cannot be the limit:
+// a run whose first prompt is larger would fail. Each limit is twice the threshold instead, and
+// compaction runs at half the SDK's usual 80% and 95%, which is 80% and 95% of the threshold.
+const PROMPT_LIMIT_PER_PRICE_THRESHOLD = 2;
+const PRICE_AWARE_COMPACTION = { backgroundCompactionThreshold: 0.4, bufferExhaustionThreshold: 0.475 };
+
 const OUTPUT_TOKEN_RECOVERY_PROMPT =
   "Your previous reply hit the output-token limit before it produced any text or tool call, so nothing from it was kept. " +
   "Keep your reasoning brief. Take your next action now, or, if the work is done, emit the required terminal safe output.";
@@ -542,6 +548,14 @@ async function runCopilotSDKSession({
     if (skillsStat && !skillsStat.isDirectory()) throw new Error(`Staged Copilot skills must be a directory: ${skillsDirectory}`);
     const skillDirectories = skillsStat ? [skillsDirectory] : [];
     const shellSearchNote = mcpOnly ? undefined : buildShellSearchNote(permissionConfig);
+    const longContextThresholds = reflectedConfig?.longContextThresholds ?? {};
+    const compactBeforePriceJump = Boolean(sessionModel && longContextThresholds[sessionModel]);
+    if (compactBeforePriceJump) {
+      providerModels = providerModels?.map(entry => {
+        const threshold = longContextThresholds[`${entry.provider}/${entry.id}`];
+        return threshold ? { ...entry, maxPromptTokens: threshold * PROMPT_LIMIT_PER_PRICE_THRESHOLD } : entry;
+      });
+    }
     /** @type {import("@microsoft/copilot-sdk").SessionOptionsBase} */
     const sessionConfig = {
       model: sessionModel || undefined,
@@ -550,6 +564,7 @@ async function runCopilotSDKSession({
       instructions: { skipCustomInstructions: bare },
       ...(shellSearchNote ? { systemMessage: { mode: "append", content: shellSearchNote } } : {}),
       agents: { definitions: customAgents },
+      ...(compactBeforePriceJump ? { state: { infiniteSessions: PRICE_AWARE_COMPACTION } } : {}),
       enableConfigDiscovery: false,
       skills: { directories: skillDirectories, ...(skillDirectories.length ? { enabled: true } : {}) },
       ...(mcpServers === undefined ? {} : { mcp: { servers: mcpServers } }),
@@ -774,13 +789,15 @@ async function runCopilotSDKSession({
 
     // session.log() persists to the CLI's own event log, which the unified session is
     // built from. It replaces this driver's events.jsonl, so writeDriverEvent is not enough.
-    /** @param {"attempted" | "completed" | "truncated" | "failed"} status */
-    const recordOutputTokenRecovery = status =>
+    /** @param {string} message */
+    const recordSessionInfo = message =>
       withCleanupTimeout(
         Promise.resolve()
-          .then(() => session.log(`output_token_recovery: ${status}`))
-          .catch(err => log(`warning: could not record output-token recovery "${status}": ${getErrorMessage(err)}`))
+          .then(() => session.log(message))
+          .catch(err => log(`warning: could not record "${message}": ${getErrorMessage(err)}`))
       );
+    /** @param {"attempted" | "completed" | "truncated" | "failed"} status */
+    const recordOutputTokenRecovery = status => recordSessionInfo(`output_token_recovery: ${status}`);
 
     /**
      * Ask the same session once for the reply that the output-token cap cut off.
@@ -807,6 +824,14 @@ async function runCopilotSDKSession({
         log(`warning: output-token recovery failed: ${getErrorMessage(err)}`);
       }
     };
+
+    const sessionModels = new Set([sessionModel, ...customAgents.map(agent => agent.model)]);
+    const outputLimits = (providerModels ?? []).filter(entry => entry.maxOutputTokens && sessionModels.has(`${entry.provider}/${entry.id}`)).map(entry => `${entry.provider}/${entry.id}=${entry.maxOutputTokens}`);
+    if (outputLimits.length > 0) await recordSessionInfo(`output_token_limits: ${outputLimits.join(", ")}`);
+    if (compactBeforePriceJump) {
+      const ceilings = Object.entries(longContextThresholds).filter(([name]) => sessionModels.has(name));
+      await recordSessionInfo(`compaction_ceilings: ${ceilings.map(([name, threshold]) => `${name}=${threshold}`).join(", ")}`);
+    }
 
     log("sending prompt...");
     const sendTimeoutMs = getEnvPositiveIntOrDefault("COPILOT_SDK_SEND_TIMEOUT_MS", SDK_SEND_TIMEOUT_MS_DEFAULT);

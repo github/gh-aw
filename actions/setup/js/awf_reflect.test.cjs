@@ -1066,14 +1066,14 @@ describe("awf_reflect.cjs", () => {
       port: 10002,
       models: ["claude-haiku-4.5", "gpt-5.6-luna", "gpt-5-mini", "gpt-4o", "unsupported"],
       model_metadata: [
-        { id: "claude-haiku-4.5", capabilities: { supports: { vision: true } } },
-        { id: "gpt-5.6-luna", capabilities: { supports: { vision: true } } },
-        { id: "gpt-5-mini", capabilities: { supports: { vision: false } } },
+        { id: "claude-haiku-4.5", capabilities: { supports: { vision: true } }, pricing: { default: { input: 1 } } },
+        { id: "gpt-5.6-luna", capabilities: { supports: { vision: true } }, pricing: { default: { input: 0.2, threshold: 200000 }, long_context: { input: 0.4, threshold: 922000 } } },
+        { id: "gpt-5-mini", capabilities: { supports: { vision: false } }, pricing: { default: { input: 0.25, threshold: 272000 } } },
       ],
       routing_models: [
-        { model_id: "claude-haiku-4.5", supported_endpoints: ["/chat/completions", "/v1/messages"] },
-        { model_id: "gpt-5.6-luna", supported_endpoints: ["/responses", "ws:/responses"] },
-        { model_id: "gpt-5-mini", supported_endpoints: ["/chat/completions", "/responses", "ws:/responses"] },
+        { model_id: "claude-haiku-4.5", supported_endpoints: ["/chat/completions", "/v1/messages"], max_output_tokens: 64000 },
+        { model_id: "gpt-5.6-luna", supported_endpoints: ["/responses", "ws:/responses"], max_output_tokens: 128000 },
+        { model_id: "gpt-5-mini", supported_endpoints: ["/chat/completions", "/responses", "ws:/responses"], max_output_tokens: null },
         { model_id: "gpt-4o", supported_endpoints: ["/chat/completions", "/responses"] },
         { model_id: "unsupported", supported_endpoints: ["/v1/messages"] },
       ],
@@ -1086,12 +1086,13 @@ describe("awf_reflect.cjs", () => {
         { name: "copilot-completions", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" },
       ]);
       expect(result.models).toEqual([
-        { id: "claude-haiku-4.5", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
-        { id: "gpt-5.6-luna", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
+        { id: "claude-haiku-4.5", provider: "copilot-completions", capabilities: { supports: { vision: true } }, maxOutputTokens: 64000 },
+        { id: "gpt-5.6-luna", provider: "copilot-responses", capabilities: { supports: { vision: true } }, maxOutputTokens: 128000 },
         { id: "gpt-5-mini", provider: "copilot-responses" },
         { id: "gpt-4o", provider: "copilot-completions" },
       ]);
       expect(result.model).toBe("copilot-responses/gpt-5.6-luna");
+      expect(result.longContextThresholds).toEqual({ "copilot-responses/gpt-5.6-luna": 200000, "copilot-completions/gpt-5.6-luna": 200000 });
     });
 
     it("uses explicit catalog vision only when reflect does not contradict it", () => {

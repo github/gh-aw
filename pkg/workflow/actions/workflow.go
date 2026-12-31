@@ -89,6 +89,8 @@ func WithAuthorText(step RunStep) RunStep {
 type RunStep struct {
 	authorText bool
 	StepOptions
+	// ExporterEnv names restricted workflow variables used by trusted telemetry helpers.
+	ExporterEnv      []string
 	BlankLineAfter   bool // Separate blocks without changing the script's YAML chomping indicator.
 	RunComment       string
 	Run              string

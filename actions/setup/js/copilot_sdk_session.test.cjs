@@ -336,7 +336,7 @@ describe("copilot_sdk_session runtime configuration", () => {
         ...options,
       });
       const warnings = logger.mock.calls.flat().filter(message => message.includes("output_token_exhaustion"));
-      return { result, sendAndWait, warnings, recorded: sessionLog.mock.calls.map(([message]) => message) };
+      return { result, sendAndWait, warnings, sessionConfig, recorded: sessionLog.mock.calls.map(([message]) => message) };
     }
 
     it("sends one follow-up in the same session within the original time budget", async () => {
@@ -348,6 +348,47 @@ describe("copilot_sdk_session runtime configuration", () => {
       expect(sendAndWait.mock.calls[1][1]).toBeLessThanOrEqual(10000);
       expect(warnings).toHaveLength(1);
       expect(recorded).toEqual(["output_token_recovery: attempted", "output_token_recovery: completed"]);
+    });
+
+    it("records the output limits of the models the session uses", async () => {
+      const provider = "copilot-completions";
+      const { recorded } = await runReplies([answered], {
+        model: `${provider}/claude-haiku-5.5`,
+        providers: [{ name: provider, type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" }],
+        models: [
+          { id: "claude-haiku-5.5", provider, maxOutputTokens: 128000 },
+          { id: "claude-sonnet-5", provider, maxOutputTokens: 64000 },
+        ],
+      });
+      expect(recorded).toEqual(["output_token_limits: copilot-completions/claude-haiku-5.5=128000"]);
+    });
+
+    describe("compaction before a long-context price jump", () => {
+      const provider = "copilot-completions";
+      const providers = [{ name: provider, type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" }];
+      const models = ["claude-haiku-5.5", "claude-haiku-4.5", "claude-sonnet-5"].map(id => ({ id, provider }));
+      const longContextThresholds = { [`${provider}/claude-haiku-5.5`]: 100000, [`${provider}/claude-sonnet-5`]: 200000 };
+      const run = model => {
+        vi.stubEnv("GH_AW_COPILOT_SDK_MULTI_PROVIDER_JSON", JSON.stringify({ model, providers, models, longContextThresholds }));
+        return runReplies([answered]);
+      };
+
+      it("compacts at 80% of each model's threshold and leaves room above it", async () => {
+        const { sessionConfig, recorded } = await run(`${provider}/claude-haiku-5.5`);
+        const limits = Object.fromEntries(sessionConfig.inference.models.map(model => [model.id, model.maxPromptTokens]));
+        expect(limits).toEqual({ "claude-haiku-5.5": 200000, "claude-haiku-4.5": undefined, "claude-sonnet-5": 400000 });
+        const { backgroundCompactionThreshold, bufferExhaustionThreshold } = sessionConfig.state.infiniteSessions;
+        expect(limits["claude-haiku-5.5"] * backgroundCompactionThreshold).toBe(80000);
+        expect(limits["claude-haiku-5.5"] * bufferExhaustionThreshold).toBe(95000);
+        expect(recorded).toEqual([`compaction_ceilings: ${provider}/claude-haiku-5.5=100000`]);
+      });
+
+      it("keeps the SDK defaults when the session model has no price jump", async () => {
+        const { sessionConfig, recorded } = await run(`${provider}/claude-haiku-4.5`);
+        expect(sessionConfig.inference.models).toEqual(models);
+        expect(sessionConfig).not.toHaveProperty("state");
+        expect(recorded).toEqual([]);
+      });
     });
 
     it("sends nothing once the original time budget is spent", async () => {

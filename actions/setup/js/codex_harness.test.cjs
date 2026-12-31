@@ -128,7 +128,7 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
     const reflectPreload = path.join(dir, "reflect-fixture.cjs");
     fs.writeFileSync(
       reflectPreload,
-      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});reflect.AWF_REFLECT_OUTPUT_PATH=${JSON.stringify(path.join(dir, "awf-reflect.json"))};const data=${JSON.stringify(reflectData)};reflect.fetchAWFReflect=async()=>{fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
+      `const fs=require("fs");const path=require("path");const reflect=require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))});reflect.AWF_REFLECT_OUTPUT_PATH=${JSON.stringify(path.join(dir, "awf-reflect.json"))};const snapshots=${JSON.stringify([].concat(reflectData))};reflect.fetchAWFReflect=async()=>{const data=snapshots.length>1?snapshots.shift():snapshots[0];fs.mkdirSync(path.dirname(reflect.AWF_REFLECT_OUTPUT_PATH),{recursive:true});fs.writeFileSync(reflect.AWF_REFLECT_OUTPUT_PATH,JSON.stringify(data));return {ok:${reflectOk},reflectData:data};};`
     );
     childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS || ""} --require=${JSON.stringify(reflectPreload)}`;
   }
@@ -151,6 +151,50 @@ function runHarnessFixture(script, { prompt = "fix the bug", args = [], env = {}
 }
 
 describe("codex_harness.cjs", () => {
+  describe("price-aware compaction", () => {
+    const model = "gpt-6.1-terra";
+    const env = { AWF_REFLECT_ENABLED: "1", GH_AW_LLM_PROVIDER: "copilot" };
+    const pricing = { default: { input: 1, threshold: 272000 }, long_context: { input: 2 } };
+    const reflectData = { endpoints: [{ provider: "copilot", configured: true, model_metadata: [{ id: "GPT-6.1-Terra", pricing }] }] };
+    const limit = "model_auto_compact_token_limit=217600";
+
+    it("uses prices discovered while resolving the main model", () => {
+      const incomplete = { model_aliases: { terra: ["copilot/gpt-6.1*"] }, models_fetch_complete: false, endpoints: [{ provider: "copilot", configured: true, models: null }] };
+      const refreshed = { models_fetch_complete: true, endpoints: [{ ...reflectData.endpoints[0], models: [model] }] };
+      const { result, calls } = runHarnessFixture("", { args: ["-m", "copilot/terra"], reflectData: [incomplete, refreshed], env });
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls[0].args).toContain(limit);
+    });
+
+    it("launches below the price jump and records the ceiling in the unified session", () => {
+      const { result, calls } = runHarnessFixture("", { args: ["-m", model], reflectData, env });
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls[0].args).toContain(limit);
+      const { normalizeCodexSession } = require("./codex_session.cjs");
+      const records = result.stdout
+        .split("\n")
+        .filter(line => line.startsWith("{"))
+        .map(line => JSON.parse(line));
+      expect(normalizeCodexSession(records)).toContainEqual(expect.objectContaining({ type: "session.info", data: expect.objectContaining({ message: `compaction_ceilings: copilot/${model}=272000` }) }));
+    });
+
+    it.each([
+      ["missing prices", [], "", undefined],
+      ["flat prices", [], "", { ...pricing, long_context: { input: 1 } }],
+      ["native TOML", [], '"model_auto_compact_token_limit" = 300000', pricing],
+      ["a context window", [], "model_context_window = 300000", pricing],
+      ["separate arguments", ["-c", "model_auto_compact_token_limit = 123456"], "", pricing],
+      ["attached arguments", ["-cmodel_auto_compact_token_limit=123456"], "", pricing],
+      ["long arguments", ["--config=model_context_window=300000"], "", pricing],
+    ])("leaves %s alone", (_name, args, config, prices) => {
+      const endpoint = { ...reflectData.endpoints[0], model_metadata: [{ id: model, pricing: prices }] };
+      const { result, calls } = runHarnessFixture("", { args: ["-m", model, ...args], config, reflectData: { endpoints: [endpoint] }, env });
+      expect(result.status, result.stderr).toBe(0);
+      expect(calls[0].args).not.toContain(limit);
+      expect(result.stdout).not.toContain("compaction_ceilings:");
+    });
+  });
+
   describe("successful main-session progress", () => {
     it.each([
       { type: "thread.started" },

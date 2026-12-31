@@ -8,6 +8,7 @@
  * Successful redaction is silent; failures report safe diagnostics and input byte counts without payloads.
  */
 const fs = require("fs");
+const childProcess = require("child_process");
 const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
@@ -596,6 +597,22 @@ function redactDecodedCredentialText(content, values, replacement, patternMatche
 function readAWFResolvedConfig(sourcePath) {
   if (typeof sourcePath !== "string" || !AWF_RESOLVED_CONFIG_PATH_PATTERN.test(sourcePath)) {
     throw new Error(`${ERR_VALIDATION}: Invalid AWF resolved configuration publication path`);
+  }
+  if (process.platform === "win32") {
+    // Only WSL sees the original /run file and its Unix ownership. Keep raw JSON off the shared drive.
+    const { SystemRoot } = process.env;
+    if (!SystemRoot) throw new Error(`${ERR_VALIDATION}: Missing Windows system root`);
+    const reader = "process.stdout.write(require(process.env.GH_AW_READER).readAWFResolvedConfig(process.argv[1]))";
+    const result = childProcess.spawnSync(path.join(SystemRoot, "System32", "wsl.exe"), ["--distribution", "Ubuntu", "--user", "root", "--exec", "/usr/bin/node", "--input-type=commonjs", "-e", reader, sourcePath], {
+      encoding: "utf8",
+      timeout: 60_000,
+      maxBuffer: Infinity,
+      env: { SystemRoot, WSLENV: "GH_AW_READER/p", GH_AW_READER: __filename },
+    });
+    if (result.error || result.status !== 0) {
+      throw new Error(`${ERR_VALIDATION}: Could not read AWF resolved configuration in WSL`);
+    }
+    return result.stdout;
   }
   const uid = process.getuid?.();
   const root = fs.lstatSync("/run/awf-config-audit");
