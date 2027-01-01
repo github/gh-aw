@@ -12,6 +12,19 @@ func compare(ctx context.Context, left, right []uas.Event) (uasdtw.Result, error
 
 Use `Shared: true` only with `full` to score explicitly linked observations along the behavior path. Inspect `Status`, side coverage and `Changes` before using a distance. A nil distance is not zero. See [the specification](../../docs/src/content/docs/specs/uas-dtw-specification.md) and [conformance tests](comparison_test.go).
 
+## Public API
+
+`Profiles` returns the supported profile names. `Compare` accepts a profile and
+`Options` controlling alignment limits, optional paths, shared alignment, and
+caller-supplied evidence. A nil event slice is unavailable, not an observed
+empty trace. `MaxEvents` limits the input events per side before alignment.
+
+The `Result` contains a `Trace` summary for each side, per-channel `Channel`
+results, optional `Branch` results, and `Change` entries. Changes are multiset
+differences rather than edits inferred from the alignment path. Each channel
+reports coverage and `Status`, optional distances and paths, and `Region`
+entries describing consecutive nonzero-cost pairs using UAS array indices.
+
 ## Measurements
 
 Linux amd64, AMD EPYC 9V74, Go 1.27.5, eight logical CPUs available. One iteration per fresh test process. Each cell is **wall time in ms / allocated bytes / allocations / peak process RSS in KiB**. RSS includes the runtime and test harness. These are sizing observations, not latency guarantees.
