@@ -1,0 +1,78 @@
+{
+  "date": "2027-01-01",
+  "window_days": 7,
+  "window_start": "2026-12-25T10:25:17Z",
+  "prs": 5,
+  "messages_collected": 52,
+  "messages_by_kind_collected": {
+    "comment": 35,
+    "review": 7,
+    "pr_body": 5,
+    "review_comment": 5
+  },
+  "automated_items": 37,
+  "empty_review_containers": 4,
+  "scored": 52,
+  "scored_by_group": {
+    "copilot": 10,
+    "human": 5,
+    "automated": 37
+  },
+  "avg": -0.196,
+  "pos_pct": 15.4,
+  "neu_pct": 44.2,
+  "neg_pct": 40.4,
+  "copilot_avg": -0.311,
+  "human_avg": -0.245,
+  "automated_avg": -0.158,
+  "stage_avg": {
+    "early": -0.244,
+    "mid": -0.102,
+    "late": -0.237
+  },
+  "stage_prs": 5,
+  "top_topic": "Automated reports (65.4%)",
+  "topic_counts": {
+    "automated_report": 34,
+    "ci_test_failure": 12,
+    "bug_or_fix": 3,
+    "other": 1,
+    "code_review_feedback": 1,
+    "feature_or_config": 1
+  },
+  "pr_means": {
+    "95105": -0.123,
+    "94497": -0.206,
+    "94052": 0.083,
+    "92178": -0.416,
+    "92177": -0.335
+  },
+  "kmeans_k": null,
+  "top_keywords": [
+    "test",
+    "github",
+    "aic",
+    "review",
+    "workflows"
+  ],
+  "prs_no_discussion": 0,
+  "prs_partial_access": 3,
+  "partial_access_prs": [
+    92177,
+    92178,
+    94052
+  ],
+  "rapid_shift_prs": 3,
+  "rapid_shift_count": 9,
+  "response_latency_min_approx": [
+    21.3,
+    null
+  ],
+  "comment_source": "live pull_request_read (get, get_comments, get_reviews, get_review_comments); pre-fetched comment files were empty ([])",
+  "sentiment_tool": "offline VADER-style mini-lexicon (classifier returned proxy 403 for all 52 calls; TextBlob not run, text not passed to Python)",
+  "topic_method": "rule-based labels; no K-means (text not available to Python)",
+  "lemmatizer": false,
+  "run_id": "53124043465",
+  "charts_dir": "/tmp/gh-aw/agent/nlp/charts (python/ mount read-only)",
+  "discussion_output_id": "so_keLqUf5cRXWH"
+}
