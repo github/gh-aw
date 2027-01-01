@@ -74,3 +74,12 @@ For each issue you assign:
 
 If no unassigned issue exists, call `noop` with "No unassigned issues found — no action needed"
 and stop.
+
+### Success Criteria and Self-Check
+
+Before submitting assignments, check:
+- At most five issues are selected, oldest first; each is open, unassigned, and passes every label and author exclusion above.
+- Each selected contributor is among the five most recent merged-PR contributors, matches the issue area when possible, and receives at most two issues.
+- Each assignment has a short explanatory comment. If no eligible issue exists, use `noop` instead.
+
+Correct any mismatch before the relevant output; do not claim an assignment was made without submitting it.

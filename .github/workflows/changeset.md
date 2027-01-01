@@ -168,6 +168,15 @@ Your task is to:
      ```
    - This adds a "Changeset" section at the end of the PR description
 
+## Success Criteria and Self-Check
+
+Before calling `noop` or submitting changes, check:
+- The decision to create a changeset or call `noop` matches the PR changes and the criteria above.
+- If needed, exactly one changeset has the referenced format, `gh-aw` package, appropriate bump type, and an accurate, concise summary.
+- Only the changeset file is committed; submit it with `push_to_pull_request_branch` and ensure the planned PR description summary agrees with it.
+
+Correct any mismatch before submitting; if the necessary evidence or submission is unavailable, report the limitation rather than claim success.
+
 ## Guidelines
 
 - **Be Accurate**: Analyze the PR content carefully to determine the correct change type

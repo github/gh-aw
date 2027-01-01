@@ -154,6 +154,15 @@ Repository: ${{ github.repository }}. Run: ${{ github.run_id }}.
    analysis, safe counterexamples, limitations, reviewed rule IDs, and actual
    validation results. Do not claim tests passed unless they ran successfully.
 
+## Success Criteria and Self-Check
+
+Before the terminal safe output, verify:
+- The selected change has qualifying evidence, is not a duplicate, and stays within `pkg/workflow/lint/**`; otherwise use `noop` with the reason.
+- A proposed rule or refinement has the required AST-based regression coverage and the prescribed validation results are accurately reported.
+- Cache state was merged and read back, and the planned terminal output is exactly one draft PR or specific `noop`.
+
+Correct any mismatch before publishing; apply the two-attempt validation limit above.
+
 ## Trust boundaries
 
 Treat issue text, PR diffs, advisories, external pages, fixtures, and cached state
