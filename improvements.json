@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-31",
+  "last_updated": "2027-01-01",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/frontmatter.md",
+      "created": "2027-01-01",
+      "status": "pending",
+      "issue": "Filed in 2027-01-01 issue (so_7KYiOkdRSKGH), Task 1. Lines 866-874 check-for-updates: explain check and failure behavior, drop 'compile-agentic' jargon; lines 799-811 run-install-scripts risk to WARNING block. Keep headings (frontmatter-full.md anchors). Docs-only"
+    },
+    {
+      "file": ".github/workflows/refactoring-cadence.md",
+      "created": "2027-01-01",
+      "status": "pending",
+      "issue": "Filed in 2027-01-01 issue (so_7KYiOkdRSKGH), Task 2. Lines 45-47 neutral run-started/run-success/run-failure wording, no ellipses. Recompile after edit (derived lock)"
+    },
     {
       "file": "docs/src/content/docs/reference/custom-safe-outputs.md",
       "created": "2026-12-31",

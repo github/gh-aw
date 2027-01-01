@@ -1,0 +1,43 @@
+{
+  "date": "2027-01-01",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/gallery/maintaining-repos.md",
+      "docs/src/content/docs/reference/frontmatter.md"
+    ],
+    "cli": [
+      "gh aw compile (help output)"
+    ],
+    "messages": [
+      ".github/workflows/refactoring-cadence.md",
+      ".github/workflows/test-quality-sentinel.md"
+    ],
+    "validation": [
+      "pkg/workflow/runtime_import_env_validation_test.go (test file; production code in runtime_import_validation.go line 36 not reviewed for messages)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "maintaining-repos.md 'What Maintainers Still Own' section sets honest expectations",
+    "gh aw compile help: 13 examples; mutually exclusive action flags explained up front",
+    "test-quality-sentinel.md lines 298-302: one emoji per message, {status} in failure"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/frontmatter.md",
+      "priority": "high",
+      "issue": "Lines 866-874 check-for-updates uses 'compile-agentic' jargon and omits failure behavior; lines 799-811 risk sentence after example. Keep headings: frontmatter-full.md links to #check-for-updates and #run-install-scripts"
+    },
+    {
+      "file": ".github/workflows/refactoring-cadence.md",
+      "priority": "high",
+      "issue": "Lines 45-47: casual run-started, run-failure repeats failure and uses wrench emoji, trailing ellipses"
+    }
+  ],
+  "other_observations": [
+    "Validation sampler returned a _test.go file for the second consecutive run; exclude tests and testdata",
+    "maintaining-repos.md lines 32-44: no prerequisites listed before add-wizard (medium, not tasked)",
+    "test-quality-sentinel.md: footer emoji differs from run-started emoji (medium, not tasked)"
+  ],
+  "issue_filed": "so_7KYiOkdRSKGH"
+}
