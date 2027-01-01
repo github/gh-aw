@@ -1,0 +1,372 @@
+{
+  "date": "2027-01-01",
+  "window": "2026-12-02T20:40:48.000Z..2027-01-01T20:40:48.000Z (strict 30d on createdAt)",
+  "fetched": 461,
+  "excluded_outside_window": 18,
+  "category_rules": "explicit-v10-2026-12-10",
+  "total": {
+    "n": 443,
+    "merged": 307,
+    "closed": 70,
+    "open": 66,
+    "completed": 377,
+    "rate": 0.814
+  },
+  "merge_rate_completed": 0.814,
+  "investigate_only": {
+    "n": 18,
+    "merged": 2,
+    "closed": 15,
+    "open": 1,
+    "completed": 17,
+    "rate": 0.118
+  },
+  "non_investigate": {
+    "n": 425,
+    "merged": 305,
+    "closed": 55,
+    "open": 65,
+    "completed": 360,
+    "rate": 0.847
+  },
+  "bot_non_investigate": {
+    "n": 261,
+    "merged": 156,
+    "closed": 43,
+    "open": 62,
+    "completed": 199,
+    "rate": 0.784
+  },
+  "human_non_investigate": {
+    "n": 164,
+    "merged": 149,
+    "closed": 12,
+    "open": 3,
+    "completed": 161,
+    "rate": 0.925
+  },
+  "wip_title": {
+    "n": 3,
+    "merged": 0,
+    "closed": 2,
+    "open": 1,
+    "completed": 2,
+    "rate": 0
+  },
+  "no_change_marker": {
+    "n": 93,
+    "merged": 79,
+    "closed": 6,
+    "open": 8,
+    "completed": 85,
+    "rate": 0.929
+  },
+  "file_ref_non_investigate_completed": {
+    "n": 52,
+    "merged": 43,
+    "closed": 9,
+    "open": 0,
+    "completed": 52,
+    "rate": 0.827
+  },
+  "no_file_ref_non_investigate_completed": {
+    "n": 308,
+    "merged": 262,
+    "closed": 46,
+    "open": 0,
+    "completed": 308,
+    "rate": 0.851
+  },
+  "word_buckets_non_investigate_completed": {
+    "under_60": {
+      "n": 39,
+      "merged": 22,
+      "closed": 17,
+      "open": 0,
+      "completed": 39,
+      "rate": 0.564
+    },
+    "b60_150": {
+      "n": 273,
+      "merged": 243,
+      "closed": 30,
+      "open": 0,
+      "completed": 273,
+      "rate": 0.89
+    },
+    "over_150": {
+      "n": 48,
+      "merged": 40,
+      "closed": 8,
+      "open": 0,
+      "completed": 48,
+      "rate": 0.833
+    }
+  },
+  "avg_words": {
+    "merged": 112.6,
+    "closed": 119.7
+  },
+  "median_words": {
+    "merged": 100,
+    "closed": 80
+  },
+  "categories": [
+    {
+      "category": "bug_fix",
+      "n": 120,
+      "merged": 91,
+      "closed": 17,
+      "open": 12,
+      "completed": 108,
+      "rate": 0.843
+    },
+    {
+      "category": "feature",
+      "n": 72,
+      "merged": 58,
+      "closed": 3,
+      "open": 11,
+      "completed": 61,
+      "rate": 0.951
+    },
+    {
+      "category": "security",
+      "n": 63,
+      "merged": 50,
+      "closed": 8,
+      "open": 5,
+      "completed": 58,
+      "rate": 0.862
+    },
+    {
+      "category": "docs",
+      "n": 59,
+      "merged": 32,
+      "closed": 9,
+      "open": 18,
+      "completed": 41,
+      "rate": 0.78
+    },
+    {
+      "category": "other",
+      "n": 38,
+      "merged": 30,
+      "closed": 2,
+      "open": 6,
+      "completed": 32,
+      "rate": 0.938
+    },
+    {
+      "category": "dependency",
+      "n": 25,
+      "merged": 18,
+      "closed": 5,
+      "open": 2,
+      "completed": 23,
+      "rate": 0.783
+    },
+    {
+      "category": "refactor",
+      "n": 23,
+      "merged": 11,
+      "closed": 7,
+      "open": 5,
+      "completed": 18,
+      "rate": 0.611
+    },
+    {
+      "category": "testing",
+      "n": 23,
+      "merged": 14,
+      "closed": 3,
+      "open": 6,
+      "completed": 17,
+      "rate": 0.824
+    },
+    {
+      "category": "investigate_only",
+      "n": 18,
+      "merged": 2,
+      "closed": 15,
+      "open": 1,
+      "completed": 17,
+      "rate": 0.118
+    },
+    {
+      "category": "triage_verify",
+      "n": 2,
+      "merged": 1,
+      "closed": 1,
+      "open": 0,
+      "completed": 2,
+      "rate": 0.5
+    }
+  ],
+  "last_7_days": {
+    "n": 45,
+    "merged": 3,
+    "closed": 0,
+    "open": 42,
+    "completed": 3,
+    "rate": 1,
+    "rate_note": "small completed n"
+  },
+  "prior_7_days": {
+    "n": 80,
+    "merged": 46,
+    "closed": 12,
+    "open": 22,
+    "completed": 58,
+    "rate": 0.793
+  },
+  "top_terms_high_merge_rate": [
+    {
+      "term": "even",
+      "n": 28,
+      "merged": 28,
+      "closed": 0,
+      "rate": 1
+    },
+    {
+      "term": "rejected",
+      "n": 21,
+      "merged": 21,
+      "closed": 0,
+      "rate": 1
+    },
+    {
+      "term": "assert",
+      "n": 18,
+      "merged": 18,
+      "closed": 0,
+      "rate": 1
+    },
+    {
+      "term": "forms",
+      "n": 16,
+      "merged": 16,
+      "closed": 0,
+      "rate": 1
+    },
+    {
+      "term": "object",
+      "n": 15,
+      "merged": 15,
+      "closed": 0,
+      "rate": 1
+    },
+    {
+      "term": "credential",
+      "n": 14,
+      "merged": 14,
+      "closed": 0,
+      "rate": 1
+    },
+    {
+      "term": "identify",
+      "n": 14,
+      "merged": 14,
+      "closed": 0,
+      "rate": 1
+    },
+    {
+      "term": "labels",
+      "n": 14,
+      "merged": 14,
+      "closed": 0,
+      "rate": 1
+    }
+  ],
+  "top_terms_low_merge_rate": [
+    {
+      "term": "help",
+      "n": 17,
+      "merged": 10,
+      "closed": 7,
+      "rate": 0.588
+    },
+    {
+      "term": "history",
+      "n": 13,
+      "merged": 8,
+      "closed": 5,
+      "rate": 0.615
+    },
+    {
+      "term": "options",
+      "n": 17,
+      "merged": 11,
+      "closed": 6,
+      "rate": 0.647
+    },
+    {
+      "term": "native",
+      "n": 18,
+      "merged": 12,
+      "closed": 6,
+      "rate": 0.667
+    },
+    {
+      "term": "logs",
+      "n": 18,
+      "merged": 12,
+      "closed": 6,
+      "rate": 0.667
+    },
+    {
+      "term": "read-only",
+      "n": 15,
+      "merged": 10,
+      "closed": 5,
+      "rate": 0.667
+    },
+    {
+      "term": "recovery",
+      "n": 12,
+      "merged": 8,
+      "closed": 4,
+      "rate": 0.667
+    },
+    {
+      "term": "single",
+      "n": 12,
+      "merged": 8,
+      "closed": 4,
+      "rate": 0.667
+    }
+  ],
+  "authors_top": [
+    [
+      "gh-aw-bot",
+      276
+    ],
+    [
+      "pelikhan",
+      70
+    ],
+    [
+      "rabeckett",
+      55
+    ],
+    [
+      "lpcox",
+      39
+    ],
+    [
+      "SivaKesava1",
+      1
+    ],
+    [
+      "davidslater",
+      1
+    ],
+    [
+      "mnkiefer",
+      1
+    ]
+  ],
+  "empty_bodies": 0,
+  "run": "53196309504",
+  "note": "non-investigate avg words: merged 112.8, closed 134.0 (computed separately); no-change marker dropped (matched boilerplate)"
+}
