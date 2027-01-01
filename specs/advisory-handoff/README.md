@@ -21,11 +21,18 @@ A plan stands for an immutable verified handoff: exact patch, source coordinates
 
 | Configuration | Property | Result |
 | --- | --- | --- |
-| `AdvisoryHandoff.cfg` | Creation uses the checked approval and verified private fork; a branch is never overwritten; a success report follows a matching base check. Under weak fairness and without a lost request, a claimed fork eventually appears. | Recorded TLC 2.19 result, not independently verified here: 27,282 distinct states. |
-| `BaseRace.cfg` | The tested base still matches at the instant the destination branch is created. | Counterexample: the base moves after the pre-push check. The post-push check can warn but cannot undo the write. The destination lease does not cover the base ref. |
+| `AdvisoryHandoff.cfg` | Creation uses the checked approval and verified private fork; a branch is never overwritten; a success report follows a matching base check. Under weak fairness and without a lost request, a claimed fork eventually appears. | TLC 2.19: 27,282 distinct states (256,702 generated); no error found. |
+| `BaseRace.cfg` | The tested base still matches at the instant the destination branch is created. | TLC 2.19 counterexample: 176 distinct states found (649 generated; 70 remained queued). The base moves after the pre-push check, and the post-push check cannot undo the destination write. |
 | `ForkRetry.cfg` | Every claimed fork eventually appears. | Counterexample: the local claim persists but the request never reaches GitHub. Retries only poll, so progress requires an operator to create the fork in GitHub. Weak fairness cannot help once no submission is enabled. |
 
-The base race is a consistency gap, not evidence of an unapproved or public push. Keep the warning explicit about the branch possibly existing. A strict guarantee would require an operation that checks the base and creates the destination atomically. For fork recovery, distinguish definitive rejection from an ambiguous result; an ambiguous result needs reconciliation or explicit recovery rather than an automatic repeat of the POST.
+**Decision — accept the base-race risk with an explicit warning.** The current
+GitHub flow cannot atomically bind the base check to creation of the destination
+branch; the post-push check cannot undo a private branch already written. This is
+a consistency gap, not evidence of an unapproved or public push. If transfer
+warns, check whether the branch already exists before rebasing and retesting.
+For fork recovery, distinguish definitive rejection from an ambiguous result;
+an ambiguous result needs reconciliation or explicit recovery rather than an
+automatic repeat of the POST.
 
 Other bottlenecks are outside the state model: fork polling can take up to five minutes, and `record`, `inspect`, and `transfer` separately download and verify the artifact. Measure those costs before changing the polling cadence or caching confidential patch bytes. An expired artifact requires a fresh run and a new review.
 
