@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/validationerror"
 )
 
 var validationLog = logger.New("workflow:memory_validation_config")
@@ -81,26 +82,8 @@ func validateNoDuplicateIDs[T any](items []T, idFunc func(T) string, onDuplicate
 	return nil
 }
 
-func nestedYAMLExample(fieldName string, value any) string {
-	parts := strings.Split(fieldName, ".")
-	var b strings.Builder
-	for i, part := range parts {
-		indent := strings.Repeat("  ", i)
-		if i == len(parts)-1 {
-			fmt.Fprintf(&b, "%s%s: %v", indent, part, value)
-		} else {
-			fmt.Fprintf(&b, "%s%s:\n", indent, part)
-		}
-	}
-	return b.String()
-}
-
 func validateIntRange(value, minVal, maxVal int, fieldName string) error {
-	if value < minVal || value > maxVal {
-		return fmt.Errorf("%s must be between %d and %d, got %d. Expected an integer in this inclusive range. Example:\n%s",
-			fieldName, minVal, maxVal, value, nestedYAMLExample(fieldName, minVal))
-	}
-	return nil
+	return validationerror.ValidateIntRange(value, minVal, maxVal, fieldName)
 }
 
 // ParseAllowedExtensions parses and validates an allowed-extensions list.
