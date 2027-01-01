@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -230,7 +231,7 @@ func cleanupOrphanedIncludes(verbose bool) error {
 	workflowsDir := constants.GetWorkflowDir()
 	var allIncludes []string
 
-	walkErr := filepath.Walk(workflowsDir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.WalkDir(workflowsDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -350,7 +351,7 @@ func getAllIncludeFiles() ([]string, error) {
 	workflowsDir := constants.GetWorkflowDir()
 	var allIncludes []string
 
-	walkErr := filepath.Walk(workflowsDir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.WalkDir(workflowsDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -378,7 +379,7 @@ func getAllIncludeFiles() ([]string, error) {
 func cleanupAllIncludes(verbose bool) error {
 	workflowsDir := constants.GetWorkflowDir()
 
-	walkErr := filepath.Walk(workflowsDir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.WalkDir(workflowsDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

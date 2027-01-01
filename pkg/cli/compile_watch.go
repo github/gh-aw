@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -79,7 +80,7 @@ func watchAndCompileWorkflows(ctx context.Context, markdownFile string, compiler
 	}
 
 	// Also watch subdirectories for include files (recursive watching)
-	walkErr := filepath.Walk(workflowsDir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.WalkDir(workflowsDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // Skip errors but continue walking
 		}

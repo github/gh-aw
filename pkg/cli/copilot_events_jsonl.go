@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,7 +124,7 @@ func findEventsJSONLFile(logDir string) string {
 
 	// Fall back to a recursive search of the full log directory
 	var foundPath string
-	if walkErr := filepath.Walk(logDir, func(path string, info os.FileInfo, err error) error {
+	if walkErr := filepath.WalkDir(logDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			copilotEventsJSONLLog.Printf("walk error at %s: %v", path, err)
 			return nil
@@ -152,7 +153,7 @@ func findEventsJSONLFile(logDir string) string {
 // Returns the first matching path, or empty string if not found.
 func findFileInDir(dir, name string) string {
 	var found string
-	if walkErr := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+	if walkErr := filepath.WalkDir(dir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			copilotEventsJSONLLog.Printf("walk error at %s: %v", path, err)
 			return nil
