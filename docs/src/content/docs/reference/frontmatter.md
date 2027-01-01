@@ -798,7 +798,7 @@ Go setup reads only the workspace root, not the directory marked as the primary 
 
 ### `run-install-scripts`
 
-Controls whether npm pre/post-install scripts are allowed during package installation. Configure this under `runtimes.node.run-install-scripts`. The default is `false`.
+Controls whether npm lifecycle scripts (for example, `preinstall` and `postinstall`) are allowed during package installation. Configure this under `runtimes.node.run-install-scripts`. The default is `false`.
 
 The shared npm installer disables lifecycle scripts for global installs via step-level `NPM_CONFIG_IGNORE_SCRIPTS: 'true'`, and local installs keep `--ignore-scripts`. Version pins and release-age cooldowns are unchanged.
 
@@ -808,7 +808,8 @@ runtimes:
     run-install-scripts: true
 ```
 
-Enabling this increases supply chain risk because install hooks from dependencies can execute arbitrary code. In strict mode, `run-install-scripts: true` is rejected.
+> [!WARNING]
+> Enabling this increases supply chain risk because lifecycle scripts from dependencies can execute arbitrary code. In strict mode, `run-install-scripts: true` is rejected.
 
 ### Source Tracking (`source:`)
 
@@ -865,13 +866,13 @@ Adding the workflow from another repository then fails with `workflow 'owner/rep
 
 ### `check-for-updates`
 
-Controls whether the compile-agentic version update check runs in the activation job.
+Controls the version check that the activation job runs before the agent starts. The check downloads `config.json` from the gh-aw repository and fails the job if the compiler version that produced the lock file is blocked or below the minimum supported version.
 
 ```yaml wrap
 check-for-updates: true
 ```
 
-When `true` (default), the activation job verifies the compiled version is not blocked and meets the minimum supported version. Set to `false` to disable this check (not allowed in strict mode).
+The default is `true`. Set to `false` to skip the check; this setting is rejected in strict mode. Skipping the check means a blocked or outdated compiler version is not reported at run time. To keep the check but suppress only the blocked-version notification issue, set `safe-outputs.report-blocked-version` to `false`.
 
 ### Feature Flags (`features:`)
 
