@@ -1,12 +1,14 @@
 //go:build !integration
 
-package stats
+package stats_test
 
 import (
 	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/github/gh-aw/pkg/stats"
 )
 
 // TestSpec_PublicAPI_EmptyBehavior validates that an empty StatVar returns
@@ -17,7 +19,7 @@ import (
 //   - Max: "Returns the maximum observed value (or 0 if empty)"
 //   - Mean: "Returns the arithmetic mean (or 0 if empty)"
 func TestSpec_PublicAPI_EmptyBehavior(t *testing.T) {
-	var sv StatVar
+	var sv stats.StatVar
 
 	assert.Equal(t, 0, sv.Count(), "Count should return 0 for an empty StatVar")
 	assert.InDelta(t, 0.0, sv.Min(), 1e-9, "Min should return 0 when no observations have been added")
@@ -30,7 +32,7 @@ func TestSpec_PublicAPI_EmptyBehavior(t *testing.T) {
 //
 // Specification: "Add: Adds one observation"
 func TestSpec_PublicAPI_Add(t *testing.T) {
-	var sv StatVar
+	var sv stats.StatVar
 
 	sv.Add(10.0)
 	assert.Equal(t, 1, sv.Count(), "Count should be 1 after one Add call")
@@ -49,7 +51,7 @@ func TestSpec_PublicAPI_Add(t *testing.T) {
 //   - Min: "Returns the minimum observed value"
 //   - Max: "Returns the maximum observed value"
 func TestSpec_PublicAPI_MinMax(t *testing.T) {
-	var sv StatVar
+	var sv stats.StatVar
 	sv.Add(5.0)
 	sv.Add(1.0)
 	sv.Add(9.0)
@@ -66,7 +68,7 @@ func TestSpec_PublicAPI_MinMax(t *testing.T) {
 //
 // Specification: "Mean: Returns the arithmetic mean"
 func TestSpec_PublicAPI_Mean(t *testing.T) {
-	var sv StatVar
+	var sv stats.StatVar
 	sv.Add(2.0)
 	sv.Add(4.0)
 	sv.Add(6.0)
@@ -82,7 +84,7 @@ func TestSpec_PublicAPI_Mean(t *testing.T) {
 //
 // Example: values [2,4,4,4,5,5,7,9] (N=8, mean=5, sum_sq_dev=32) → sample variance = 32/7
 func TestSpec_PublicAPI_SampleVariance_SampleFormula(t *testing.T) {
-	var sv StatVar
+	var sv stats.StatVar
 	for _, v := range []float64{2, 4, 4, 4, 5, 5, 7, 9} {
 		sv.Add(v)
 	}
@@ -97,7 +99,7 @@ func TestSpec_PublicAPI_SampleVariance_SampleFormula(t *testing.T) {
 //
 // Specification: "SampleStdDev: Returns sample standard deviation"
 func TestSpec_PublicAPI_SampleStdDev(t *testing.T) {
-	var sv StatVar
+	var sv stats.StatVar
 	for _, v := range []float64{2, 4, 4, 4, 5, 5, 7, 9} {
 		sv.Add(v)
 	}
@@ -111,7 +113,7 @@ func TestSpec_PublicAPI_SampleStdDev(t *testing.T) {
 //
 // Specification: "Median: Returns the exact median (middle value...)"
 func TestSpec_PublicAPI_Median_OddCount(t *testing.T) {
-	var sv StatVar
+	var sv stats.StatVar
 	sv.Add(3.0)
 	sv.Add(1.0)
 	sv.Add(2.0)
@@ -125,7 +127,7 @@ func TestSpec_PublicAPI_Median_OddCount(t *testing.T) {
 //
 // Specification: "Median: Returns the exact median (...or midpoint of two middle values)"
 func TestSpec_PublicAPI_Median_EvenCount(t *testing.T) {
-	var sv StatVar
+	var sv stats.StatVar
 	sv.Add(4.0)
 	sv.Add(1.0)
 	sv.Add(3.0)
@@ -133,4 +135,29 @@ func TestSpec_PublicAPI_Median_EvenCount(t *testing.T) {
 
 	assert.InDelta(t, 2.5, sv.Median(), 1e-9,
 		"Median with even count should return the average of the two middle sorted values")
+}
+
+// TestSpec_PublicAPI_ReadmeExample checks the example in the Usage Examples
+// section of the package README.
+func TestSpec_PublicAPI_ReadmeExample(t *testing.T) {
+	var s stats.StatVar
+	for _, observation := range []float64{10, 20, 30} {
+		s.Add(observation)
+	}
+
+	tests := []struct {
+		name     string
+		got      any
+		expected any
+	}{
+		{name: "count", got: s.Count(), expected: 3},
+		{name: "mean", got: s.Mean(), expected: 20.0},
+		{name: "sample standard deviation", got: s.SampleStdDev(), expected: 10.0},
+		{name: "median", got: s.Median(), expected: 20.0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, tt.got, "README example %s should match the documented value", tt.name)
+		})
+	}
 }
