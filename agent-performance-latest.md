@@ -1,4 +1,11 @@
-# Agent Performance Analyzer - Latest Run (2026-12-31)
+# Agent Performance Analyzer - Latest Run (2027-01-01)
+
+## 2027-01-01 run (discussion posted; 2 issues filed: collector defect, prompt quality; Friday)
+- Basis: 7-day execution success (quality null). Production ranking: exec >= 3, excludes smoke-*, squad, q. Bottom 10: eslint-monster 0/63, eslint-refiner 0/63, pr-triage-agent 0/28, firewall-escape 0/24, changeset 0/22, refiner 0/20, actions-aw-lint-rule-minter 0/7, actions-aw-linter-factory 0/7, daily-assign-issue-to-user 0/7, daily-cache-strategy-analyzer 0/7.
+- Causes: driver_exit for lint-rule-minter, assign-issue, linter-factory. Cancelled-as-failed (collector defect, #94375 closed no fix; tracker #95200) for changeset, firewall-escape, refiner. Unknown for eslint-monster, eslint-refiner, pr-triage-agent.
+- Reviewers: Matt Pocock 43/43 (7-day) vs 73/79 pooled (memory), unresolved, KEEP. Design Decision Gate 45/65 (7-day) vs 84/104 pooled, unresolved, KEEP and monitor. Impeccable 0 executed, insufficient evidence.
+- Unresolved: changeset attribution; window discrepancy for the two reviewers.
+- Next: file collector fix and prompt-quality issue (no-success-criteria group); per-workflow tracker for actions-aw-linter-factory.
 
 ## 2026-12-31 run (issue filed: architecture-guardian fails 20/20 in pre-agent step; no discussion, Thursday; next weekly due Mon 2027-01-04)
 - Data basis: `metrics/latest.json` unchanged from 12-30 (`daily/2026-12-31.json` is identical). Partial, api fallback. Quality, token, and cost fields are null, so no quality scores. Pooled 7-day rates (12-25 to 12-31): 6,998 executed, 4,677 succeeded (66.8%).

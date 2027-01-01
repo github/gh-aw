@@ -6,6 +6,11 @@
 - Retired: #93896 (grouped untracked P1, closed by expiry 12-29) is not a fix.
 - Tier counts are non-comparable with the 12-31 run (Inactive 190 there vs 127 here). The 12-31 cohort definition differs. Do not describe the difference as a trend.
 
+## Agent Performance note — 2027-01-01
+- Bottom 10 (7-day, exec >= 3) posted in the weekly discussion. Driver-exit cluster: lint-rule-minter (#95374), assign-issue (#95269). Collector cancelled-as-failed defect still has no fix (#94375 closed not_planned; #95200 open). Filed this run: collector-defect issue and prompt-quality issue (no success criteria: eslint-monster, changeset, actions-aw-linter-factory, daily-assign-issue-to-user).
+- Next run: check whether the new issues have owners; resolve changeset attribution.
+- Reviewers: Matt Pocock KEEP (7-day 100%, pooled 92.4%). Design Decision Gate KEEP and monitor (7-day 69%, pooled 80.8%). Impeccable insufficient evidence.
+
 ## Agent Performance note — 2026-12-31
 - architecture-guardian is a REAL failure, not the cancelled artifact: 20/20 pi-engine runs fail at "Collect architecture metrics" (pre-agent shell step, `driver_exit`). Ten "failed before agent execution started" auto-issues are closed, and none is open. Filed one issue this run. WH: do not treat architecture-guardian as a cancelled artifact.
 - changeset attribution unresolved: live logs show 2 driver_exit and 2 success, but a 14-day query returned 0 runs. Do not cite as cancelled or as a real failure until resolved.
