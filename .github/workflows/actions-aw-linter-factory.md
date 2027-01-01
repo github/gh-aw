@@ -14,7 +14,7 @@ permissions:
 engine:
   id: pi
   model-provider: github
-model: copilot/mai-code-1.1-flash
+model: router/economy
 strict: true
 timeout-minutes: 60
 max-turns: 150

@@ -19,8 +19,10 @@ permissions:
   issues: read
   pull-requests: read
 name: Agent Container Smoke Test
-engine: pi
-model: copilot/mai-code-1.1-flash
+engine:
+  id: pi
+  model-provider: github
+model: router/economy
 strict: true
 runtimes:
   node:
