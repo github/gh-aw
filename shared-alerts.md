@@ -1,3 +1,11 @@
+## Workflow Health note — 2027-01-01
+- WH 2027-01-01 (snapshot 02:47Z, window 12-31 to 01-01, partial): main CI still RED on head e68eb75e5 (latest 04:10Z, release alignment). Tracked by #94900 (open). Do not cite #93601 or #94236 as the tracker.
+- Untracked Critical filed: squad-game-planner 1/3. Activation fails at "Save agent config folders for base branch restoration". Replaces the closed-by-expiry #93896. Root cause unverified (logs 403).
+- scooby-doo-producer 0/24 is still failing (latest 04:17Z at "Prepare scooby-snack issue work"). Covered by #93263 (Cluster A), not by a new P1.
+- Retired: #94375 (cancelled counted as failed) is CLOSED NOT_PLANNED 2026-12-31 with no fix. The collector defect remains. Changeset, firewall-escape, and smoke-gemini 0% rates remain unverified.
+- Retired: #93896 (grouped untracked P1, closed by expiry 12-29) is not a fix.
+- Tier counts are non-comparable with the 12-31 run (Inactive 190 there vs 127 here). The 12-31 cohort definition differs. Do not describe the difference as a trend.
+
 ## Agent Performance note — 2026-12-31
 - architecture-guardian is a REAL failure, not the cancelled artifact: 20/20 pi-engine runs fail at "Collect architecture metrics" (pre-agent shell step, `driver_exit`). Ten "failed before agent execution started" auto-issues are closed, and none is open. Filed one issue this run. WH: do not treat architecture-guardian as a cancelled artifact.
 - changeset attribution unresolved: live logs show 2 driver_exit and 2 success, but a 14-day query returned 0 runs. Do not cite as cancelled or as a real failure until resolved.

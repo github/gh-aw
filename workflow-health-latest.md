@@ -1,6 +1,23 @@
-# Workflow Health Manager — 2026-12-31 (metrics snapshot 2026-12-31T02:43:29Z)
+# Workflow Health Manager — 2027-01-01 (metrics snapshot 2027-01-01T02:47:13Z)
 
-## Run 2026-12-31 (current)
+## Run 2027-01-01 (current)
+
+- Snapshot 2027-01-01T02:47:13Z (metrics/latest.json). Window 2026-12-31T02:47:13Z to 2027-01-01T02:47:13Z (24h). `collection_status: partial`, github_api_fallback. Run logs return HTTP 403 (DIFC), so root causes are unverified.
+- Inventory 384 executable, 384 lock files. `compile-validate.txt` is install-only, so compile validation is unavailable.
+- Measured 384, unavailable 0. Tiers (all 384): Healthy 58, Warning 1, Critical 9, Low-sample 189, Inactive 127.
+  - Non-command (316): Healthy 57, Warning 1, Critical 8, Low-sample 145, Inactive 105.
+  - Command-triggered (68, activated runs only): Healthy 1, Critical 1, Low-sample 44, Inactive 22. Skipped runs are command gating (expected).
+- Totals: 994 runs, 833 executed (586 successful, 247 failed), 128 skipped, 33 action-required. Fleet success 70.3%.
+- Critical non-command: scooby-doo-producer 0/24 (#93263, Cluster A), eslint-monster 0/9 and eslint-refiner 0/9 (#88854), pr-triage-agent 0/4 (#90203), daily-squid-image-scan 1/3 (#93519), issue-triage-agent 1/3 (#94902), daily-credit-limit-test 1/2 (#95180), squad-game-planner 1/3 (new P1 this run). Warning: eslint-miner 2/3.
+- Critical command-triggered: pr-sous-chef 5/128 activated (#92312, #93159).
+- Main CI `ci.yml` red on head e68eb75e5 (latest 2027-01-01T04:10:35Z) at release alignment. Tracked by #94900 (open). #93601 and #94236 were closed by expiry, not fixed.
+- scooby-doo-producer latest schedule run 53087415031 (2027-01-01T04:17Z) failed at "Prepare scooby-snack issue work". Still covered by #93263.
+- squad-game-planner: activation fails at "Save agent config folders for base branch restoration" (runs 52963728402 and 52962029540). Earlier grouped P1 #93896 closed NOT_PLANNED 2026-12-29 by expiry. New P1 filed this run.
+- Trends: 7- and 30-day rates unavailable. Daily snapshots 12-25 to 12-31 are partial and lack per-run totals. Prior dashboard cohort is non-comparable.
+- #94375 (cancelled counted as failed) closed NOT_PLANNED 2026-12-31 with no fix. metrics-collector.md still counts cancelled as failed (lines 316, 380). Treat changeset, firewall-escape, and smoke-gemini 0% rates as unverified.
+- Dashboard issue published for this run.
+
+## Run 2026-12-31 (previous)
 
 - Snapshot 2026-12-31T02:43:29Z (metrics/latest.json). Window 2026-12-30T02:43:29Z to 2026-12-31T02:43:29Z (24h). `collection_status: partial`, github_api_fallback. Run logs return HTTP 403 (DIFC); job and step conclusions via `gh run view --json jobs` are readable.
 - Inventory 384 executable, 384 lock files, 0 missing. `compile-validate.txt` is install-only, so compile validation is unavailable.
