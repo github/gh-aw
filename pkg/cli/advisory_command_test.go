@@ -82,12 +82,17 @@ printf '%s' '{"ghsa_id":"GHSA-2345-6789-cfgh","state":"draft","private_fork":{"i
 		for _, tc := range []struct {
 			name, answer, wantError string
 			redirectIn, redirectOut bool
+			bufferIn, bufferOut     bool
+			wrapIn, wrapOut         bool
 		}{
 			{name: "confirmed", answer: "yes\n"},
+			{name: "wrapped terminals", answer: "yes\n", wrapIn: true, wrapOut: true},
 			{name: "capitalized", answer: "Yes\n", wantError: "raw patch display not confirmed"},
 			{name: "extra whitespace", answer: "yes \n", wantError: "raw patch display not confirmed"},
 			{name: "piped stdin", redirectIn: true, wantError: "requires terminals on both stdin and stdout"},
 			{name: "captured stdout", answer: "yes\n", redirectOut: true, wantError: "requires terminals on both stdin and stdout"},
+			{name: "buffered stdin", bufferIn: true, wantError: "requires terminals on both stdin and stdout"},
+			{name: "buffered stdout", bufferOut: true, wantError: "requires terminals on both stdin and stdout"},
 		} {
 			t.Run(fmt.Sprintf("%q/%s", ending, tc.name), func(t *testing.T) {
 				master, terminal, err := pty.Open()
@@ -101,6 +106,19 @@ printf '%s' '{"ghsa_id":"GHSA-2345-6789-cfgh","state":"draft","private_fork":{"i
 				var in io.Reader = terminal
 				var out io.Writer = terminal
 				var captured *os.File
+				var buffered bytes.Buffer
+				if tc.wrapIn {
+					in = struct {
+						io.Reader
+						fdStream
+					}{terminal, terminal}
+				}
+				if tc.wrapOut {
+					out = struct {
+						io.Writer
+						fdStream
+					}{terminal, terminal}
+				}
 				if tc.redirectIn {
 					reader, writer, err := os.Pipe()
 					require.NoError(t, err)
@@ -119,6 +137,12 @@ printf '%s' '{"ghsa_id":"GHSA-2345-6789-cfgh","state":"draft","private_fork":{"i
 					defer reader.Close()
 					defer writer.Close()
 					captured, out = reader, writer
+				}
+				if tc.bufferIn {
+					in = strings.NewReader("yes\n")
+				}
+				if tc.bufferOut {
+					out = &buffered
 				}
 
 				const end = "\x00" // Not valid patch output; drain the PTY before closing its slave.
@@ -139,6 +163,7 @@ printf '%s' '{"ghsa_id":"GHSA-2345-6789-cfgh","state":"draft","private_fork":{"i
 					t.Fatal("timed out draining PTY output")
 				}
 				got := strings.TrimSuffix(rendered, end)
+				got += buffered.String()
 				if captured != nil {
 					require.NoError(t, out.(*os.File).Close())
 					data, readErr := io.ReadAll(captured)
