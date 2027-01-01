@@ -36,7 +36,7 @@ func TestAuditSubagentModelUnavailable(t *testing.T) {
 	assert.Equal(t, AuditFindingWorkflowSucceeded, findings[1].Code)
 	assert.Empty(t, generateSubagentModelFindings(run.TokenUsage))
 
-	requests, actuals, _, err := parseSessionSubagentModels(strings.NewReader(content), true)
+	requests, actuals, _, _, err := parseSessionSubagentModelsDetailed(strings.NewReader(content), true)
 	require.NoError(t, err)
 	assert.Empty(t, requests, "availability warnings must not create invocations or failures")
 	assert.Empty(t, actuals, "fallback metadata is not observed model traffic")

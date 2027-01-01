@@ -116,7 +116,7 @@ func TestCachedAuditRefreshesNewCustomResults(t *testing.T) {
 		CLIVersion: GetVersion(), RunID: 123, ProcessedAt: time.Now(),
 		RunAnalysis: RunAnalysis{Run: WorkflowRun{DatabaseID: 123}},
 	}, false))
-	done, _, err := renderCachedAuditIfAvailable(context.Background(), auditRunConfig{
+	done, _, err := renderCachedAuditIfAvailableWithConfig(context.Background(), &auditRunConfig{
 		runID: 123, outputDir: dir, artifactFilter: []string{constants.UsageArtifactName.String()},
 	})
 	require.NoError(t, err)

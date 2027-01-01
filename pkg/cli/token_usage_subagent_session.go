@@ -107,11 +107,6 @@ type subagentSessionModels struct {
 	metricNames map[string]subagentMetricNames
 }
 
-func parseSessionSubagentModels(input io.Reader, unified bool) ([]SubagentModelRequest, []SubagentModelActual, bool, error) {
-	requests, actuals, _, found, err := parseSessionSubagentModelsDetailed(input, unified)
-	return requests, actuals, found, err
-}
-
 func parseSessionSubagentModelsDetailed(input io.Reader, unified bool) ([]SubagentModelRequest, []SubagentModelActual, []AgentUsageBreakdown, bool, error) {
 	models, err := parseSessionSubagentSession(input, unified)
 	if err != nil || models == nil {

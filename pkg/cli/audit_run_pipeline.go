@@ -389,14 +389,10 @@ func cachedAuditArtifactsUsable(cfg auditRunConfig) (bool, error) {
 	return !workQueueLogsMissing(cfg.includeWorkQueue, cfg.outputDir), nil
 }
 
-// renderCachedAuditIfAvailable attempts to render an audit report from a cached run
+// renderCachedAuditIfAvailableWithConfig attempts to render an audit report from a cached run
 // summary. It returns done=true when no further processing is needed (either because
 // the cached report was rendered or the run was skipped by filtering), along with
 // whether the run was skipped and any error encountered.
-func renderCachedAuditIfAvailable(ctx context.Context, cfg auditRunConfig) (done bool, skipped bool, err error) {
-	return renderCachedAuditIfAvailableWithConfig(ctx, &cfg)
-}
-
 func renderCachedAuditIfAvailableWithConfig(ctx context.Context, cfg *auditRunConfig) (done bool, skipped bool, err error) {
 	summary, ok := loadRunSummary(cfg.outputDir, cfg.verbose)
 	if !ok {

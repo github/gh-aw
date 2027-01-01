@@ -71,7 +71,7 @@ func TestCachedAuditKeepsCompletedMissingAgentOutputLookup(t *testing.T) {
 		RunAnalysis: RunAnalysis{Run: WorkflowRun{DatabaseID: 42, Attempt: 1}}}
 	require.NoError(t, saveRunSummary(runDir, summary, false))
 
-	done, skipped, err := renderCachedAuditIfAvailable(t.Context(), auditRunConfig{
+	done, skipped, err := renderCachedAuditIfAvailableWithConfig(t.Context(), &auditRunConfig{
 		runID: 42, owner: "owner", repo: "repo", attempt: 1, outputDir: runDir, artifactFilter: ResolveArtifactFilter([]string{"agent"}),
 	})
 	require.NoError(t, err)
@@ -91,7 +91,7 @@ func TestCachedAuditFetchesAgentOutputAfterUsageOnlyLookup(t *testing.T) {
 		RunAnalysis: RunAnalysis{Run: WorkflowRun{DatabaseID: 43}}}
 	require.NoError(t, saveRunSummary(runDir, summary, false))
 
-	done, skipped, err := renderCachedAuditIfAvailable(t.Context(), auditRunConfig{
+	done, skipped, err := renderCachedAuditIfAvailableWithConfig(t.Context(), &auditRunConfig{
 		runID: 43, outputDir: runDir, artifactFilter: ResolveArtifactFilter([]string{"agent"}),
 	})
 	require.NoError(t, err)

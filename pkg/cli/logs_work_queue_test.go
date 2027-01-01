@@ -165,13 +165,13 @@ func TestWorkQueueCachedAuditRequestsMissingArtifacts(t *testing.T) {
 	require.NoError(t, markArtifactDownloaded(dir, "usage"))
 	filter := ResolveArtifactFilter([]string{"work-queue"})
 	cfg := auditRunConfig{runID: 42, outputDir: dir, artifactFilter: filter, includeWorkQueue: true}
-	done, skipped, err := renderCachedAuditIfAvailable(context.Background(), cfg)
+	done, skipped, err := renderCachedAuditIfAvailableWithConfig(context.Background(), &cfg)
 	require.NoError(t, err)
 	assert.False(t, done, "a usage-only cached summary cannot satisfy a queue request")
 	assert.False(t, skipped)
 	require.NoError(t, markArtifactDownloaded(dir, "activation"))
 	require.NoError(t, markArtifactDownloaded(dir, "agent"))
-	done, _, err = renderCachedAuditIfAvailable(context.Background(), cfg)
+	done, _, err = renderCachedAuditIfAvailableWithConfig(context.Background(), &cfg)
 	require.NoError(t, err)
 	assert.False(t, done, "cached artifacts without workflow logs need a diagnostic download")
 }
@@ -335,11 +335,11 @@ func TestWorkQueueDefaultAuditCacheBackfill(t *testing.T) {
 		}}
 		require.NoError(t, saveRunSummary(cfg.outputDir, summary, false))
 		require.NoError(t, markArtifactDownloaded(cfg.outputDir, "all"))
-		done, _, err := renderCachedAuditIfAvailable(t.Context(), cfg)
+		done, _, err := renderCachedAuditIfAvailableWithConfig(t.Context(), &cfg)
 		require.NoError(t, err)
 		assert.False(t, done, "an all-artifact marker alone must not satisfy missing workflow logs")
 		markWorkflowLogsComplete(t, cfg.outputDir)
-		done, _, err = renderCachedAuditIfAvailable(t.Context(), cfg)
+		done, _, err = renderCachedAuditIfAvailableWithConfig(t.Context(), &cfg)
 		require.NoError(t, err)
 		assert.True(t, done, "completed workflow log downloads can reuse the cached audit")
 	}
