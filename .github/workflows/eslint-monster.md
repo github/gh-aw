@@ -152,6 +152,14 @@ Read:
 5. Create one discussion when an issue was created or updated.
 6. Finish the Claim with `work_queue_claim_finish`, using `outcome: "completed"` or `"failed"` if unable to complete it; outputs and the finish may omit `claim_handle`, and if supplied it must be the assigned member's handle. Under `<mcp-clis>`, pass `{"outcome":"completed"}` (or `"failed"`). If no resource-writing output is needed, finish a write-capable Claim as failed rather than completing it with only `noop`.
 
+## Success Criteria and Self-Check
+
+Before submitting outputs, check:
+- Findings are from the assigned rule, grouped into at most three streams under `actions/setup/js`; legacy-unscoped Work uses the full scan.
+- The single unassigned remediation issue includes affected files, representative diagnostics, expected outcomes, and the lint validation checklist; avoid duplicates.
+- Plan a discussion when creating or updating an issue; a clean scan follows the Claim and `noop` rules above.
+- The Claim outcome matches the work completed and the assigned contract. If a criterion cannot be met, finish as failed rather than claim success.
+
 ## Constraints
 
 - Keep all remediation work scoped to `actions/setup/js`.
