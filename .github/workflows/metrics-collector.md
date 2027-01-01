@@ -68,11 +68,11 @@ tools:
         }
         for (const [name, workflow] of Object.entries(snapshot.workflows)) {
           const runs = workflow?.workflow_runs;
-          const counts = ["total", "successful", "failed", "skipped", "action_required"];
+          const counts = ["total", "successful", "failed", "cancelled", "skipped", "action_required"];
           if (!runs || counts.some(field => !Number.isSafeInteger(runs[field]) || runs[field] < 0)) {
             throw new Error(`Workflow run counts must be non-negative integers: ${name}.`);
           }
-          const outcomeTotal = runs.successful + runs.failed + runs.skipped + runs.action_required;
+          const outcomeTotal = runs.successful + runs.failed + runs.cancelled + runs.skipped + runs.action_required;
           if (runs.total !== outcomeTotal) {
             throw new Error(`Workflow run total does not match outcome counts: ${name}.`);
           }
@@ -310,11 +310,12 @@ If you see any `.md` files at the root (e.g. `agent-performance-latest.md`, `sha
   has repeatedly exceeded the 60s tool timeout and yields truncated data.
 - From the logs data, extract for each workflow:
   - Count completed runs by conclusion, and set `total` to the sum of the reported outcome counts:
-    `successful + failed + skipped + action_required`. Do not count a run twice or include queued
+    `successful + failed + cancelled + skipped + action_required`. Do not count a run twice or include queued
     or in-progress runs in `total`.
   - Successful runs (conclusion: "success")
-  - Failed runs (conclusion: "failure", "cancelled", "timed_out", "startup_failure"). Treat
+  - Failed runs (conclusion: "failure", "timed_out", "startup_failure"). Treat
     `startup_failure` as failed because it is a completed run that did not succeed.
+  - Cancelled runs (conclusion: "cancelled"); exclude them from failed and executed runs.
   - Skipped runs (conclusion: "skipped")
   - Approval-gated runs (conclusion: "action_required")
   - Executed runs: `successful + failed`
@@ -377,11 +378,11 @@ activity fields, not lifecycle decisions.
 
 When the logs-based path is truncated or unavailable, paginate `list_workflow_runs` across the full
 collection window and apply the same conclusion mapping and unknown-conclusion handling as the
-logs path. Count completed `success` as `successful`; `failure`, `cancelled`, `timed_out`, and
-`startup_failure` as `failed`; and count `skipped` and `action_required` separately. Set `total` to
-`successful + failed + skipped + action_required`, excluding queued and in-progress runs. Set
+logs path. Count completed `success` as `successful`; `failure`, `timed_out`, and
+`startup_failure` as `failed`; and count `cancelled`, `skipped`, and `action_required` separately. Set `total` to
+`successful + failed + cancelled + skipped + action_required`, excluding queued and in-progress runs. Set
 `executed` to `successful + failed` and calculate `success_rate` as `successful / executed`; when
-`executed` is 0, set `success_rate` to `null`. Never treat skipped or approval-gated runs as
+`executed` is 0, set `success_rate` to `null`. Never treat cancelled, skipped, or approval-gated runs as
 failures. Include all counts in every workflow's `workflow_runs` object, including zero values, and
 set `"data_source": "github_api_fallback"` plus a `collection_note` describing why fallback was used.
 
@@ -448,6 +449,7 @@ Create a JSON object following this schema:
         "total": 7,
         "successful": 6,
         "failed": 1,
+        "cancelled": 0,
         "skipped": 0,
         "action_required": 0,
         "executed": 7,
@@ -617,7 +619,7 @@ separate aggregate file in place of the dated snapshots.
    `continuation` field (using its `before_run_id`) until the oldest collected run reaches the
    24h window start. On a 60-second context-deadline error, switch directly to the GitHub API
    fallback instead of retrying smaller counts.
-3. Extract metrics from the accumulated log data (success/failure/skipped/action-required, tokens,
+3. Extract metrics from the accumulated log data (success/failure/cancelled/skipped/action-required, tokens,
    costs, safe-output activity, delivery evidence, and adoption breakdowns).
 
 **Secondary data source**: Use GitHub MCP server for engagement metrics only:
@@ -815,11 +817,11 @@ echo "Stored date: $STORED_DATE | Today: $TODAY"
 jq -e '
   all(.workflows[]?.workflow_runs;
     . as $runs |
-    ["total", "successful", "failed", "skipped", "action_required", "executed"] as $fields |
+    ["total", "successful", "failed", "cancelled", "skipped", "action_required", "executed"] as $fields |
     all($fields[]; . as $field |
       ($runs[$field] | if type == "number" then . >= 0 and floor == . else false end)
     ) and
-    $runs.total == ($runs.successful + $runs.failed + $runs.skipped + $runs.action_required) and
+    $runs.total == ($runs.successful + $runs.failed + $runs.cancelled + $runs.skipped + $runs.action_required) and
     $runs.executed == ($runs.successful + $runs.failed) and
     (if $runs.executed == 0 then
        $runs.success_rate == null

@@ -114,8 +114,11 @@ Treat `copilot-swe-agent` as a built-in team member in attribution/engagement fi
 **CI vs. agentic workflow distinction:** Workflows such as `CWI`, `CGO`, `CI`, `CJS`, and `CPI` are plain CI workflows — not agentic workflows. An `action_required` conclusion on a CI workflow means GitHub is waiting for a maintainer to approve a pull-request workflow run (a GitHub Actions permission gate), **not** an agentic activation-refused. Do not count CI-workflow `action_required` runs as agentic AR. Report them separately under "CI approval-pending" and note that the fix is to approve the Copilot-bot's workflow runs at the org level or in the PR, not an agent-side change.
 
 Use `workflow_runs.executed` and its success rate for performance scoring. Do not score workflows
-with zero executed runs as failures; report high `skipped` or `action_required` counts separately as
-trigger or approval gating.
+with zero executed runs as failures; report `cancelled` separately from failures and high `skipped`
+or `action_required` counts separately as trigger or approval gating. Older snapshots without
+`workflow_runs.cancelled` include cancellations in failures and are not comparable: re-score affected
+windows from completed run-level conclusions, excluding cancellations from executed runs, or report
+the score as unavailable when run-level coverage is incomplete. Do not rewrite historical snapshots.
 
 **Command- and mention-triggered workflows:** Workflows whose frontmatter uses `slash_command`,
 `command`, or `mention` (for example `q`) are wired to `issues`, `issue_comment`, `discussion`, and
@@ -442,8 +445,9 @@ attributed value from adoption or snapshot survival.
    - Capture error messages and warnings
    - Record resource usage metrics
    - Use `workflow_runs.executed` as the denominator for success and effectiveness rates. Do not
-     score workflows with zero executed runs as failures; report high `skipped` or `action_required`
-     counts separately as trigger or approval gating.
+     score workflows with zero executed runs as failures; report `cancelled` separately and high
+     `skipped` or `action_required` counts separately as trigger or approval gating. Re-score legacy
+     snapshots lacking `cancelled` from complete run-level data or mark the score unavailable.
    - **Command/mention gating:** For workflows triggered by `slash_command`, `command`, or `mention`
      (for example `q`), a run is started for every issue/comment/discussion event and stopped by the
      `pre_activation`/`activation` jobs unless the body starts with the command. Score only their

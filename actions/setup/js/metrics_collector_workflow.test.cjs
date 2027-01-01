@@ -19,7 +19,7 @@ const gate = source.match(/    validation:\n      script: \|\n([\s\S]*?)\n  - id
 const prune = source.match(/node <<'NODE'\n([\s\S]*?)\nNODE/)[1];
 const example = JSON.parse(source.match(/Create a JSON object following this schema:\n\n```json\n([\s\S]*?)\n```/)[1]);
 const tempDirs = [];
-const migratedSnapshotBytes = 460000;
+const migratedSnapshotBytes = 470000;
 
 function temporaryDirectory() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "metrics-contract-"));
@@ -158,6 +158,12 @@ describe("Metrics Collector serialized storage contract", () => {
         runs.action_required = null;
       },
     ],
+    [
+      "missing cancelled counts",
+      runs => {
+        delete runs.cancelled;
+      },
+    ],
   ])("rejects %s", (_, mutate) => {
     const root = snapshotWithMutation(data => mutate(data.workflows["workflow-0"].workflow_runs));
     expect(() => runGate(root)).toThrow("Workflow run counts must be non-negative integers: workflow-0.");
@@ -217,6 +223,7 @@ describe("Metrics Collector serialized storage contract", () => {
         total: 0,
         successful: 0,
         failed: 0,
+        cancelled: 0,
         skipped: 0,
         action_required: 0,
         executed: 0,
@@ -232,6 +239,7 @@ describe("Metrics Collector serialized storage contract", () => {
         total: 0,
         successful: 0,
         failed: 0,
+        cancelled: 0,
         skipped: 0,
         action_required: 0,
         executed: 0,
@@ -269,9 +277,75 @@ describe("Metrics Collector serialized storage contract", () => {
     expect(() => runGate(vagueNoteRoot)).toThrow("Collection note must identify each unclassified conclusion and count.");
   });
 
-  it("classifies startup_failure as a failed completed run", () => {
-    expect(source).toContain('Failed runs (conclusion: "failure", "cancelled", "timed_out", "startup_failure")');
+  it("keeps cancelled runs separate from failed and executed runs in both collection paths", () => {
+    expect(source).toContain('Failed runs (conclusion: "failure", "timed_out", "startup_failure")');
     expect(source).toContain("`startup_failure` as failed because it is a completed run that did not succeed.");
+    expect(source).toContain('Cancelled runs (conclusion: "cancelled"); exclude them from failed and executed runs.');
+    expect(source).toContain("count `cancelled`, `skipped`, and `action_required` separately");
+  });
+
+  it("accepts cancellations without counting them as executions", () => {
+    const root = snapshotWithMutation(data => {
+      Object.assign(data.workflows["workflow-0"].workflow_runs, {
+        total: 3,
+        successful: 1,
+        failed: 0,
+        cancelled: 2,
+        skipped: 0,
+        action_required: 0,
+        executed: 1,
+        success_rate: 1,
+      });
+    });
+    expect(() => runGate(root)).not.toThrow();
+  });
+
+  it("accepts an all-cancelled workflow with no success rate", () => {
+    const root = snapshotWithMutation(data => {
+      Object.assign(data.workflows["workflow-0"].workflow_runs, {
+        total: 2,
+        successful: 0,
+        failed: 0,
+        cancelled: 2,
+        skipped: 0,
+        action_required: 0,
+        executed: 0,
+        success_rate: null,
+      });
+    });
+    expect(() => runGate(root)).not.toThrow();
+  });
+
+  it("rejects cancellations counted as executions", () => {
+    const root = snapshotWithMutation(data => {
+      Object.assign(data.workflows["workflow-0"].workflow_runs, {
+        total: 2,
+        successful: 0,
+        failed: 0,
+        cancelled: 2,
+        skipped: 0,
+        action_required: 0,
+        executed: 2,
+        success_rate: 0,
+      });
+    });
+    expect(() => runGate(root)).toThrow("Workflow executed count or success rate is inconsistent: workflow-0.");
+  });
+
+  it("does not flag legacy snapshots as failing in the health prefilter", () => {
+    const health = fs.readFileSync(path.join(repoRoot, ".github/workflows/workflow-health-manager.md"), "utf8");
+    const filter = health.match(/jq '(\[\.workflows \/\/ \{\}[\s\S]*?\.\[0:20\])'/)[1];
+    const runs = { successful: 0, failed: 2, executed: 2, success_rate: 0 };
+    const input = JSON.stringify({
+      workflows: {
+        legacy: { workflow_runs: runs },
+        missing: {},
+        invalid: { workflow_runs: [] },
+        current: { workflow_runs: { ...runs, cancelled: 0 } },
+      },
+    });
+    const result = JSON.parse(execFileSync("jq", [filter], { input, encoding: "utf8" }));
+    expect(result.map(item => item.key)).toEqual(["current"]);
   });
 
   it.each(["bootstrap", "next-day", "both-replaced"])("measures the actual %s staged diff, including prefixes and headers", mode => {

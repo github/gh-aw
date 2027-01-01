@@ -61,6 +61,7 @@ pre-agent-steps:
       METRICS_FILE="/tmp/gh-aw/repo-memory/default/metrics/latest.json"
       if [ -f "$METRICS_FILE" ]; then
         jq '[.workflows // {} | to_entries[]
+             | select(.value.workflow_runs | type == "object" and has("cancelled"))
              | (.value.workflow_runs.executed //
                 ((.value.workflow_runs.successful // 0) + (.value.workflow_runs.failed // 0))) as $executed
              | select($executed > 0 and (.value.workflow_runs.success_rate // 0) < 0.8)]
@@ -120,9 +121,11 @@ As a meta-orchestrator for workflow health, you oversee the operational health o
 **Monitor workflow execution:**
 - Load shared metrics from: `/tmp/gh-aw/repo-memory/default/metrics/latest.json`
 - Use workflow_runs data for each workflow:
-  - Total, executed, successful, failed, skipped, and action-required runs
-  - Executed runs = successful + failed; skipped and action-required runs are reported separately
+  - Total, executed, successful, failed, cancelled, skipped, and action-required runs
+  - Executed runs = successful + failed; cancelled, skipped and action-required runs are reported separately
   - Success rate = successful / executed; use unavailable when executed is zero
+- A legacy snapshot without `workflow_runs.cancelled` includes cancellations in failures; re-score
+  from complete run-level conclusions or report the score as unavailable.
 - Use one metrics snapshot and its recorded collection window for each dashboard. State the
   snapshot timestamp and window; do not infer a window from the filename or compare snapshots
   with different or unknown windows.
@@ -212,7 +215,8 @@ As a meta-orchestrator for workflow health, you oversee the operational health o
   - Load daily metrics from: `/tmp/gh-aw/repo-memory/default/metrics/daily/`
   - Calculate 7-day and 30-day success rates from the corresponding consecutive date-named daily
     snapshots only when every required snapshot is present, complete, and uses the same metric
-    definitions and workflow cohort
+    definitions and workflow cohort. Snapshots without `workflow_runs.cancelled` include cancellations
+    in failures and are not comparable with snapshots that have that field
   - Aggregate successful and executed counts across snapshots before calculating each rate; do not
     average daily percentages
   - If snapshots are missing, incomplete, or incomparable, report the trend as unavailable and
