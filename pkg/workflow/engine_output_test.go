@@ -13,6 +13,8 @@ import (
 )
 
 func TestBehaviorDefinedEngineOutputFiles(t *testing.T) {
+	t.Parallel()
+
 	var definition EngineDefinition
 	require.NoError(t, yaml.Unmarshal([]byte(`
 id: diagnostics
@@ -56,6 +58,8 @@ behaviors:
 }
 
 func TestBehaviorDefinedEngineRejectsUnsafeOutputFiles(t *testing.T) {
+	t.Parallel()
+
 	for _, file := range []string{
 		"/etc/passwd", "/tmp/gh-aw/agent/../secret.json", "/tmp/gh-aw/agent/a/../../secret.json",
 		"/tmp/gh-aw/agent/*.json", "/tmp/gh-aw/agent/native.json\n/etc/passwd",
@@ -64,6 +68,8 @@ func TestBehaviorDefinedEngineRejectsUnsafeOutputFiles(t *testing.T) {
 		"/tmp/gh-aw/agent/native.json;echo", "/tmp/gh-aw/agent/native\\file.json",
 	} {
 		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := NewBehaviorDefinedEngine(&EngineDefinition{ID: "diagnostics", Behaviors: &EngineBehaviorDefinition{
 				OutputFiles: []string{file},
 			}})
@@ -73,6 +79,8 @@ func TestBehaviorDefinedEngineRejectsUnsafeOutputFiles(t *testing.T) {
 }
 
 func TestMiniSweAgentTrajectoryArtifactBinding(t *testing.T) {
+	t.Parallel()
+
 	var source struct {
 		Engine EngineDefinition `yaml:"engine"`
 	}
@@ -85,6 +93,8 @@ func TestMiniSweAgentTrajectoryArtifactBinding(t *testing.T) {
 }
 
 func TestGetEngineArtifactPaths_ClaudeDebugLog(t *testing.T) {
+	t.Parallel()
+
 	paths := getEngineArtifactPaths(NewClaudeEngine())
 
 	assert.Contains(t, paths, claudeDebugLogFile)
@@ -94,6 +104,8 @@ func TestGetEngineArtifactPaths_ClaudeDebugLog(t *testing.T) {
 // TestGetEngineArtifactPaths_WithOutputFiles verifies that engines with declared output files
 // return those paths plus the redacted URLs log appended.
 func TestGetEngineArtifactPaths_WithOutputFiles(t *testing.T) {
+	t.Parallel()
+
 	// Codex engine declares output files
 	codexEngine := NewCodexEngine()
 	declaredFiles := codexEngine.GetDeclaredOutputFiles()
@@ -116,6 +128,8 @@ func TestGetEngineArtifactPaths_WithOutputFiles(t *testing.T) {
 
 // TestGetEngineArtifactPaths_GeminiEngine verifies Gemini wildcard paths are preserved.
 func TestGetEngineArtifactPaths_GeminiEngine(t *testing.T) {
+	t.Parallel()
+
 	geminiEngine := NewGeminiEngine()
 	paths := getEngineArtifactPaths(geminiEngine)
 
@@ -138,6 +152,8 @@ func TestGetEngineArtifactPaths_GeminiEngine(t *testing.T) {
 // TestGenerateEngineOutputCleanup_NoOutputFiles verifies that engines with no declared
 // output files produce no cleanup YAML.
 func TestGenerateEngineOutputCleanupExpression(t *testing.T) {
+	t.Parallel()
+
 	const path = "reports/${{ github.run_id }}.json"
 	cleanup, ok := generateCleanupStep([]string{path})
 	require.True(t, ok)
@@ -147,6 +163,8 @@ func TestGenerateEngineOutputCleanupExpression(t *testing.T) {
 }
 
 func TestGenerateEngineOutputCleanup_NoOutputFiles(t *testing.T) {
+	t.Parallel()
+
 	_, ok := generateCleanupStep(NewClaudeEngine().GetDeclaredOutputFiles())
 	assert.False(t, ok)
 }
@@ -154,6 +172,8 @@ func TestGenerateEngineOutputCleanup_NoOutputFiles(t *testing.T) {
 // TestGenerateEngineOutputCleanup_WithWorkspaceFiles verifies that workspace files
 // (outside /tmp/gh-aw/) get a cleanup step while /tmp/gh-aw/ files do not.
 func TestGenerateEngineOutputCleanup_WithWorkspaceFiles(t *testing.T) {
+	t.Parallel()
+
 	// Codex declares /tmp/gh-aw/ files; those shouldn't get a rm -fr cleanup
 	codexEngine := NewCodexEngine()
 	declaredFiles := codexEngine.GetDeclaredOutputFiles()
