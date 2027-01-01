@@ -506,7 +506,7 @@ printf "%s\n" "$@" >> "$GH_AW_TEST_PIP_ARGS_FILE"
 	}
 	t.Setenv("GH_AW_TEST_PIP_ARGS_FILE", argsFile)
 
-	validatePythonPackagesWithPip(diagnosticSink(compiler.report.Sink), compiler.verbose, []string{"requests"}, "pip", fakePip)
+	validatePythonPackagesWithPip(diagnosticSink(compiler.report.Sink), compiler.verbose, []string{"requests==1.2.3;touch unexpected"}, "pip", fakePip)
 
 	if _, err := os.Stat(argsFile); err != nil {
 		if os.IsNotExist(err) {
@@ -547,7 +547,7 @@ printf "%s\n" "$@" > "$GH_AW_TEST_UV_ARGS_FILE"
 	t.Setenv("PATH", tempDir)
 	t.Setenv("GH_AW_TEST_UV_ARGS_FILE", argsFile)
 
-	packages := extractUvPackages(&WorkflowData{Steps: stepList{{"run": "uvx requests"}}})
+	packages := extractUvPackages(&WorkflowData{Steps: stepList{{"run": "uvx requests@1.2.3"}}})
 	if err := validateUvPackages(diagnosticSink{}, false, packages); err != nil {
 		t.Fatalf("validateUvPackages returned an error: %v", err)
 	}

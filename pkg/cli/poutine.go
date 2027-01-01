@@ -193,7 +193,8 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 		return nil, nil, fmt.Errorf("invalid git root: %w", err)
 	}
 	if localPath := localScannerPath(context.Background(), "poutine"); localPath != "" {
-		// The scanner name is allowlisted by localScannerPath; the command grammar is fixed.
+		// Local scanners require explicit host opt-in and are resolved from the trusted PATH.
+		// The scanner name is allowlisted and the command grammar is fixed.
 		cmd := exec.Command(localPath, "analyze_local", ".", "--format", "json", "--quiet")
 		cmd.Dir = gitRoot
 		return cmd, cmd.Args, nil
@@ -211,8 +212,9 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("docker command not found: %w", err)
 	}
-	// #nosec G204 -- gitRoot comes from git rev-parse, the mount and image
-	// are validated above, docker is resolved by its fixed name, and the grammar is fixed.
+	// #nosec G204 -- the repository path may contain untrusted characters, so the
+	// mount is validated; the image is pinned, and docker is resolved by fixed name
+	// from the trusted host PATH. All arguments are passed separately.
 	cmd := exec.Command(dockerPath, "run", "--rm", "-v", volumeMount, "-w", "/workdir",
 		poutineImageRef, "analyze_local", ".", "--format", "json", "--quiet")
 	cmd.Dir = gitRoot
