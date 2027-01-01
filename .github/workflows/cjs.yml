@@ -81,7 +81,7 @@ jobs:
           persist-credentials: false
       - name: Set up Node.js
         id: setup-node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
           cache: npm
@@ -123,7 +123,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
       - name: Check Cracktro preparation, slide modules, story dossiers, and recorded voice sync
@@ -154,7 +154,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
       - name: Install isolated Node.js OpenTelemetry SDK
@@ -194,7 +194,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
       - name: Set up Python
@@ -267,7 +267,7 @@ jobs:
           persist-credentials: false
       - name: Set up Node.js
         id: setup-node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
           cache: npm
@@ -315,7 +315,7 @@ jobs:
           persist-credentials: false
       - name: Set up Node.js
         id: setup-node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
           cache: npm
@@ -367,7 +367,7 @@ jobs:
       - name: Ensure runner is unprivileged
         run: test "$(id -u)" -ne 0
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
       - name: Install npm dependencies
@@ -403,7 +403,7 @@ jobs:
 
       - name: Set up Node.js
         id: setup-node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
           cache: npm
@@ -453,7 +453,7 @@ jobs:
           persist-credentials: false
       - name: Set up Node.js
         id: setup-node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: "24"
           cache: npm
