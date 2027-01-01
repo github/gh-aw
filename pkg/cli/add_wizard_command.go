@@ -28,8 +28,8 @@ Use 'add' for non-interactive workflow addition.
 
 Workflow specifications:
   - Two parts: "owner/repo[@version]" (loads repository-root aw.yml package)
-  - Three+ parts without .md: "owner/repo/folder[@version]" (loads nested aw.yml package when present)
-  - Three parts: "owner/repo/workflow-name[@version]" (implicitly looks in workflows/ directory)
+  - Three+ parts without .md: "owner/repo/path[@version]" (loads a nested package if path/aw.yml exists)
+    - For exactly three parts without a package manifest, treats the last part as a workflow name under workflows/
   - Four+ parts: "owner/repo/workflows/workflow-name.md[@version]" (requires explicit .md extension)
   - GitHub URL: "https://github.com/owner/repo/blob/branch/path/to/workflow.md"
   - Arbitrary URL: "https://example.com/workflow.md" (fetches and dispatches on Content-Type)

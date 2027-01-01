@@ -37,8 +37,19 @@ func TestCLIHelpClarifiesToolsAndFilters(t *testing.T) {
 	assert.Contains(t, NewEditCommand().Long, `"path=value"`)
 
 	for _, cmd := range []*cobra.Command{NewLogsCommand(), NewForecastCommand(), NewTrialCommand(validateEngineStub)} {
-		assert.Contains(t, cmd.UsageString(), "--timeout minutes|duration")
+		assert.Contains(t, cmd.Flags().Lookup("timeout").Usage, "integer minutes or whole-minute durations")
 	}
+	assert.Contains(t, NewAuditCommand().Flags().Lookup("timeout").Usage, "integer minutes or Go duration")
+	assert.Contains(t, NewHealthCommand().Flags().Lookup("timeout").Usage, "integer minutes or Go duration")
+	assert.Contains(t, NewValueCommand().Flags().Lookup("timeout").Usage, "integer minutes or Go duration")
+	assert.Contains(t, NewConnectorCommand().Flags().Lookup("timeout").Usage, "Go duration")
+	assert.Contains(t, newLogsEpisodeCommand().Flags().Lookup("timeout").Usage, "integer minutes or Go duration")
+	assert.Contains(t, NewFormatCommand().Long, "Unlike fix, format writes by default")
+	schemaCmd := NewJSONSchemaCommand()
+	assert.Contains(t, schemaCmd.Long, "`uas-dtw`")
+	assert.Equal(t, []string{"audit", "uas-dtw", "logs", "logs-jsonl"}, schemaCmd.ValidArgs)
+	assert.Contains(t, NewAddCommand(nil).Long, "without a package manifest")
+	assert.Contains(t, NewAddWizardCommand(nil).Long, "without a package manifest")
 }
 
 func TestRestrictedRepositoryFlagHelp(t *testing.T) {
@@ -183,10 +194,15 @@ func TestCLIDocsDocumentTimeoutFlagFormats(t *testing.T) {
 	text := string(content)
 	assert.Contains(t, text, "| `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |")
 	assert.Contains(t, text, "| `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |")
-	assert.Contains(t, text, "| `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |")
-	assert.Contains(t, text, "| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |")
+	assert.Contains(t, text, "| `connector test` | Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |")
+	assert.Contains(t, text, "| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 30s` | Rejected |")
 	assert.Contains(t, text, "| `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |")
 	assert.Contains(t, text, "| `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |")
+	assert.Contains(t, text, "| `fix` | Preview only | Use `--write` to apply; `--dry-run` forces preview |")
+	assert.Contains(t, text, "| `format` | Writes in place | Use `--dry-run` to preview |")
+	assert.Contains(t, text, "| `upgrade` | Runs codemods, action updates, and compilation | Use `--no-fix` to skip all three |")
+	assert.Contains(t, text, "| `compile` | Does not run codemods | Use `--fix` to apply codemods before compiling |")
+	assert.Contains(t, text, "`uas-dtw` (UAS Dynamic Time Warping results)")
 	assert.Equal(t, 2, strings.Count(text, "`--repos`, `--interactive/-i`, `--dry-run`"))
 }
 
