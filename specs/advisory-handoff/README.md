@@ -26,10 +26,11 @@ A plan stands for an immutable verified handoff: exact patch, source coordinates
 | `ForkRetry.cfg` | Every claimed fork eventually appears. | Counterexample: the local claim persists but the request never reaches GitHub. Retries only poll, so progress requires an operator to create the fork in GitHub. Weak fairness cannot help once no submission is enabled. |
 
 **Decision — accept the base-race risk with an explicit warning.** The current
-GitHub flow cannot atomically bind the base check to creation of the destination
-branch; the post-push check cannot undo a private branch already written. This is
-a consistency gap, not evidence of an unapproved or public push. If transfer
-warns, check whether the branch already exists before rebasing and retesting.
+transfer sequence performs the base check separately from creating the
+destination branch; its post-push check cannot undo a private branch already
+written. This is a consistency gap, not evidence of an unapproved or public
+push. If transfer warns, check whether the branch already exists before
+rebasing and retesting.
 For fork recovery, distinguish definitive rejection from an ambiguous result;
 an ambiguous result needs reconciliation or explicit recovery rather than an
 automatic repeat of the POST.
