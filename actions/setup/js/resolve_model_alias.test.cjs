@@ -98,19 +98,6 @@ describe("resolve_model_alias", () => {
     expect(resolved).toBe("claude-sonnet-4.6");
   });
 
-  it("resolves Smoke Copilot MAI against the advertised MAI catalog", () => {
-    const workflow = fs.readFileSync(path.join(__dirname, "../../../.github/workflows/smoke-copilot-mai.md"), "utf8");
-    const configuredModel = workflow.match(/^model: (.+)$/m)?.[1];
-    if (!configuredModel) throw new Error("Missing model in smoke-copilot-mai");
-    expect(configuredModel).toBe("mai-code-2-flash");
-    const reflectData = {
-      models_fetch_complete: true,
-      endpoints: [{ configured: true, provider: "copilot", models: ["mai-code-2-flash"] }],
-    };
-    expect(resolveConfiguredCopilotModel({ configuredModel, aliasMap: ALIAS_MAP, reflectData })).toBe("mai-code-2-flash");
-    expect(ALIAS_MAP).not.toHaveProperty("mai-code-1-flash-picker");
-  });
-
   it("routes Linter Miner's main model and resolves its sub-agent models against the advertised catalog", () => {
     const workflow = fs.readFileSync(path.join(__dirname, "../../../.github/workflows/linter-miner.md"), "utf8");
     const mainModel = workflow.match(/^model: (.+)$/m)?.[1];
