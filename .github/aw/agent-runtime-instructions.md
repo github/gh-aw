@@ -25,6 +25,7 @@ Use these instructions when creating or updating workflows that mention Docker, 
 - The compiler emits host preflight and release-asset provisioning steps that download and checksum-verify the pinned Cloud Hypervisor bundle before AWF starts.
 - AWF launches with the host privileges required to create the VM but keeps strict network isolation. The guest defaults to 2 vCPUs and 4096 MiB.
 - Not supported: `tools.github.mode: gh-proxy`, integrity reactions, `sandbox.agent.allow-host-ports`, or published service ports. Cloud Hypervisor [enclaves](enclaves.md) remain GitHub-hosted only.
+- To replace the primary agent rootfs, set `sandbox.agent.guest` with all of `rootfs` (absolute runner path), `sha256`, `repo` and `signer-workflow` as literals. It needs AWF `v0.30.4+`, a GitHub-hosted Ubuntu x86_64 KVM runner, `attestations: read` (or `sandbox.agent.host-github-token`) and no enclaves. Verification failure stops the job; no Docker fallback. Stage the image in `pre-agent-steps`; see [attested custom root filesystem](../../docs/src/content/docs/reference/agent-runtimes.md#attested-custom-root-filesystem).
 - If the runner does not meet the preview requirements, omit `sandbox.agent.runtime` to use Docker.
 
 ## ARC DinD guidance
