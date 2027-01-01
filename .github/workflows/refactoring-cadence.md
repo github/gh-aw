@@ -42,9 +42,9 @@ tools:
 safe-outputs:
   messages:
     footer: "> 🔧 *Code health check by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
-    run-started: "🔧 Refactoring Cadence online! [{workflow_name}]({run_url}) is measuring code health..."
-    run-success: "✅ Code health check complete! [{workflow_name}]({run_url}) has finished its analysis."
-    run-failure: "🔧 Code health check failed! [{workflow_name}]({run_url}) {status}. Code health status unknown..."
+    run-started: "🔧 [{workflow_name}]({run_url}) is measuring repository code health."
+    run-success: "✅ [{workflow_name}]({run_url}) completed the code health check. A refactoring issue is opened separately only if the health score is below the configured threshold."
+    run-failure: "❌ [{workflow_name}]({run_url}) {status}. Code health for this run is unknown; review the run logs to diagnose."
 network:
   allowed:
     - defaults
