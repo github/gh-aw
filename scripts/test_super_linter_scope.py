@@ -72,7 +72,7 @@ class SuperLinterScopeTests(unittest.TestCase):
 
     def test_generated_lock_preserves_scope_and_reports_failures(self):
         lock = LOCK.read_text()
-        self.assertIn("FILTER_REGEX_EXCLUDE: " + self.pattern, lock)
+        self.assertIn(f'FILTER_REGEX_EXCLUDE: "{self.pattern}"', lock)
         for text in (self.source, lock):
             self.assertIn('VALIDATE_GO_MODULES: "true"', text)
             self.assertIn("continue-on-error: true", text)
@@ -91,7 +91,7 @@ class SuperLinterScopeTests(unittest.TestCase):
         self.assertIn("exec /action/lib/linter.sh", runner)
         self.assertIn("super-linter:v9.0.0@sha256:", self.source)
         self.assertIn("max-retries: 1", self.source)
-        self.assertIn("COPILOT_MODEL: mai-code-1.1-flash", lock)
+        self.assertRegex(lock, r"COPILOT_MODEL: .*\|\| 'detection' \}\}")
         for text in (self.source, lock):
             self.assertIn("/tmp/super-linter-summary.json", text)
         self.assertIn("analysis incomplete", self.source)
