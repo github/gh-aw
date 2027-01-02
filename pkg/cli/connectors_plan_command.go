@@ -50,7 +50,7 @@ func newConnectorPlanCommand() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().String("root", ".", "Repository root for confined definition and connection paths")
+	cmd.Flags().String("root", ".", "Repository root for confined definition and connection paths (default: current directory, unlike connector setup and test)")
 	return cmd
 }
 

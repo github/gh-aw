@@ -94,6 +94,16 @@ func TestMaintenanceAuditRejectsRemoteTargets(t *testing.T) {
 	}
 }
 
+func TestUpgradeJSONRequiresAudit(t *testing.T) {
+	for _, args := range [][]string{{"--json"}, {"-j"}, {"--json", "--repo=acme/target"}} {
+		cmd := NewUpgradeCommand(validateEngineStub)
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		cmd.SetArgs(args)
+		require.ErrorContains(t, cmd.Execute(), "--json requires --audit")
+	}
+}
+
 func TestMaintenanceUpgradeFailureStatus(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, initTestGitRepo(dir))

@@ -41,6 +41,38 @@ func TestCLIHelpClarifiesToolsAndFilters(t *testing.T) {
 	}
 }
 
+func TestCLIHelpDocumentsSpecificFlagBehavior(t *testing.T) {
+	t.Parallel()
+
+	assert.Contains(t, NewUpgradeCommand(validateEngineStub).Flags().Lookup("json").Usage, "requires --audit")
+	assert.Contains(t, NewDeployCommand(validateEngineStub).Flags().Lookup("create-pull-request").Usage, "Required with --auto-merge")
+	assert.Contains(t, NewConnectorCommand().Flags().Lookup("timeout").Usage, "Bare integers are minutes and exceed the limit")
+	assert.Contains(t, NewJSONSchemaCommand().Example, "json-schema uas-dtw")
+	assert.Contains(t, newDefaultsUpdateCommand().Long, "env otel defaults to private")
+	assert.Contains(t, newEnvOTELCommand().Long, "env update defaults to all")
+
+	_, currentFile, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	content, err := os.ReadFile(filepath.Join(filepath.Dir(currentFile), "..", "..", "docs", "src", "content", "docs", "setup", "cli.md"))
+	require.NoError(t, err)
+	text := string(content)
+	for _, section := range []struct {
+		start, end string
+		flags      []string
+	}{
+		{"## Global Options", "### The `--push` Flag", []string{"--ignore-gh-aw-version", "--update-gh-aw-version"}},
+		{"#### `work-queue`", "#### `version`", []string{"--blocked-by", "--sha"}},
+	} {
+		start := strings.Index(text, section.start)
+		require.NotEqual(t, -1, start)
+		end := strings.Index(text[start:], section.end)
+		require.NotEqual(t, -1, end)
+		for _, flag := range section.flags {
+			assert.Contains(t, text[start:start+end], flag)
+		}
+	}
+}
+
 func TestRestrictedRepositoryFlagHelp(t *testing.T) {
 	t.Parallel()
 
@@ -183,7 +215,7 @@ func TestCLIDocsDocumentTimeoutFlagFormats(t *testing.T) {
 	text := string(content)
 	assert.Contains(t, text, "| `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |")
 	assert.Contains(t, text, "| `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |")
-	assert.Contains(t, text, "| `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |")
+	assert.Contains(t, text, "| `connector test` | Go duration greater than zero and at most `20s`; bare integers are minutes, so no positive integer fits the limit | `20s` | `--timeout 10s` | Rejected |")
 	assert.Contains(t, text, "| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |")
 	assert.Contains(t, text, "| `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |")
 	assert.Contains(t, text, "| `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |")
@@ -237,7 +269,7 @@ func TestCLIDocsDocumentCommandSideEffectsAndDefaults(t *testing.T) {
 	assert.Contains(t, fixHelp, "old template files")
 	assert.Contains(t, fixHelp, "legacy files under .github/agents/")
 	assert.Contains(t, fixHelp, ".github/aw/upgrade-agentic-workflow.md")
-	assert.Contains(t, fixHelp, "instruction-file updates are disabled")
+	assert.NotContains(t, fixHelp, "instruction-file updates are disabled")
 	assert.Contains(t, fixHelp, ".github/skills/agentic-workflows/SKILL.md")
 	assert.Contains(t, fixHelp, ".github/agents/agentic-workflows.md")
 	for _, path := range []string{
@@ -252,7 +284,7 @@ func TestCLIDocsDocumentCommandSideEffectsAndDefaults(t *testing.T) {
 		assert.Contains(t, fixDocs, path, "fix docs should describe --write changes to %s", path)
 	}
 	assert.Contains(t, fixDocs, "Without `--write`, no files are modified.")
-	assert.Contains(t, fixDocs, "skipped when instruction-file updates are disabled")
+	assert.NotContains(t, fixDocs, "skipped when instruction-file updates are disabled")
 
 	trialDocs := section("trial", "run")
 	trialHelp := NewTrialCommand(func(string) error { return nil })
