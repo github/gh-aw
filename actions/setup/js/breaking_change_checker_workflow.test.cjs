@@ -277,6 +277,32 @@ describe("Breaking Change Checker coverage contract", () => {
     expect(workflow.evals.find(item => item.id === "analysis-completed").question).toMatch(/coverage.*partial|partial.*coverage/i);
   });
 
+  it("bounds review work without treating unenumerated or unreviewed changes as complete", () => {
+    expect(prompt).toContain("`perPage: 30`");
+    expect(prompt.match(/(?:Request|request) at most\s+one page/g)).toHaveLength(2);
+    expect(prompt).toContain("at most 80 GitHub MCP requests total");
+    expect(prompt).toMatch(/page contains 30 results[\s\S]*?coverage gap/);
+    expect(prompt).toMatch(/page contains 30 results or\s+search reports incomplete results[\s\S]*?gap/);
+    expect(prompt).toMatch(/budget is exhausted, stop gathering evidence and report incomplete/);
+    expect(prompt).toMatch(/never\s+complete coverage/);
+    expect(prompt).toContain("it does not resume");
+  });
+
+  it("requires a self-check, an explicit changeset disposition and actual safe-output calls", () => {
+    const criteria = prompt.split("## Success Criteria and Final Self-Check")[1].split("## Step 0")[0];
+    expect(criteria).toMatch(/Categorize\s+every confirmed breaking change/);
+    expect(criteria).toMatch(/changeset was created or skipped and why/);
+    expect(criteria).toContain("agent is read-only");
+    expect(criteria).toContain("Before the terminal safe output");
+    expect(criteria).toMatch(/`noop` only for complete coverage\s+with no findings/);
+    expect(criteria).toMatch(/`report_incomplete`\s+whenever any coverage is missing/);
+    expect(criteria).toMatch(/call `report_incomplete` first, then `create_issue` if time\s+permits/);
+    expect(criteria).toMatch(/Actually invoke the chosen safe-output tools/);
+    expect(criteria).toMatch(/changeset disposition in `report_incomplete`/);
+    expect(prompt).toContain("Changeset skipped: no findings and the agent is read-only.");
+    expect(prompt).toContain("**Changeset**: Skipped: the agent is read-only");
+  });
+
   it("conditions both the mandatory noop instruction and its failure warning on complete clean coverage", () => {
     const noFindings = prompt.split("### If NO Breaking Changes Found")[1].split("### If Breaking Changes Found")[0];
     expect(noFindings).toMatch(/\*\*Only when coverage is complete and no breaking changes are confirmed, YOU MUST\s+CALL\*\* the `noop` tool/);
