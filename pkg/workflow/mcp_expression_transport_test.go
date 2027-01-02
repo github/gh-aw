@@ -52,7 +52,8 @@ func TestDocumentedAzureMCPWorkloadIdentityCompiles(t *testing.T) {
 	gateway := strings.Index(compiled, "id: start-mcp-gateway")
 	cleanup := strings.Index(compiled, "name: Remove Azure MCP workload identity token")
 	require.True(t, stage >= 0 && stage < gateway && gateway < cleanup, "token must be staged before gateway startup and removed afterward")
-	assert.Contains(t, compiled, `if: "! true"`, "the CLI login is skipped in MCP mode")
+	assert.Equal(t, 2, strings.Count(compiled, `if: "! fromJSON('true')"`), "the CLI login is skipped in MCP mode")
+	assert.Contains(t, compiled, `if: fromJSON('true')`, "the token is staged in MCP mode")
 	assert.Contains(t, compiled, `if: always() && steps.azure-mcp-oidc.outputs.token-dir != ''`)
 	assert.Contains(t, compiled, `"AZURE_TOKEN_CREDENTIALS": "WorkloadIdentityCredential"`)
 	assert.Contains(t, example, `entrypointArgs: ["--read-only", "--tool", "subscription_list", "--tool", "group_list"]`)
@@ -63,6 +64,15 @@ func TestDocumentedAzureMCPWorkloadIdentityCompiles(t *testing.T) {
 		assert.Contains(t, compiled, key+`: ${{ steps.azure-mcp-oidc.outputs.token-dir }}`)
 		assert.Contains(t, compiled, "MCP_GATEWAY_ALLOWED_MOUNT_ROOTS=\"${"+key+"}:ro,")
 	}
+
+	cliContent := strings.Replace(content, "azure-mcp: true", "azure-mcp: false", 1)
+	require.NotEqual(t, content, cliContent)
+	require.NoError(t, os.WriteFile(file, []byte(cliContent), 0600))
+	require.NoError(t, NewCompiler().CompileWorkflow(file))
+	lock, err = os.ReadFile(filepath.Join(dir, "azure.lock.yml"))
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(string(lock), `if: "! fromJSON('false')"`), "CLI authentication is enabled in CLI mode")
+	assert.Contains(t, string(lock), `if: fromJSON('false')`, "the MCP token is not staged in CLI mode")
 }
 
 func TestAzureMCPTokenRefreshAndCleanup(t *testing.T) {

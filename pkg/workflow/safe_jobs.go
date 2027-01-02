@@ -541,6 +541,10 @@ func (c *compilation) prepareSafeJobSteps(engines engineBinding, data *WorkflowD
 				env["GH_AW_JOB_CHECK_RUN_ID"] = "${{ job.check_run_id }}"
 				if condition != "" {
 					stepCondition := condition
+					if stepCondition == "false" {
+						// Keep staged steps and their IDs present, but never execute them.
+						stepCondition = "always() && false"
+					}
 					if existing, _ := typedStep["if"].(string); existing != "" {
 						stepCondition += " && (" + cond.StripExpressionWrapper(extractExpressionFromIfString(existing)) + ")"
 					}
