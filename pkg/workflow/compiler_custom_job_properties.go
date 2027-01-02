@@ -236,8 +236,11 @@ func extractCustomJobServices(job *Job, jobName string, configMap map[string]any
 	}
 
 	// The lock-file validator expects each service to be a mapping.
+	// Visit services in sorted order so the reported service is deterministic
+	// when more than one service contains an invalid expression.
 	normalized := make(map[string]any, len(servicesMap))
-	for name, service := range servicesMap {
+	for _, name := range slices.Sorted(maps.Keys(servicesMap)) {
+		service := servicesMap[name]
 		if err := validateCustomJobInputExpressions(service, fmt.Sprintf("jobs.%s.services.%s", jobName, name)); err != nil {
 			return err
 		}
