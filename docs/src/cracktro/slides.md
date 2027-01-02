@@ -3587,7 +3587,7 @@ fix: Run variance (quantile dotplot) with Predict, then reveal (data-stories §8
 
 #### Summary
 
-Experimental: every agent run leaves a recorded Unified Agent Session, and built-in graders score how the agent worked, not just what it shipped: each asks one question of that record (cost, tools, recovery, policy, behaviour, dynamics, memory), none calls a model so the same session always gets the same grades, and a few run on every session while the rest are opt-in.
+Experimental: every agent run leaves a recorded Unified Agent Session, and built-in graders score how the agent worked, not just what it shipped: each asks one question of that record (cost, tools, recovery, policy, behaviour, dynamics, memory), none calls a model so the same session always gets the same grades, and most run on every session while the few that need a reference run, patch or configuration are opt-in.
 
 #### Keywords
 
@@ -3598,7 +3598,7 @@ graders, built-in graders, session grading, agentic session, agent session, Unif
 - Every agent run leaves a record: each model request, tool call, retry and network hit, kept as one session.
 - Seventy-seven built-in graders read that record, each asking one question: what did it cost, did its tools work, what did it remember.
 - And here is the point: zero of seventy-seven call a model. Same session in, same scores out.
-- Ten grade every run by default: cost, tool success, loops and retries. The other sixty-seven you switch on.
+- Seventy grade every run by default, across all seven questions. The seven left need a reference run or your own rules, so you switch them on.
 - A pass on the answer hides how the agent got there. Grade the session, and open any square for its formula.
 
 #### Visualization
