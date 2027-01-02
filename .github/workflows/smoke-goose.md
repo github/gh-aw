@@ -148,9 +148,9 @@ safe-outputs:
     allowed: [smoke-goose]
   messages:
     footer: "> 🪿 *[{workflow_name}]({run_url}) — Powered by Goose*{ai_credits_suffix}{history_link}"
-    run-started: "🪿 Goose initializing... [{workflow_name}]({run_url}) begins on this {event_type}..."
-    run-success: "🪿 [{workflow_name}]({run_url}) Goose delivered."
-    run-failure: "⚠️ [{workflow_name}]({run_url}) {status}. Goose encountered unexpected challenges..."
+    run-started: "🪿 [{workflow_name}]({run_url}) started on this {event_type}."
+    run-success: "🪿 [{workflow_name}]({run_url}) completed. See the smoke test issue for per-check results."
+    run-failure: "⚠️ [{workflow_name}]({run_url}) {status}. Review the run logs for the failing check."
 timeout-minutes: 10
 sandbox:
   agent:
