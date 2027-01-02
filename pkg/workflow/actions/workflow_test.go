@@ -1,13 +1,21 @@
 package actions
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestIdentifierTypes(t *testing.T) {
+	assert.Equal(t, reflect.TypeFor[constants.StepID](), reflect.TypeFor[StepID]())
+	assert.Equal(t, reflect.TypeFor[constants.JobName](), reflect.TypeFor[JobID]())
+	assert.NotEqual(t, reflect.TypeFor[StepID](), reflect.TypeFor[JobID]())
+}
 
 func outputWorkflow() *Workflow {
 	return &Workflow{

@@ -165,7 +165,7 @@ func preActivationCheckSteps(pin string, checks preActivationChecks) []actions.S
 	// Membership depends on the command position output.
 	slash := triggers.Commands.Slash
 	if slash.Enabled() {
-		step := activationScript(pin, "Check command position", actions.StepID(constants.CheckCommandPositionStepID), "check_command_position.cjs", "")
+		step := activationScript(pin, "Check command position", constants.CheckCommandPositionStepID, "check_command_position.cjs", "")
 		step.SetEnv("GH_AW_COMMANDS", stringListEnv(slash.Names))
 		if slash.Placeholder != "" {
 			step.SetEnv("GH_AW_COMMAND_PLACEHOLDER", actions.Literal(slash.Placeholder))
@@ -185,7 +185,7 @@ func preActivationCheckSteps(pin string, checks preActivationChecks) []actions.S
 		steps = append(steps, checks.backoff)
 	}
 	if triggers.RunGating.HasStopTime() {
-		step := activationScript(pin, "Check stop-time limit", actions.StepID(constants.CheckStopTimeStepID), "check_stop_time.cjs", "")
+		step := activationScript(pin, "Check stop-time limit", constants.CheckStopTimeStepID, "check_stop_time.cjs", "")
 		step.SetEnv("GH_AW_STOP_TIME", actions.Literal(stringutil.StripANSI(triggers.RunGating.StopAfter)))
 		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(checks.name))
 		steps = append(steps, step)

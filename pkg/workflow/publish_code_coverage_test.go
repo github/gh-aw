@@ -57,6 +57,9 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 	if !strings.Contains(stepsStr, "actions/upload-code-coverage") {
 		t.Error("Expected step to reference actions/upload-code-coverage")
 	}
+	if !strings.Contains(stepsStr, "id: upload_code_coverage\n") {
+		t.Error("Expected upload step ID to remain upload_code_coverage")
+	}
 	if !strings.Contains(stepsStr, "language: ${{ needs.safe_outputs.outputs.upload_code_coverage_language }}") {
 		t.Error("Expected language input to be wired from safe_outputs job outputs")
 	}

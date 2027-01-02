@@ -2443,6 +2443,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 					"Upload job permissions must include actions: read for private-repo SARIF uploads")
 
 				uploadSteps := strings.Join(uploadJob.stepFragments(), "")
+				assert.Contains(t, uploadSteps, "id: upload_code_scanning_sarif\n")
 
 				// The upload job must NOT use needs.safe_outputs.outputs.checkout_token — it
 				// would arrive empty because GitHub Actions masks secret refs in job outputs.

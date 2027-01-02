@@ -95,7 +95,7 @@ func ExtractStopTimeFromLockFile(lockFilePath string) string {
 }
 
 func cooldownCheck(pin string, seconds int64) actions.ActionStep {
-	step := activationScript(pin, "Check workflow cooldown", actions.StepID(constants.CheckCooldownStepID), "check_cooldown.cjs", "${{ secrets.GITHUB_TOKEN }}")
+	step := activationScript(pin, "Check workflow cooldown", constants.CheckCooldownStepID, "check_cooldown.cjs", "${{ secrets.GITHUB_TOKEN }}")
 	step.SetEnv("GH_AW_COOLDOWN_SECONDS", actions.Literal(strconv.FormatInt(seconds, 10)))
 	return step
 }

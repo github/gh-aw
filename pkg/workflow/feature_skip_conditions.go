@@ -140,7 +140,7 @@ func skipConditionSteps(pin, name, token string, triggers model.TriggerSummary) 
 	s := triggers.SkipConditions
 	var steps []actions.Step
 	if cfg := s.IfMatch; cfg != nil {
-		step := activationScript(pin, "Check skip-if-match query", actions.StepID(constants.CheckSkipIfMatchStepID), "check_skip_if_match.cjs", token)
+		step := activationScript(pin, "Check skip-if-match query", constants.CheckSkipIfMatchStepID, "check_skip_if_match.cjs", token)
 		step.SetEnv("GH_AW_SKIP_QUERY", actions.Literal(cfg.Query))
 		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(name))
 		step.SetEnv("GH_AW_SKIP_MAX_MATCHES", actions.Literal(strconv.Itoa(cfg.Max)))
@@ -150,7 +150,7 @@ func skipConditionSteps(pin, name, token string, triggers model.TriggerSummary) 
 		steps = append(steps, step)
 	}
 	if cfg := s.IfNoMatch; cfg != nil {
-		step := activationScript(pin, "Check skip-if-no-match query", actions.StepID(constants.CheckSkipIfNoMatchStepID), "check_skip_if_no_match.cjs", token)
+		step := activationScript(pin, "Check skip-if-no-match query", constants.CheckSkipIfNoMatchStepID, "check_skip_if_no_match.cjs", token)
 		step.SetEnv("GH_AW_SKIP_QUERY", actions.Literal(cfg.Query))
 		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(name))
 		step.SetEnv("GH_AW_SKIP_MIN_MATCHES", actions.Literal(strconv.Itoa(cfg.Min)))
@@ -160,7 +160,7 @@ func skipConditionSteps(pin, name, token string, triggers model.TriggerSummary) 
 		steps = append(steps, step)
 	}
 	if cfg := s.IfCheckFailing; cfg != nil {
-		step := activationScript(pin, "Check skip-if-check-failing", actions.StepID(constants.CheckSkipIfCheckFailingStepID), "check_skip_if_check_failing.cjs", "")
+		step := activationScript(pin, "Check skip-if-check-failing", constants.CheckSkipIfCheckFailingStepID, "check_skip_if_check_failing.cjs", "")
 		if len(cfg.Include) > 0 {
 			step.SetEnv("GH_AW_SKIP_CHECK_INCLUDE", stringListEnv(cfg.Include))
 		}
@@ -176,13 +176,13 @@ func skipConditionSteps(pin, name, token string, triggers model.TriggerSummary) 
 		steps = append(steps, step)
 	}
 	if len(s.Roles) > 0 {
-		step := activationScript(pin, "Check skip-roles", actions.StepID(constants.CheckSkipRolesStepID), "check_skip_roles.cjs", "${{ secrets.GITHUB_TOKEN }}")
+		step := activationScript(pin, "Check skip-roles", constants.CheckSkipRolesStepID, "check_skip_roles.cjs", "${{ secrets.GITHUB_TOKEN }}")
 		step.SetEnv("GH_AW_SKIP_ROLES", actions.Literal(strings.Join(s.Roles, ",")))
 		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(name))
 		steps = append(steps, step)
 	}
 	if len(s.Bots) > 0 {
-		step := activationScript(pin, "Check skip-bots", actions.StepID(constants.CheckSkipBotsStepID), "check_skip_bots.cjs", "")
+		step := activationScript(pin, "Check skip-bots", constants.CheckSkipBotsStepID, "check_skip_bots.cjs", "")
 		step.SetEnv("GH_AW_SKIP_BOTS", actions.Literal(strings.Join(s.Bots, ",")))
 		step.SetEnv("GH_AW_WORKFLOW_NAME", actions.Literal(name))
 		if triggers.TriggerAccess.AllowBotAuthoredTriggerComment {

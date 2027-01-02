@@ -46,7 +46,7 @@ func logResolvedTriggerAccess(cfg triggeraccess.Config) {
 }
 
 func membershipCheck(pin string, access triggeraccess.Config, hasCommand bool) actions.ActionStep {
-	step := activationScript(pin, "Check team membership for workflow", actions.StepID(constants.CheckMembershipStepID), "check_membership.cjs", "${{ secrets.GITHUB_TOKEN }}")
+	step := activationScript(pin, "Check team membership for workflow", constants.CheckMembershipStepID, "check_membership.cjs", "${{ secrets.GITHUB_TOKEN }}")
 	// Do not report an access denial for comments without a command.
 	if hasCommand {
 		step.Name = "Check team membership for command workflow"
@@ -66,7 +66,7 @@ func membershipCheck(pin string, access triggeraccess.Config, hasCommand bool) a
 }
 
 func rateLimitCheck(pin string, limit *triggeraccess.RateLimitConfig) actions.ActionStep {
-	step := activationScript(pin, "Check user rate limit", actions.StepID(constants.CheckRateLimitStepID), "check_rate_limit.cjs", "${{ secrets.GITHUB_TOKEN }}")
+	step := activationScript(pin, "Check user rate limit", constants.CheckRateLimitStepID, "check_rate_limit.cjs", "${{ secrets.GITHUB_TOKEN }}")
 	step.SetEnv("GH_AW_RATE_LIMIT_MAX", actions.Literal(strconv.Itoa(limit.EffectiveMax())))
 	step.SetEnv("GH_AW_RATE_LIMIT_WINDOW", actions.Literal(strconv.Itoa(limit.EffectiveWindow())))
 	if len(limit.Events) > 0 {

@@ -64,7 +64,7 @@ func (ctx *activationJobBuildContext) addCommandAndLabelOutputs(data *WorkflowDa
 	}
 
 	if ctx.shouldRemoveLabel {
-		step := activationScript(pin, "Remove trigger label", actions.StepID(constants.RemoveTriggerLabelStepID), "remove_trigger_label.cjs", customActivationToken(data.Triggers.ActivationCredentials))
+		step := activationScript(pin, "Remove trigger label", constants.RemoveTriggerLabelStepID, "remove_trigger_label.cjs", customActivationToken(data.Triggers.ActivationCredentials))
 		step.If = quotaCondition(data.DailyAICredits)
 		labelNamesJSON, err := json.Marshal(data.Triggers.Commands.Label.Names)
 		if err != nil {
@@ -74,7 +74,7 @@ func (ctx *activationJobBuildContext) addCommandAndLabelOutputs(data *WorkflowDa
 		ctx.addGenerated(step)
 		ctx.outputs["label_command"] = fmt.Sprintf("${{ steps.%s.outputs.label_name }}", constants.RemoveTriggerLabelStepID)
 	} else if ctx.hasLabelCommand {
-		step := activationScript(pin, "Get trigger label name", actions.StepID(constants.GetTriggerLabelStepID), "get_trigger_label.cjs", "")
+		step := activationScript(pin, "Get trigger label name", constants.GetTriggerLabelStepID, "get_trigger_label.cjs", "")
 		if matched := ctx.outputs["slash_command"]; matched != "" {
 			step.SetEnv("GH_AW_MATCHED_COMMAND", actions.Literal(matched))
 		}

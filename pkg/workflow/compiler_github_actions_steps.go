@@ -105,7 +105,7 @@ func deferredPromptStep(engines engineBinding, engineID, ref string, bindings []
 	)
 	step := runnerTempScriptStep(ref, script)
 	step.Name = constants.DeferredPromptStepName
-	step.ID = actions.StepID(constants.DeferredPromptStepID.String())
+	step.ID = constants.DeferredPromptStepID
 	env := placeholderEnvironment(bindings, constants.AwPromptsFile)
 	step.SetEnv("GH_AW_PROMPT", actions.Literal(env["GH_AW_PROMPT"]))
 	for _, mapping := range bindings {

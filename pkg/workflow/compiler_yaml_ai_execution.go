@@ -179,7 +179,7 @@ func (c *compilation) gatewayLogParsingStep() actions.Step {
 	compilerYamlLog.Print("Generating MCP gateway log parsing step")
 
 	step := actions.GitHubScript(c.getCachedActionPin("actions/github-script"), scriptMain("parse_mcp_gateway_log.cjs"))
-	step.Name, step.ID, step.If = "Parse MCP Gateway logs for step summary", actions.StepID(constants.ParseMCPGatewayStepID), actions.Context("always()")
+	step.Name, step.ID, step.If = "Parse MCP Gateway logs for step summary", constants.ParseMCPGatewayStepID, actions.Context("always()")
 	return step
 }
 
@@ -240,7 +240,7 @@ func (c *compilation) generateTokenUsageSummary(data *WorkflowData) actions.Step
 	compilerYamlLog.Print("Generating token usage summary step")
 
 	step := actions.GitHubScript(c.getCachedActionPin("actions/github-script"), scriptMain("parse_token_usage.cjs"))
-	step.Name, step.ID = "Parse token usage for step summary", actions.StepID(constants.ParseTokenUsageStepID)
+	step.Name, step.ID = "Parse token usage for step summary", constants.ParseTokenUsageStepID
 	step.If, step.ContinueOnError = actions.Context("always()"), actions.Boolean(true)
 	if data.Runner.IsArcDind() {
 		step.SetEnv("GH_AW_TMP_DIR", actions.Literal("${{ runner.temp }}/gh-aw"))
@@ -288,7 +288,7 @@ func (c *compilation) generateDetectAgentErrorsStep(data *WorkflowData, engine C
 	compilerYamlLog.Printf("Generating error detection step for engine: %s (script=%s)", engine.GetID(), scriptId)
 
 	step := actions.GitHubScript(c.getCachedActionPin("actions/github-script"), scriptMain(scriptId+".cjs"))
-	step.Name, step.ID = "Detect agent errors", actions.StepID(constants.DetectAgentErrorsStepID)
+	step.Name, step.ID = "Detect agent errors", constants.DetectAgentErrorsStepID
 	step.If, step.ContinueOnError = actions.Context("always()"), actions.Boolean(true)
 	// The engine step outcome and its timeout-minutes budget allow the detection script to
 	// recognize a GitHub Actions step-level timeout ("The action '...' has timed out after N

@@ -170,7 +170,7 @@ func buildUploadCodeCoverageSteps(refs jobActionRefs, setup setupResult, data *W
 	}
 	upload := actions.ActionStep{Uses: refs.StrictPin("actions/upload-code-coverage")}
 	upload.Name = "Upload code coverage report"
-	upload.ID = actions.StepID(constants.UploadCodeCoverageJobName)
+	upload.ID = constants.UploadCodeCoverageStepID
 	if authorizationRequired {
 		upload.If = actions.Context("steps.authorize_upload_code_coverage.outputs.authorized == 'true'")
 	}
