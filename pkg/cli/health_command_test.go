@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -129,6 +130,16 @@ func TestHealthCommand(t *testing.T) {
 
 	repoFlag := cmd.Flags().Lookup("repo")
 	require.NotNil(t, repoFlag, "Should have --repo flag")
+}
+
+func TestHealthCommandHelpDateFlags(t *testing.T) {
+	cmd := NewHealthCommand()
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	cmd.SetArgs([]string{"--help"})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, output.String(), "--start-date cannot be combined with an explicit --days")
+	assert.Contains(t, output.String(), "--days counts backward from --end-date (default: now)")
 }
 
 func TestDisplayDetailedHealthJSON(t *testing.T) {
