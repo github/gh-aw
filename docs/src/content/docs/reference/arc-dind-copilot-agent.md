@@ -140,18 +140,23 @@ The runner talks to the DinD sidecar through the shared Unix socket by default. 
 
 ## 7. Required versions
 
-These are historical fix floors, not a support matrix. Use a reviewed compiler release with its matching AWF pin, then recompile; meeting these floors does not certify other releases, GHES versions, or ARC charts:
+These are minimum versions for this guide, not a support matrix. Use a reviewed compiler release with its matching AWF pin, then recompile; meeting these floors does not certify other releases, GHES versions, or ARC charts:
 
 | Component | Minimum version | Why |
 | --- | --- | --- |
-| `gh-aw` | `v0.82.8` | Includes the MCP gateway Docker socket access fix. |
+| `gh-aw` | `v0.85.4` | Includes the MCP gateway Docker socket access fix and is the first release unaffected by the advisory below. |
 | AWF (`agentic-workflow-firewall`) | `v0.27.22` | Includes DinD squid log permission fixes. |
+
+> [!WARNING]
+> gh-aw versions `v0.82.8` through `v0.85.3` are blocked due to [GHSA-8h78-hpm7-29gg](https://github.com/github/gh-aw/security/advisories/GHSA-8h78-hpm7-29gg); workflows compiled with these versions fail at activation. See [version enforcement in compiled workflows](/gh-aw/reference/releases/#version-enforcement-in-compiled-workflows).
 
 The compiler's ARC startup gate is AWF `v0.27.20+` (sysroot/chroot mount fixes); this walkthrough's `v0.27.22` floor adds log-permission fixes. See [version constants](https://github.com/github/gh-aw/blob/main/pkg/constants/version_constants.go) and [ARC validation](https://github.com/github/gh-aw/blob/main/pkg/workflow/runner_topology_validation.go).
 
-If you're on a `gh-aw` release earlier than `v0.82.8`, upgrade and recompile before using this guide:
+If you're on a `gh-aw` release earlier than `v0.85.4`, upgrade the extension and recompile before using this guide:
 
 ```bash
+gh extension upgrade gh-aw
+gh aw version
 gh aw upgrade
 gh aw compile
 ```
@@ -232,7 +237,7 @@ gh aw compile
 
 ### Detection job fails with `spawn /usr/local/bin/copilot ENOENT`
 
-The threat-detection job can't find the Copilot binary. This was fixed in gh-aw `v0.82.7` ([#44445](https://github.com/github/gh-aw/pull/44445)). Upgrade and recompile if you're on an earlier release; this walkthrough requires `v0.82.8` or later ([Required versions](#7-required-versions)).
+The threat-detection job can't find the Copilot binary. This was fixed in gh-aw `v0.82.7` ([#44445](https://github.com/github/gh-aw/pull/44445)). Upgrade and recompile using `v0.85.4` or later as required by this walkthrough ([Required versions](#7-required-versions)).
 
 ### `sudo: The "no new privileges" flag is set`
 
