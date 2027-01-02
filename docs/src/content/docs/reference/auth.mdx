@@ -711,7 +711,7 @@ gh aw secrets set APP_PRIVATE_KEY --value "$(cat path/to/private-key.pem)"
 
 At workflow start, a token is automatically minted with **permissions matching your job's `permissions:` field**. The token is passed to the GitHub MCP server and automatically revoked at workflow end (even on failure).
 
-With `tools.github.mode: gh-proxy`, the CLI proxy uses this same-job App token for the agent's `gh` commands. Its installation scope and the proxy's `allowed-repos` and integrity policies are separate restrictions. The token does not replace the credential used by safe outputs, which continues to use its own configured token or the workflow repository's `GITHUB_TOKEN` fallback.
+With `tools.github.mode: gh-proxy`, the CLI proxy uses this same-job App token for the agent's `gh` commands. Its installation scope and the proxy's `allowed-repos` and integrity policies are separate restrictions. The token does not replace the credential used by safe outputs. The default token chain is a per-output or `safe-outputs` `github-token`, then [`GH_AW_GITHUB_TOKEN`](#gh_aw_github_token), then the workflow repository's `GITHUB_TOKEN`.
 
 You can also use GitHub App tokens for safe outputs operations:
 
