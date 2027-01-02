@@ -204,6 +204,42 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	}
 }
 
+func TestPoutineDockerFallbackDoesNotRunUntrustedLocalScanner(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test binaries use a POSIX shell")
+	}
+
+	dir := t.TempDir()
+	scanner := filepath.Join(dir, "poutine")
+	called := filepath.Join(dir, "scanner-called")
+	docker := filepath.Join(dir, "docker")
+	argsFile := filepath.Join(dir, "docker-args")
+	require.NoError(t, os.WriteFile(scanner, []byte("#!/bin/sh\nprintf called > \"$SCANNER_CALLED\"\n"), 0o755))
+	require.NoError(t, os.WriteFile(docker, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$DOCKER_ARGS\"\n"), 0o755))
+	t.Setenv("PATH", dir)
+	t.Setenv("SCANNER_CALLED", called)
+	t.Setenv("DOCKER_ARGS", argsFile)
+
+	root := filepath.Join(t.TempDir(), "repo;touch unexpected")
+	require.NoError(t, os.Mkdir(root, 0o755))
+	for _, trust := range []string{"", "false", "TRUE"} {
+		t.Run("trust="+trust, func(t *testing.T) {
+			t.Setenv(localScannerTrustEnv, trust)
+			cmd, _, err := buildPoutineCommand(root)
+			require.NoError(t, err)
+			require.Equal(t, docker, cmd.Path)
+			require.NoError(t, cmd.Run())
+			args, err := os.ReadFile(argsFile)
+			require.NoError(t, err)
+			require.Equal(t, []string{"run", "--rm", "-v", root + ":/workdir", "-w", "/workdir", PoutineImage, "analyze_local", ".", "--format", "json", "--quiet"}, strings.Split(strings.TrimSpace(string(args)), "\n"))
+			_, err = os.Stat(called)
+			require.True(t, os.IsNotExist(err), "untrusted scanner was invoked: %v", err)
+			_, err = os.Stat(filepath.Join(root, "unexpected"))
+			require.True(t, os.IsNotExist(err), "shell side effect occurred: %v", err)
+		})
+	}
+}
+
 func TestPoutineRejectsInvalidRootForLocalAndDocker(t *testing.T) {
 	for _, trustLocal := range []string{"true", "false"} {
 		t.Run(trustLocal, func(t *testing.T) {
