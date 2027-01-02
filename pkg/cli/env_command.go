@@ -215,6 +215,7 @@ Scope and flag behavior:
 - org scope uses --org when provided; otherwise it infers the organization from --repo (or the current repository).
 - ent scope requires --enterprise <slug>.
 - --visibility controls access when creating org or ent variables (all|private|selected). Existing variables keep their visibility.
+  The default is all for variables; env otel defaults to private because it also configures secrets.
 - --dry-run previews planned changes and exits without applying updates.
 - --yes skips the confirmation prompt for real updates; it has no effect with --dry-run.`,
 		Args: cobra.MaximumNArgs(1),
@@ -238,7 +239,7 @@ Scope and flag behavior:
 	cmd.Flags().StringVarP(&repo, "repo", "r", "", repoNoHostUsage+". Defaults to current repository")
 	cmd.Flags().StringVar(&org, "org", "", "Target organization (required for --scope org unless inferable from --repo/current repo)")
 	cmd.Flags().StringVar(&enterprise, "enterprise", "", "Target enterprise slug (required for --scope ent)")
-	cmd.Flags().StringVar(&visibility, "visibility", defaultsVisibilityAll, "Visibility for newly created org or ent variables (all|private|selected)")
+	cmd.Flags().StringVar(&visibility, "visibility", defaultsVisibilityAll, "Org/enterprise access for new variables (all|private|selected); env otel defaults to private because it also configures secrets")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation prompt")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview updates without applying any changes")
 	_ = cmd.MarkFlagRequired("scope")

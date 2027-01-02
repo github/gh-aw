@@ -47,6 +47,12 @@ func TestRootHelpCommonTasksUsesSpaces(t *testing.T) {
 	assert.NotContains(t, rootCmd.Long[start:start+end], "\t")
 }
 
+func TestUpdateGHAWVersionFlagHelpShowsRangeSyntax(t *testing.T) {
+	flag := rootCmd.PersistentFlags().Lookup("update-gh-aw-version")
+	require.NotNil(t, flag)
+	assert.Contains(t, flag.Usage, "--update-gh-aw-version=<range>")
+}
+
 func TestUnknownCommandErrorUsesExtensionPath(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, `unknown command "foo" for "gh aw work-queue"`,

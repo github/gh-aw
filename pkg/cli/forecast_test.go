@@ -83,19 +83,19 @@ func TestIntegerMinuteTimeoutFlagsExplainUnits(t *testing.T) {
 		{
 			name:        "logs",
 			cmd:         NewLogsCommand(),
-			want:        "Total download timeout across all targets in minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)",
+			want:        "Total download deadline across all targets (0 disables the deadline; default 0)",
 			wantDefault: "0",
 		},
 		{
 			name:        "forecast",
 			cmd:         NewForecastCommand(),
-			want:        "Gracefully stop forecast computation after this many minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)",
+			want:        "Gracefully stop forecast computation at the deadline (0 disables the deadline; default 0)",
 			wantDefault: "0",
 		},
 		{
 			name:        "trial",
 			cmd:         NewTrialCommand(func(string) error { return nil }),
-			want:        "Execution timeout in minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)",
+			want:        "Execution deadline in minutes (0 disables the deadline)",
 			wantDefault: "30",
 		},
 	}

@@ -28,14 +28,14 @@ The `gh aw` CLI extension enables developers to create, manage, and execute AI-p
 
 ### Timeout flag formats
 
-The `--timeout` flag accepts integer minutes or a Go duration. Bare integers with leading zeros are decimal. Limits and precision depend on the command:
+The `--timeout` flag accepts integer minutes or a Go duration. Bare integers with leading zeros are decimal. For `connector test`, only durations greater than zero and at most `20s` can be used. Limits and precision depend on the command:
 
 | Command | Accepted value | Default | Example | Meaning of `0` |
 |---------|----------------|---------|---------|----------------|
 | `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |
 | `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |
 | `value` | Positive integer minutes or Go duration | `5m` | `--timeout 10m` | Rejected |
-| `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
+| `connector test` | Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
 | `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |
 | `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |
 | `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |
@@ -1642,7 +1642,7 @@ gh aw env update defaults.yml --scope ent --enterprise my-enterprise --yes
 
 **Options:** `--scope` (required), `--repo/-r`, `--org`, `--enterprise`, `--visibility`, `--yes/-y`, `--dry-run`
 
-The `--visibility` flag sets access for newly created org or ent variables (`all`, `private`, or `selected`; default: `all`). Existing variables keep their current visibility. The flag is rejected with `--scope repo`.
+The `--visibility` flag sets access for newly created org or ent variables (`all`, `private`, or `selected`; default: `all`). Existing variables keep their current visibility. The flag is rejected with `--scope repo`. In contrast, `env otel` defaults to `private` because it also configures secrets.
 
 For repository scope, `--repo` currently accepts `owner/repo` only. To target GitHub Enterprise Server, select the host via `GH_HOST` rather than prefixing the repository with `[HOST/]`.
 
