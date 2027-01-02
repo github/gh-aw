@@ -2,9 +2,9 @@
 
 **Document**: `security-architecture-spec.md`  
 **Architecture baseline**: 1.0.0 (baseline version)
-**Current specification revision**: 1.1.10 / November 11, 2026
+**Current specification revision**: 1.2.0 / December 29, 2026
 **Status**: Candidate Recommendation  
-**Date**: November 11, 2026
+**Date**: December 29, 2026
 **Last full validation of the 1.0.0 baseline**: 2026-07-15
 **Full requirement revalidation**: 2026-11-08 (see [validation report](security-architecture-spec-validation.md); unresolved mappings are not certified)
 **Current compiled-lock structure check**: 2026-11-29 (representative eight-job topology; see [validation report](security-architecture-spec-validation.md))
@@ -12,6 +12,13 @@
 ## Overview
 
 The GitHub Agentic Workflows Security Architecture Specification is a formal W3C-style document that defines the security architecture, guarantees, and implementation requirements for gh-aw. This specification enables organizations to replicate the security model in other CI/CD environments.
+
+### Custom Cloud Hypervisor Guest (v1.2.0 / 2026-12-29)
+
+Custom guests require literal rootfs and attestation details, an eligible hosted
+runner, and a supported AWF version. Custom rootfs flags apply only to the
+primary agent; bundled guest behavior is unchanged. The [validation report](security-architecture-spec-validation.md#8c-sandbox-isolation-supplemental-evidence-t-si-001-to-t-si-008)
+maps T-SI-008 evidence without claiming runtime attestation or isolation.
 
 ### Go Toolchain Security Baseline (v1.1.10 / 2026-11-11)
 
@@ -500,8 +507,8 @@ The **2026-11-29 compiled-lock check** confirms the eight-job structure in `.git
 | Sync PM-11 formal coverage into behavioral coverage map | ✅ Done (2026-07-15) | Added `TestFormalPM11_PreActivationContainsMembershipStep` to the behavioral coverage map and generated suite notes; the formal test file currently contains 24 `TestFormal` functions |
 | Sync §12 CS/RS coverage update from daily SPDD queue | ✅ Done (2026-07-28) | Added formal coverage map/test-suite entries for T-CS-001/002 and T-RS-003..008; synced to `specs/security-architecture-spec-validation.md` §12 matrix |
 | Add RS-05a for workflow_dispatch + aw_context PR checkout | ✅ Done (2026-08-01) | Security threat review cleared; added RS-05a to §11.3 (repository scope, actor trust, parse resilience, ref isolation); validation §7a added with 9-test unit evidence; §12 matrix updated; spec bumped to v1.0.1 |
-| Recheck compiled ten-job structure | ✅ Targeted check (2026-11-03) | `.github/workflows/security-review.lock.yml` confirms the ten jobs; full revalidation remains pending and PM-08 is UNVERIFIED in the validation report |
-| Revalidate compiled ten-job structure and PM-08 | ✅ Full requirement revalidation (2026-11-08) | Representative ten-job topology checked; PM-08 default fork denial and explicit allowlisting verified; unresolved TT/version mappings remain tracked in the validation report |
+| Recheck compiled structure | ✅ Targeted check (2026-11-03) | Historical check superseded by the 2026-11-29 eight-job check of `.github/workflows/security-review.lock.yml` |
+| Revalidate requirements and PM-08 | ✅ Full requirement revalidation (2026-11-08) | PM-08 default fork denial and explicit allowlisting verified; unresolved TT/version mappings remain tracked in the validation report |
 
 ## Change Log
 
@@ -531,6 +538,10 @@ The **2026-11-29 compiled-lock check** confirms the eight-job structure in `.git
 
 - Checked the representative compiled lock's eight-job structure without certifying unresolved requirement mappings or uniform workflow permissions.
 
+### 2026-12-29
+
+- Synced the revision marker and custom guest summary to full specification v1.2.0.
+
 ## Versioning
 
 The specification follows **semantic versioning**:
@@ -540,7 +551,7 @@ The specification follows **semantic versioning**:
 - **Patch**: Bug fixes, clarifications, editorial changes
 
 Historical summary revision: **1.0.1** (Candidate Recommendation). The architecture baseline is **1.0.0**; the later RS-05a updates, including v1.1.7, are recorded above.
-The current full specification revision is **1.1.10**, published **November 11, 2026**.
+The current full specification revision is **1.2.0**, published **December 29, 2026**.
 
 ## Feedback
 
