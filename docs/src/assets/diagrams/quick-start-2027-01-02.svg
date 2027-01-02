@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 220" role="img" aria-labelledby="quick-start-flow-title quick-start-flow-desc">
+  <title id="quick-start-flow-title">Quickstart setup flow</title>
+  <desc id="quick-start-flow-desc">Four steps run in order: install the gh-aw extension, add the sample workflow, wait for the scheduled GitHub Actions run to create a report issue, then optionally customize and recompile the workflow.</desc>
+  <defs>
+    <marker id="quick-start-arrow" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#59636e"/>
+    </marker>
+    <marker id="quick-start-arrow-focus" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#0969da"/>
+    </marker>
+  </defs>
+  <rect width="800" height="220" fill="#ffffff"/>
+  <rect x="0" y="0" width="800" height="220" fill="#f6f8fa"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14">
+    <g fill="#ffffff" stroke="#d0d7de" stroke-width="1">
+      <rect x="20" y="60" width="160" height="96" rx="4"/>
+      <rect x="220" y="60" width="160" height="96" rx="4"/>
+      <rect x="420" y="60" width="160" height="96" rx="4" stroke="#0969da" stroke-width="2"/>
+      <rect x="620" y="60" width="160" height="96" rx="4"/>
+    </g>
+    <g fill="#1f2328" font-weight="600">
+      <text x="36" y="88">1. Install</text>
+      <text x="236" y="88">2. Add workflow</text>
+      <text x="436" y="88">3. Run on Actions</text>
+      <text x="636" y="88">4. Customize</text>
+    </g>
+    <g fill="#59636e" font-size="12">
+      <text x="36" y="112">gh extension install</text>
+      <text x="36" y="130">github/gh-aw</text>
+      <text x="236" y="112">gh aw add-wizard</text>
+      <text x="236" y="130">adds .md and .lock.yml</text>
+      <text x="436" y="112">Daily Repo Report issue</text>
+      <text x="436" y="130">appears in Issues</text>
+      <text x="636" y="112">Edit .md, then run</text>
+      <text x="636" y="130">gh aw compile</text>
+    </g>
+    <g fill="none" stroke="#59636e" stroke-width="1.5">
+      <line x1="180" y1="108" x2="216" y2="108" marker-end="url(#quick-start-arrow)"/>
+      <line x1="380" y1="108" x2="416" y2="108" marker-end="url(#quick-start-arrow-focus)" stroke="#0969da"/>
+      <line x1="580" y1="108" x2="616" y2="108" marker-end="url(#quick-start-arrow)"/>
+    </g>
+    <text x="400" y="190" text-anchor="middle" fill="#59636e" font-size="12">Step 4 is optional. Commit both the .md source and the generated .lock.yml.</text>
+  </g>
+</svg>
