@@ -588,13 +588,18 @@ func sandboxedRunStepWorkdirCommand(workingDir string) (string, error) {
 		return "", NewValidationError("working-directory", workingDir, "sandboxed run steps require a literal working-directory",
 			"Use a literal path relative to the workspace (e.g., 'packages/app') without expressions or quotes.")
 	}
+	// Defense in depth: escape the literal path even though the check above
+	// already rejects characters that could break out of the double quotes.
+	escape := func(path string) string {
+		return strings.ReplaceAll(strings.ReplaceAll(path, `\`, `\\`), `"`, `\"`)
+	}
 	switch {
 	case workingDir == "" || workingDir == ".":
 		return `cd "$GITHUB_WORKSPACE"`, nil
 	case strings.HasPrefix(workingDir, "/"):
-		return `cd "` + workingDir + `"`, nil
+		return `cd "` + escape(workingDir) + `"`, nil
 	default:
-		return `cd "$GITHUB_WORKSPACE/` + strings.TrimPrefix(workingDir, "./") + `"`, nil
+		return `cd "$GITHUB_WORKSPACE/` + escape(strings.TrimPrefix(workingDir, "./")) + `"`, nil
 	}
 }
 
