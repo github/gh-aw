@@ -165,7 +165,10 @@ func resolveLogsCollectionTargetRepositories(results []logsTargetResult, localRe
 				continue
 			}
 			for _, run := range result.result.processedRuns {
-				runURL, _ := url.Parse(run.Run.URL)
+				runURL, err := url.Parse(run.Run.URL)
+				if err != nil {
+					runURL = nil
+				}
 				if repository := collectionRunRepository(run.Run.Repository, runURL); repository != "" {
 					localRepository = repository
 					break

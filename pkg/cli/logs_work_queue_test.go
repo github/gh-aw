@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +66,21 @@ func TestWorkQueueReport(t *testing.T) {
 		{Timestamp: "2026-10-02T12:00:01Z", Message: "Work queue activation: 1 Claim(s) of d_1 bound to run 201", Source: "workflow-logs/activation/2_Snapshot work queue state.txt"},
 		{Timestamp: "2026-10-02T12:00:03Z", Message: "Work queue finish: d_1 completed (committed)", Source: "workflow-logs/safe_outputs/5_Process Safe Outputs.txt"},
 	}, report.Operations, "operations are time ordered and mirrored step logs are not double counted")
+}
+
+func TestWorkQueueOperationsSortInvalidTimestampsAfterValid(t *testing.T) {
+	t.Parallel()
+	operations := []WorkQueueOperation{
+		{Timestamp: "invalid-z"},
+		{Timestamp: "2026-10-02T12:00:01Z"},
+		{Timestamp: "invalid-a"},
+	}
+	slices.SortStableFunc(operations, compareWorkQueueOperationTimestamps)
+	assert.Equal(t, []WorkQueueOperation{
+		{Timestamp: "2026-10-02T12:00:01Z"},
+		{Timestamp: "invalid-a"},
+		{Timestamp: "invalid-z"},
+	}, operations)
 }
 
 func TestWorkQueueReportMissingAndLogOnly(t *testing.T) {

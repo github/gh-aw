@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -134,12 +135,23 @@ func extractWorkQueueOperations(logDir string) ([]WorkQueueOperation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to extract work queue operations: %w", err)
 	}
-	slices.SortStableFunc(operations, func(a, b WorkQueueOperation) int {
-		at, _ := time.Parse(time.RFC3339Nano, a.Timestamp)
-		bt, _ := time.Parse(time.RFC3339Nano, b.Timestamp)
-		return at.Compare(bt)
-	})
+	slices.SortStableFunc(operations, compareWorkQueueOperationTimestamps)
 	return operations, nil
+}
+
+func compareWorkQueueOperationTimestamps(a, b WorkQueueOperation) int {
+	at, aErr := time.Parse(time.RFC3339Nano, a.Timestamp)
+	bt, bErr := time.Parse(time.RFC3339Nano, b.Timestamp)
+	switch {
+	case aErr != nil && bErr != nil:
+		return cmp.Compare(a.Timestamp, b.Timestamp)
+	case aErr != nil:
+		return 1
+	case bErr != nil:
+		return -1
+	default:
+		return at.Compare(bt)
+	}
 }
 
 func readWorkQueueStepLog(path, source string, seen map[string]struct{}) (operations []WorkQueueOperation, err error) {
