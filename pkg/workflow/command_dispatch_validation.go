@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -25,8 +26,9 @@ func validateCommandWorkflowDispatchInputs(triggers model.TriggerSummary) error 
 		hasSlashCommand, hasLabelCommand)
 
 	inputsMap := triggers.DispatchInputs
-	for inputName, input := range inputsMap {
-		if input.Required {
+	// Sorted iteration keeps the error message stable when several inputs are required.
+	for _, inputName := range sliceutil.SortedKeys(inputsMap) {
+		if inputsMap[inputName].Required {
 			var triggerNames []string
 			if hasSlashCommand {
 				triggerNames = append(triggerNames, "slash_command")

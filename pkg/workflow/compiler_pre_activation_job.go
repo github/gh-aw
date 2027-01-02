@@ -478,7 +478,8 @@ func validatePreActivationJobConfig(jobs map[string]any, jobName string) (map[st
 		"outputs":   {},
 		"pre-steps": {}, // handled by generic built-in pre-steps insertion in compiler_jobs.go
 	}
-	for field := range configMap {
+	// Iterate in sorted order so the reported field is deterministic when several are invalid.
+	for _, field := range sliceutil.SortedKeys(configMap) {
 		if field == "setup-steps" {
 			return nil, fmt.Errorf(
 				"jobs.%s.setup-steps is not allowed for activation/pre-activation jobs because it can short-circuit protections. Use 'steps', 'outputs', or 'pre-steps' instead. Example:\njobs:\n  %s:\n    steps:\n      - run: echo hello",
@@ -531,7 +532,8 @@ func extractPreActivationJobOutputs(jobName string, configMap map[string]any) (m
 
 	// If the same output key is defined in both variants, the second one (pre_activation) wins.
 	result := make(map[string]string, len(outputsMap))
-	for key, val := range outputsMap {
+	for _, key := range sliceutil.SortedKeys(outputsMap) {
+		val := outputsMap[key]
 		valStr, ok := val.(string)
 		if !ok {
 			return nil, fmt.Errorf("jobs.%s.outputs.%s must be a string, got %T. Example:\njobs:\n  %s:\n    outputs:\n      %s: ${{ steps.my_step.outputs.result }}", jobName, key, val, jobName, key)
