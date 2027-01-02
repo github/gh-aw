@@ -293,7 +293,7 @@ func validateTrackerID(raw string) (string, error) {
 func wrapFrontmatterFieldError(field string, err error) error {
 	return &frontmatterConfigError{
 		field: field,
-		msg:   fmt.Sprintf("'%s': %s", field, err.Error()),
+		msg:   fmt.Sprintf("'%s': %s", field, err),
 		cause: err,
 	}
 }
