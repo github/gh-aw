@@ -127,7 +127,7 @@ func validateCapabilitySupport(featureName string, featureSet bool, capabilitySu
 		return nil
 	}
 	if !capabilitySupported {
-		return fmt.Errorf("%s not supported: engine '%s' does not support the %s feature", featureName, engineID, featureName)
+		return fmt.Errorf("%s not supported: engine '%s' does not support the %s feature. Remove %s from the workflow frontmatter or switch to an engine that supports it (see https://github.github.com/gh-aw/reference/engines/)", featureName, engineID, featureName, featureName)
 	}
 	return nil
 }

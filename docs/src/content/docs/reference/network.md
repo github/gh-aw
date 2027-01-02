@@ -82,7 +82,7 @@ engine: copilot
 network:
   allowed:
     - "https://secure.api.example.com"   # HTTPS-only access
-    - "http://legacy.example.com"        # HTTP-only access  
+    - "http://legacy.example.com"        # HTTP-only access
     - "example.org"                      # Both protocols (default)
     - "https://*.api.example.com"        # HTTPS wildcard
 ```
@@ -198,13 +198,29 @@ proxy. Workflows using either engine must opt into its vendor set in
 `network.allowed`. This also allows the harness to download the pinned,
 checksum-verified CLI archive inside the agent sandbox.
 
-Bundled detector sandboxes use fixed transport policies. They do not inherit main-workflow `network.allowed` entries, vendor sets, tool domains, or runtime ecosystems. Custom inference endpoints remain configured on the AWF API proxy; the compiler does not add them to detector allow-lists. AWF v0.29.24 independently adds custom API targets to its runtime allow-list, so complete custom-target isolation requires a firewall update. Main-workflow `network.blocked` rules remain enforced. Use `safe-outputs.threat-detection.npm-lockfile-packages` for offline lockfile comparison. The separate trusted runner metadata step still requires an explicit `node` or `registry.npmjs.org` allowance and respects blocking rules; it does not expand the model sandbox policy.
+Bundled detector sandboxes use fixed transport policies:
+
+- **Inheritance**: They do not inherit main-workflow `network.allowed` entries, vendor sets, tool domains, or runtime ecosystems.
+- **Custom inference endpoints**: Custom inference endpoints remain configured on the AWF API proxy; the compiler does not add them to detector allow-lists. AWF v0.29.24 independently adds custom API targets to its runtime allow-list, so complete custom-target isolation requires a firewall update.
+- **Blocking**: Main-workflow `network.blocked` rules remain enforced.
+- **Offline lockfile comparison**: Use `safe-outputs.threat-detection.npm-lockfile-packages` for offline lockfile comparison.
+- **Runner metadata step**: The separate trusted runner metadata step still requires an explicit `node` or `registry.npmjs.org` allowance and respects blocking rules; it does not expand the model sandbox policy.
 
 Gemini's default upstream remains available to the AWF API proxy without granting the agent direct access to `generativelanguage.googleapis.com`. Add `gemini-vendor` or that hostname to `network.allowed` for direct access. An explicitly configured `GEMINI_API_BASE_URL` retains custom-target egress; it does not automatically allow the default hostname.
 
-The `claude` set excludes telemetry, certificate/OCSP hosts, package mirrors, container registries, and Playwright downloads. Add them via explicit domains or ecosystem opt-ins such as `defaults`, `containers`, or `playwright` (configuring the Playwright tool also enables its download domains). The default Anthropic target goes through the AWF API proxy and does not grant agent-side access to `api.anthropic.com`; add that literal domain for intentional direct access. `engine.api-target` configures only the Copilot target. A custom Anthropic target set with `ANTHROPIC_BASE_URL` is handled independently of the direct API grant. The broad `anthropic.com` suffix is never included because it would also permit `statsig.anthropic.com`. CLI installation runs outside the agent firewall and needs no download hosts in this set.
+The `claude` set has the following rules:
 
-The `codex` set excludes direct OpenAI API egress and the broad `openai.com` and `chatgpt.com` suffixes. Add `codex-vendor` for `api.openai.com` or optional agent-side authentication/telemetry. [OpenAI WIF](/gh-aw/reference/auth/#codex-openai-workload-identity-federation) differs: the API proxy exchanges tokens with `auth.openai.com` on its own egress path, so that host and `codex-vendor` are not needed in the agent or detection allowlist. Codex detection authenticates through the API proxy and does not inherit vendor opt-ins or grant direct `api.openai.com` access.
+- **Excluded domains**: The `claude` set excludes telemetry, certificate/OCSP hosts, package mirrors, container registries, and Playwright downloads. Add them via explicit domains or ecosystem opt-ins such as `defaults`, `containers`, or `playwright` (configuring the Playwright tool also enables its download domains).
+- **Default Anthropic target**: The default Anthropic target goes through the AWF API proxy and does not grant agent-side access to `api.anthropic.com`; add that literal domain for intentional direct access.
+- **Custom targets**: `engine.api-target` configures only the Copilot target. A custom Anthropic target set with `ANTHROPIC_BASE_URL` is handled independently of the direct API grant.
+- **Domain suffix**: The broad `anthropic.com` suffix is never included because it would also permit `statsig.anthropic.com`.
+- **CLI installation**: CLI installation runs outside the agent firewall and needs no download hosts in this set.
+
+The `codex` set has the following rules:
+
+- **Excluded domains**: The `codex` set excludes direct OpenAI API egress and the broad `openai.com` and `chatgpt.com` suffixes. Add `codex-vendor` for `api.openai.com` or optional agent-side authentication/telemetry.
+- **OpenAI WIF**: [OpenAI WIF](/gh-aw/reference/auth/#codex-openai-workload-identity-federation) differs: the API proxy exchanges tokens with `auth.openai.com` on its own egress path, so that host and `codex-vendor` are not needed in the agent or detection allowlist.
+- **Detection**: Codex detection authenticates through the API proxy and does not inherit vendor opt-ins or grant direct `api.openai.com` access.
 
 The `gemini` set excludes `*.googleapis.com`; package downloads such as `storage.googleapis.com` require their own ecosystem opt-in.
 
@@ -334,4 +350,4 @@ See the [Network Configuration Guide](/gh-aw/guides/network-configuration/#troub
 
 ## Learn More
 
-See also the [Network Configuration Guide](/gh-aw/guides/network-configuration/), [Frontmatter](/gh-aw/reference/frontmatter/), [Tools](/gh-aw/reference/tools/), [Playwright](/gh-aw/reference/playwright/), [Audit Commands](/gh-aw/reference/audit/), and the [Security Guide](/gh-aw/introduction/architecture/).
+See also the [Network Configuration Guide](/gh-aw/guides/network-configuration/), [Frontmatter](/gh-aw/reference/frontmatter/), [Tools](/gh-aw/reference/tools/), [Playwright](/gh-aw/reference/playwright/), [Audit Commands](/gh-aw/reference/audit/), and the [Security Architecture](/gh-aw/introduction/architecture/).
