@@ -1,24 +1,26 @@
 {
   "last_run_window": {
-    "start": "2026-12-31T07:52:48Z",
-    "end": "2027-01-01T07:52:48Z",
-    "coverage": "Partial cached subset for 2026-12-31T07:52:48Z–2027-01-01T07:52:48Z: 424 strict in-window rows span 2026-12-31T12:30:50Z–2027-01-01T07:50:50Z (422 completed: 241 success, 181 failure; 2 in progress), leaving the first 4h38m02s outside the cached subset. The 1 GB cap continuation requests count=3000, start_date=2026-12-31T07:55:32Z, end_date=2026-12-31T12:33:51Z, before_run_id=52964998824; no fleet refetch was made. Failure investigation observed 181 unique failed runs; 14 of 42 eligible clusters were covered, 28 remain, and 150 unique failed runs were cluster-covered. Canonical episode/edge arrays are empty. Five steering events are not linked to these episode chains; continuation-request evidence is unavailable for 425 rows, stale_warning is null, and the triggering run 53109459113 at the exact cutoff is excluded."
+    "start": "2027-01-01T07:52:46Z",
+    "end": "2027-01-02T07:52:46Z",
+    "coverage": "Partial cached subset: 450 strict in-window run rows span 2027-01-01T13:25:59Z through 2027-01-02T07:50:37Z (278 success, 170 failure, 2 in progress), leaving the first 5h33m13s unobserved. The storage continuation remains count=3000, start_date=2027-01-01T07:56:09Z, end_date=2027-01-01T13:33:07Z, before_run_id=53144844654, max_storage=1024, prune_older_runs=true; no fleet refetch was made. Summary failure investigation: 170 unique failed runs, 169 evidence-bearing, 1 non-execution, 1 intentional failure flagged; 12 of 124 eligible clusters covered and 112 remain. Canonical episodes/edges are empty; total AIC is null with partial coverage; stale_warning is null."
   },
   "key_themes": [
-    "Scooby Doo Producer had 19 unique cached failures at paired Prepare scooby-snack issue work and Process trusted work queue controls boundaries. AgentRx rolled #94931 to #95267; the next producer run failed, the issue has no comments, and the llm_ir report stage failed JSON parsing.",
-    "Pi CLI and Copilot CLI failure boundaries appeared across 8 workflows/8 runs and 7 workflows/9 runs as separate summary clusters. #95163 and #95270 remain automation-only; two later AOAI smoke runs failed, but the report could not retrieve raw logs and a shared cause is unconfirmed.",
-    "Step Name Alignment again failed GitHub App token generation in safe_outputs and conclusion. #94886 auto-expired and automation opened #95228 after the current run; no human response or token-mint cause is visible.",
-    "No canonical episode/edge arrays were produced. The five summary steering events are not linked to these chains, and the first 4h38m of the requested window is missing under the 1 GB log cap."
+    "Scooby Doo Producer repeated paired agent/Prepare scooby-snack issue work and safe_outputs/Process trusted work queue controls failures in 18 unique runs. Issue #93263 auto-expired; Workflow Health Manager opened P1 #95573 after four runs, but three more failures followed and the new issue has no comments. Root cause and queue lineage remain unknown.",
+    "Human issue #95505 specified a fix for retired mai-code-1.1-flash references; PR #95508 merged. PR Triage Agent passed its first two scheduled runs after merge, while only two of three PR-branch checks passed and other changed workflows lack post-merge evidence in this cached window. PR Triage token use remains high.",
+    "Pi CLI failed in 8 runs across 7 workflows; GitHub Copilot CLI failed in 4 across 4 workflows. Automated reports #95602 and #95578 have no comments; the Pi driver report lacks stderr and the Copilot report records a 403 billing rejection, so a shared cause is unproven.",
+    "Publication-boundary repair loop recurred once: Step Name Alignment failed GitHub App token generation in safe_outputs and conclusion in run 53244641295. Automated issue #95568 has no replies; token-mint cause is unknown."
   ],
   "carry_forward_questions": [
-    "Does the Scooby prepare/control pair recover after #95267, and can a future cached run capture the first failing-step error and queue lineage?",
-    "Do Pi CLI and Copilot CLI failures continue across workflows, does #95163 or #95270 receive human triage, and can a future accessible run provide first-error diagnostics?",
-    "Does Step Name Alignment mint its GitHub App token after #95228, or does the automated issue cycle repeat without a human fix?",
-    "Can a later pre-downloaded snapshot cover 2026-12-31T07:52:48Z–12:30:49Z without a fleet refetch, and can the five steering events be tied to runs?"
+    "Does Scooby producer recover before #95573 expires, and can a future cached run expose the first error from both paired boundaries?",
+    "Do the other five workflows changed in #95508 pass after merge, and does Agent Container Smoke Test separate its agent work from the failed conclusion check?",
+    "Do Pi and Copilot CLI typed boundaries continue, do #95602 or #95578 receive human triage, and can a future audit provide first-error diagnostics?",
+    "Does Step Name Alignment mint its GitHub App token after #95568, or does the automated issue cycle recur?",
+    "Can a later pre-downloaded snapshot cover the missing 2027-01-01T07:52:46Z–13:25:58Z portion without another fleet fetch?"
   ],
   "loop_taxonomy": [
     "Work queue dispatch boundaries",
     "Driver-boundary aftermath loop",
-    "Publication-boundary repair loop"
+    "Publication-boundary repair loop",
+    "Human-guided model retirement repair loop"
   ]
 }
