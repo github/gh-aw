@@ -13,6 +13,8 @@ import (
 // TestGetDefaultAgentModel verifies that each known engine returns the correct
 // built-in default model string, and that unknown engines return an empty string.
 func TestGetDefaultAgentModel(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		engineID      string
 		expectedModel string
@@ -49,6 +51,8 @@ func TestGetDefaultAgentModel(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.engineID, func(t *testing.T) {
+			t.Parallel()
+
 			got := getDefaultAgentModel(tt.engineID)
 			assert.Equal(t, tt.expectedModel, got, "getDefaultAgentModel(%q)", tt.engineID)
 		})
@@ -58,6 +62,8 @@ func TestGetDefaultAgentModel(t *testing.T) {
 // TestGetDefaultModelOverrideVar verifies that each known engine returns the correct
 // enterprise override variable name, and that engines without an override return "".
 func TestGetDefaultModelOverrideVar(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		engineID    string
 		expectedVar string
@@ -95,6 +101,8 @@ func TestGetDefaultModelOverrideVar(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.engineID, func(t *testing.T) {
+			t.Parallel()
+
 			got := getDefaultModelOverrideVar(tt.engineID)
 			assert.Equal(t, tt.expectedVar, got, "getDefaultModelOverrideVar(%q)", tt.engineID)
 		})
