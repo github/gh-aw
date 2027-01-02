@@ -9,3 +9,18 @@ rules:
     ignore:
       # Smoke Detector - monitors smoke test failures
       - smoke-detector.lock.yml:53
+      # AI Moderator intentionally examines untrusted comments; rate limits and
+      # detection before constrained safe outputs reduce, but do not eliminate,
+      # prompt-injection and moderation risks.
+      - ai-moderator.lock.yml:65
+      # Q requires /q and an admin, maintainer, or write role before activation.
+      - q.lock.yml:73
+      # Squad requires /squad and those roles, or github-actions[bot]. The bot
+      # actor condition has a separate unresolved review in github/gh-aw#93913.
+      - squad.lock.yml:67
+  cache-poisoning:
+    ignore:
+      # AI Moderator publishes only after successful detection; comment and
+      # issue events cannot write, and pull_request writes use the PR merge-ref
+      # cache, not the default-branch cache. Cache data remains untrusted.
+      - ai-moderator.lock.yml:2945
