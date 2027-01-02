@@ -300,7 +300,7 @@ func replaceSanitizedRunStepExpression(run string, expression sanitizedExpressio
 			case bare:
 				// An unquoted expansion would be word-split and globbed, letting
 				// attacker-controlled data add arguments to the command.
-				reference = `"` + reference + `"`
+				reference = `"` + strings.ReplaceAll(reference, `"`, `\"`) + `"`
 			case !powershell && strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", first):
 				// Bash otherwise consumes the adjacent suffix as part of the name.
 				reference = "${" + expression.EnvVar + "}"
