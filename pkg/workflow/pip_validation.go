@@ -88,9 +88,9 @@ func validatePythonPackagesWithPip(sink diagnosticSink, verbose bool, packages [
 
 		// Use pip index to check if package exists on PyPI
 		// Include --pre flag to check for pre-release versions (alpha, beta, rc)
-		// #nosec G204 -- pipPath is resolved from the hardcoded executable names "pip" or "pip3"
-		// and validated immediately above; pkgName is
-		// validated above by validatePipPackageName against the strict PyPI PEP 508 allowlist.
+		// #nosec G204 -- pip is resolved by a fixed name from the trusted host PATH
+		// and its path is validated above. The workflow-supplied package name is
+		// validated above and passed as a separate argument after the option delimiter.
 		cmd := exec.Command(validatedPipPath, "index", "versions", "--pre", "--", pkgName)
 		output, err := cmd.CombinedOutput()
 
@@ -252,9 +252,9 @@ func validateUvPackagesWithExecutable(sink diagnosticSink, verbose bool, package
 		}
 
 		// Use uv pip show to check if package exists on PyPI
-		// #nosec G204 -- uvPath is validated above and resolved from the hardcoded
-		// executable name "uv" via fileutil.ResolveExecutablePath by the caller;
-		// pkgName is validated above by validatePipPackageName against the strict PEP 508 allowlist.
+		// #nosec G204 -- uv is resolved by a fixed name from the trusted host PATH
+		// and its path is validated above. The workflow-supplied package name is
+		// validated above and passed as a separate argument after the option delimiter.
 		cmd := exec.Command(validatedUvPath, "pip", "show", "--no-cache", "--", pkgName)
 		_, err := cmd.CombinedOutput()
 

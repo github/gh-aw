@@ -538,9 +538,9 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 
-	// #nosec G204 -- nodePath is the validated trusted override or the PATH-resolved node;
-	// hostPath and staging are derived from a validated absolute temporary directory.
-	// The arguments are passed directly without a shell.
+	// #nosec G204 -- the executable override, PATH and temporary directory are
+	// trusted host configuration, not workflow inputs. The executable is validated;
+	// hostPath and staging are generated locally and passed without a shell.
 	cmd := exec.Command(nodePath, hostPath, staging)
 	cmd.Dir = staging
 	if r.options.Env != nil {

@@ -155,7 +155,8 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	docker := installTestScanner(t, dir, "docker", "docker")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "repo ; touch unexpected")
+	require.NoError(t, os.Mkdir(root, 0o755))
 	gitRoot, err := gitutil.FindGitRoot()
 	if err != nil {
 		t.Fatal(err)
