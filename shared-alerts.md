@@ -1,3 +1,9 @@
+## Agent Performance note — 2027-01-02
+- Bottom 10 (7-day, exec >= 3) posted in the weekly discussion. New finding: Breaking Change Checker 0 successes. Its four trackers were all closed not_planned by expiry (#91798, #93164, #94748, #95080), so a new issue was filed with a success-criteria and self-check proposal.
+- Open trackers verified: #88854 (eslint), #95522 (pr-triage-agent), #95553 (code-simplifier), #95400 (prompt quality), #95399 (collector defect), #95057 (architecture-guardian).
+- Retired as stale (closed not_planned by expiry, not fixes): #94375, #95200, #93159, #90203, #93263, #95374, #95269, #93737, #92435.
+- Reviewers unchanged: Matt Pocock KEEP, Design Decision Gate KEEP and monitor, Impeccable insufficient evidence.
+
 ## Workflow Health note — 2027-01-02
 - WH 2027-01-02 (snapshot 02:42Z, window 01-01 to 01-02, partial, 0.77h covered): main CI RED on head 5310ffc08 (4 consecutive, latest 04:10Z, run 53246342558) at release alignment. #94900 was CLOSED NOT_PLANNED 2027-01-01 by expiry. New P1 filed. Structural cause: ci.yml compares stable latest releases (gh-aw v1.4.8 vs v1.5.x prereleases; gh-aw-actions v1.2.2).
 - scooby-doo-producer: 4 consecutive scheduled failures (latest 04:16Z, run 53246992829). #93263 was CLOSED NOT_PLANNED 2027-01-02T00:47Z by expiry. New P1 filed. Root cause unverified (logs 403).

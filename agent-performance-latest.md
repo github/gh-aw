@@ -1,4 +1,14 @@
-# Agent Performance Analyzer - Latest Run (2027-01-01)
+# Agent Performance Analyzer - Latest Run (2027-01-02)
+
+## 2027-01-02 run (discussion posted; 1 issue filed: breaking-change-checker; Saturday)
+- Basis: 7-day execution success (quality null). Pooled 12-27 to 01-02: 5,783 executed, 3,787 succeeded (65.5%).
+- Bottom 10: eslint-monster 0/54, eslint-refiner 0/54, pr-triage-agent 0/24, firewall-escape 0/23, changeset 0/21, refiner 0/19, daily-compiler-threat-spec-optimizer 0/7, actions-aw-lint-rule-minter 0/6, actions-aw-linter-factory 0/6, code-simplifier 0/6.
+- Trackers (verified open): eslint #88854, pr-triage-agent #95522, code-simplifier #95553, prompt quality #95400, collector defect #95399, architecture-guardian #95057.
+- Breaking Change Checker: 0 successes in the window. Trackers #91798, #93164, #94748, #95080 were all closed not_planned by expiry (not fixes). New issue filed.
+- Expiry-closed trackers (not fixes, do not cite as open): #94375, #95200, #93159, #90203, #93263, #95374, #95269, #93737, #92435.
+- Reviewers: Matt Pocock KEEP (7-day 41/41). Design Decision Gate KEEP and monitor (7-day 72%). Impeccable insufficient evidence (path-gated, 0 executed).
+- pr-sous-chef 12-24 to 12-31 ran 4-11 successes per day of 116-134 runs. 01-02 is 0/3 (partial).
+- Next run: confirm the breaking-change-checker issue has an owner. Re-check #95522 and #95553.
 
 ## 2027-01-01 run (discussion posted; 2 issues filed: collector defect, prompt quality; Friday)
 - Basis: 7-day execution success (quality null). Production ranking: exec >= 3, excludes smoke-*, squad, q. Bottom 10: eslint-monster 0/63, eslint-refiner 0/63, pr-triage-agent 0/28, firewall-escape 0/24, changeset 0/22, refiner 0/20, actions-aw-lint-rule-minter 0/7, actions-aw-linter-factory 0/7, daily-assign-issue-to-user 0/7, daily-cache-strategy-analyzer 0/7.
