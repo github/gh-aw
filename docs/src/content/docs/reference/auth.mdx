@@ -67,7 +67,7 @@ Workflows using the following **read** operations from GitHub require [Additiona
 
 Workflows using the following features of [Safe Outputs](/gh-aw/reference/safe-outputs/) require additional authentication. Use a PAT or GitHub App unless noted otherwise:
 - [**Safe outputs writing cross-repo**](/gh-aw/reference/safe-outputs/#cross-repository-operations)
-- [**Safe outputs assigning Copilot coding agent to issues/PRs**](/gh-aw/reference/copilot-cloud-agent/) — **PAT required; GitHub App tokens are not supported.** Configure `github-token:` under `assign-to-agent` or at the `safe-outputs` level, or set the `GH_AW_AGENT_TOKEN` secret. Without an explicit token, resolution tries `GH_AW_AGENT_TOKEN || GH_AW_GITHUB_TOKEN || GITHUB_TOKEN`. See the [Copilot Cloud Agent authentication caution](/gh-aw/reference/copilot-cloud-agent/#using-a-github-app).
+- [**Safe outputs assigning Copilot coding agent to issues/PRs**](/gh-aw/reference/copilot-cloud-agent/) — **A fine-grained PAT is required; GitHub App tokens are not supported.** Configure `github-token:` under `assign-to-agent` or at the `safe-outputs` level, or set the `GH_AW_AGENT_TOKEN` secret. Without an explicit token, resolution tries `GH_AW_AGENT_TOKEN || GH_AW_GITHUB_TOKEN || GITHUB_TOKEN`. If only the default `GITHUB_TOKEN` resolves, assignment fails because it lacks the necessary permissions. See [PAT setup](/gh-aw/reference/copilot-cloud-agent/#using-a-personal-access-token-pat).
 - [**Safe outputs updating GitHub Projects**](/gh-aw/patterns/project-ops/#project-token-authentication)
 - [**Safe outputs triggering CI on PRs**](/gh-aw/reference/triggering-ci/)
 
