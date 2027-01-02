@@ -1,17 +1,18 @@
 {
   "repository": "github/gh-aw",
-  "generated_at": "2027-01-02T06:28:00Z",
-  "run_id": "53259327392",
-  "run_url": "https://github.com/github/gh-aw/actions/runs/53259327392",
+  "generated_at": "2027-01-02T12:19:00Z",
+  "run_id": "53296110138",
+  "run_url": "https://github.com/github/gh-aw/actions/runs/53296110138",
+  "author_filter": "app/github-copilot",
   "cooldown_hours": 1,
   "eligible_total": 0,
   "selected_candidates": [],
   "batches": [],
   "summary": {
-    "open_prs_total": 123,
+    "open_prs_total": 125,
     "eligible_after_cooldown": 0,
     "skipped_due_to_cooldown": 0,
-    "skipped_due_to_author_filter": 121,
+    "skipped_due_to_author_filter": 125,
     "actions": {
       "auto_merge": 0,
       "fast_track": 0,
@@ -47,11 +48,10 @@
     {"type": "pr", "number": 92740, "draft": true}, {"type": "pr", "number": 93456, "draft": true}
   ],
   "notes": [
-    "Listed 123 open PRs in github/gh-aw via github list_pull_requests (2 pages with data, perPage 100).",
-    "Author logins: gh-aw-bot 67, github-actions[bot] 36, dependabot[bot] 14, pelikhan 5, mnkiefer 1. No login matches app/github-copilot.",
-    "70 PRs use copilot/ branches; 67 are authored by gh-aw-bot. The author filter excludes them. Confirm whether gh-aw-bot is the intended author identity.",
-    "No PRs passed the author filter, so the 1-hour cooldown was not applied and no PR labels, comments, or actions were applied.",
-    "OTel customer rule applied: otel label added to 12 items that had explicit OTel/OTLP/telemetry terms (otel label already existed on 91295 and 80841). Weak keyword-only matches such as 92397 and 95599 were not labeled.",
-    "Assignment of OTel items to @mnkeifer was not performed: safe outputs provide no assign tool."
+    "Listed 125 open PRs in github/gh-aw via github list_pull_requests (2 pages, perPage 100). Fork PRs: 0.",
+    "Author logins: gh-aw-bot 69, github-actions[bot] 36, dependabot[bot] 14, pelikhan 5, mnkiefer 1. No login matches app/github-copilot. Search for author:app/github-copilot returns 422; author:app/copilot-swe-agent returns 0.",
+    "72 PRs use copilot/ branches; they are authored by gh-aw-bot or pelikhan. The author filter excludes them. Confirm the intended author identity before the next run.",
+    "No PRs passed the author filter, so the 1-hour cooldown was not applied and no PR triage labels, comments, or actions were applied.",
+    "OTel customer rule: 13 open issues and 2 draft PRs carry the otel label. Run 53296110138 added otel and backlog:cli-observability to #92397 (span routing attributes, explicit OpenTelemetry content). Assignment to @mnkeifer was not performed: safe outputs have no assign tool."
   ]
 }
