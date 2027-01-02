@@ -265,6 +265,7 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 		explicitNetwork bool
 		firewallVersion string
 		wantErr         string
+		wantRemedy      string
 	}{
 		{
 			name:   "allows a lowercase allowlist",
@@ -290,16 +291,18 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 			provider: LLMProviderGitHub,
 		},
 		{
-			name:    "requires a policy list",
-			engine:  "claude",
-			policy:  &HostedWebPolicy{Enabled: true},
-			wantErr: "requires exactly one",
+			name:       "requires a policy list",
+			engine:     "claude",
+			policy:     &HostedWebPolicy{Enabled: true},
+			wantErr:    "requires exactly one",
+			wantRemedy: "network:\n  hosted-web:\n    allowed: [docs.github.com]",
 		},
 		{
-			name:    "rejects simultaneous lists",
-			engine:  "codex",
-			policy:  &HostedWebPolicy{Enabled: true, Allowed: []string{"docs.github.com"}, Blocked: []string{"example.com"}},
-			wantErr: "cannot both be set",
+			name:       "rejects simultaneous lists",
+			engine:     "codex",
+			policy:     &HostedWebPolicy{Enabled: true, Allowed: []string{"docs.github.com"}, Blocked: []string{"example.com"}},
+			wantErr:    "cannot both be set",
+			wantRemedy: "Keep one list and remove the other",
 		},
 		{
 			name:    "rejects uppercase domains",
@@ -374,10 +377,11 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 			firewallVersion: "v0.28.24",
 		},
 		{
-			name:    "rejects unsupported engine",
-			engine:  "copilot",
-			policy:  &HostedWebPolicy{Enabled: false},
-			wantErr: "only supported",
+			name:       "rejects unsupported engine",
+			engine:     "copilot",
+			policy:     &HostedWebPolicy{Enabled: false},
+			wantErr:    "only supported",
+			wantRemedy: "Remove network.hosted-web, or set engine to one of those engines",
 		},
 	}
 
@@ -402,7 +406,22 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 				assert.NoError(t, err)
 			} else {
 				assert.ErrorContains(t, err, tt.wantErr)
+				if tt.wantRemedy != "" {
+					assert.ErrorContains(t, err, tt.wantRemedy)
+				}
 			}
 		})
 	}
+}
+
+type unsupportedHostedWebProvider struct{}
+
+func (unsupportedHostedWebProvider) GetHostedWebCapabilities(*WorkflowData) HostedWebCapabilities {
+	return HostedWebCapabilities{}
+}
+
+func TestValidateHostedWebCapabilitiesUnsupportedRemedy(t *testing.T) {
+	_, err := validateHostedWebCapabilities(&WorkflowData{}, unsupportedHostedWebProvider{})
+	require.ErrorContains(t, err, "network.hosted-web is not supported by the selected engine and inference provider")
+	require.ErrorContains(t, err, "Remove network.hosted-web, or choose an engine and inference provider that supports hosted web search")
 }
