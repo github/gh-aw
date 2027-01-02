@@ -175,12 +175,12 @@ is distinct from the passing safety checks above.
 - The model MUST NOT be cited as evidence of liveness or
   distributed-serializability. Production tests cover separate obligations.
 
-## Last synced with implementation (2026-11-17)
+## Last synced with implementation (2027-01-02)
 
 - **Go compiler wiring and tests:** `pkg/workflow/compiler_main_job_ledger.go`,
   `pkg/workflow/ledger.go`, `pkg/workflow/ledger_job.go`,
   `pkg/workflow/ledger_test.go`,
-  `pkg/workflow/maintenance_workflow_ledger_compaction.go`,
+  `pkg/workflow/maintenance/maintenance_workflow_ledger_compaction.go`,
   `pkg/workflow/maintenance_workflow_ledger_compaction_test.go`,
   `pkg/workflow/comment_memory_ledger_integration_test.go`,
   `pkg/workflow/repo_memory_ledger_safe_output.go`,

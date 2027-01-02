@@ -211,6 +211,9 @@ Before creating a PR for a changed or missing caller, deployment MUST check
 open same-repository PRs targeting the checked-out base branch. Generated PR
 bodies MUST include `<!-- gh-aw-deploy-split: sha256:HEX -->`, where `HEX` is
 the lowercase SHA-256 digest of the UTF-8 repository-relative caller lock path.
+`parseSplitDeployment()` sets `d.path` to that caller lock path
+(`pkg/cli/deploy_split.go:191`), and `prMarker()` hashes `d.path`
+(`pkg/cli/deploy_split.go:418-420`).
 The marker locates candidates only. Deployment MUST compare the caller at each
 matching PR's immutable head SHA using the same compatibility rules and skip
 creation on a match (`compatible_open_pr`). Discovery or read errors MUST stop

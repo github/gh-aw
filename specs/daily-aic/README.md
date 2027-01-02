@@ -70,9 +70,28 @@ java -cp "${TLA2TOOLS_JAR:-}" tlc2.TLC \
 ```
 
 It exited 1 with `Could not find or load main class tlc2.TLC` and
-`java.lang.ClassNotFoundException: tlc2.TLC`. No model-check result is claimed.
-Provide the pinned TLA+ Tools JAR and rerun the documented commands for both
-models to close this evidence gap.
+`java.lang.ClassNotFoundException: tlc2.TLC`. No model-check result was claimed
+at that time; the gap is closed by the 2027-01-02 evidence below.
+
+TLC evidence follow-up (2027-01-02): **completed** with the verified TLA+
+Tools v1.7.4 JAR and its pinned Temurin Java 21.0.12.1 runtime. Both runs used
+two workers, a 2 GiB heap limit, and a five-minute timeout. TLC 2.19 exhausted
+each configured state space without errors:
+
+| Model | Exit | Checked properties | States generated / distinct | Depth |
+|---|---:|---|---:|---:|
+| `DailyAICGuardrail.tla` | 0 | `TypeOK`, `VerifiedArtifactTotal`, `ObservationProvenance`, `Admission`, `QuotaRecovery`, `LedgerPolicy`, `Terminates` | 47,184 / 33,344 | 13 |
+| `CancelledRerunAccounting.tla` | 0 | `TypeOK`, `CarriedRequiresVerifiedEvidence`, `OtherOutcomesRequireCurrentProducer`, `AmbiguousPriorFailsClosed`, `MissingAccountingFailsClosed`, `CurrentDecisionRequiresCurrentProducer` | 192 / 192 | 2 |
+
+Both configurations set `CHECK_DEADLOCK FALSE`; neither result is a deadlock
+check. SHA-256 evidence for model/config inputs:
+
+| Input | SHA-256 |
+|---|---|
+| `DailyAICGuardrail.tla` | `f6a521b80cd1f2f0c527b2e367b7e30efb96797381b26dd0c13ab463231ef234` |
+| `DailyAICGuardrail.cfg` | `04183bbb22408f9c6c3aeb7c92675ebec74b2889aaffe21620e310a6d76d5cc8` |
+| `CancelledRerunAccounting.tla` | `08dba7ad5db55c5edbaeb0c9c47520d6b064858ffea93e99b35254b45686762f` |
+| `CancelledRerunAccounting.cfg` | `0606a72fffac0d4fa6c559de2f867f011c5f2f7b470140a28db148f470b49f07` |
 
 ## Requirements
 

@@ -116,10 +116,10 @@ Runtime precedence is defined by the canonical [Evaluation Order](#41-evaluation
 
 ### 4. MCP Gateway Configuration Flow
 
-1. **Frontmatter Parsing** (`tools_parser.go`):
+1. **Frontmatter Parsing** (`pkg/workflow/toolconfig/github.go` and `pkg/workflow/model/tools_github.go`):
    - Extracts `allowed-repos` and `min-integrity` directly from GitHub tool config
    - Stores them as fields on `GitHubToolConfig`
-   - Validates structure and types
+   - Parses repository scope values with `model.ParseGitHubReposScope()`
    - MUST complete before guard-policy validation in the same compiler pass. The compiler orchestration invariant is `ParseWorkflowFile()` → `setupWorkflowBuildContext()` / `processToolsAndMarkdown()` (frontmatter and tool parsing) → `validateWorkflowBuildContext()` / `validateWorkflowToolConfigurations()` (validation) in `pkg/workflow/compiler_orchestrator_workflow.go`.
 
 2. **Validation** (`tools_validation.go`):
@@ -263,13 +263,13 @@ Workflow frontmatter is parsed into `GitHubToolConfig`, validated in `pkg/workfl
    - Extended `GitHubToolConfig` with flat `Repos` and `MinIntegrity` fields
    - Extended `MCPServerConfig` with `GuardPolicies` field
 
-2. **pkg/workflow/schemas/mcp-gateway-config.schema.json**
+2. **docs/public/schemas/mcp-gateway-config.schema.json**
    - Added `guard-policies` field to `stdioServerConfig`
    - Added `guard-policies` field to `httpServerConfig`
    - Set `additionalProperties: true` for server-specific schemas
 
-3. **pkg/workflow/tools_parser.go**
-   - Extended `parseGitHubTool()` to extract `allowed-repos` and `min-integrity` directly
+3. **pkg/workflow/toolconfig/github.go**
+   - Extracts `allowed-repos` and `min-integrity`; delegates scope parsing to `model.ParseGitHubReposScope()`
 
 4. **pkg/workflow/tools_validation_github.go**
    - Updated `validateGitHubGuardPolicy()` function (validates flat fields)
@@ -389,7 +389,7 @@ The original proposal tasks are tracked below with their implementation status a
 
 | Work item | Status | Owner or evidence |
 |---|---|---|
-| Parse and validate GitHub guard-policy fields | Complete | `pkg/workflow/tools_parser.go`, `pkg/workflow/tools_validation_github.go`, `pkg/workflow/tools_validation_test.go` |
+| Parse and validate GitHub guard-policy fields | Complete | `pkg/workflow/toolconfig/github.go`, `pkg/workflow/model/tools_github.go`, `pkg/workflow/tools_validation_github.go`, `pkg/workflow/tools_validation_test.go` |
 | Compile guard policies and derive the safe-output write-sink | Complete | `pkg/workflow/mcp_github_config.go`, `pkg/workflow/guard_policy_compilation_integration_test.go`, `pkg/workflow/safeoutputs_guard_policy_test.go` |
 | Report configured guard policies during strict compilation | Complete | `pkg/cli/compile_guard_policy_report.go`, `pkg/cli/compile_guard_policy_report_test.go` |
 | Document gateway shape and lockdown precedence | Complete | `docs/src/content/docs/reference/mcp-gateway.md` |
@@ -563,13 +563,13 @@ When no guard-policy fields are present on `tools.github`, the derived safe-outp
 
 This section maps normative sections of this specification to the implementation files that realise each requirement. Use this mapping to identify which files must be reviewed or updated when specification sections change.
 
-**Last verified**: 2026-11-16
+**Last verified**: 2027-01-02
 
 ### Guard Policy Validation
 
 | Spec Requirement | Description | Implementation File(s) |
 |---|---|---|
-| GP-01 `allowed-repos` parsing | Flat `allowed-repos` field extraction and type validation | `pkg/workflow/tools_parser.go` (`parseGitHubTool`) |
+| GP-01 `allowed-repos` parsing | Flat `allowed-repos` field extraction and type validation | `pkg/workflow/toolconfig/github.go`, `pkg/workflow/model/tools_github.go` (`ParseGitHubReposScope`) |
 | GP-01, GP-03 pattern validation | Repository pattern format validation (exact, wildcard, prefix) | `pkg/workflow/tools_validation_github.go` (`validateReposScope`, `validateRepoPattern`, `isValidOwnerOrRepo`) |
 | GP-02 `min-integrity` validation | Enum value check for `none`/`unapproved`/`approved`/`merged` | `pkg/workflow/tools_validation_github.go` (`validateGitHubGuardPolicy`) |
 | GP-04 empty array rejection | Empty `allowed-repos` array detection and error | `pkg/workflow/tools_validation_github.go` (`validateGitHubGuardPolicy`) |
@@ -577,24 +577,21 @@ This section maps normative sections of this specification to the implementation
 | GP-10 lockdown precedence | Lockdown + guard-policy conflict detection and warning | `pkg/workflow/tools_validation_github.go` (`validateGitHubGuardPolicy`, `emitGitHubLockdownGuardPolicyWarning`) |
 | Strict-compilation report | Per-workflow summary of allowed repositories, integrity, user and label policies, and lockdown precedence | `pkg/cli/compile_guard_policy_report.go`, `pkg/cli/compile_guard_policy_report_test.go` |
 
-**2026-11-16 sync note**: GP-01's `allowed-repos` forms are parsed by
-`parseGitHubReposScope()` in `pkg/workflow/tools_parser.go` and validated by
+**2027-01-02 sync note**: GP-01's `allowed-repos` forms are parsed by
+`model.ParseGitHubReposScope()` in `pkg/workflow/model/tools_github.go` and validated by
 `validateReposScope()` / `validateRepoPattern()` in
 `pkg/workflow/tools_validation_github.go`. GP-11's explicit-scope requirement
 and default-scope behavior are enforced by `validateGitHubGuardPolicy()` and
 covered by `pkg/workflow/tools_validation_test.go`.
 
-**2026-12-04 sync note**: GP-S004 is enforced by `parseGitHubTool()`: setting
-the removed `repos` field fails configuration parsing and
-guard-policy validation. `pkg/workflow/tools_validation_test.go` covers both paths.
-The package and published `mcp-gateway-config.schema.json` copies differ:
-the published copy has custom server schemas, while the package copy has
-server `required` and `delegationControllers` fields that the published copy
-does not. Conversely, the published copy includes `customSchemas` and
-`customServerConfig`, which the package copy does not. These differences are
-not evidence of equivalent validation; reconcile them only after checking the
-gateway's supported configuration. Their stdio and HTTP `guard-policies`
-properties and `writeSinkGuardPolicyConfig` definitions match.
+**2027-01-02 sync note**: GP-S004's removed `repos` field is rejected with
+`'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead`.
+`pkg/workflow/tools_validation_test.go` covers rejection from parsed tool
+configuration and workflow frontmatter. There is one checked-in
+`mcp-gateway-config.schema.json`, at
+`docs/public/schemas/mcp-gateway-config.schema.json`; the schema tests load
+that file from `pkg/workflow/mcp_gateway_config_schema_test.go`. No separate
+package schema copy exists to reconcile.
 
 ### Safe-Outputs Guard Policy Derivation
 
@@ -607,7 +604,8 @@ properties and `writeSinkGuardPolicyConfig` definitions match.
 
 ### Legacy `repos` Field Migration
 
-The removed `repos` field (YAML key: `repos`) is rejected by `parseGitHubTool()`.
+The removed `repos` field (YAML key: `repos`) is recorded as a parse error by
+`pkg/workflow/toolconfig/github.go` and rejected during tool validation.
 
 **Migration command**: `gh aw fix` replaces `repos:` with `allowed-repos:` when the latter is absent. The codemod leaves configurations containing both fields unchanged for manual review.
 
@@ -627,7 +625,7 @@ The Approach and Operations headers organize the former Proposed Solution and MC
 
 When requirements GP-01–GP-11 (or any later additions) change, update the following:
 
-1. **`pkg/workflow/schemas/mcp-gateway-config.schema.json`** AND **`docs/public/schemas/mcp-gateway-config.schema.json`** — These are the source and published copies of the gateway config schema (JSON Schema draft-07, using `definitions`). The `allowed-repos` and `min-integrity` fields are frontmatter keys that compile to the `guard-policies` object inside the gateway config; they are not top-level properties of `stdioServerConfig` or `httpServerConfig`. Verify that the `guard-policies` definition and its `allowed-repos`/`min-integrity` sub-fields in both copies reflect the updated GP-01 and GP-02 constraints (enum values, types, `required` constraints). Keep both copies in sync.
+1. **`docs/public/schemas/mcp-gateway-config.schema.json`** — This is the single checked-in gateway config schema (JSON Schema draft-07, using `definitions`), consumed by `pkg/workflow/mcp_gateway_config_schema_test.go` and published for downstream users. The `allowed-repos` and `min-integrity` fields are frontmatter keys that compile to the `guard-policies` object inside the gateway config; they are not top-level properties of `stdioServerConfig` or `httpServerConfig`. Verify that the `guard-policies` definition and its `allowed-repos`/`min-integrity` sub-fields reflect the updated GP-01 and GP-02 constraints (enum values, types, `required` constraints).
 
 2. **`pkg/workflow/tools_validation_github.go`** — Update `validateGitHubGuardPolicy()`, `validateReposScope()`, and `validateRepoPattern()` to enforce the revised constraints. Any new rejection rule in GP-01–GP-11 **MUST** have a corresponding validation call and error message in this file.
 
@@ -639,7 +637,7 @@ When requirements GP-01–GP-11 (or any later additions) change, update the foll
 
 When the derivation mapping in §5 changes (e.g., new pattern transformation rules):
 
-1. **`pkg/workflow/schemas/mcp-gateway-config.schema.json`** AND **`docs/public/schemas/mcp-gateway-config.schema.json`** — Ensure the `write-sink` accept-list field structure in both copies of the gateway config schema matches the new derivation output.
+1. **`docs/public/schemas/mcp-gateway-config.schema.json`** — Ensure the `write-sink` accept-list field structure matches the new derivation output.
 
 2. **`pkg/workflow/mcp_github_config.go`** — Update `deriveSafeOutputsGuardPolicyFromGitHub()` and `normalizeGitHubRepositoryInReposScope()`.
 
@@ -651,7 +649,7 @@ When the extensibility model for future MCP servers (Jira, WorkIQ) changes:
 
 1. **`pkg/workflow/tools_types.go`** — Update `MCPServerConfig.GuardPolicies` and any server-specific policy types.
 
-2. **`pkg/workflow/schemas/mcp-gateway-config.schema.json`** AND **`docs/public/schemas/mcp-gateway-config.schema.json`** — Add server-specific guard-policy schema objects as new `definitions` entries (the schema is JSON Schema draft-07 and uses `definitions`, not `$defs`) and reference them from the relevant server config schemas. Update both copies.
+2. **`docs/public/schemas/mcp-gateway-config.schema.json`** — Add server-specific guard-policy schema objects as new `definitions` entries (the schema is JSON Schema draft-07 and uses `definitions`, not `$defs`) and reference them from the relevant server config schemas.
 
 3. Document the new policy type in this specification under a new `### Entity:` subsection in [§Entities](#entities).
 
@@ -669,3 +667,7 @@ When the extensibility model for future MCP servers (Jira, WorkIQ) changes:
 ### 2026-11-11
 
 - Preserved lockdown's deny behavior and aligned the warning requirement with the compiler's validation-before-warning order.
+
+### 2026-12-04
+
+- Removed the legacy `repos` frontmatter alias; the compiler now directs users to `allowed-repos`.
