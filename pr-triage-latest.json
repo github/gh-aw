@@ -1,17 +1,17 @@
 {
   "repository": "github/gh-aw",
-  "generated_at": "2026-12-18T12:21:56Z",
-  "run_id": "50293708250",
-  "run_url": "https://github.com/github/gh-aw/actions/runs/50293708250",
+  "generated_at": "2027-01-02T00:36:30Z",
+  "run_id": "53223181962",
+  "run_url": "https://github.com/github/gh-aw/actions/runs/53223181962",
   "cooldown_hours": 1,
   "eligible_total": 0,
   "selected_candidates": [],
   "batches": [],
   "summary": {
-    "open_prs_total": 21,
+    "open_prs_total": 121,
     "eligible_after_cooldown": 0,
     "skipped_due_to_cooldown": 0,
-    "skipped_due_to_author_filter": 21,
+    "skipped_due_to_author_filter": 121,
     "actions": {
       "auto_merge": 0,
       "fast_track": 0,
@@ -39,10 +39,17 @@
       "high": 0
     }
   },
+  "otel_items_pending": [
+    {"type": "pr", "number": 93456, "author": "gh-aw-bot", "draft": true},
+    {"type": "pr", "number": 92740, "author": "gh-aw-bot", "draft": true},
+    {"type": "issue", "number": 91295, "author": "Vlaaaaaaad"}
+  ],
   "notes": [
-    "Reviewed 21 open PRs in github/gh-aw via list_pull_requests.",
-    "Filtered on user login app/github-copilot; no open PRs matched the author filter.",
-    "No PRs passed the 1-hour cooldown gate for the current run, so no labels or comments were applied.",
-    "The report therefore contains no actionable Copilot-authored PR triage items for this review window."
+    "Listed 121 open PRs in github/gh-aw via github list_pull_requests (3 pages, perPage 100).",
+    "Author logins: gh-aw-bot 64, github-actions[bot] 37, dependabot[bot] 14, pelikhan 5, mnkiefer 1. No login matches app/github-copilot.",
+    "67 PRs use copilot/ branches but are authored by gh-aw-bot, so the author filter excludes them. Confirm whether gh-aw-bot is the intended author identity.",
+    "No PRs passed the author filter, so the 1-hour cooldown was not applied and no labels or comments were applied.",
+    "Prior memory described a fork-only policy; this run followed the current task, which includes same-repo branches.",
+    "OpenTelemetry items in otel_items_pending are out of app/github-copilot scope and were not labeled or assigned. The otel label does not exist in the repo and safe outputs cannot assign users."
   ]
 }
