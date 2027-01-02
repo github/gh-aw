@@ -739,4 +739,13 @@ func TestNewPRTransferSubcommand(t *testing.T) {
 	if repoFlag == nil {
 		t.Error("Expected --repo flag to exist")
 	}
+
+	createPRFlag := cmd.Flags().Lookup("create-pull-request")
+	if createPRFlag == nil {
+		t.Fatal("Expected --create-pull-request flag to exist")
+	}
+	if !strings.Contains(createPRFlag.Usage, "Only needed with --auto-merge") ||
+		!strings.Contains(createPRFlag.Usage, "transfer always opens a pull request") {
+		t.Errorf("Unexpected --create-pull-request description: %s", createPRFlag.Usage)
+	}
 }
