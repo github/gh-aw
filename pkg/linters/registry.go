@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/broadparam"
 	"github.com/github/gh-aw/pkg/linters/bufferresetbeforereuse"
 	"github.com/github/gh-aw/pkg/linters/bufioscannererunchecked"
+	bytesnewbufferstringreadonly "github.com/github/gh-aw/pkg/linters/bytes-newbufferstring-read-only"
 	"github.com/github/gh-aw/pkg/linters/bytesbufferstring"
 	"github.com/github/gh-aw/pkg/linters/bytescomparestring"
 	"github.com/github/gh-aw/pkg/linters/closeerrorunchecked"
@@ -134,6 +135,7 @@ var allAnalyzers = []*analysis.Analyzer{
 	bufioscannererunchecked.Analyzer,
 	bytesbufferstring.Analyzer,
 	bytescomparestring.Analyzer,
+	bytesnewbufferstringreadonly.Analyzer,
 	closeerrorunchecked.Analyzer,
 	consolestderr.Analyzer,
 	contextcancelnotdeferred.Analyzer,

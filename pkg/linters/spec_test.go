@@ -19,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/broadparam"
 	"github.com/github/gh-aw/pkg/linters/bufferresetbeforereuse"
 	"github.com/github/gh-aw/pkg/linters/bufioscannererunchecked"
+	bytesnewbufferstringreadonly "github.com/github/gh-aw/pkg/linters/bytes-newbufferstring-read-only"
 	"github.com/github/gh-aw/pkg/linters/bytesbufferstring"
 	"github.com/github/gh-aw/pkg/linters/bytescomparestring"
 	"github.com/github/gh-aw/pkg/linters/closeerrorunchecked"
@@ -138,13 +139,13 @@ type docAnalyzer struct {
 }
 
 // documentedAnalyzers returns the analyzer subpackages documented in the README
-// "Public API > Subpackages" table. The README documents 110 analyzer
+// "Public API > Subpackages" table. The README documents 111 analyzer
 // subpackages (the non-analyzer `internal` helper subpackage is excluded because
 // it exposes no Analyzer).
 //
 // Spec (README "Public API > Subpackages"):
 //
-//	appendbytestring, appendoneelement, blankassigncomma, blankassignedcleanuperror, bufferresetbeforereuse, bufioscannererunchecked, bytesbufferstring, bytescomparestring, closeerrorunchecked, contextcancelnotdeferred, ctxbackground, deferinloop, deferrerrorunchecked, errorfwrapv, excessivefuncparams, errormessage, errorsnewerrorstring,
+//	appendbytestring, appendoneelement, blankassigncomma, blankassignedcleanuperror, bufferresetbeforereuse, bufioscannererunchecked, bytesbufferstring, bytescomparestring, bytesnewbufferstringreadonly, closeerrorunchecked, contextcancelnotdeferred, ctxbackground, deferinloop, deferrerrorunchecked, errorfwrapv, excessivefuncparams, errormessage, errorsnewerrorstring,
 //	errortypeassertion, errstringmatch, execcommandoutputerrdiscard, execcommandwithoutcontext, fileclosenotdeferred, filepathwalkpreferwalkdir, fmterrorfnoverbs, formatintitoa, fprintferrorunchecked, fprintlnsprintf,
 //	generatedyamlheredoc, globwalkignorederror, goroutinemissingrecover, goroutineresourceleak, hardcodedfilepath, hasprefixdotdotpathescape, httpclientnotimeout, httpnoctx, httprespbodyclose, httpstatuscode, ignoredlocalerror, ioutildeprecated, jsondecodertrailingdataunchecked, jsondecoderunknownfields, jsonmarshalignoredeerror, jsonunmarshalbytesconversion, largefunc, lenstringsplit, lenstringzero,
 //	logfatallibrary, manualmutexunlock, manualpathconcat, mapclearloop, mapdeletecheck, nilctxpassed, osexitafterdefer, osexitinlibrary, osgetenvlibrary, osisnotexist, osopenreadallpreferreadfile, osremoveuncheckedcleanup, osstatignoredeerrorderef, ossetenvlibrary, packagelevelmutableslicemap, panicinlibrarycode, prefercutprefix, rawloginlib,
@@ -162,6 +163,7 @@ func documentedAnalyzers() []docAnalyzer {
 		{"bufioscannererunchecked", bufioscannererunchecked.Analyzer},
 		{"bytesbufferstring", bytesbufferstring.Analyzer},
 		{"bytescomparestring", bytescomparestring.Analyzer},
+		{"bytesnewbufferstringreadonly", bytesnewbufferstringreadonly.Analyzer},
 		{"closeerrorunchecked", closeerrorunchecked.Analyzer},
 		{"consolestderr", consolestderr.Analyzer},
 		{"contextcancelnotdeferred", contextcancelnotdeferred.Analyzer},
@@ -514,6 +516,7 @@ func TestSpec_Constants_PerformanceHotThreshold(t *testing.T) {
 		{name: "appendoneelement", analyzer: appendoneelement.Analyzer},
 		{name: "bytesbufferstring", analyzer: bytesbufferstring.Analyzer},
 		{name: "bytescomparestring", analyzer: bytescomparestring.Analyzer},
+		{name: "bytesnewbufferstringreadonly", analyzer: bytesnewbufferstringreadonly.Analyzer},
 		{name: "stringsconcatloop", analyzer: stringsconcatloop.Analyzer},
 		{name: "regexpmatchstringinfunction", analyzer: regexpmatchstringinfunction.Analyzer},
 	} {
