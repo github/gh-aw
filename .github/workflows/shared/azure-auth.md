@@ -28,7 +28,7 @@ network:
 pre-steps:
   - name: Fetch Azure OIDC token
     id: azure-oidc
-    if: "! ${{ github.aw.import-inputs.azure-mcp }}"
+    if: "! fromJSON('${{ github.aw.import-inputs.azure-mcp }}')"
     run: |
       OIDC_TOKEN=$(curl -sS --max-time 30 \
         -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -48,7 +48,7 @@ pre-steps:
 
 pre-agent-steps:
   - name: Re-authenticate Azure CLI with OIDC
-    if: "! ${{ github.aw.import-inputs.azure-mcp }}"
+    if: "! fromJSON('${{ github.aw.import-inputs.azure-mcp }}')"
     env:
       GH_AW_AZURE_CLIENT_ID: ${{ github.aw.import-inputs.azure-client-id }}
       GH_AW_AZURE_TENANT_ID: ${{ github.aw.import-inputs.azure-tenant-id }}
@@ -72,7 +72,7 @@ pre-agent-steps:
       az account show --output table
   - name: Stage Azure MCP workload identity token
     id: azure-mcp-oidc
-    if: "${{ github.aw.import-inputs.azure-mcp }}"
+    if: "fromJSON('${{ github.aw.import-inputs.azure-mcp }}')"
     run: |
       set -euo pipefail
       fetch_token() {

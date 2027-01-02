@@ -19,8 +19,8 @@ func TestCustomJobStagingWithoutAuthorization(t *testing.T) {
 		local     any
 		condition string
 	}{
-		{name: "local literal", local: true, condition: "false"},
-		{name: "global literal", global: true, condition: "false"},
+		{name: "local literal", local: true, condition: "always() && false"},
+		{name: "global literal", global: true, condition: "always() && false"},
 		{name: "local expression", local: "${{ inputs.preview }}", condition: "format('{0}', inputs.preview) != 'true'"},
 		{name: "global expression", global: "${{ inputs.preview }}", condition: "format('{0}', inputs.preview) != 'true'"},
 		{name: "both expressions", global: "${{ inputs.preview }}", local: "${{ inputs.local_preview }}",
