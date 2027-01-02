@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / ".github/workflows/super-linter.md"
 LOCK = ROOT / ".github/workflows/super-linter.lock.yml"
 RUNNER = ROOT / "scripts/run_super_linter.sh"
+GO_MODULES_SUCCESS = "2027-01-01 23:35:27 [NOTICE]   Successfully linted GO_MODULES\n"
 
 
 class SuperLinterScopeTests(unittest.TestCase):
@@ -75,6 +76,7 @@ class SuperLinterScopeTests(unittest.TestCase):
         self.assertIn(f'FILTER_REGEX_EXCLUDE: "{self.pattern}"', lock)
         for text in (self.source, lock):
             self.assertIn('VALIDATE_GO_MODULES: "true"', text)
+            self.assertIn('VALIDATE_ALL_CODEBASE: "true"', text)
             self.assertIn("continue-on-error: true", text)
             self.assertIn("${{ steps.super-linter.outcome }}", text)
             self.assertIn("Super-linter did not produce a nonempty log", text)
@@ -138,7 +140,7 @@ class SuperLinterStartupTests(unittest.TestCase):
             "GITHUB_WORKSPACE": str(self.workspace),
             "CREATE_LOG_FILE": "true",
             "LOG_FILE": re.search(r"^\s+LOG_FILE: (\S+)", self.source, re.MULTILINE).group(1),
-            "MOCK_LOG": "[INFO] All files linted successfully\n",
+            "MOCK_LOG": GO_MODULES_SUCCESS + "[INFO] All files linted successfully\n",
         }
 
     def run_linter(self, **env):
@@ -262,21 +264,37 @@ class SuperLinterSummaryTests(unittest.TestCase):
 
     def test_unknown_custom_linter_warning_prevents_clean_verdict(self):
         summary = summarize_log(
-            'level=warning msg="Found unknown linters in //nolint directives: resourcetrackertest"',
+            GO_MODULES_SUCCESS
+            + 'level=warning msg="Found unknown linters in //nolint directives: resourcetrackertest"',
             "success",
         )
+        self.assertTrue(summary["go_modules_linted"])
         self.assertEqual(summary["tooling_message_count"], 1)
         self.assertFalse(summary["coverage_complete"])
 
     def test_failed_run_without_diagnostics_is_not_clean(self):
-        summary = summarize_log("[ERROR] Super-linter failed before startup", "failure")
+        summary = summarize_log(GO_MODULES_SUCCESS + "[ERROR] Super-linter failed", "failure")
         self.assertFalse(summary["coverage_complete"])
         self.assertEqual(summary["title_suffix"], "analysis incomplete")
 
     def test_clean_run_requires_success_and_complete_coverage(self):
-        summary = summarize_log("[INFO] All files linted successfully", "success")
+        summary = summarize_log(GO_MODULES_SUCCESS + "[INFO] All files linted successfully", "success")
+        self.assertTrue(summary["go_modules_linted"])
         self.assertTrue(summary["coverage_complete"])
         self.assertEqual(summary["title_suffix"], "0 source findings")
+
+    def test_success_without_go_module_coverage_is_incomplete(self):
+        for log in (
+            "[INFO] All files and directories linted successfully",
+            "2027-01-01 23:35:27 [NOTICE]   Successfully linted GO\n",
+            "2027-01-01 23:35:27 [INFO]   Linting GO_MODULES items...\n",
+            "2027-01-01 23:35:27 [WARN]   Successfully linted GO_MODULES\n",
+        ):
+            with self.subTest(log=log):
+                summary = summarize_log(log, "success")
+                self.assertFalse(summary["go_modules_linted"])
+                self.assertFalse(summary["coverage_complete"])
+                self.assertEqual(summary["title_suffix"], "analysis incomplete")
 
     def test_examples_are_bounded_without_losing_counts(self):
         diagnostics = [

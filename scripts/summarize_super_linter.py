@@ -13,6 +13,9 @@ DIAGNOSTIC = re.compile(
 )
 FIXTURE = re.compile(r"(^|/)pkg/linters/(?:.*/)?testdata/")
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+GO_MODULES_LINTED = re.compile(
+    r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[NOTICE\]\s+Successfully linted GO_MODULES\s*$"
+)
 TOOLING_MESSAGE = re.compile(
     r"unknown linters|context loading failed|failed to load packages|"
     r"no go files to analyze|timeout exceeded",
@@ -28,8 +31,11 @@ def summarize_log(log, outcome):
 
     diagnostics = {}
     tooling_messages = set()
+    go_modules_linted = False
     for raw_line in log.splitlines():
         line = ANSI.sub("", raw_line)
+        if GO_MODULES_LINTED.fullmatch(line):
+            go_modules_linted = True
         match = DIAGNOSTIC.fullmatch(line)
         if match:
             diagnostic = match.groupdict()
@@ -56,6 +62,7 @@ def summarize_log(log, outcome):
         and counts["fixtures"] == 0
         and not tooling_messages
         and outcome == "success"
+        and go_modules_linted
     )
     examples_remaining = 20
     summary_groups = []
@@ -75,6 +82,7 @@ def summarize_log(log, outcome):
         "diagnostic_count": len(diagnostics),
         "counts": dict(counts),
         "tooling_message_count": len(tooling_messages),
+        "go_modules_linted": go_modules_linted,
         "coverage_complete": coverage_complete,
         "title_suffix": (
             f"{counts['source']} source findings"
