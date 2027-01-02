@@ -77,6 +77,18 @@ on:
     paths:
       - 'core/**'
 
+checkout:
+  - fetch-depth: 0
+  - repository: myorg/api-service
+    path: targets/api-service
+    github-token: ${{ secrets.GH_AW_CROSS_REPO_PAT }}
+  - repository: myorg/web-frontend
+    path: targets/web-frontend
+    github-token: ${{ secrets.GH_AW_CROSS_REPO_PAT }}
+  - repository: myorg/mobile-backend
+    path: targets/mobile-backend
+    github-token: ${{ secrets.GH_AW_CROSS_REPO_PAT }}
+
 permissions:
   contents: read
   actions: read
@@ -91,6 +103,8 @@ tools:
 safe-outputs:
   github-token: ${{ secrets.GH_AW_CROSS_REPO_PAT }}
   create-pull-request:
+    target-repo: "myorg/api-service"
+    allowed-repos: ["myorg/web-frontend", "myorg/mobile-backend"]
     max: 3
     title-prefix: "[core-sync] "
     labels: [automated-sync]
@@ -99,8 +113,10 @@ safe-outputs:
 
 # Sync Core Library to All Services
 
-When core library files change, create PRs in dependent services (`myorg/api-service`, `myorg/web-frontend`, `myorg/mobile-backend`). For each target, check if they use the changed modules, adapt imports/paths, and create a PR with compatibility notes and links to source commits.
+When core library files change, create PRs in dependent services (`myorg/api-service`, `myorg/web-frontend`, `myorg/mobile-backend`). For each target, check if they use the changed modules, adapt imports/paths in its checkout under `targets/`, commit the changes against its base branch, and create a PR with compatibility notes and links to source commits.
 ```
+
+The agent supplies `repo` on each call; the destination must be the `target-repo` or appear in `allowed-repos`.
 
 ## Release-Based Sync
 
