@@ -46,3 +46,34 @@ ADR-89323 moved the work queue runtime into the `gh-aw` binary. As a result, eve
 - The protocol exists in Go and in JavaScript. The shared fixtures and the differential leg keep them equal.
 - Runtime goldens can no longer be regenerated from Go, so new behavior needs hand-written expected values.
 - Six `gh aw work-queue` subcommands are removed: `step`, `rpc` and `mcp-server`, which compiled workflows called, and `plan`, `snapshot` and `memory`, which workflow scripts called.
+
+## Recovery readiness
+
+The primary owner for the queue compiler, runtime, and parity checks is
+[@elefthei](https://github.com/elefthei); the backup is
+[@dsyme](https://github.com/dsyme). The root `CODEOWNERS` file assigns both to
+the affected paths. The `Compile queue phases` check in
+`Work Queue Compilation Integration` covers JavaScript runtime parity,
+ledger recovery and idempotent intent scenarios, and representative generated
+dispatcher and worker callers. Repository branch protection must
+require this check; workflow source alone cannot enforce that setting.
+
+For rollback, pause queue dispatch and wait for in-flight workers to finish.
+Use one immutable compiler/runtime revision for both workflow generation and
+the runtime files. The pre-cutover reference is the base of PR #91099,
+`5873e07137729b3f6f227e2379acf1852ee9dce5`; verify its release and caller
+compatibility before selecting it as the known-good target. Restore source
+workflows and generated locks from that same revision, recompile with its
+compiler, then run representative dispatcher and worker callers in a
+disposable repository before resuming writes.
+
+Reconcile the ledger before resuming: compare its recorded head and Claim
+states, confirm all in-flight Claims are either completed or safely released,
+and verify effects are not duplicated. Record the test repository, compiler
+and runtime revisions, caller workflows, ledger head before and after,
+observed effects, and elapsed time from pausing dispatch to restored service.
+Any parity or caller mismatch, inconsistent ledger state, duplicate effect,
+or failed rollback requires stopping the rollout and escalating to a
+maintainer. Unit tests and this procedure are not evidence that a live
+disposable-repository rollback has been exercised; record that evidence
+separately before declaring recovery readiness.
