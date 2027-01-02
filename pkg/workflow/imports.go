@@ -564,8 +564,10 @@ func normalizeWorkflowEnvReferences(env map[string]any) error {
 
 	resolved := make(map[string]string, len(env))
 	resolving := make(map[string]struct{}, len(env))
-	for key, raw := range env {
-		value, ok := raw.(string)
+	// Visit keys in sorted order so the reported error is deterministic when
+	// several entries are invalid or form a reference cycle.
+	for _, key := range sliceutil.SortedKeys(env) {
+		value, ok := env[key].(string)
 		if !ok {
 			continue
 		}
