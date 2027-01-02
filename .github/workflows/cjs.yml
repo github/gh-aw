@@ -285,6 +285,10 @@ jobs:
         run: |
           mkdir -p ${{ runner.temp }}/gh-aw/prompts
           cp actions/setup/md/*.md ${{ runner.temp }}/gh-aw/prompts/
+      - name: Set up Go for Markdown test fixtures
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - name: Run tests
         # Keep no-file-parallelism so Vitest sharding has deterministic test scheduling per shard.
         run: cd actions/setup/js && npm run test:js -- --no-file-parallelism --shard=${{ matrix.shard }}/8
@@ -329,6 +333,10 @@ jobs:
           path: ${{ runner.temp }}/impacted-js-vitest-cache
           key: impacted-js-vitest-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: impacted-js-vitest-
+      - name: Set up Go for Markdown test fixtures
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - name: Run impacted JavaScript unit tests
         run: make test-impacted-js BASE_REF=HEAD^ JS_IMPACTED_TEST_CACHE_DIR="$RUNNER_TEMP/impacted-js-vitest-cache"
       - name: Save Vitest duration history

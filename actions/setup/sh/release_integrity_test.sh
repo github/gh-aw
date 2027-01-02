@@ -482,6 +482,8 @@ test "$(release_artifact_sha256 github/gh-aw-firewall v0.30.4 checksums.txt)" = 
   "7a7f7dc540a42ecb58dd0ea3a4f544d4b2e69106440cb98f2edeb78c9839f744"
 test "$(release_artifact_sha256 github/gh-aw-firewall v0.30.6 checksums.txt)" = \
   "9c21cc1106807784fdbbc28836a0947bfafc9b192fa3308a01453be5efd5c020"
+test "$(release_artifact_sha256 github/gh-aw-firewall v0.30.7 checksums.txt)" = \
+  "a5c134799cd22a2afe493b48959fa33a9b78746d99237ca0ae785d8bc7b0b7da"
 for version in v0.29.10 0.29.10; do
   test "$(release_artifact_sha256 github/gh-aw-firewall "$version" checksums.txt)" = \
     "a60c61e67aad4810e9a4f52ae26d3b2a58a7cf190aff66aeb338238b7b0e1467"
@@ -524,5 +526,13 @@ if verify_release_identity "$TEMP_DIR/valid-checksums.txt" "$TEMP_DIR/release-id
   github/gh-aw-firewall v0.29.11 "$payload_digest" 2>/dev/null; then
   echo "FAIL: legacy identity shim accepted an untrusted manifest" >&2; exit 1
 fi
-verify_release_attestation "$TEMP_DIR/payload" github/gh-aw-firewall 2>/dev/null
-echo "PASS: legacy attestation entry points remain callable and enforce the trusted manifest digest"
+echo "PASS: legacy identity shim enforces the trusted manifest digest"
+
+if ! verify_release_attestation "$TEMP_DIR/payload" github/gh-aw-firewall 2>"$TEMP_DIR/attestation-stderr"; then
+  echo "FAIL: legacy attestation shim returned a nonzero status" >&2; exit 1
+fi
+if ! grep -Fxq 'Notice: release attestation verification is no longer performed for payload; relying on trusted SHA256 verification' \
+  "$TEMP_DIR/attestation-stderr"; then
+  echo "FAIL: legacy attestation shim did not emit the expected notice on stderr" >&2; exit 1
+fi
+echo "PASS: legacy attestation shim succeeds and reports that attestation verification is no longer performed"

@@ -136,21 +136,25 @@ func TestBuildAWFConfigJSON_HostedWebSkippedForOlderAWF(t *testing.T) {
 	assert.NotContains(t, config["apiProxy"].(map[string]any), "hostedWeb")
 }
 
-func TestBuildAWFConfigJSON_HostedWebDoesNotInferUnrelatedPrefix(t *testing.T) {
-	jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "codexbridge",
-		Run: NewMainEngineRun(&WorkflowData{
-			Engine: &EngineConfig{ID: "codexbridge"},
-			Network: NetworkPermissions{
-				HostedWeb: &HostedWebPolicy{Enabled: true, Allowed: []string{"docs.github.com"}},
-			},
-		}),
-	})
-	require.NoError(t, err)
+func TestBuildAWFConfigJSON_HostedWebUnsupportedEngines(t *testing.T) {
+	for _, engine := range []string{"codexbridge", "gemini", "vertex"} {
+		t.Run(engine, func(t *testing.T) {
+			jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
+				EngineName: engine,
+				Run: NewMainEngineRun(&WorkflowData{
+					Engine: &EngineConfig{ID: engine},
+					Network: NetworkPermissions{
+						HostedWeb: &HostedWebPolicy{Enabled: true, Allowed: []string{"docs.github.com"}},
+					},
+				}),
+			})
+			require.NoError(t, err)
 
-	var config map[string]any
-	require.NoError(t, json.Unmarshal([]byte(jsonStr), &config))
-	assert.NotContains(t, config["apiProxy"].(map[string]any), "hostedWeb")
+			var config map[string]any
+			require.NoError(t, json.Unmarshal([]byte(jsonStr), &config))
+			assert.NotContains(t, config["apiProxy"].(map[string]any), "hostedWeb")
+		})
+	}
 }
 
 // TestBuildAWFConfigJSON verifies that BuildAWFConfigJSON produces a valid JSON config
