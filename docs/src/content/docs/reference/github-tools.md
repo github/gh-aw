@@ -180,6 +180,8 @@ A GitHub App is the more secure option. See [Using a GitHub App for Authenticati
 
 Alternatively, set the magic secret `GH_AW_GITHUB_MCP_SERVER_TOKEN` to a suitable PAT. GitHub Agentic Workflows recognizes this name automatically, so it need not be referenced in frontmatter.
 
+See the [Authentication reference](/gh-aw/reference/auth/#gh_aw_github_token) for its precedence relative to `GH_AW_GITHUB_TOKEN` and `GITHUB_TOKEN`.
+
 ```bash wrap
 gh aw secrets set GH_AW_GITHUB_MCP_SERVER_TOKEN --value "<your-pat-token>"
 ```
