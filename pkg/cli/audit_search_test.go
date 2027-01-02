@@ -392,7 +392,7 @@ func TestAuditSearchMissingSessionBypassesSummary(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, saveRunSummary(dir, &RunSummary{RunID: 42, CLIVersion: GetVersion()}, false))
 	require.NoError(t, markArtifactDownloaded(dir, string(ArtifactSetAll)))
-	done, skipped, err := renderCachedAuditIfAvailable(context.Background(), auditRunConfig{
+	done, skipped, err := renderCachedAuditIfAvailableWithConfig(context.Background(), &auditRunConfig{
 		runID: 42, outputDir: dir, search: "timeout",
 	})
 	require.NoError(t, err)

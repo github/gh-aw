@@ -58,7 +58,7 @@ func TestSessionSubagentModelsInterleavedRetries(t *testing.T) {
 				record("session.result", "last.jsonl", "", late, `{"agentMetrics":{"child":{"modelMetrics":{"haiku":{"requests":{"count":7}}}}}}`) +
 				record("subagent.started", "first.jsonl", "child", late, `{"agentName":"stale-worker","model":"opus"}`) +
 				record("session.result", "first.jsonl", "", late, `{"agentMetrics":{"child":{"modelMetrics":{"opus":{"requests":{"count":99}}}}}}`)
-			requests, actuals, found, err := parseSessionSubagentModels(strings.NewReader(content), true)
+			requests, actuals, _, found, err := parseSessionSubagentModelsDetailed(strings.NewReader(content), true)
 			require.NoError(t, err)
 			require.True(t, found)
 			require.Equal(t, []SubagentModelRequest{{AgentName: "final-worker", RequestedModel: "haiku", EffectiveModel: "haiku", InvocationCount: 1, IncompleteCount: 1}}, requests)
@@ -145,7 +145,7 @@ func TestSessionSubagentModels(t *testing.T) {
 	session := subagentSessionHeader + subagentSessionRecord(start) + subagentSessionRecord(config) + subagentSessionRecord(child) + subagentSessionRecord(metrics)
 
 	t.Run("uses structured models and only subagent actuals", func(t *testing.T) {
-		requests, actuals, found, err := parseSessionSubagentModels(strings.NewReader(session), true)
+		requests, actuals, _, found, err := parseSessionSubagentModelsDetailed(strings.NewReader(session), true)
 		require.NoError(t, err)
 		require.True(t, found)
 		require.Len(t, requests, 2)
@@ -175,7 +175,7 @@ func TestSessionSubagentModels(t *testing.T) {
 				finalMetrics = subagentSessionRecord(finalMetrics + `}}}`)
 				content := subagentSessionHeader + firstInit + subagentSessionRecord(start) + firstMetrics + finalInit + finalStart + finalMetrics
 
-				requests, actuals, found, err := parseSessionSubagentModels(strings.NewReader(content), true)
+				requests, actuals, _, found, err := parseSessionSubagentModelsDetailed(strings.NewReader(content), true)
 				require.NoError(t, err)
 				require.True(t, found)
 				if finalAttemptHasSubagent {
@@ -192,7 +192,7 @@ func TestSessionSubagentModels(t *testing.T) {
 	t.Run("aggregates repeated logical subagent requests", func(t *testing.T) {
 		first := subagentSessionRecord(`{"type":"subagent.started","agentId":"research-1","data":{"agentName":"research","agentDisplayName":"routing-research","model":"opus"}}`)
 		second := subagentSessionRecord(`{"type":"subagent.started","agentId":"research-2","data":{"agentName":"research","agentDisplayName":"routing-research","model":"opus"}}`)
-		requests, _, found, err := parseSessionSubagentModels(strings.NewReader(subagentSessionHeader+first+second), true)
+		requests, _, _, found, err := parseSessionSubagentModelsDetailed(strings.NewReader(subagentSessionHeader+first+second), true)
 		require.NoError(t, err)
 		require.True(t, found)
 		assert.Equal(t, []SubagentModelRequest{{AgentName: "routing-research", RequestedModel: "opus", InvocationCount: 2, IncompleteCount: 2}}, requests)
@@ -238,7 +238,7 @@ func TestSessionSubagentModels(t *testing.T) {
 	})
 
 	t.Run("does not add native and projected snapshots", func(t *testing.T) {
-		requests, actuals, found, err := parseSessionSubagentModels(strings.NewReader(session+subagentSessionRecord(strings.Replace(metrics, "session.result", "session.shutdown", 1))), true)
+		requests, actuals, _, found, err := parseSessionSubagentModelsDetailed(strings.NewReader(session+subagentSessionRecord(strings.Replace(metrics, "session.result", "session.shutdown", 1))), true)
 		require.NoError(t, err)
 		assert.True(t, found)
 		assert.Len(t, requests, 2)
@@ -258,7 +258,7 @@ func TestSessionSubagentModels(t *testing.T) {
 
 	t.Run("ignores detection and eval subagents", func(t *testing.T) {
 		content := subagentSessionHeader + strings.ReplaceAll(subagentSessionRecord(start), `"phase":"agent"`, `"phase":"detection"`)
-		requests, _, found, err := parseSessionSubagentModels(strings.NewReader(content), true)
+		requests, _, _, found, err := parseSessionSubagentModelsDetailed(strings.NewReader(content), true)
 		require.NoError(t, err)
 		assert.False(t, found)
 		assert.Empty(t, requests)
@@ -297,7 +297,7 @@ func TestSessionSubagentFailuresAreNotReportedAsServed(t *testing.T) {
 		subagentSessionRecord(`{"type":"subagent.completed","agentId":"quick-1","data":{}}`) +
 		subagentSessionRecord(`{"type":"session.shutdown","data":{"agentMetrics":{"failed-1":{"agentDisplayName":"file-summarizer","modelMetrics":{"claude-haiku-4.5":{"requests":{"count":0}}}},"quick-1":{"agentDisplayName":"quick-checker","modelMetrics":{"small":{"requests":{"count":2},"usage":{"inputTokens":10,"outputTokens":3}},"gpt-5.4-mini":{"requests":{"count":0},"totalNanoAiu":1144000000}}}}}}`)
 
-	requests, actuals, found, err := parseSessionSubagentModels(strings.NewReader(content), true)
+	requests, actuals, _, found, err := parseSessionSubagentModelsDetailed(strings.NewReader(content), true)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Len(t, requests, 2)
@@ -516,7 +516,7 @@ func TestSubagentGroupEffectiveModelIsIndependentOfIterationOrder(t *testing.T) 
 		content := subagentSessionHeader +
 			subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"pi","sessionId":"parent"}}`) +
 			startFailed + startCompleted + fail + complete + metrics
-		requests, _, found, err := parseSessionSubagentModels(strings.NewReader(content), true)
+		requests, _, _, found, err := parseSessionSubagentModelsDetailed(strings.NewReader(content), true)
 		require.NoError(t, err)
 		require.True(t, found)
 		require.Len(t, requests, 1)
