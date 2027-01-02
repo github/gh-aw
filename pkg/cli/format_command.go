@@ -34,7 +34,8 @@ Formatting uses two-space indentation and deterministic field ordering while ret
 and Markdown content. If no workflows are specified, all Markdown files in .github/workflows are
 formatted.
 By default, changes are written in place and may scaffold a shared Serena workflow.
-Use --dry-run to list files and codemods that would change without writing files.
+Unlike fix, format writes by default; use --dry-run to list files and codemods that would change
+without writing files.
 
 ` + WorkflowIDExplanation,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` format

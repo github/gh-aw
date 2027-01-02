@@ -28,15 +28,15 @@ The `gh aw` CLI extension enables developers to create, manage, and execute AI-p
 
 ### Timeout flag formats
 
-The `--timeout` flag accepts integer minutes or a Go duration. Bare integers with leading zeros are decimal. Limits and precision depend on the command:
+Most `--timeout` flags accept integer minutes or a Go duration. Bare integers with leading zeros are decimal; limits and precision depend on the command:
 
 | Command | Accepted value | Default | Example | Meaning of `0` |
 |---------|----------------|---------|---------|----------------|
 | `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |
 | `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |
 | `value` | Positive integer minutes or Go duration | `5m` | `--timeout 10m` | Rejected |
-| `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
-| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |
+| `connector test` | Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
+| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 30s` | Rejected |
 | `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |
 | `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |
 
@@ -391,6 +391,15 @@ The Go secret-upload and Actions-variable storage paths enforce this separation 
 `doctor --repo` currently accepts `owner/repo` only. To target GitHub Enterprise Server, select the host via `GH_HOST` rather than prefixing the repository with `[HOST/]`.
 
 ### Building
+
+Codemod commands use different defaults and flag names; preview before running a command if you do not intend to write files:
+
+| Command | Default | Apply or skip changes |
+|---------|---------|-----------------------|
+| `fix` | Preview only | Use `--write` to apply; `--dry-run` forces preview |
+| `format` | Writes in place | Use `--dry-run` to preview |
+| `upgrade` | Runs codemods, action updates, and compilation | Use `--no-fix` to skip all three |
+| `compile` | Does not run codemods | Use `--fix` to apply codemods before compiling |
 
 #### `fix`
 
@@ -1908,11 +1917,12 @@ Print the JSON Schema for structured command output.
 
 ```bash wrap
 gh aw json-schema audit        # Schema for gh aw audit --json
+gh aw json-schema uas-dtw      # Schema for UAS DTW result output
 gh aw json-schema logs         # Schema for gh aw logs --json
 gh aw json-schema logs-jsonl   # Schema for each gh aw logs --cached-jsonl line
 ```
 
-**Schema arguments:** `audit`, `logs`, `logs-jsonl`. The schema is written to stdout. See [JSON output schemas](/gh-aw/reference/audit/#json-output-schemas).
+**Schema arguments:** `audit`, `uas-dtw` (UAS Dynamic Time Warping results), `logs`, `logs-jsonl` (cached logs JSONL items). The schema is written to stdout. See [JSON output schemas](/gh-aw/reference/audit/#json-output-schemas).
 
 ## Shell Completions
 
