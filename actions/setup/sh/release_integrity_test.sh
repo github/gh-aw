@@ -526,5 +526,13 @@ if verify_release_identity "$TEMP_DIR/valid-checksums.txt" "$TEMP_DIR/release-id
   github/gh-aw-firewall v0.29.11 "$payload_digest" 2>/dev/null; then
   echo "FAIL: legacy identity shim accepted an untrusted manifest" >&2; exit 1
 fi
-verify_release_attestation "$TEMP_DIR/payload" github/gh-aw-firewall 2>/dev/null
-echo "PASS: legacy attestation entry points remain callable and enforce the trusted manifest digest"
+echo "PASS: legacy identity shim enforces the trusted manifest digest"
+
+if ! verify_release_attestation "$TEMP_DIR/payload" github/gh-aw-firewall 2>"$TEMP_DIR/attestation-stderr"; then
+  echo "FAIL: legacy attestation shim returned a nonzero status" >&2; exit 1
+fi
+if ! grep -Fxq 'Notice: release attestation verification is no longer performed for payload; relying on trusted SHA256 verification' \
+  "$TEMP_DIR/attestation-stderr"; then
+  echo "FAIL: legacy attestation shim did not emit the expected notice on stderr" >&2; exit 1
+fi
+echo "PASS: legacy attestation shim succeeds and reports that attestation verification is no longer performed"
