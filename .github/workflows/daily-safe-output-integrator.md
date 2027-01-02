@@ -20,6 +20,7 @@ sandbox:
   agent:
     id: awf
 imports:
+- shared/reporting.md
 - shared/pr-safe-output-defaults.md
 - uses: shared/daily-audit-base.md
   with:

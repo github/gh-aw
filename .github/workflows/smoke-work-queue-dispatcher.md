@@ -21,6 +21,7 @@ on:
           core.setOutput("idle", pending === 0 ? "true" : "false");
 if: github.run_attempt == 1 && needs.pre_activation.outputs.pool_idle == 'true'
 imports:
+  - shared/reporting.md
   - shared/work-queue-staged-plan.md
 permissions:
   contents: read

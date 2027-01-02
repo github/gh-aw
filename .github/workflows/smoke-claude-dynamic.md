@@ -1,4 +1,6 @@
 ---
+imports:
+  - shared/reporting.md
 name: Smoke Claude Dynamic Workflow
 description: Verify Claude can invoke a saved dynamic workflow restored from the activation artifact, including a nested hidden fixture
 intent: Detect regressions that prevent maintainers from running packaged Claude dynamic workflows in agentic workflows.

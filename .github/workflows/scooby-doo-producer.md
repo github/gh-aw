@@ -154,6 +154,7 @@ permissions:
 model: copilot/gpt-5
 engine: pi
 imports:
+  - shared/reporting.md
   - shared/activation-app.md
   - shared/otlp.md
   - shared/work-queue-staged-plan.md

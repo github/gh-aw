@@ -17,6 +17,7 @@ timeout-minutes: 45
 network:
   allowed: [defaults]
 imports:
+  - shared/reporting.md
   - shared/tla-plus.md
   - shared/lock-safe-pull-request.md
   - shared/activation-app.md

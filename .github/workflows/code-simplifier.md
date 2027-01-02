@@ -27,6 +27,7 @@ permissions:
 tracker-id: code-simplifier
 
 imports:
+  - shared/reporting.md
   - shared/mcp-pagination.md
   - uses: shared/skip-if-issue-open.md
     with:

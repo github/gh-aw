@@ -1,4 +1,6 @@
 ---
+imports:
+  - shared/reporting.md
 name: Daily SSDF Gap Filler
 description: Implement one evidence-backed improvement to gh-aw support for NIST SSDF v1.1.
 intent: Reduce actionable gaps in gh-aw SSDF support while preserving honest coverage claims and human review.

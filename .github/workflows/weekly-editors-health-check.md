@@ -26,6 +26,7 @@ network:
     - mossaka.github.io
 
 imports:
+  - shared/reporting.md
   - shared/pr-safe-output-defaults.md
   - shared/otlp.md
   - shared/noop-reminder.md
