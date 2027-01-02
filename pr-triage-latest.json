@@ -1,18 +1,18 @@
 {
   "repository": "github/gh-aw",
-  "generated_at": "2027-01-02T12:19:00Z",
-  "run_id": "53296110138",
-  "run_url": "https://github.com/github/gh-aw/actions/runs/53296110138",
+  "generated_at": "2027-01-02T18:17:00Z",
+  "run_id": "53337560042",
+  "run_url": "https://github.com/github/gh-aw/actions/runs/53337560042",
   "author_filter": "app/github-copilot",
   "cooldown_hours": 1,
   "eligible_total": 0,
   "selected_candidates": [],
   "batches": [],
   "summary": {
-    "open_prs_total": 125,
+    "open_prs_total": 129,
     "eligible_after_cooldown": 0,
     "skipped_due_to_cooldown": 0,
-    "skipped_due_to_author_filter": 125,
+    "skipped_due_to_author_filter": 129,
     "actions": {
       "auto_merge": 0,
       "fast_track": 0,
@@ -45,13 +45,15 @@
     {"type": "issue", "number": 91284}, {"type": "issue", "number": 91303}, {"type": "issue", "number": 91304},
     {"type": "issue", "number": 91295}, {"type": "issue", "number": 92398}, {"type": "issue", "number": 92729},
     {"type": "issue", "number": 94714}, {"type": "issue", "number": 95503}, {"type": "issue", "number": 80841},
-    {"type": "pr", "number": 92740, "draft": true}, {"type": "pr", "number": 93456, "draft": true}
+    {"type": "pr", "number": 92740, "draft": true}, {"type": "pr", "number": 93456, "draft": true},
+    {"type": "pr", "number": 94200, "draft": true}
   ],
   "notes": [
-    "Listed 125 open PRs in github/gh-aw via github list_pull_requests (2 pages, perPage 100). Fork PRs: 0.",
-    "Author logins: gh-aw-bot 69, github-actions[bot] 36, dependabot[bot] 14, pelikhan 5, mnkiefer 1. No login matches app/github-copilot. Search for author:app/github-copilot returns 422; author:app/copilot-swe-agent returns 0.",
-    "72 PRs use copilot/ branches; they are authored by gh-aw-bot or pelikhan. The author filter excludes them. Confirm the intended author identity before the next run.",
+    "Listed 129 open PRs in github/gh-aw via github list_pull_requests (2 pages, perPage 100, sort updated). Fork PRs: 0.",
+    "Author logins: gh-aw-bot 73, github-actions[bot] 36, dependabot[bot] 14, pelikhan 5, mnkiefer 1. No login matches app/github-copilot.",
+    "76 PRs use copilot/ branches; they are authored by gh-aw-bot (73) or pelikhan (3). The author filter excludes them. Confirm the intended author identity before the next run.",
     "No PRs passed the author filter, so the 1-hour cooldown was not applied and no PR triage labels, comments, or actions were applied.",
-    "OTel customer rule: 13 open issues and 2 draft PRs carry the otel label. Run 53296110138 added otel and backlog:cli-observability to #92397 (span routing attributes, explicit OpenTelemetry content). Assignment to @mnkeifer was not performed: safe outputs have no assign tool."
+    "OTel customer rule: PR #94200 (OTLP endpoint authority validation) was labeled otel in run 53337560042. PRs #92740 and #93456 already carried otel. PRs #95070, #94423, #92778 and #94260 mention telemetry or env otel incidentally and were left unlabeled. Assignment to @mnkeifer was not performed: safe outputs have no assign tool.",
+    "Issue sweep (not in PR scope, not labeled): keyword-only hits such as trace, telemetry and otlp include #95663, #95503 (already otel), #95410, #95351 (already otel) and #95407. Review these manually."
   ]
 }
