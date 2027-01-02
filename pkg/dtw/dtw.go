@@ -37,6 +37,20 @@ type Options struct {
 	Normalization Normalization // empty selects SumLengths
 }
 
+// WithDefaults returns a copy with zero-valued options set to their defaults.
+func (o Options) WithDefaults() Options {
+	if o.Normalization == "" {
+		o.Normalization = SumLengths
+	}
+	if o.MaxCells == 0 {
+		o.MaxCells = DefaultCells
+	}
+	if o.MaxBytes == 0 {
+		o.MaxBytes = DefaultBytes
+	}
+	return o
+}
+
 func (o Options) Validate() error {
 	if o.MaxCells < 0 || o.MaxBytes < 0 || o.Window != nil && *o.Window < 0 ||
 		o.MaxRawCost != nil && !valid(*o.MaxRawCost) ||
@@ -99,15 +113,7 @@ func compute[T any](ctx context.Context, a, b []T, cost CostFunc[T], opts Option
 	if cost == nil || opts.Validate() != nil {
 		return Result{}, ErrOptions
 	}
-	if opts.Normalization == "" {
-		opts.Normalization = SumLengths
-	}
-	if opts.MaxCells == 0 {
-		opts.MaxCells = DefaultCells
-	}
-	if opts.MaxBytes == 0 {
-		opts.MaxBytes = DefaultBytes
-	}
+	opts = opts.WithDefaults()
 	r := Result{LeftLength: len(a), RightLength: len(b), Normalization: opts.Normalization}
 	transposed := len(a) < len(b)
 	if transposed {
