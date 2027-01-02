@@ -78,17 +78,21 @@ system `PATH` (`FixInstall` and `FixHostPath` on). It passes
 `BrokenInstallAgentReuse` and `DiscoverAgentPathPlant` show the
 counterfactual SRS-T10 breaches when either protection is disabled.
 
+## Safeguards
+
+- **R6 — Docker socket exposure: open (2026-12-07).** AWF implicit mounts have
+  not been proven free of Docker socket exposure or aliases. Do not rely on
+  this sandbox as an isolation boundary or use it with untrusted code until
+  resolved. See [R6](../sandboxed-run-step-spec.md#L402).
+
 ## Limits
 
 The model has one sandboxed pre-step, one post-step and one helper slot. It
 abstracts the AWF firewall itself, egress, environment filtering (SRS-050 to
 SRS-054), mount validation (SRS-062) and residual risks R1 to R6. R1 to R5
-remain accepted; R6 is open because user mounts are rejected, but AWF implicit
-mounts have not been verified free of Docker socket exposure or aliases. This
-open question was recorded on
-2026-12-07; do not rely on this sandbox as an isolation boundary or use it with
-untrusted code until resolved. Passing the model does not show that a deployment
-is secure; it shows that the modelled controls block the modelled attacks.
+remain accepted; R6 remains open despite rejection of user mounts. Passing the
+model does not show that a deployment is secure; it shows that the modelled
+controls block the modelled attacks.
 
 ## Running the checks
 

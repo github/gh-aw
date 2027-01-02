@@ -169,7 +169,8 @@ sampling; evidence-only replay MUST expose that sampling was not evaluated.
 
 Compact retained observations use the existing logs JSONL schema with
 `kind: output_lifecycle`, independently of run-folder retention. Retention is
-365 days from delivery, at most 20,000 identities and 16 MiB. Concurrent writes
+365 days from delivery ([cache cutoff](../pkg/cli/logs_lifecycle_cache.go#L119)),
+at most 20,000 identities and 16 MiB ([cache limits](../pkg/cli/logs_lifecycle_cache.go#L20-L21)). Concurrent writes
 MUST serialize or fail explicitly rather than lose observations. Snapshot files use sensitive
 permissions and atomic replacement. Invalid retained evidence MUST fail closed.
 
@@ -177,7 +178,8 @@ permissions and atomic replacement. Invalid retained evidence MUST fail closed.
 population without run discovery, run metadata, or source artifacts. `--count`
 bounds due delivery checks; time and API-quota bounds remain enforced. The
 `retained_adoption` projection distinguishes refreshed and deferred records.
-Oldest provider checks are serviced first, with a 24-hour check interval.
+Oldest provider checks are serviced first, with a
+[24-hour check interval](../pkg/cli/logs_lifecycle_retained.go#L141).
 Execution selectors needed by provider adapters MUST survive cold restoration;
 conflicting replayed selectors MUST fail explicitly.
 
