@@ -361,6 +361,7 @@ func generateDownloadDockerImagesStep(images []string, policy, probe string) act
 	if probe != "" {
 		step.SetEnv("GH_AW_BUSYBOX_PROBE_IMAGE", actions.Literal(probe))
 	}
+	runArgs := make([]string, 0, len(images))
 	for i, image := range images {
 		if strings.Contains(image, "${{") {
 			key := "GH_AW_DOCKER_IMAGE_" + strconv.Itoa(i)
@@ -369,7 +370,14 @@ func generateDownloadDockerImagesStep(images []string, policy, probe string) act
 		} else {
 			image = shellEscapeArg(image)
 		}
-		step.Run += " " + image
+		runArgs = append(runArgs, image)
 	}
+	var run strings.Builder
+	run.WriteString(step.Run)
+	for _, arg := range runArgs {
+		run.WriteByte(' ')
+		run.WriteString(arg)
+	}
+	step.Run = run.String()
 	return step
 }

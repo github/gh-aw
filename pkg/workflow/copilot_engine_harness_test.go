@@ -392,6 +392,20 @@ func TestCopilotCommandStepEnvironment(t *testing.T) {
 	require.Equal(t, "<quoted argument>\n<driver argument>\n", string(out))
 }
 
+func TestCopilotCommandBindingAvoidsExistingGeneratedNames(t *testing.T) {
+	config := &EngineConfig{
+		Command: "${{ vars.COPILOT_COMMAND }}",
+		Env: map[string]string{
+			"GH_AW_COPILOT_COMMAND":  "existing",
+			"GH_AW_COPILOT_COMMAND_": "existing",
+		},
+	}
+
+	key, generated := copilotCommandBinding(config)
+	require.True(t, generated)
+	require.Equal(t, "GH_AW_COPILOT_COMMAND__", key)
+}
+
 func TestBuildEngineCommandScriptSetup(t *testing.T) {
 	setup := buildEngineCommandScriptSetup(&EngineConfig{Command: "/usr/local/bin/custom-copilot"})
 

@@ -201,7 +201,8 @@ func mcpCLIServerNames(data *EngineRun, standalone bool) []string { //nolint:lar
 func mountedCLICommands(data *EngineRun, tools map[string]any) []string {
 	commands := getMCPCLIServerNames(data)
 	for i := range commands {
-		commands[i] += ":*"
+		// Each element is suffixed once; the loop does not grow one shared string.
+		commands[i] += ":*" //nolint:stringsconcatloop
 	}
 	if isPlaywrightCLIMode(tools) {
 		commands = append(commands, "playwright-cli:*")

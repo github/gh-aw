@@ -284,12 +284,18 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *EngineRun, logFile strin
 	toolsWithMountedCLIs := withMountedCLIShellCommandsInRestrictedBash(workflowData)
 	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(toolsWithMountedCLIs, workflowData.SafeOutputsConfigured(), workflowData.Memory().Cache, workflowData.Memory().Drive, new(workflowData.MCPScripts()), new(workflowData.Sandbox()), dynamicWorkflowsEnabled(e, workflowData.EngineConfig()))
 	if workflowData.EffectiveTools().LSP.MCPEnabled() {
+		var allowedToolsBuilder strings.Builder
+		allowedToolsBuilder.WriteString(allowedTools)
 		for _, name := range lspMCPTools(workflowData) {
-			if allowedTools != "" {
-				allowedTools += ","
+			if allowedToolsBuilder.Len() > 0 {
+				allowedToolsBuilder.WriteByte(',')
 			}
-			allowedTools += "mcp__" + lspMCPServerName + "__" + name
+			allowedToolsBuilder.WriteString("mcp__")
+			allowedToolsBuilder.WriteString(lspMCPServerName)
+			allowedToolsBuilder.WriteString("__")
+			allowedToolsBuilder.WriteString(name)
 		}
+		allowedTools = allowedToolsBuilder.String()
 	}
 	if usesWebFetchMCPForEngine(e, workflowData) {
 		if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
