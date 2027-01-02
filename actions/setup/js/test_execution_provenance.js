@@ -50,3 +50,15 @@ export function expectExecutionProvenance(body, overrides = {}) {
   });
   return payload;
 }
+
+export function expectReviewExecutionProvenance(body) {
+  expect([...body.matchAll(/\[\s*gh-aw-execution\s*\]\s*:/gi)]).toHaveLength(1);
+  const markers = [...body.matchAll(/^\[gh-aw-execution\]: # "([^"]+)"$/gm)];
+  expect(markers).toHaveLength(1);
+  const payload = JSON.parse(decodeURIComponent(markers[0][1]));
+  expect(payload).toMatchObject({
+    run_id: executionEnv.GITHUB_RUN_ID,
+    run_url: "https://github.com/test-owner/test-repo/actions/runs/12345",
+  });
+  return payload;
+}

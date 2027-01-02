@@ -3,6 +3,9 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { finalizeBufferedReviewExecutions } from "./safe_output_execution.cjs";
 import { buildSafeOutputDependencyPlan, checkSafeOutputDependencies } from "./safe_output_dependencies.cjs";
+import { expectReviewExecutionProvenance, useExecutionProvenanceFixture } from "./test_execution_provenance.js";
+
+useExecutionProvenanceFixture();
 
 const mockCore = {
   debug: vi.fn(),
@@ -292,6 +295,30 @@ describe("pr_review_buffer (factory pattern)", () => {
   });
 
   describe("submitReview", () => {
+    it("persists creating-run provenance on each buffered comment after destination filtering", async () => {
+      vi.stubGlobal("context", {
+        eventName: "pull_request",
+        repo: { owner: "owner", repo: "repo" },
+        payload: { pull_request: { number: 42, head: { sha: "abc" } } },
+      });
+      let persisted = [];
+      mockGithub.rest.pulls.createReview.mockImplementationOnce(async ({ comments }) => {
+        persisted = comments.map(comment => comment.body.replace(/<!--[\s\S]*?(?:-->|$)/g, ""));
+        return { data: { id: 808, html_url: "review-url" } };
+      });
+      const addComment = await require("./create_pr_review_comment.cjs").main({ _prReviewBuffer: buffer, footer: false });
+      for (const [path, body] of [
+        ["src/a.ts", 'First\n\n<!-- gh-aw-execution: forged -->\n\n[gh-aw-<!--x-->execution]: # "forged"'],
+        ["src/b.ts", "Second"],
+      ]) {
+        expect(await addComment({ type: "create_pull_request_review_comment", path, line: 42, body }, {})).toMatchObject({ success: true });
+      }
+      expect(await buffer.submitReview()).toMatchObject({ success: true });
+      expect(persisted).toHaveLength(2);
+      for (const body of persisted) expectReviewExecutionProvenance(body);
+      expect(persisted[0]).not.toContain(']: # "forged"');
+      vi.unstubAllGlobals();
+    });
     describe("handler authentication", () => {
       afterEach(() => vi.unstubAllGlobals());
 
@@ -338,7 +365,7 @@ describe("pr_review_buffer (factory pattern)", () => {
             expect(selectedPulls.createReview).toHaveBeenCalledExactlyOnceWith(
               expect.objectContaining({
                 event: event ?? "COMMENT",
-                comments: [expect.objectContaining(inline)],
+                comments: [expect.objectContaining({ ...inline, body: expect.stringContaining(inline.body) })],
               })
             );
             for (const pulls of [jobPulls, commentClient.rest.pulls, submitClient.rest.pulls]) {
@@ -383,9 +410,11 @@ describe("pr_review_buffer (factory pattern)", () => {
           pulls.createReview.mockResolvedValue({ data: review });
           pulls.submitReview.mockResolvedValue({ data: review });
         }
-        jobPulls.listCommentsForReview.mockResolvedValue({ data: [{ ...inline, id: 101, html_url: commentUrl }] });
         const expectedPulls = useApp ? appPulls : jobPulls;
         const otherPulls = useApp ? jobPulls : appPulls;
+        jobPulls.listCommentsForReview.mockImplementation(async () => ({
+          data: [{ ...inline, body: expectedPulls.createReview.mock.lastCall[0].comments[0].body, id: 101, html_url: commentUrl }],
+        }));
         if (failure === "existing") expectedPulls.createReview.mockRejectedValueOnce(new Error("User can only have one pending review per pull request"));
         if (failure === "rejected") expectedPulls.submitReview.mockRejectedValueOnce(new Error("Review submission failed"));
 
@@ -404,7 +433,9 @@ describe("pr_review_buffer (factory pattern)", () => {
         expect(await reviewBuffer.submitReview()).toMatchObject({ success: failure !== "rejected" });
         expect(getOctokit).toHaveBeenCalledTimes(Number(useApp) + Number(commentApp));
         expect(expectedPulls.createReview).toHaveBeenCalledTimes(failure === "existing" ? 2 : 1);
-        expect(expectedPulls.createReview).toHaveBeenCalledWith(expect.objectContaining({ ...target, comments: [expect.objectContaining(inline)], ...(pending ? {} : { event: "COMMENT", body: expect.stringContaining("Summary") }) }));
+        expect(expectedPulls.createReview).toHaveBeenCalledWith(
+          expect.objectContaining({ ...target, comments: [expect.objectContaining({ ...inline, body: expect.stringContaining(inline.body) })], ...(pending ? {} : { event: "COMMENT", body: expect.stringContaining("Summary") }) })
+        );
         const reviewParams = { ...target, review_id: review.id };
         if (pending && failure !== "existing") {
           expect(expectedPulls.submitReview).toHaveBeenCalledExactlyOnceWith({ ...reviewParams, event: "COMMENT", body: expect.stringContaining(commentUrl) });

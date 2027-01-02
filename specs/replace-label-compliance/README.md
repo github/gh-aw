@@ -197,8 +197,7 @@ or to a specific evidence gap. This index is complete when every requirement in
 §§5–8 of `specs/replace-label-spec.md` appears below with a test mapping or an
 explicit gap; completion does not depend on an owner or a review date.
 
-The remaining evidence gaps are **observability** (RL-027) and **security**
-(RL-051, RL-054, RL-055). The RL-054 formal
+The remaining evidence gaps are **security** (RL-051, RL-054, RL-055). The RL-054 formal
 predicate is not implementation evidence. Each
 accepted gap below has a rationale.
 
@@ -225,7 +224,7 @@ accepted gap below has a rationale.
 | RL-024 | T-RL-030–031 | `TestFormalRequiredLabelsGate`; JS required-label skip test |
 | RL-025 | T-RL-032–033 | `TestFormalTitlePrefixGate`; JS title-prefix skip test |
 | RL-026 | T-RL-030–033 | JS required-label and title-prefix skip tests |
-| RL-027 | T-RL-060–061; **Gap [Observability]:** preview log text is not asserted directly; operators need a verified record of the proposed change. | `T-RL-060 does not call the mutation helper in staged mode`. **Owner:** replace-label maintainers. **Close when:** a staged-mode test asserts the complete proposed before/after change in the operator-visible preview log. |
+| RL-027 | T-RL-060–061 | `replace_label.test.cjs`: `T-RL-060–061 keeps staged mode read-only and logs the complete preview` asserts the exact operator-visible preview and no `setLabels` call. |
 | RL-028 | T-RL-062 | `TestFormalReplaceLabelP9_StagedHandlerResult`; staged handler test |
 | RL-029 | T-RL-040, T-RL-056 | `TestFormalLabelSetComputation`; `github_api_helpers.test.cjs` preserves a concurrent unrelated label |
 | RL-033 | T-RL-045 | `replace_label.test.cjs` verifies that the pre-write REST reread determines source presence and omits removals absent from the repository label map. |
@@ -250,7 +249,7 @@ accepted gap below has a rationale.
 | RL-049 | T-RL-020–025 | `TestFormalBlocklistOrdering`; JS allow/blocklist tests |
 | RL-049a | T-RL-026 | `T-RL-026 rechecks blocklist state before mutation`; `TestFormalBlockedLabelAddedViaReplaceLabelMidBlocklistChange_NoWriteAPI` |
 | RL-050 | T-RL-070–072 | `TestFormalCrossRepoRestriction` |
-| RL-051 | **Accepted gap [Security]:** GitHub enforces token grants on the target repository at the mutation endpoint. Offline tests cannot inspect a live token's repository grant; a denied write is handled as a hard error, but no proactive scope check is performed. **Owner:** replace-label maintainers. **Close when:** workflow-level credential integration verifies the target-repository grant before the write, or preserve the documented server-side enforcement limitation. |
+| RL-051 | **Accepted gap [Security] — decision:** retain GitHub's server-side token-grant enforcement without adding startup preflight. GitHub evaluates the actual token's target-repository grant at the mutation endpoint; offline tests cannot verify a live grant, and a preflight would not replace the endpoint's authorization check. A denied write remains a hard error. **Continued limitation:** insufficient grants are not detected proactively and are reported only when the write is attempted; no startup preflight exists. **Owner:** replace-label maintainers. **Close when:** the server-side enforcement decision and this limitation remain explicitly documented; do not claim preflight coverage. |
 | RL-052 | T-RL-041 | JS nonexistent-label hard-error test |
 | RL-053 | T-RL-030–031 | JS required-label gate test uses the REST response; the agent message has no label-state field. |
 | RL-054 | **Accepted gap [Security]:** `TestFormalSec_P8_TokenScopeMinimum` checks a standalone predicate, not the credential path; no conformance test establishes that the token used by `replace-label` has `issues:write`. **Owner:** replace-label maintainers. **Close when:** workflow-level credential integration proves that the actual token used by `replace-label` has `issues:write`. |

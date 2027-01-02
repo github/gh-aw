@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { collectUnifiedSession, writeUnifiedSession } from "./unified_session.cjs";
 import { publishUnifiedSessionSummary } from "./unified_session_render.cjs";
+import { executionEnv } from "./test_execution_provenance.js";
 
 const redactScript = fs.readFileSync(path.join(import.meta.dirname, "redact_secrets.cjs"), "utf8");
 const bootstrapScript = fs.readFileSync(path.join(import.meta.dirname, "log_parser_bootstrap.cjs"), "utf8");
@@ -151,6 +152,7 @@ describe("runtime mask publication boundary", () => {
   });
 
   it("keeps review messages executable after short-mask redaction across live, fallback, and collected outputs", async () => {
+    Object.assign(process.env, executionEnv);
     const originalGithub = global.github;
     const originalContext = global.context;
     try {

@@ -54,14 +54,9 @@ function stripExecutionProvenance(body, { stripGroupingMarkers = false } = {}) {
 }
 
 /**
- * Append execution provenance independently of presentation templates.
- * check_run_id identifies the publishing execution, not the logical GITHUB_JOB.
- * @param {string} body
- * @param {string} workflowName
- * @param {string} _runUrl
- * @returns {string}
+ * Resolve trusted execution identity independently of presentation templates.
  */
-function appendExecutionProvenance(body, workflowName, _runUrl) {
+function executionMetadata() {
   const required = name => {
     const value = process.env[name];
     if (!value || value.trim() !== value) throw new Error(`Missing or invalid safe-output execution provenance: ${name}`);
@@ -87,7 +82,7 @@ function appendExecutionProvenance(body, workflowName, _runUrl) {
   }
   const runId = numeric("GITHUB_RUN_ID");
   const runUrl = `${server.origin}/${repository}/actions/runs/${runId}`;
-  const metadata = {
+  return {
     version: 1,
     repo_id: numeric("GITHUB_REPOSITORY_ID"),
     repository,
@@ -100,9 +95,43 @@ function appendExecutionProvenance(body, workflowName, _runUrl) {
       check_run_id: numeric("GH_AW_JOB_CHECK_RUN_ID"),
     },
   };
+}
+
+/**
+ * Append execution provenance independently of presentation templates.
+ * @param {string} body
+ * @param {string} workflowName
+ * @param {string} _runUrl
+ * @returns {string}
+ */
+function appendExecutionProvenance(body, workflowName, _runUrl) {
+  const metadata = executionMetadata();
   // Escape HTML delimiters (including "--") without changing the decoded JSON.
   const payload = JSON.stringify(metadata).replace(/[<>&-]/g, character => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  return `${stripExecutionProvenance(body)}\n\n${generateXMLMarker(workflowName, runUrl)}\n<!-- gh-aw-execution: ${payload} -->`;
+  return `${stripExecutionProvenance(body)}\n\n${generateXMLMarker(workflowName, metadata.run_url)}\n<!-- gh-aw-execution: ${payload} -->`;
+}
+
+/** @returns {string} */
+function reviewExecutionProvenance() {
+  return `[gh-aw-execution]: # "${encodeURIComponent(JSON.stringify(executionMetadata()))}"`;
+}
+
+/** @param {string} body @param {boolean} [stripGroupingMarkers] @returns {string} */
+function stripReviewExecutionProvenance(body, stripGroupingMarkers = false) {
+  return neutralizeReviewExecutionProvenance(stripExecutionProvenance(body, { stripGroupingMarkers }));
+}
+
+/** @param {string} body @returns {string} */
+function neutralizeReviewExecutionProvenance(body) {
+  return body.replace(/\[(\s*gh-aw)-execution(\s*\]\s*:)/gi, "[$1&#45;execution$2");
+}
+
+/** @param {string} body @param {string} marker @returns {string} */
+function validateReviewExecutionProvenance(body, marker) {
+  const filtered = body.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  const markers = filtered.match(/\[\s*gh-aw-execution\s*\]\s*:/gi) || [];
+  if (!filtered.endsWith(marker) || markers.length !== 1) throw new Error("Review comment execution provenance would not survive destination filtering");
+  return body;
 }
 
 /**
@@ -171,4 +200,13 @@ async function resolvePublishingJobId(github, metadata) {
   return String(matches[0].id);
 }
 
-module.exports = { appendExecutionProvenance, appendReportExecutionProvenance, stripExecutionProvenance, resolvePublishingJobId };
+module.exports = {
+  appendExecutionProvenance,
+  appendReportExecutionProvenance,
+  reviewExecutionProvenance,
+  stripExecutionProvenance,
+  stripReviewExecutionProvenance,
+  neutralizeReviewExecutionProvenance,
+  validateReviewExecutionProvenance,
+  resolvePublishingJobId,
+};

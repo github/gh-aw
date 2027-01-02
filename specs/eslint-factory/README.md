@@ -94,6 +94,8 @@ These are agent, deployment, or operational obligations outside the bounded mode
 
 ## Sync Notes
 
+No workflow under `.github/workflows` currently runs this formal checker or its comparison test. `.github/workflows/ci.yml` runs `make spec-build`, which only builds the OTEL specifications; `make test-js` runs the eslint-factory package tests, not these checks. Run the checks below locally after rule-table changes.
+
 The checks use dependencies from two existing package directories. From the repository root, install them first:
 
 ```bash
