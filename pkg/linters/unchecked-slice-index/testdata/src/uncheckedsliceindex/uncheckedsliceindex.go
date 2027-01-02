@@ -54,6 +54,35 @@ func goodCheckedLenGreaterZero() {
 	}
 }
 
+func goodCheckedLenGreaterConstantIndex() {
+	arr := []int{1, 2, 3}
+	if len(arr) > 2 {
+		_ = arr[1]
+	}
+}
+
+func badCheckedLenGreaterConstantIndex() {
+	arr := []int{1, 2, 3}
+	if len(arr) > 2 {
+		_ = arr[2] // want "direct slice indexing without bounds checking"
+	}
+}
+
+func goodShortCircuitLengthGuard(s string) bool {
+	return len(s) > 1 && s[0] == '0'
+}
+
+var shortCircuitSlice []int
+
+func mutateShortCircuitSlice() bool {
+	shortCircuitSlice = nil
+	return true
+}
+
+func badShortCircuitAfterMutation() bool {
+	return len(shortCircuitSlice) > 1 && mutateShortCircuitSlice() && shortCircuitSlice[0] == 0 // want "direct slice indexing without bounds checking"
+}
+
 func goodCheckedLenNotZero() {
 	arr := []int{1, 2, 3}
 	if len(arr) != 0 {

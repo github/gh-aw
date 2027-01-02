@@ -83,7 +83,7 @@ func analyzeIndexExpr(pass *analysis.Pass, n ast.Node, generatedFiles filecheck.
 	}
 
 	// Check if there's a bounds check in the control flow.
-	if hasBoundsCheck(pass, idxExpr, parents) {
+	if hasBoundsCheck(pass, idxExpr, parents) || hasShortCircuitBoundsCheck(pass, idxExpr, parents) {
 		return
 	}
 
@@ -261,6 +261,63 @@ func hasBoundsCheck(pass *analysis.Pass, idxExpr *ast.IndexExpr, parents map[ast
 	}
 }
 
+// hasShortCircuitBoundsCheck reports whether a left operand guards the index in
+// the right operand of &&. Calls in the right operand are rejected because they
+// could mutate the indexed value after the guard is evaluated.
+func hasShortCircuitBoundsCheck(pass *analysis.Pass, idxExpr *ast.IndexExpr, parents map[ast.Node]ast.Node) bool {
+	current := ast.Node(idxExpr)
+	for {
+		parent, ok := parents[current]
+		if !ok {
+			return false
+		}
+		if bin, ok := parent.(*ast.BinaryExpr); ok && bin.Op == token.LAND &&
+			isAncestorOf(bin.Y, current, parents) && !containsCallExpr(bin.Y) &&
+			!containsNonLenCallExpr(pass, bin.X, idxExpr.X) {
+			upper, lower := boundFacts(pass, bin.X, idxExpr)
+			if upper && lower {
+				return true
+			}
+		}
+		if _, ok := parent.(*ast.FuncDecl); ok {
+			return false
+		}
+		if _, ok := parent.(*ast.FuncLit); ok {
+			return false
+		}
+		current = parent
+	}
+}
+
+// containsCallExpr reports whether expr contains a call that could invalidate
+// a short-circuit guard before the indexed expression is evaluated.
+func containsCallExpr(expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(node ast.Node) bool {
+		if _, ok := node.(*ast.CallExpr); ok {
+			found = true
+			return false
+		}
+		return !found
+	})
+	return found
+}
+
+// containsNonLenCallExpr reports whether expr contains a call other than the
+// built-in len call for the indexed value.
+func containsNonLenCallExpr(pass *analysis.Pass, expr, value ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if ok && !isLenOf(pass, call, value) {
+			found = true
+			return false
+		}
+		return !found
+	})
+	return found
+}
+
 // hasBounds reports whether cond proves both bounds for idxExpr.
 func hasBounds(pass *analysis.Pass, cond ast.Expr, idxExpr *ast.IndexExpr) bool {
 	upper, lower := boundFacts(pass, cond, idxExpr)
@@ -296,6 +353,10 @@ func boundFacts(pass *analysis.Pass, cond ast.Expr, idxExpr *ast.IndexExpr) (upp
 	if sameExpr(pass, bin.X, idxExpr.Index) && isLenOf(pass, bin.Y, idxExpr.X) && bin.Op == token.LSS {
 		return true, indexNonnegative(pass, idxExpr.Index)
 	}
+	if isLenOf(pass, bin.X, idxExpr.X) && bin.Op == token.GTR &&
+		constantIndexBelowBound(pass, idxExpr.Index, bin.Y) {
+		return true, true
+	}
 	if sameExpr(pass, bin.X, idxExpr.Index) && isZero(pass, bin.Y) && bin.Op == token.GEQ {
 		return false, true
 	}
@@ -304,6 +365,14 @@ func boundFacts(pass *analysis.Pass, cond ast.Expr, idxExpr *ast.IndexExpr) (upp
 		return true, true
 	}
 	return false, false
+}
+
+// constantIndexBelowBound reports whether a constant index is valid when len(x)
+// is greater than the constant bound.
+func constantIndexBelowBound(pass *analysis.Pass, index, bound ast.Expr) bool {
+	indexValue, indexOK := astutil.ConstIntValue(pass, index)
+	boundValue, boundOK := astutil.ConstIntValue(pass, bound)
+	return indexOK && boundOK && indexValue >= 0 && indexValue < boundValue
 }
 
 // hasTerminatingGuardBefore reports whether a preceding invalid-bounds guard terminates.
