@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/validationerror"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
@@ -414,7 +415,7 @@ func applyRepoLimits(entry *RepoEntry, memoryMap map[string]any) error {
 	for _, limit := range limits {
 		if value, ok := parseRepoInt(memoryMap[limit.key]); ok {
 			*limit.field = value
-			if err := validateIntRange(value, limit.min, limit.max, limit.key); err != nil {
+			if err := validationerror.ValidateIntRange(value, limit.min, limit.max, limit.key); err != nil {
 				return err
 			}
 		}
