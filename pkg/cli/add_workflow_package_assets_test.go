@@ -37,6 +37,14 @@ func TestResolveLocalPackageSkillFilesWarnsForMissingMarker(t *testing.T) {
 	require.Len(t, warnings, 1)
 }
 
+func TestLocalPackageSkillDirPathUsesPackageRootForGitHubPaths(t *testing.T) {
+	packageDir := filepath.Join("repo", "package")
+	packageRoot := filepath.Join("repo")
+
+	require.Equal(t, filepath.Join(packageRoot, ".github", "skills", "review"), localPackageSkillDirPath(packageDir, packageRoot, ".github/skills/review"))
+	require.Equal(t, filepath.Join(packageDir, "skills", "review"), localPackageSkillDirPath(packageDir, packageRoot, "skills/review"))
+}
+
 func TestResolveLocalPackageAgentFiles(t *testing.T) {
 	packageDir := t.TempDir()
 	agentsDir := filepath.Join(packageDir, packageAgentsDirectory)
