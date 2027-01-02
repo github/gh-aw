@@ -2,6 +2,8 @@
 
 This model describes the maintainer-driven handoff to a temporary private GitHub advisory fork. It does not run against GitHub or use real advisory data.
 
+The advisory command is an experimental, hidden CLI surface and is not a public CLI contract.
+
 ## Expected use
 
 1. Run `gh aw advisory setup` once; it takes no arguments or flags and creates or reuses a personal private side repository without collaborators or pending invitations. Configure a trusted, manually dispatched workflow with an upstream-scoped read-only checkout credential.
