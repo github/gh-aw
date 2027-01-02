@@ -13,6 +13,7 @@ func NewGradersCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "graders",
 		Short: "Run workflow graders",
+		Long:  "Run workflow graders against a unified session or regrade downloaded logs offline. Use 'graders run --help' for inputs and options.",
 	}
 	cmd.AddCommand(newGradersRunCommand())
 	return cmd

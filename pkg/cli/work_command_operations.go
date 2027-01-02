@@ -87,7 +87,7 @@ func workQueueReasonList(reasons []string) string {
 
 func workSubmitCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "submit-work", Short: "Submit one Work item as the repository administrator",
+		Use: "submit-work", Short: "Submit one Work item with the repository administrator role",
 		Args: cobra.NoArgs,
 		RunE: workRunSubmitCommand,
 	}
@@ -154,7 +154,7 @@ func workRunSubmitCommand(cmd *cobra.Command, _ []string) error {
 
 func workSubmitGraphCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "submit-graph", Short: "Atomically submit 1..256 complete v6 Work operations",
+		Use: "submit-graph", Short: "Atomically submit 1..256 Work operations with the repository administrator role",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			data, err := workReadInput(cmd)

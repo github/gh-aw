@@ -159,7 +159,7 @@ func addHealthFlags(cmd *cobra.Command) {
 	cmd.MarkFlagsMutuallyExclusive("days", "start-date")
 	cmd.Flags().Float64("threshold", 80.0, "Success rate threshold for warnings (percentage)")
 	cmd.Flags().String("logs-dir", defaultLogsOutputDir, "Existing logs cache for failure clustering and sub-agent failures (reports cache compatibility; no artifact downloads)")
-	cmd.Flags().Duration("timeout", 2*time.Minute, "Maximum collection `minutes|duration` (e.g., 5, 30s or 5m; 0 disables the deadline). Returns explicitly partial results when exhausted")
+	cmd.Flags().Duration("timeout", 2*time.Minute, "Collection deadline as `minutes|duration` (integer minutes or Go duration, e.g., 5, 30s or 5m; 0 means no deadline). Returns explicitly partial results when exhausted")
 	allowMinuteDurationTimeout(cmd)
 	cmd.Flags().Bool("full", false, "Include per-workflow and full failure evidence in the fleet report")
 	cmd.Flags().String("checkpoint", "", "Create or resume a private fleet checkpoint at this path")
