@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -199,8 +200,30 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 		return cmd, cmd.Args, nil
 	}
 
-	volumeMount, err := buildDockerVolumeMount(gitRoot, "/workdir")
+	if _, err := validateHostMountPath(gitRoot); err != nil {
+		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(gitRoot)
 	if err != nil {
+		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
+	}
+	if _, err := validateHostMountPath(resolvedRoot); err != nil {
+		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
+	}
+	info, err := os.Stat(resolvedRoot)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, nil, fmt.Errorf("invalid docker mount path: host path is not a directory: %s", gitRoot)
+	}
+	var mount strings.Builder
+	writer := csv.NewWriter(&mount)
+	if err := writer.Write([]string{"type=bind", "src=" + gitRoot, "dst=/workdir"}); err != nil {
+		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
 		return nil, nil, fmt.Errorf("invalid docker mount path: %w", err)
 	}
 	poutineImageRef, err := validateDockerImageRef(PoutineImage)
@@ -211,9 +234,9 @@ func buildPoutineCommand(gitRoot string) (*exec.Cmd, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("docker command not found: %w", err)
 	}
-	// #nosec G204 -- gitRoot comes from git rev-parse, the mount and image
+	// #nosec G204 -- gitRoot comes from repository discovery, the mount and image
 	// are validated above, docker is resolved by its fixed name, and the grammar is fixed.
-	cmd := exec.Command(dockerPath, "run", "--rm", "-v", volumeMount, "-w", "/workdir",
+	cmd := exec.Command(dockerPath, "run", "--rm", "--mount", strings.TrimSuffix(mount.String(), "\n"), "-w", "/workdir",
 		poutineImageRef, "analyze_local", ".", "--format", "json", "--quiet")
 	cmd.Dir = gitRoot
 	return cmd, cmd.Args, nil
