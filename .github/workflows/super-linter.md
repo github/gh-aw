@@ -66,8 +66,8 @@ jobs:
           DEFAULT_BRANCH: main
           # Only validate Go modules - other linters run in CI
           VALIDATE_GO_MODULES: "true"
-          # Scheduled runs have no diff, so they must validate the full codebase.
-          VALIDATE_ALL_CODEBASE: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
+          # Both scheduled and manual runs must validate the full codebase.
+          VALIDATE_ALL_CODEBASE: "true"
           # Avoid false-negative failures from super-linter summary formatter
           ENABLE_GITHUB_ACTIONS_STEP_SUMMARY: "false"
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: "false"
@@ -173,6 +173,7 @@ Use format: "Code Quality Report - [Date] - [title_suffix from the summary]". Wh
 ## Analysis Coverage
 
 - **Super-linter outcome**: [success/failure from result file]
+- **Go module coverage**: [If go_modules_linted is true, at least one Go module scope was linted; otherwise coverage is unverified. Do not invent a file count.]
 - **Tool/configuration failures**: [Grouped counts and bounded examples]
 - **Typecheck blockers**: [counts.typecheck; explain verified toolchain failures separately from possible cascades]
 - **Intentional fixture noise**: [Count; note scope regression if present]
