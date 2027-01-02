@@ -1095,7 +1095,7 @@ The index covers every top-level field named in Sections 4.1–4.4. Go entities 
 | `lockdown` | `GitHubToolConfig.Lockdown` |
 | `github-app` | `GitHubToolConfig.GitHubApp` (`GitHubAppConfig`) |
 | `allowed-repos` | `GitHubToolConfig.AllowedRepos` (`GitHubReposScope`) |
-| `repos` (removed frontmatter alias) | Rejected by `parseGitHubTool()` with migration guidance to `allowed-repos`; `repos` remains a gateway-internal field |
+| `repos` (removed frontmatter alias) | `toolconfig.GitHub()` records `parser.ErrRemovedGitHubRepos` for this alias; use `allowed-repos`. `repos` remains a gateway-internal field. |
 | `roles` | No `tools.github.roles` field in `GitHubToolConfig`; `WorkflowData.Roles` represents top-level workflow trigger roles and is not equivalent to this field. Deferred locally; the compiler rejects this field. Track: [#78412](https://github.com/github/gh-aw/issues/78412). |
 | `private-repos` | No corresponding field in `GitHubToolConfig` or `pkg/workflow/` gateway model. Deferred locally; the compiler rejects this field. Track: [#78412](https://github.com/github/gh-aw/issues/78412). |
 | `min-integrity` | `GitHubToolConfig.MinIntegrity` (`GitHubIntegrityLevel`) |
@@ -1103,7 +1103,7 @@ The index covers every top-level field named in Sections 4.1–4.4. Go entities 
 | `trusted-users` | `GitHubToolConfig.TrustedUsers` (`[]string`); expression input is tracked separately in `TrustedUsersExpr` |
 | `approval-labels` | `GitHubToolConfig.ApprovalLabels` (`[]string`); expression input is tracked separately in `ApprovalLabelsExpr` |
 
-`GitHubToolConfig`, `GitHubReposScope`, and `GitHubIntegrityLevel` are declared in `pkg/workflow/tools_types.go`; field normalization is in `pkg/workflow/tools_parser.go`. Entries with no direct Go field are recorded as gaps rather than inferred from similarly named fields.
+`GitHubToolConfig`, `GitHubReposScope`, and `GitHubIntegrityLevel` are declared in `pkg/workflow/model/tools_github.go`; GitHub configuration parsing is in `pkg/workflow/toolconfig/github.go`. Entries with no direct Go field are recorded as gaps rather than inferred from similarly named fields.
 
 ---
 
@@ -2784,14 +2784,14 @@ function queryWithBackoff(request):
 
 This section records the current mapping of Section 4 configuration fields to the compiler model, including fields for which no corresponding local Go entity exists.
 
-**Last verified**: 2026-11-16
+**Last verified**: 2026-12-25
 
 | Field | Current implementation mapping | Status |
 |---|---|---|
-| `mode`, `toolsets`, `read-only`, `github-token`, `version`, `args`, `lockdown`, `github-app` | Corresponding `GitHubToolConfig` fields and parser cases | Present in `pkg/workflow/tools_types.go` and `pkg/workflow/tools_parser.go` |
+| `mode`, `toolsets`, `read-only`, `github-token`, `version`, `args`, `lockdown`, `github-app` | Corresponding `GitHubToolConfig` fields and parser cases | Present in `pkg/workflow/model/tools_github.go` and `pkg/workflow/toolconfig/github.go` |
 | `tools` | Compiler field is `GitHubToolConfig.Allowed` (`allowed`), not `tools` | Naming difference; see Section 4.8 |
-| `allowed-repos`, `repos` | `GitHubToolConfig.AllowedRepos`; parsing in `tools_parser.go` rejects the removed `repos` alias | `allowed-repos` supported; `repos` removed 2026-12-04 |
-| `min-integrity`, `blocked-users`, `trusted-users`, `approval-labels` | Corresponding `GitHubToolConfig` fields, parsed in `tools_parser.go` and validated in `tools_validation_github.go` | Present |
+| `allowed-repos`, `repos` | `GitHubToolConfig.AllowedRepos`; `toolconfig.GitHub()` records the removed `repos` alias as `parser.ErrRemovedGitHubRepos` | `allowed-repos` supported; `repos` removed 2026-12-04 |
+| `min-integrity`, `blocked-users`, `trusted-users`, `approval-labels` | Corresponding `GitHubToolConfig` fields, parsed in `pkg/workflow/toolconfig/github.go` and validated in `pkg/workflow/tools_validation_github.go` | Present |
 | `roles` | No `tools.github.roles` field in the current `pkg/workflow/` model; `WorkflowData.Roles` is unrelated | Deferred and not enforced. Normal main-workflow frontmatter is rejected by the schema; relaxed imported configurations and direct `NewTools` callers are rejected by `validateGitHubGuardPolicy()`. Track: [#78412](https://github.com/github/gh-aw/issues/78412). |
 | `private-repos` | No matching field in the current `pkg/workflow/` model | Deferred and not enforced. Normal main-workflow frontmatter is rejected by the schema; relaxed imported configurations and direct `NewTools` callers are rejected by `validateGitHubGuardPolicy()`. Track: [#78412](https://github.com/github/gh-aw/issues/78412). |
 
@@ -2800,14 +2800,21 @@ Sync procedure:
 2. Resolve the `tools`, `roles`, and `private-repos` mismatches before claiming those keys are supported by the local compiler.
 3. Update the §11 compliance references and run `go test ./pkg/workflow/ -run 'TestValidateGitHub|TestFormal' -count=1`.
 
+**2026-12-25 unsampled-section review**: Reviewed §§1.1–1.5, §§2.1–2.3,
+§§3.1–3.3, §§4.1–4.2 and §§4.4–4.8, §§5.1–5.4, §§6.1–6.3, §§7.1–7.3,
+§§8.1–8.5, §§9.1–9.7, §§10.1–10.5, §§11.1–11.4, Appendices A.1–A.14,
+B.1–B.8, and C.1–C.5, Normative and Informative References, and the Change
+Log. No additional stale in-repository implementation locations were found
+beyond the parser and model references corrected in this sync.
+
 ### Historical Divergence Audit (2026-06-21; superseded by the 2026-11-16 index)
 
 Cross-reference of `scratchpad/github-mcp-access-control-specification.md` and `scratchpad/guard-policies-specification.md` against `pkg/workflow/tools_validation_github.go` and `pkg/workflow/mcp_github_config.go`:
 
 | Topic | Spec says | Implementation in code | Status |
 |---|---|---|---|
-| Frontmatter field name for repository scope | `allowed-repos` (§4.4.1 uses `repos` as the gateway-internal field) | `pkg/workflow/tools_parser.go` rejects frontmatter `repos`; the gateway config uses `repos` internally | **Resolved 2026-12-04** — frontmatter `repos` is no longer supported; use `allowed-repos`. |
-| GP-01 `allowed-repos` forms | `allowed-repos` accepts `"all"`, `"public"`, `${{ github.repository }}`, or a non-empty array of supported patterns | `parseGitHubReposScope()` in `pkg/workflow/tools_parser.go` parses forms; `validateReposScope()` and `validateRepoPattern()` in `pkg/workflow/tools_validation_github.go` validate them | **Consistent; rechecked 2026-11-16** |
+| Frontmatter field name for repository scope | `allowed-repos` (§4.4.1 uses `repos` as the gateway-internal field) | `toolconfig.GitHub()` in `pkg/workflow/toolconfig/github.go` records frontmatter `repos` as `parser.ErrRemovedGitHubRepos`; the gateway config uses `repos` internally | **Resolved 2026-12-04** — frontmatter `repos` is no longer supported; use `allowed-repos`. |
+| GP-01 `allowed-repos` forms | `allowed-repos` accepts `"all"`, `"public"`, `${{ github.repository }}`, or a non-empty array of supported patterns | `model.ParseGitHubReposScope()` in `pkg/workflow/model/tools_github.go` parses forms; `validateReposScope()` and `validateRepoPattern()` in `pkg/workflow/tools_validation_github.go` validate them | **Consistent; rechecked 2026-12-25** |
 | GP-11 `min-integrity` requirement | Explicit `allowed-repos` requires `min-integrity`; `min-integrity` alone defaults scope to `"all"` | `validateGitHubGuardPolicy()` in `pkg/workflow/tools_validation_github.go`; cases in `pkg/workflow/tools_validation_test.go` cover the required field and default | **Consistent; rechecked 2026-11-16** |
 | Empty `allowed-repos` array rejected | guard-policies-spec §Conformance GP-04 | `pkg/workflow/tools_validation_github.go` rejects empty arrays | **Consistent** |
 | Derived safe-outputs `write-sink` policy | guard-policies-spec §5 normative requirements | `pkg/workflow/mcp_github_config.go` `deriveSafeOutputsGuardPolicyFromGitHub()` | **Consistent** |
@@ -2849,7 +2856,7 @@ When the relative order of P5_NotBlocked and P6_IntegrityMet (or other guard che
 
 When a new access-control field is added (e.g., `trusted-users`, `approval-labels`) or an existing field is removed:
 
-1. **`pkg/workflow/tools_types.go`** — Add or remove the corresponding `GitHubToolConfig` struct field and YAML tag.
+1. **`pkg/workflow/model/tools_github.go`** — Add or remove the corresponding `GitHubToolConfig` struct field and YAML tag.
 
 2. **`pkg/workflow/tools_validation_github.go`** — Add validation logic for the new field. Remove validation for any removed field.
 

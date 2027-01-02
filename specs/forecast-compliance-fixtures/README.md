@@ -74,19 +74,19 @@ The forecast compliance tests are located in `pkg/cli/forecast_montecarlo_test.g
 To run the full forecast compliance test suite:
 
 ```bash
-go test -v -run "TestForecast|TestMonteCarlo|TestFormal" ./pkg/cli/
+go test -v -run '^(TestForecast.*|TestFormal.*|TestKnuthAlgorithmUsedForLowLambda|TestNormalApproximationForHighLambda|TestZeroLambdaYieldsZeroSample|TestBootstrapDrawsWithReplacement|TestBernoulliGatesETContribution|TestTrialCountIsTenThousand|TestPercentileOrdering|TestProjectedTokensEqualsP50|TestLambdaCrossoverBoundaryAt15)$' ./pkg/cli/
 ```
 
 To run only the Monte Carlo engine tests (covering T-FC-031–T-FC-040):
 
 ```bash
-go test -v -run "TestMonteCarlo" ./pkg/cli/
+go test -v -run '^(TestKnuthAlgorithmUsedForLowLambda|TestNormalApproximationForHighLambda|TestZeroLambdaYieldsZeroSample|TestBootstrapDrawsWithReplacement|TestBernoulliGatesETContribution|TestTrialCountIsTenThousand|TestPercentileOrdering|TestProjectedTokensEqualsP50|TestLambdaCrossoverBoundaryAt15)$' ./pkg/cli/
 ```
 
 To run with the race detector (recommended for CI):
 
 ```bash
-go test -race -run "TestForecast|TestMonteCarlo" ./pkg/cli/
+go test -race -run '^(TestForecast.*|TestKnuthAlgorithmUsedForLowLambda|TestNormalApproximationForHighLambda|TestZeroLambdaYieldsZeroSample|TestBootstrapDrawsWithReplacement|TestBernoulliGatesETContribution|TestTrialCountIsTenThousand|TestPercentileOrdering|TestProjectedTokensEqualsP50|TestLambdaCrossoverBoundaryAt15)$' ./pkg/cli/
 ```
 
 To run the formal predicates listed above:

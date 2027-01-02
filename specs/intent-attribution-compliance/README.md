@@ -154,3 +154,10 @@ The suite:
 - adapts artifact fixtures into real `intent.PullRequestData` inputs and seeds the suggested candidate directly into the policy compiler
 - verifies attribution precedence and mapped, unmapped, ambiguous, and unlinked handling
 - verifies that suggestions and other indeterminate attribution states cannot select a relaxed policy
+
+## Safeguards
+
+Unknown or future attribution `status` values must fail closed to the safest
+default policy and must not select configured rules. The
+`TestSafestDefaultPolicy_FailClosedForNonMappedStatus` test covers an unknown
+`future-status` value in `pkg/intent/governance_formal_test.go`.
