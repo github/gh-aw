@@ -1,6 +1,7 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
+const path = require("node:path");
 const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { repairJson, sanitizePrototypePollution } = require("./json_repair_helpers.cjs");
@@ -16,6 +17,8 @@ const { isDependencyUnsupportedType, validateSubmissionMetadata } = require("./s
 const { routedRequestError } = require("./request_continuation_routes.cjs");
 const { neutralizeWorkflowCommands, safeInfo, safeWarning, safeError } = require("./sanitized_logging.cjs");
 const { validateCollectedArtifactOutput } = require("./safe_outputs_append.cjs");
+const { hasPullRequestImageAttachments, verifiedPullRequestArtifactImages, clearRawPullRequestOutput } = require("./pull_request_artifact_image_staging.cjs");
+const { readGuardedFile, replaceGuardedFile } = require("./symlink_guard.cjs");
 
 const MENTION_AWARE_OUTPUT_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
 const PR_REVIEW_OUTPUT_TYPES = new Set(["create_pull_request_review_comment", "submit_pull_request_review"]);
@@ -24,6 +27,7 @@ const PR_REVIEW_OUTPUT_TYPES = new Set(["create_pull_request_review_comment", "s
 async function main(stagingTypes = []) {
   try {
     const fs = require("fs");
+    const separateIssuePrArtifacts = stagingTypes.some(type => ["create_issue", "update_issue", "create_issue_artifact", "create_pull_request", "create_pull_request_artifact"].includes(type));
     const claimHandle = currentClaimHandle();
     const runtimeScope = claimHandle ? null : readClaimScopeContext();
     const queueScope = Boolean(claimHandle || runtimeScope);
@@ -177,6 +181,7 @@ async function main(stagingTypes = []) {
         // Sanitize the parsed object to prevent prototype pollution
         return sanitizePrototypePollution(parsed);
       } catch (repairError) {
+        if (separateIssuePrArtifacts) throw new Error(`${ERR_PARSE}: JSON parsing failed`);
         safeInfo(`invalid input json: ${jsonStr}`);
         const originalMsg = getErrorMessage(originalError);
         const repairMsg = getErrorMessage(repairError);
@@ -204,6 +209,7 @@ async function main(stagingTypes = []) {
     safeInfo(`[INGESTION] Output file path: ${outputFile}`);
     const collectionErrors = [];
     let collectorInfrastructureCause;
+    let prArtifactImagesRequested = false;
     if (!outputFile || !fs.existsSync(outputFile)) {
       safeInfo(outputFile ? `Output file does not exist: ${outputFile}` : "GH_AW_SAFE_OUTPUTS not set, no output to collect");
       const runnerTemp = process.env.RUNNER_TEMP || "/home/runner/work/_temp";
@@ -219,7 +225,7 @@ async function main(stagingTypes = []) {
         core.setFailed(reason);
       }
     }
-    const outputContent = outputFile && fs.existsSync(outputFile) ? fs.readFileSync(outputFile, "utf8") : "";
+    let outputContent = outputFile && fs.existsSync(outputFile) ? (separateIssuePrArtifacts ? readGuardedFile(outputFile, Number.MAX_SAFE_INTEGER).toString("utf8") : fs.readFileSync(outputFile, "utf8")) : "";
     if (outputContent.trim() === "") {
       core.info("Output file is empty");
     }
@@ -402,7 +408,7 @@ async function main(stagingTypes = []) {
           parsedItems.push(queueScope ? { ...validation.normalizedItem, ...(item.claim_handle ? { claim_handle: item.claim_handle } : {}) } : validation.normalizedItem);
         }
       } catch (error) {
-        const errorMsg = getErrorMessage(error);
+        const errorMsg = separateIssuePrArtifacts && !item ? "JSON parsing failed" : getErrorMessage(error);
         rejectItem(`Line ${i + 1}: Invalid JSON - ${errorMsg}`);
       }
     }
@@ -461,6 +467,20 @@ async function main(stagingTypes = []) {
         item.timestamp = new Date().toISOString();
       }
     }
+    if (separateIssuePrArtifacts) {
+      prArtifactImagesRequested = hasPullRequestImageAttachments(parsedItems);
+      if (prArtifactImagesRequested) verifiedPullRequestArtifactImages(parsedItems, process.env.GH_AW_PR_ARTIFACT_IMAGES_DIR || path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "safeoutputs", "pr-artifact-images"));
+      core.setOutput("pr_artifact_images_requested", prArtifactImagesRequested ? "true" : "false");
+      if (outputFile && fs.existsSync(outputFile)) {
+        outputContent = parsedItems.map(item => JSON.stringify(item)).join("\n") + (parsedItems.length ? "\n" : "");
+        replaceGuardedFile(outputFile, outputContent, { mode: 0o600, directoryMode: 0o700 });
+      }
+      if (prArtifactImagesRequested) {
+        safeInfo("Moved PR image bytes to the dedicated Actions artifact");
+      }
+    } else {
+      core.setOutput("pr_artifact_images_requested", "false");
+    }
     const validatedOutput = {
       items: parsedItems,
       errors: errors,
@@ -473,7 +493,6 @@ async function main(stagingTypes = []) {
       ...(collectorEngineErrorType ? { collectorEngineErrorType } : {}),
       ...(collectorInfrastructureCause ? { collectorInfrastructureCause } : {}),
     };
-    const path = require("path");
     const agentOutputFile = path.join(TMP_GH_AW_PATH, AGENT_OUTPUT_FILENAME);
     const validatedOutputJson = JSON.stringify(validatedOutput);
     try {
@@ -554,9 +573,16 @@ async function main(stagingTypes = []) {
       core.setOutput("has_patch", hasPatch ? "true" : "false");
     }
     // Actions string comparisons ignore case. Match exact names here without changing output_types for detection or download.
-    return parsedItems.some(item => !Object.hasOwn(item, "_claimScopeError") && stagingTypes.includes(item.type));
+    const uploadArtifactStagingTypes = stagingTypes.filter(type => type !== "create_issue" && type !== "update_issue" && type !== "create_issue_artifact" && type !== "create_pull_request" && type !== "create_pull_request_artifact");
+    return parsedItems.some(item => !Object.hasOwn(item, "_claimScopeError") && uploadArtifactStagingTypes.includes(item.type));
   } catch (error) {
     const errorMsg = getErrorMessage(error);
+    try {
+      clearRawPullRequestOutput(process.env.GH_AW_SAFE_OUTPUTS);
+      clearRawPullRequestOutput(path.join(TMP_GH_AW_PATH, AGENT_OUTPUT_FILENAME));
+    } catch (cleanupError) {
+      safeError(`Failed to clear unsafe issue/PR raw output: ${getErrorMessage(cleanupError)}`);
+    }
     safeError(`Failed to ingest agent output: ${errorMsg}`);
     if (error instanceof Error && error.stack) {
       safeError(`Stack trace: ${error.stack}`);
@@ -565,6 +591,7 @@ async function main(stagingTypes = []) {
     core.setOutput("output", "");
     core.setOutput("output_types", "");
     core.setOutput("has_patch", "false");
+    core.setOutput("pr_artifact_images_requested", "false");
     core.setFailed(neutralizeWorkflowCommands(`${ERR_API}: Agent output ingestion failed: ${errorMsg}`));
     throw error;
   }

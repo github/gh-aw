@@ -2166,6 +2166,7 @@ jobs:
           WORKFLOW_DESCRIPTION: "Daily analysis of commits from the last 24 hours to detect code structure violations in Go and JavaScript files, such as large files, oversized functions, high export counts, and import cycles"
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
           GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"
@@ -2224,6 +2225,7 @@ jobs:
         continue-on-error: true
         env:
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
         run: |
           "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/publish_threat_detection.cjs" "${RUNNER_TEMP}/gh-aw/threat-detection-candidate/report.json" /tmp/gh-aw/threat-detection-inputs /tmp/gh-aw/threat-detection/detection_result.json
       - name: Copy detection firewall logs

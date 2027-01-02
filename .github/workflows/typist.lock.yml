@@ -2324,6 +2324,7 @@ jobs:
           WORKFLOW_DESCRIPTION: "Analyzes Go type usage patterns and identifies opportunities for better type safety and code improvements"
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
           GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"

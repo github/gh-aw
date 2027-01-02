@@ -136,6 +136,31 @@ posixTest("grants Codex sandbox access to the detector input mount only", async 
   expect(addDirArgs).toEqual([artifactsDir]);
 });
 
+posixTest.each([
+  ["copilot", "--attachment"],
+  ["codex", "--image"],
+])("attaches every image to the %s user message", async (convention, flag) => {
+  const images = [path.join(dir, "first image.png"), path.join(dir, "second.png")];
+  for (const image of images) fs.writeFileSync(image, "image fixture");
+  const opts = fixture(`fs.writeFileSync(env.CAPTURE, JSON.stringify(process.argv.slice(2)));`, convention, { images });
+  expect((await runHarness(opts)).error).toBeNull();
+  const args = JSON.parse(fs.readFileSync(capture, "utf8"));
+  expect(args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []))).toEqual(images);
+});
+
+posixTest.each(["claude", "gemini", "agy", "pi", "imported"])("rejects images for the unsupported %s detector", async convention => {
+  const opts = fixture(`fs.writeFileSync(env.CAPTURE, "unexpected");`, convention, { images: [path.join(dir, "image.png")] });
+  expect(await runHarness(opts)).toMatchObject({ error: expect.objectContaining({ message: expect.stringContaining("Image threat detection is not supported") }) });
+  expect(fs.existsSync(capture)).toBe(false);
+});
+
+posixTest("rejects images in Copilot SDK mode rather than silently dropping them", async () => {
+  const opts = fixture(`fs.writeFileSync(env.CAPTURE, "unexpected");`, "copilot", { images: [path.join(dir, "image.png")] });
+  opts.launch.env.COPILOT_SDK_URI = "http://127.0.0.1:1";
+  expect(await runHarness(opts)).toMatchObject({ error: expect.objectContaining({ message: expect.stringContaining("Image threat detection is not supported") }) });
+  expect(fs.existsSync(capture)).toBe(false);
+});
+
 posixTest("streams a large direct CLI prompt and scrubs the inherited turn limit", async () => {
   const opts = fixture(`fs.writeFileSync(env.CAPTURE, JSON.stringify({args:process.argv.slice(2), prompt:fs.readFileSync(0,"utf8"), turns:env.GH_AW_MAX_TURNS}));`, "claude");
   opts.launch.mode = "direct";

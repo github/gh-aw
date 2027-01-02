@@ -46,6 +46,41 @@ it("omits PR artifact bodies and echoed inputs from telemetry without changing e
   expect(events).toEqual(original);
 });
 
+it.each([
+  ["mcp__safe_outputs__create_issue_artifact", { artifact: { name: "Notes", body: "PRIVATE_ARTIFACT" } }],
+  ["mcp__safe_outputs__create_issue", { title: "Issue", artifacts: [{ name: "Notes", body: "PRIVATE_ARTIFACT" }] }],
+  ["mcp__safe_outputs__update_issue", { issue_number: 1, artifacts: [{ name: "Notes", body: "PRIVATE_ARTIFACT" }] }],
+  ["mcp__safe_outputs__create_pull_request", { title: "PR", artifacts: [{ name: "Report", content: "PRIVATE_ARTIFACT" }] }],
+])("omits %s artifact inputs from session publication", (toolName, input) => {
+  const events = [
+    { type: "assistant.message", data: { toolRequests: [{ toolName, arguments: JSON.stringify(input) }] } },
+    { type: "tool.execution_start", data: { toolCallId: "a", toolName, input } },
+    { type: "tool.execution_complete", data: { toolCallId: "a", result: "PRIVATE_ARTIFACT" } },
+  ];
+  for (const telemetry of [
+    serializeSessionArtifact(events),
+    JSON.stringify(redactSessionForPublication(events, text => text)),
+    JSON.stringify(mergeSessionSources([{ component: "agent", phase: "agent", path: "agent-session.jsonl", events }])),
+  ]) {
+    expect(telemetry).not.toContain("PRIVATE_ARTIFACT");
+  }
+});
+
+it("preserves ordinary non-artifact issue and PR tool calls", () => {
+  const events = [
+    { type: "tool.execution_start", data: { toolName: "mcp__safe_outputs__create_issue", input: { title: "Issue", body: "retained issue" } } },
+    { type: "tool.execution_start", data: { toolName: "mcp__safe_outputs__update_issue", input: { title: "Issue" } } },
+    { type: "tool.execution_start", data: { toolName: "mcp__safe_outputs__create_pull_request", input: { title: "PR", body: "retained PR" } } },
+  ];
+  expect(redactArtifactToolCalls(events)).toEqual(events);
+});
+
+it.each(["create_issue_artifact", "create_issue", "create_pull_request", "update_issue"])("redacts safeoutputs CLI %s calls", type => {
+  const command = `safeoutputs ${type} '{"artifacts":[{"body":"PRIVATE_ARTIFACT"}]}'`;
+  const events = [{ type: "tool.execution_start", data: { toolCallId: "a", toolName: "bash", input: { command } } }];
+  expect(JSON.stringify(redactArtifactToolCalls(events))).not.toContain("PRIVATE_ARTIFACT");
+});
+
 it("redacts inline safeoutputs CLI calls and their scoped nested results", () => {
   const command = `safeoutputs create_pull_request_artifact '{"content":"CLI_PRIVATE"}'`;
   const events = [

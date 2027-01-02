@@ -46,6 +46,9 @@ func generateSafeOutputsSetup(result *agentResult, c *compilation, markdownPath 
 	if usesSafeOutputsArtifactStaging(workflowData.SafeOutputs) {
 		dirs.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/upload-artifacts\"\n")
 	}
+	if len(pullRequestArtifactImageStagingTypes(workflowData.SafeOutputs)) > 0 {
+		dirs.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/pr-artifact-images\"\n")
+	}
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadCodeCoverage != nil {
 		dirs.WriteString("mkdir -p \"${RUNNER_TEMP}/gh-aw/safeoutputs/upload-code-coverage\"\n")
 	}

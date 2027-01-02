@@ -2286,6 +2286,7 @@ jobs:
           WORKFLOW_DESCRIPTION: "Use a read-only queue snapshot to check the latest settled pool dispatcher tick of the smoke pool for dispatch, worker and Claim failures and for dispatch that stopped granting Claims, and open a scooby-snack issue only when something failed"
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
           GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}
           GH_AW_DETECTION_INPUT_DIR: "/tmp/gh-aw/threat-detection-inputs"
         run: |

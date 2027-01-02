@@ -2054,6 +2054,7 @@ jobs:
           WORKFLOW_DESCRIPTION: "Daily test of the Copilot BYOK endpoint using a local Ollama instance with a small model"
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
+          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"
           GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"

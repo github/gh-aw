@@ -325,6 +325,11 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, r
 		result.add(upload)
 	}
 
+	// Add dedicated issue/PR artifact payload staging upload.
+	if upload := generatePullRequestArtifactImageStagingUpload(data, c.getActionPin); upload != nil {
+		result.add(upload)
+	}
+
 	// Add safe-outputs upload-code-coverage staging upload (after agent execution)
 	// This creates a separate artifact for the coverage report file the model staged,
 	// to be downloaded and processed by the upload_code_coverage job
@@ -368,7 +373,11 @@ func (c *compilation) generatePostAgentCollectionAndUpload(data *WorkflowData, r
 	if data.SafeOutputs != nil && safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 		result.add(generateContinuationEvidenceStep(c.getActionPin("actions/github-script"), secretRedactionSuccessCondition(data), data.Runner.IsArcDind(), protectedSessionCapture))
 	}
-	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: agentUploadCondition(secretRedactionSuccessCondition(data), protectedSessionCapture)}
+	uploadCondition := agentUploadCondition(secretRedactionSuccessCondition(data), protectedSessionCapture)
+	if len(pullRequestArtifactImageStagingTypes(data.SafeOutputs)) > 0 {
+		uploadCondition += " && steps.collect_output.outcome == 'success' && steps.copy_safe_outputs.outcome == 'success'"
+	}
+	upload := agentUpload{pin: c.getActionPin("actions/upload-artifact"), prefix: agentArtifactPrefix, condition: uploadCondition}
 	if (data.SafeOutputs != nil && !data.SafeOutputs.AutoInjectedCreateIssue) || c.adaptiveRoutingActive(data) {
 		result.steps.Append(upload.fallback(workflowFirewallEnabled(data), data.Runner.IsArcDind()))
 	}

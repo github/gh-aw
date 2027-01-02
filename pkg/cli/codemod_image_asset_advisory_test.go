@@ -41,7 +41,7 @@ func TestImageAssetAdvisoryCodemod(t *testing.T) {
 			advice := codemod.Advise(document.Frontmatter)
 			if tt.wantAdvice {
 				assert.Contains(t, advice, "safe-outputs.create-pull-request-artifact")
-				assert.Contains(t, advice, "3 attachments and 32 KiB combined")
+				assert.Contains(t, advice, "3 attachments and 512 KiB combined")
 			} else {
 				assert.Empty(t, advice)
 			}

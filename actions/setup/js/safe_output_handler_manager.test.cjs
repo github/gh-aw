@@ -1642,6 +1642,33 @@ describe("Safe Output Handler Manager", () => {
       if (!success) expect(result.results[0].cancelled).toBe(true);
     });
 
+    it.each(["success", "warning", "failure", "skipped", ""])("requires a successful detector verdict for update issue artifacts (got %j)", async conclusion => {
+      process.env.GH_AW_DETECTION_CONCLUSION = conclusion;
+      const handler = vi.fn().mockResolvedValue({ success: true });
+      const result = await processMessages(new Map([["update_issue", handler]]), [{ type: "update_issue", issue_number: 1, artifacts: [{ name: "Notes", body: "Details" }] }]);
+      expect(handler).toHaveBeenCalledTimes(conclusion === "success" ? 1 : 0);
+      expect(result.results[0].success).toBe(conclusion === "success");
+    });
+
+    it.each(["create_issue", "create_pull_request"])("does not apply %s with inline artifacts without a successful detector verdict", async type => {
+      for (const conclusion of ["warning", "failure", "skipped", ""]) {
+        process.env.GH_AW_DETECTION_CONCLUSION = conclusion;
+        const handler = vi.fn().mockResolvedValue({ success: true });
+        const result = await processMessages(new Map([[type, handler]]), [{ type, artifacts: [{ name: "Notes", body: "Details" }] }]);
+        expect(handler).not.toHaveBeenCalled();
+        expect(result.results[0].success).toBe(false);
+      }
+    });
+
+    it("allows an ordinary issue update without a detector verdict", async () => {
+      process.env.GH_AW_DETECTION_CONCLUSION = "";
+      process.env.GH_AW_RUN_DETECTION = "false";
+      const handler = vi.fn().mockResolvedValue({ success: true });
+      const result = await processMessages(new Map([["update_issue", handler]]), [{ type: "update_issue", issue_number: 1, title: "New title" }]);
+      expect(handler).toHaveBeenCalledOnce();
+      expect(result.results[0].success).toBe(true);
+    });
+
     it.each(["threat_detected", "", "unknown_reason"])("never applies any output when detection conclusion is failure with reason '%s' (defence in depth)", async reason => {
       process.env.GH_AW_DETECTION_CONCLUSION = "failure";
       process.env.GH_AW_DETECTION_REASON = reason;

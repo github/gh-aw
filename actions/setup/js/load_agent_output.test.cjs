@@ -49,6 +49,18 @@ describe("load_agent_output.cjs", () => {
   });
 
   describe("loadAgentOutput", () => {
+    it("loads other safe outputs without requiring staged PR image files", () => {
+      const outputFile = path.join(tempDir, "output.json");
+      const items = [
+        { type: "upload_asset", path: "asset.png" },
+        { type: "create_pull_request_artifact", attachments: [{ name: "image.png", _issue_pr_image_ref: "missing" }] },
+      ];
+      fs.writeFileSync(outputFile, JSON.stringify({ items }));
+      process.env.GH_AW_AGENT_OUTPUT = outputFile;
+
+      expect(loadAgentOutputModule.loadAgentOutput()).toMatchObject({ success: true, items });
+    });
+
     it("should return success: false when GH_AW_AGENT_OUTPUT is not set", () => {
       delete process.env.GH_AW_AGENT_OUTPUT;
 

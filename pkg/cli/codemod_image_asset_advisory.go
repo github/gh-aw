@@ -26,7 +26,7 @@ func getImageAssetAdvisoryCodemod() Codemod {
 			imageAssetAdvisoryLog.Print("upload-asset allows image files")
 			return "safe-outputs.upload-asset can commit images to a Git branch and grow the repository. " +
 				"For pull request screenshots, consider safe-outputs.create-pull-request-artifact with PNG attachments instead " +
-				"(up to 3 attachments and 32 KiB combined per report); use Actions artifacts for larger files."
+				"(up to 3 attachments and 512 KiB combined per report); use Actions artifacts for larger files."
 		},
 	}
 }

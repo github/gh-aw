@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,6 +51,7 @@ Attach a report to an issue.
 				require.ErrorContains(t, err, tt.wantError)
 				return
 			}
+
 			require.NoError(t, err)
 			assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings)
 			lock, err := os.ReadFile(filepath.Join(dir, "artifact.lock.yml"))
@@ -69,7 +71,8 @@ Attach a report to an issue.
 			assert.NotEqual(t, "write", compiled.Jobs["detection"].Permissions["issues"])
 			assert.NotContains(t, compiled.Jobs["agent"].Outputs, "output")
 			assert.Contains(t, compiled.Jobs["agent"].Outputs, "output_types")
-			assert.Contains(t, string(lock), `GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"`)
+			assert.Contains(t, string(lock), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT:")
+			assert.NotContains(t, string(lock), "needs.agent.outputs.pr_artifact_images_requested != 'false'")
 			if tt.options == "" {
 				assert.Contains(t, string(lock), `\"create_issue_artifact\":{\"max\":1,\"max_size\":1048576`)
 			} else {
@@ -80,4 +83,16 @@ Attach a report to an issue.
 			}
 		})
 	}
+}
+
+func TestUpdateIssueArtifactDetectionEvidence(t *testing.T) {
+	config := &SafeOutputsConfig{UpdateIssues: &UpdateIssuesConfig{}}
+	assert.Equal(t, actions.Literal("true"), buildPublishDetectionCandidateStep(config).Env["GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT"])
+	zero := 0
+	config.UpdateIssues.MaxIssueArtifacts = &zero
+	assert.Contains(t, buildPublishDetectionCandidateStep(config).Env, "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
+	config = &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}}
+	assert.Equal(t, actions.Literal("true"), buildPublishDetectionCandidateStep(config).Env["GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT"])
+	config.CreateIssues.MaxIssueArtifacts = &zero
+	assert.Contains(t, buildPublishDetectionCandidateStep(config).Env, "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
 }

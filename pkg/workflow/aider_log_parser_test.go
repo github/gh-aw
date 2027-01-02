@@ -133,7 +133,7 @@ const { runLogParser } = require("./log_parser_bootstrap.cjs");
 const { serializeSessionArtifact } = require("./session_artifact.cjs");
 const { collectUnifiedSession, mergeSessionSources } = require("./unified_session.cjs");
 const { sessionCLI } = require("./session_cli.cjs");
-const { isSessionEvent, observedSessionModel } = require("./agent_session.cjs");
+const { isSessionEvent, observedSessionModel, redactArtifactToolCalls } = require("./agent_session.cjs");
 const { parseLogEntries, generateCopilotCliStyleSummary } = require("./log_parser_shared.cjs");
 const { normalizeCopilotSession } = require("./copilot_session.cjs");
 const { buildEmptyOutputOutcome } = require("./empty_output_outcome.cjs");
@@ -226,7 +226,11 @@ global.core = {
     const persisted = fs.readFileSync(path.join(root, "agent-session.jsonl"), "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
     assertSessionConsumers(persisted, "Actions persistence");
     assertExecution(persisted, "Actions persistence");
-    assert.deepEqual(persisted.filter(event => event.type !== "agent.execution"), canonical, "Actions persistence must not alter canonical payloads");
+    assert.deepEqual(
+      persisted.filter(event => event.type !== "agent.execution"),
+      redactArtifactToolCalls(canonical),
+      "Actions persistence must preserve canonical payloads except for artifact tool-call redaction"
+    );
     const collected = collect();
     assertSessionConsumers(collected.events, "persisted-session collection");
     assertExecution(collected.events, "persisted-session collection");

@@ -549,7 +549,14 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     }
     const type = entry?.type;
     if (type) enforcePerTypeMax(type);
-    submissions.append(entry, appendSafeOutput);
+    const { hasPullRequestImageAttachments, stagePullRequestArtifactImages } = require("./pull_request_artifact_image_staging.cjs");
+    const stagedImages = hasPullRequestImageAttachments([entry]) ? stagePullRequestArtifactImages([entry]) : null;
+    try {
+      submissions.append(entry, appendSafeOutput);
+    } catch (error) {
+      stagedImages?.rollback();
+      throw error;
+    }
     if (type === "create_pull_request" && entry.transport_artifact_id) retainedTransportIds.add(entry.transport_artifact_id);
     if (type) operationCounts.set(scopedKey(type), (operationCounts.get(scopedKey(type)) || 0) + 1);
   };
@@ -3334,6 +3341,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     buildErrorMessage: eventName => `create_issue_artifact requires a triggering issue; "${eventName}" is not an issue event. Configure a fixed target or target: '*' with issue_number.`,
   });
   const createIssueArtifactHandler = args => {
+    if (args && ["artifact_type", "content", "file", "attachments", "pull_request_number", "head_sha"].some(key => Object.hasOwn(args, key))) {
+      return buildIntentErrorResponse("create_issue_artifact: PR artifact fields are not supported; provide text in artifact.body or artifact.path and use issue_number for issue targeting");
+    }
     const artifactConfig = getSafeOutputsToolConfig(config, "create_issue_artifact");
     const [artifact] = resolveIssueArtifactPaths([args?.artifact], 1, artifactConfig.max_size, "create_issue_artifact", artifactConfig.allowed_types);
     return recordIssueArtifact({ ...args, artifact });

@@ -13,7 +13,6 @@ func buildCreatePullRequestArtifactPolicyConfig(c *model.CreatePullRequestArtifa
 	}
 	return NewHandlerConfigBuilder().
 		AddDefault("max_size", c.MaxSize).
-		AddDefault("max_attachments", c.MaxAttachments).
 		AddDefault("max_attachments_size", c.MaxAttachmentsSize).
 		AddStringSlice("allowed_extensions", c.AllowedExtensions).
 		AddStringSlice("allowed_types", c.AllowedTypes).
@@ -34,7 +33,6 @@ var createPullRequestArtifactHandler = staticSafeOutput[model.CreatePullRequestA
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddDefault("max_size", c.MaxSize).
-			AddDefault("max_attachments", c.MaxAttachments).
 			AddDefault("max_attachments_size", c.MaxAttachmentsSize).
 			AddStringSlice("allowed_extensions", c.AllowedExtensions).
 			AddStringSlice("allowed_types", c.AllowedTypes).

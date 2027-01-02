@@ -159,7 +159,6 @@ type CreatePullRequestArtifactConfig struct {
 	AllowedTypes           []string `yaml:"allowed-types,omitempty"`
 	AllowedExtensions      []string `yaml:"allowed-extensions,omitempty"`
 	MaxSize                int      `yaml:"max-size,omitempty"`
-	MaxAttachments         int      `yaml:"max-attachments"`
 	MaxAttachmentsSize     int      `yaml:"max-attachments-size,omitempty"`
 	ArtifactSizeParseError error    `json:"-" yaml:"-"`
 }

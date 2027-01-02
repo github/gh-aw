@@ -702,12 +702,18 @@ func (c *compilation) generateAgentRunSteps(data *WorkflowData, engines engineBi
 	if data.SafeOutputs != nil {
 		// Merge redacted ledger audit entries before the safe-output file is copied and ingested.
 		result.add(ledgerAuditMergeSteps(data.EffectiveTools().Memory.Repo, c.getCachedActionPin)...)
-		result.add(outputCopySteps(data.EffectiveTools().WorkQueue.Enabled())...)
+		usesPRImageStaging := len(pullRequestArtifactImageStagingTypes(data.SafeOutputs)) > 0
+		if !usesPRImageStaging {
+			result.add(outputCopySteps(data.EffectiveTools().WorkQueue.Enabled(), false)...)
+		}
 		step, err := c.generateOutputCollectionStep(data, protectedSessionCapture)
 		if err != nil {
 			return nil, "", err
 		}
 		result.add(step)
+		if usesPRImageStaging {
+			result.add(outputCopySteps(data.EffectiveTools().WorkQueue.Enabled(), true)...)
+		}
 	}
 
 	return artifactPaths, logFileFull, nil

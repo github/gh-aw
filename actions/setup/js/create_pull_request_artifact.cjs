@@ -4,7 +4,7 @@
 const { createHash, randomUUID } = require("node:crypto");
 const { crc32 } = require("node:zlib");
 const { GITHUB_API_VERSION } = require("./constants.cjs");
-const { getErrorStatus } = require("./error_helpers.cjs");
+const { getErrorStatus, getErrorMessage } = require("./error_helpers.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { sanitizeIssueArtifacts } = require("./issue_artifacts.cjs");
@@ -14,6 +14,7 @@ const { containsSensitiveContent, collectEnvironmentSecretValues } = require("./
 const { isExactRepoSlug, isSideRepoTarget } = require("./repo_helpers.cjs");
 const { isStagedMode, resolveTarget } = require("./safe_output_helpers.cjs");
 const { logStagedPreviewInfo } = require("./staged_preview.cjs");
+const { rehydratePullRequestItemFromDisk } = require("./pull_request_artifact_image_staging.cjs");
 
 const headers = { accept: "application/vnd.github+json", "X-GitHub-Api-Version": GITHUB_API_VERSION };
 
@@ -109,6 +110,11 @@ function fingerprint(body) {
  * @param {{ pullNumber: number, headSha: string, client?: any }} [inline]
  */
 async function publishPullRequestArtifact(message, staged, config, inline) {
+  try {
+    rehydratePullRequestItemFromDisk(message);
+  } catch (error) {
+    return { success: false, error: getErrorMessage(error) };
+  }
   const { owner, repo } = context.repo;
   const repository = `${owner}/${repo}`;
   /** @type {Record<string, string | number>} */
@@ -162,7 +168,7 @@ async function publishPullRequestArtifact(message, staged, config, inline) {
     validateArtifactMessageSize(message);
     validateArtifactContent(content, limits.size);
   } catch {
-    return fail("invalid_content", `Expected nonblank UTF-8 up to ${limits.size} bytes and serialized input up to 64 KiB`);
+    return fail("invalid_content", `Expected nonblank UTF-8 up to ${limits.size} bytes and serialized input up to 1 MiB`);
   }
   if (containsSensitiveContent(content, secrets)) return fail("sensitive_content", "Remove sensitive data from the report");
   // The public API does not promise a particular iframe sandbox. Allow
@@ -193,7 +199,7 @@ async function publishPullRequestArtifact(message, staged, config, inline) {
   try {
     images = prepareImages(attachments, body, secrets, limits);
   } catch {
-    return fail("invalid_attachment", `Expected at most ${limits.count} distinct PNG screenshots totaling at most ${limits.bytes} bytes`);
+    return fail("invalid_attachment", `Expected distinct PNG screenshots totaling at most ${limits.bytes} bytes`);
   }
   if (!images) return fail("invalid_attachment", "Use valid PNG screenshots referenced in Markdown images");
   const targetInfo = { repo: repository, number: pullNumber };

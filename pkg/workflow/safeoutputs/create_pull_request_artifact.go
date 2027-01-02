@@ -8,11 +8,13 @@ import (
 )
 
 const maxPRArtifactBytes = 32 * 1024
+const defaultPRArtifactAttachmentBytes = 32 * 1024
+const maxPRArtifactAttachmentBytes = 1024 * 1024
 
-func parsePRArtifactSize(config map[string]any, key string) (int, error) {
+func parsePRArtifactSize(config map[string]any, key string, defaultValue, maximum int) (int, error) {
 	value, configured := config[key]
 	if !configured {
-		return maxPRArtifactBytes, nil
+		return defaultValue, nil
 	}
 	var size int
 	if text, ok := value.(string); ok {
@@ -24,8 +26,8 @@ func parsePRArtifactSize(config map[string]any, key string) (int, error) {
 	} else if n := parseOptionalIssueArtifactLimit(value); n != nil {
 		size = *n
 	}
-	if size < 1 || size > maxPRArtifactBytes {
-		return 0, fmt.Errorf("safe-outputs.create-pull-request-artifact.%s must be between 1 byte and 32 KiB", key)
+	if size < 1 || size > maximum {
+		return 0, fmt.Errorf("safe-outputs.create-pull-request-artifact.%s must be between 1 and %d bytes", key, maximum)
 	}
 	return size, nil
 }
@@ -35,8 +37,7 @@ func defaultCreatePullRequestArtifactConfig() *model.CreatePullRequestArtifactCo
 		Target:             "triggering",
 		AllowedTypes:       []string{"generic", "embedded_html"},
 		MaxSize:            maxPRArtifactBytes,
-		MaxAttachments:     3,
-		MaxAttachmentsSize: maxPRArtifactBytes,
+		MaxAttachmentsSize: defaultPRArtifactAttachmentBytes,
 	}
 }
 
@@ -55,12 +56,9 @@ func (c *safeOutputDecoder) parseCreatePullRequestArtifactConfig(outputMap map[s
 		cfg.AllowedTypes = ParseStringArrayFromConfig(configMap, "allowed-types", safeOutputsConfigLog)
 	}
 	cfg.AllowedExtensions = ParseStringArrayFromConfig(configMap, "allowed-extensions", safeOutputsConfigLog)
-	if count := parseOptionalIssueArtifactLimit(configMap["max-attachments"]); count != nil {
-		cfg.MaxAttachments = *count
-	}
-	cfg.MaxSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-size")
-	if cfg.ArtifactSizeParseError == nil {
-		cfg.MaxAttachmentsSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-attachments-size")
+	cfg.MaxSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-size", maxPRArtifactBytes, maxPRArtifactBytes)
+	if _, configured := configMap["max-attachments-size"]; cfg.ArtifactSizeParseError == nil && configured {
+		cfg.MaxAttachmentsSize, cfg.ArtifactSizeParseError = parsePRArtifactSize(configMap, "max-attachments-size", defaultPRArtifactAttachmentBytes, maxPRArtifactAttachmentBytes)
 	}
 	return cfg
 }
