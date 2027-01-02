@@ -1,6 +1,21 @@
-# Workflow Health Manager — 2027-01-01 (metrics snapshot 2027-01-01T02:47:13Z)
+# Workflow Health Manager — 2027-01-02 (metrics snapshot 2027-01-02T02:42:43Z)
 
-## Run 2027-01-01 (current)
+## Run 2027-01-02 (current)
+
+- Snapshot 2027-01-02T02:42:43Z (metrics/latest.json). Top-level collection_window 2027-01-01T02:42:43Z to 2027-01-02T02:42:43Z, but only 0.77h was covered (1 run-list page, 100 sampled runs, created-date filter ignored). `collection_status: partial`. Counts are lower bounds.
+- Inventory 384 executable, 384 lock files. `compile-validate.txt` is install-only, so compile validation is unavailable.
+- Measured 384, unavailable 0. Tiers (sum 384): Healthy 6, Warning 0, Critical 1, Low-sample 14, Inactive 363.
+- Totals: 37 runs, 34 executed (28 successful, 6 failed), 3 skipped, 0 action-required. Success on executed 82.4%.
+- Healthy: aw-failure-investigator 2/2, daily-action-setup-security-audit 2/2, daily-regression-audit-kiro 3/3, daily-trajectory-grader-implementer 2/2, issue-monster 3/3, pr-specification-reviewer 5/5.
+- Critical: pr-sous-chef 0/3 (command-triggered, activated runs only). #92312 open. Status comment NOT posted: add_comment rejects schedule-triggered runs without a configured target. #93159 closed NOT_PLANNED.
+- Trends unavailable. The window is partial (0.77h) and not comparable with 24h dashboards. Do not describe the change from 2027-01-01 as a regression or recovery.
+- Main CI `ci.yml` RED on head 5310ffc08: 4 consecutive failures, latest 2027-01-02T04:10Z (run 53246342558), at "Validate latest release alignment". Tracker #94900 was closed NOT_PLANNED 2027-01-01T06:45Z by expiry. Structural root cause: ci.yml lines 83–98 compare stable latest releases (gh-aw v1.4.8 stable, v1.5.x prereleases; gh-aw-actions v1.2.2). New P1 filed this run.
+- scooby-doo-producer: 4 consecutive scheduled failures, latest 2027-01-02T04:16Z (run 53246992829). Failing steps: "Prepare scooby-snack issue work" and "Process trusted work queue controls". #93263 was closed NOT_PLANNED 2027-01-02T00:47Z by expiry. Snapshot shows 0/1 executed (Low-sample). New P1 filed this run.
+- squad-game-planner: 0 executed in this partial window. Live dispatch failures on 2027-01-01 (runs 53137719944, 53136396424). Covered by open #95237. Root cause unverified.
+- Retired as trackers: #94900 and #93263 (both closed by expiry, not fixes).
+- Dashboard issue filed for this run (material delta).
+
+## Run 2027-01-01 (previous)
 
 - Snapshot 2027-01-01T02:47:13Z (metrics/latest.json). Window 2026-12-31T02:47:13Z to 2027-01-01T02:47:13Z (24h). `collection_status: partial`, github_api_fallback. Run logs return HTTP 403 (DIFC), so root causes are unverified.
 - Inventory 384 executable, 384 lock files. `compile-validate.txt` is install-only, so compile validation is unavailable.

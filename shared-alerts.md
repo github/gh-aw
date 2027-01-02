@@ -1,5 +1,12 @@
+## Workflow Health note — 2027-01-02
+- WH 2027-01-02 (snapshot 02:42Z, window 01-01 to 01-02, partial, 0.77h covered): main CI RED on head 5310ffc08 (4 consecutive, latest 04:10Z, run 53246342558) at release alignment. #94900 was CLOSED NOT_PLANNED 2027-01-01 by expiry. New P1 filed. Structural cause: ci.yml compares stable latest releases (gh-aw v1.4.8 vs v1.5.x prereleases; gh-aw-actions v1.2.2).
+- scooby-doo-producer: 4 consecutive scheduled failures (latest 04:16Z, run 53246992829). #93263 was CLOSED NOT_PLANNED 2027-01-02T00:47Z by expiry. New P1 filed. Root cause unverified (logs 403).
+- Retired as trackers: #94900 and #93263 (expiry closures, not fixes).
+- pr-sous-chef 0/3 (activated, command-triggered). #92312 open, comment added.
+- Trends unavailable (partial window). Do not compare with 24h dashboards.
+
 ## Workflow Health note — 2027-01-01
-- WH 2027-01-01 (snapshot 02:47Z, window 12-31 to 01-01, partial): main CI still RED on head e68eb75e5 (latest 04:10Z, release alignment). Tracked by #94900 (open). Do not cite #93601 or #94236 as the tracker.
+- WH 2027-01-01 (snapshot 02:47Z, window 12-31 to 01-01, partial): main CI still RED on head e68eb75e5 (latest 04:10Z, release alignment). Tracked by #94900 at the time; #94900 was CLOSED NOT_PLANNED 2027-01-01 by expiry (retired 2027-01-02).
 - Untracked Critical filed: squad-game-planner 1/3. Activation fails at "Save agent config folders for base branch restoration". Replaces the closed-by-expiry #93896. Root cause unverified (logs 403).
 - scooby-doo-producer 0/24 is still failing (latest 04:17Z at "Prepare scooby-snack issue work"). Covered by #93263 (Cluster A), not by a new P1.
 - Retired: #94375 (cancelled counted as failed) is CLOSED NOT_PLANNED 2026-12-31 with no fix. The collector defect remains. Changeset, firewall-escape, and smoke-gemini 0% rates remain unverified.
