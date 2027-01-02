@@ -366,6 +366,9 @@
               },
               "retention_days": {
                 "type": "integer"
+              },
+              "source": {
+                "type": "string"
               }
             },
             "required": [
@@ -9518,6 +9521,9 @@
               },
               "retention_days": {
                 "type": "integer"
+              },
+              "source": {
+                "type": "string"
               }
             },
             "required": [

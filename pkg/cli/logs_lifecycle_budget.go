@@ -19,8 +19,10 @@ import (
 type lifecycleAPIBudgetKey struct{}
 type lifecycleLogsBudgetKey struct{}
 type lifecycleNetworkContextKey struct{}
+type lifecycleLogsRequestedKey struct{}
 
 func lifecycleLogsContext(ctx context.Context, minutes, seconds, maxRequests int) (context.Context, context.CancelFunc) {
+	ctx = context.WithValue(ctx, lifecycleLogsRequestedKey{}, true)
 	active, cancel, _, _ := buildLogsDownloadContext(ctx, minutes, seconds, false)
 	if cancel != nil {
 		ctx = context.WithValue(ctx, lifecycleNetworkContextKey{}, active)
@@ -57,6 +59,18 @@ func (b *lifecycleAPIBudget) reserve(repository string) error {
 }
 
 func requestLifecycleAPI(ctx context.Context, repository string, args []string) ([]byte, error) {
+	return requestLifecycleAPIWithFetch(ctx, repository, args, func(ctx context.Context, args []string) ([]byte, error) {
+		return ghcli.RunGHContext(ctx, "Checking adoption...", args...)
+	})
+}
+
+func requestBoundedLifecycleAPI(ctx context.Context, repository string, args []string) ([]byte, error) {
+	return requestLifecycleAPIWithFetch(ctx, repository, args, func(ctx context.Context, args []string) ([]byte, error) {
+		return valueCommandOutput(ghcli.ExecGHContext(ctx, args...), valueCommandLimit)
+	})
+}
+
+func requestLifecycleAPIWithFetch(ctx context.Context, repository string, args []string, request func(context.Context, []string) ([]byte, error)) ([]byte, error) {
 	budget, bounded := ctx.Value(lifecycleAPIBudgetKey{}).(*lifecycleAPIBudget)
 	maxRequests, boundedLogs := ctx.Value(lifecycleLogsBudgetKey{}).(int)
 	apiCtx := ctx
@@ -85,7 +99,7 @@ func requestLifecycleAPI(ctx context.Context, repository string, args []string) 
 				return nil, stopForLogsRateLimit(quota, maximum, time.Unix(quota.Reset, 0))
 			}
 		}
-		return ghcli.RunGHContext(apiCtx, "Checking adoption...", arguments...)
+		return request(apiCtx, arguments)
 	}
 	if (!bounded && !boundedLogs) || !slices.Contains(args, "--paginate") {
 		return fetch(args)

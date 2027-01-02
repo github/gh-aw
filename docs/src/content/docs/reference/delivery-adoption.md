@@ -50,6 +50,15 @@ collection time is not a substitute.
 A recorded skipped safe-output job can establish zero deliveries. Missing optional
 artifacts do not discard execution evidence already present in the download cache.
 
+When a run has no execution artifact or retained record, for example because its
+artifacts expired, lifecycle reports still include the run. The run has
+complete zero delivery, with `.delivery[].source` set to `jobs_api`, only
+when GitHub's complete job inventory for the selected attempt includes a skipped
+`safe_outputs` job and every other job was skipped. A skipped `safe_outputs` job
+alone cannot rule out custom publishing jobs. Job logs do not establish delivery
+or a verified zero. If any job ran or the complete inventory cannot be verified,
+delivery remains `unavailable`.
+
 When `create_pull_request` creates a fallback issue, the manifest preserves
 `metadata.fallback_used: true` from the handler result. The CLI validates the
 issue URL against its host, repository, and number and records delivery as
