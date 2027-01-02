@@ -441,13 +441,13 @@ func TestBranchGitRejectsInvalidBranchAndRepository(t *testing.T) {
 func TestBranchPublishEmitsOneQueueSpanWithNestedReads(t *testing.T) {
 	type span struct {
 		name       string
-		attributes map[string]any
+		attributes map[string]telemetryValue
 		isError    bool
 	}
 	var spans []span
 	previous := spanExporter
 	spanExporter = func(_ func(string) string, name string, attributes []telemetryAttribute, _, _ time.Time, isError bool) {
-		values := map[string]any{}
+		values := map[string]telemetryValue{}
 		for _, attribute := range attributes {
 			values[attribute.Key] = attribute.Value
 		}
@@ -467,7 +467,7 @@ func TestBranchPublishEmitsOneQueueSpanWithNestedReads(t *testing.T) {
 	require.Len(t, spans, 1)
 	require.Equal(t, "work_queue.publish", spans[0].name)
 	require.False(t, spans[0].isError)
-	for key, value := range map[string]any{"operation": "publish", "publication.attempts": int64(1), "publication.commits": int64(1), "committed.Work": int64(1), "request.kind": "submit", "snapshot.present": true, "work.available": int64(1)} {
+	for key, value := range map[string]telemetryValue{"operation": stringValue("publish"), "publication.attempts": intValue(1), "publication.commits": intValue(1), "committed.Work": intValue(1), "request.kind": stringValue("submit"), "snapshot.present": boolValue(true), "work.available": intValue(1)} {
 		require.Equal(t, value, spans[0].attributes[telemetryPrefix+key], key)
 	}
 
