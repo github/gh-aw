@@ -306,6 +306,7 @@ describe("replace_label", () => {
   });
 
   it("should return error when label_to_remove is missing", async () => {
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
     const handler = await main({});
     // @ts-ignore - testing missing field
     const result = await handler({ label_to_add: "done" }, {});
@@ -314,9 +315,11 @@ describe("replace_label", () => {
     expect(result.error).toContain("label_to_remove");
     expect(mockCore.warnings).toContain(result.error);
     expect(mockCore.errors).toHaveLength(0);
+    expect(setLabels).not.toHaveBeenCalled();
   });
 
   it("should return error when label_to_add is missing", async () => {
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
     const handler = await main({});
     // @ts-ignore - testing missing field
     const result = await handler({ label_to_remove: "in-progress" }, {});
@@ -325,6 +328,7 @@ describe("replace_label", () => {
     expect(result.error).toContain("label_to_add");
     expect(mockCore.warnings).toContain(result.error);
     expect(mockCore.errors).toHaveLength(0);
+    expect(setLabels).not.toHaveBeenCalled();
   });
 
   it("should reject label_to_add that is not in allowed-add list", async () => {
@@ -344,12 +348,14 @@ describe("replace_label", () => {
   });
 
   it("should reject labels matching blocked patterns", async () => {
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
     const handler = await main({ blocked: ["~*"] });
     const result = await handler({ label_to_remove: "in-progress", label_to_add: "~internal" }, {});
 
     expect(result.success).toBe(false);
     expect(mockCore.warnings).toContain(`label_to_add validation failed: ${result.error}`);
     expect(mockCore.errors).toHaveLength(0);
+    expect(setLabels).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -446,6 +452,7 @@ describe("replace_label", () => {
   });
 
   it("warning-only skips enforce the count gate and repository allowlist", async () => {
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
     const countGatedHandler = await main({ max: 1 });
     await countGatedHandler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
     const countResult = await countGatedHandler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
@@ -453,6 +460,7 @@ describe("replace_label", () => {
     expect(countResult.success).toBe(false);
     expect(mockCore.warnings).toContain("Skipping replace_label: max count of 1 reached");
     expect(mockCore.errors).toHaveLength(0);
+    expect(setLabels).toHaveBeenCalledTimes(1);
 
     mockCore.warnings.length = 0;
     const restrictedHandler = await main({ allowed_repos: ["other/repo"] });
@@ -634,8 +642,29 @@ describe("replace_label", () => {
 
     expect(result.success).toBe(false);
     expect(setLabelsCalls).toBe(1);
+    expect(mockGraphqlCalls.filter(call => call.query.includes("mutation("))).toHaveLength(1);
     expect(result.error).toContain("Not Found");
     expect(mockCore.errors).toContain(`Failed to replace label: ${result.error}`);
+  });
+
+  it("stops before mutation when repository label IDs cannot be resolved", async () => {
+    const graphql = mockGithub.graphql;
+    mockGithub.graphql = async (query, variables) => {
+      if (query.includes("query($owner")) {
+        const error = new Error("Repository labels unavailable");
+        error.status = 404;
+        throw error;
+      }
+      return graphql(query, variables);
+    };
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
+
+    const handler = await main({});
+    const result = await handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
+
+    expect(result.success).toBe(false);
+    expect(mockGraphqlCalls.filter(call => call.query.includes("mutation("))).toHaveLength(0);
+    expect(setLabels).not.toHaveBeenCalled();
   });
 
   it("T-RL-046c fails hard without mutation when the pre-write REST reread fails", async () => {

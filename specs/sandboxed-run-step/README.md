@@ -85,10 +85,11 @@ abstracts the AWF firewall itself, egress, environment filtering (SRS-050 to
 SRS-054), mount validation (SRS-062) and residual risks R1 to R6. R1 to R5
 remain accepted; R6 is open because user mounts are rejected, but AWF implicit
 mounts have not been verified free of Docker socket exposure or aliases. This
-open question was recorded on
-2026-12-07; do not rely on this sandbox as an isolation boundary or use it with
-untrusted code until resolved. Passing the model does not show that a deployment
-is secure; it shows that the modelled controls block the modelled attacks.
+open question was reviewed on 2026-12-27 and remains open; owner: AWF sandbox
+maintainers. Do not rely on this sandbox as an isolation boundary or use it
+with untrusted code until resolved. Passing the model does not show that a
+deployment is secure; it shows that the modelled controls block the modelled
+attacks.
 
 ## Running the checks
 
@@ -101,3 +102,9 @@ Set `JAVA_BIN` to choose a Java runtime, `TLC_WORKERS` for parallelism,
 `TLC_CONFIG_FILTER` to run one configuration, and `TLC_RESULTS_DIR` to keep
 logs. Every configuration must give its expected result; the full run takes
 a few seconds.
+
+Check attempt (2026-12-27): **blocked** before TLC because `TLA2TOOLS_JAR` was
+unset. `specs/sandboxed-run-step/check.sh` exited 1 with
+`Set TLA2TOOLS_JAR to an official tla2tools.jar`; no configuration result is
+claimed. Set the variable to the existing official JAR and rerun the command
+above.
