@@ -90,6 +90,9 @@ open question was recorded on
 untrusted code until resolved. Passing the model does not show that a deployment
 is secure; it shows that the modelled controls block the modelled attacks.
 
+R6 owner: gh-aw maintainers (the maintainers listed in `CODEOWNERS`). Target
+decision date: 2027-01-08. Tracking: `github/gh-aw#95443`.
+
 ## Running the checks
 
 ```sh

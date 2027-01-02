@@ -113,6 +113,23 @@ and objective-label weights MUST NOT substitute for measured attributed value.
 Operational-value grader results and original execution sessions are immutable.
 Refresh MUST NOT execute in conclusion or grant grader network access.
 
+## Safeguards and norms
+
+### Safeguards
+
+No additional gap was identified in Delivery or Merge and survival: delivery
+requires successfully applied evidence, while replay preserves stronger
+evidence and conflicts fail explicitly. These safeguards prevent requests and
+incomplete snapshots from being treated as delivered or durable outcomes.
+
+### Norms
+
+`RuleVersion` MUST change when a lifecycle rule, persisted-record
+interpretation, or reducer/merge semantic changes; it MUST remain stable for
+implementation-only changes that preserve compatibility and lifecycle
+decisions. Consumers use the version to distinguish materially different
+interpretations of retained evidence.
+
 ## Existing command integration
 
 `logs --delivery` reports recorded delivery without later disposition queries.
