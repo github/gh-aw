@@ -8,6 +8,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,7 +128,7 @@ func findArtifactDir(outputDir, baseName string, legacyName string) string {
 // case). label is used in log and user-facing messages.
 // Cleanup failures are non-fatal: they are logged (and optionally printed) but do not return an error.
 func flattenArtifactTree(sourceDir, artifactDir, outputDir, label string, verbose bool) error {
-	walkErr := filepath.Walk(sourceDir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.WalkDir(sourceDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -158,7 +159,7 @@ func flattenArtifactTree(sourceDir, artifactDir, outputDir, label string, verbos
 	return nil
 }
 
-func flattenArtifactPath(sourceDir, path string, info os.FileInfo, outputDir, label string, verbose bool) error {
+func flattenArtifactPath(sourceDir, path string, info fs.DirEntry, outputDir, label string, verbose bool) error {
 	relPath, err := filepath.Rel(sourceDir, path)
 	if err != nil {
 		return fmt.Errorf("failed to get relative path for %s: %w", path, err)

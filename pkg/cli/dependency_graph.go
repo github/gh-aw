@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,7 +64,7 @@ func (g *DependencyGraph) BuildGraph(compiler *workflow.Compiler) error {
 
 	// Find all markdown files in the workflows directory (including subdirectories)
 	var allWorkflows []string
-	walkErr := filepath.Walk(g.workflowsDir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.WalkDir(g.workflowsDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

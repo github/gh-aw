@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,7 +120,7 @@ func analyzeRedactedDomains(runDir string, verbose bool) (*RedactedDomainsAnalys
 
 	// Fallback: search recursively for redacted-urls.log
 	var foundPath string
-	if walkErr := filepath.Walk(runDir, func(path string, info os.FileInfo, err error) error {
+	if walkErr := filepath.WalkDir(runDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			redactedDomainsLog.Printf("walk error at %s: %v", path, err)
 			return nil

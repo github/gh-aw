@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -94,7 +95,7 @@ func findGitHubRateLimitsFile(runDir string) string {
 
 	// Fallback: walk the run directory looking for the file by name
 	found := ""
-	if walkErr := filepath.Walk(runDir, func(path string, info os.FileInfo, err error) error {
+	if walkErr := filepath.WalkDir(runDir, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			gitHubRateLimitUsageLog.Printf("walk error at %s: %v", path, err)
 			return nil
