@@ -43,7 +43,7 @@ func TestIsDeadlineExceeded(t *testing.T) {
 
 func TestBuildLogsDownloadContextPrefersSecondTimeout(t *testing.T) {
 	before := time.Now()
-	ctx, cancel, startTime, timeoutDuration := buildLogsDownloadContext(context.Background(), 5, 55, false)
+	ctx, cancel, startTime, timeoutDuration := buildLogsDurationContext(context.Background(), logsTimeoutDuration(0, 5, 55), false)
 	defer cancel()
 
 	require.False(t, startTime.IsZero(), "timeout context should record a start time")
@@ -70,7 +70,7 @@ func TestBuildLogsDownloadContextRequiresPositiveMinuteTimeout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx, cancel, startTime, timeoutDuration := buildLogsDownloadContext(context.Background(), tt.timeoutMinutes, tt.timeoutSeconds, false)
+			ctx, cancel, startTime, timeoutDuration := buildLogsDurationContext(context.Background(), logsTimeoutDuration(0, tt.timeoutMinutes, tt.timeoutSeconds), false)
 
 			assert.Nil(t, cancel)
 			assert.True(t, startTime.IsZero(), "non-positive minute timeout should disable timeout even when seconds are set")

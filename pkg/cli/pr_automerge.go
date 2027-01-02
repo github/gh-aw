@@ -245,6 +245,10 @@ func AutoMergePullRequestsLegacy(repoSlug string, verbose bool) error {
 
 // WaitForWorkflowCompletion waits for a workflow run to complete, with a specified timeout
 func WaitForWorkflowCompletion(ctx context.Context, repoSlug, runID string, timeoutMinutes int, verbose bool) error {
+	return waitForWorkflowCompletion(ctx, repoSlug, runID, timeoutMinutes, fmt.Sprintf("%d minutes", timeoutMinutes), verbose)
+}
+
+func waitForWorkflowCompletion(ctx context.Context, repoSlug, runID string, timeoutMinutes int, timeoutLabel string, verbose bool) error {
 	prAutomergeLog.Printf("Waiting for workflow completion: repo=%s, runID=%s, timeout=%d minutes", repoSlug, runID, timeoutMinutes)
 
 	timeout := time.Duration(timeoutMinutes) * time.Minute
@@ -279,7 +283,7 @@ func WaitForWorkflowCompletion(ctx context.Context, repoSlug, runID string, time
 			// Still running, continue polling
 			return PollContinue, nil
 		},
-		StartMessage:    fmt.Sprintf("Waiting for workflow completion (timeout: %d minutes)", timeoutMinutes),
+		StartMessage:    fmt.Sprintf("Waiting for workflow completion (timeout: %s)", timeoutLabel),
 		ProgressMessage: "Workflow still running...",
 		SuccessMessage:  "Workflow completed successfully",
 		Verbose:         verbose,

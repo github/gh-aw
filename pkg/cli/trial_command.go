@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/spf13/cobra"
@@ -58,7 +60,10 @@ Trial results are saved both locally (in the trials/ directory) and in the host 
 			yes, _ := cmd.Flags().GetBool("yes")
 			dryRun, _ := cmd.Flags().GetBool("dry-run")
 			jsonOutput, _ := cmd.Flags().GetBool("json")
-			timeout, _ := cmd.Flags().GetInt("timeout")
+			timeout, _ := cmd.Flags().GetDuration("timeout")
+			if timeout < 0 {
+				return errors.New("--timeout must not be negative")
+			}
 			triggerContext, _ := cmd.Flags().GetString("trigger-context")
 			repeatCount, _ := cmd.Flags().GetInt("repeat")
 			autoMergePRs, _ := cmd.Flags().GetBool("auto-merge-prs")
@@ -72,7 +77,7 @@ Trial results are saved both locally (in the trials/ directory) and in the host 
 				return err
 			}
 			if trialLog.Enabled() {
-				trialLog.Printf("Trial options: dry_run=%v, repeat=%d, timeout_min=%d, auto_merge_prs=%v, logical_repo=%q, clone_repo=%q, host_repo=%q",
+				trialLog.Printf("Trial options: dry_run=%v, repeat=%d, timeout=%v, auto_merge_prs=%v, logical_repo=%q, clone_repo=%q, host_repo=%q",
 					dryRun, repeatCount, timeout, autoMergePRs, logicalRepoSpec, cloneRepoSpec, hostRepoSpec)
 			}
 			opts := TrialOptions{
@@ -86,7 +91,7 @@ Trial results are saved both locally (in the trials/ directory) and in the host 
 				Quiet:                  yes,
 				DryRun:                 dryRun,
 				JSONOutput:             jsonOutput,
-				TimeoutMinutes:         timeout,
+				Timeout:                timeout,
 				TriggerContext:         triggerContext,
 				RepeatCount:            repeatCount,
 				AutoMergePRs:           autoMergePRs,
@@ -114,7 +119,7 @@ Trial results are saved both locally (in the trials/ directory) and in the host 
 	_ = cmd.Flags().MarkDeprecated("force-delete-host-repo-before", "use --delete-host-repo-before instead")
 	cmd.Flags().BoolP("yes", "y", false, "Auto-accept trial confirmations (required in CI)")
 	cmd.Flags().Bool("dry-run", false, "Preview trial execution without creating repos or running workflows")
-	addMinuteTimeoutFlag(cmd, 30, "Execution timeout in minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)")
+	addMinuteTimeoutFlag(cmd, 30*time.Minute, "Execution timeout (0 = no timeout)")
 	cmd.Flags().String("trigger-context", "", "Trigger context URL (e.g., GitHub issue URL) for issue-triggered workflows")
 	cmd.Flags().Int("repeat", 0, "Number of additional times to run after the initial execution (e.g., --repeat 3 runs 4 times total)")
 	cmd.Flags().Bool("auto-merge-prs", false, "Enable auto-merge on pull requests created by the trial workflow (not a command-created pull request)")

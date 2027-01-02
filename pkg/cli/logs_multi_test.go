@@ -239,6 +239,50 @@ func TestDownloadWorkflowLogsForTargetsUsesOneWallClockTimeout(t *testing.T) {
 	assert.Less(t, time.Since(start), 1500*time.Millisecond, "the timeout must bound the entire multi-target operation")
 }
 
+func TestLogsMultiTargetPreciseTimeoutAndContinuation(t *testing.T) {
+	original := collectWorkflowLogsForTarget
+	t.Cleanup(func() { collectWorkflowLogsForTarget = original })
+	deadlines := make(chan time.Time, 2)
+	collectWorkflowLogsForTarget = func(ctx context.Context, opts LogsDownloadOptions) (workflowLogsResult, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			return workflowLogsResult{}, errors.New("missing shared deadline")
+		}
+		deadlines <- deadline
+		<-ctx.Done()
+		return workflowLogsResult{timeoutReached: true, continuation: buildContinuationIfNeeded(nil, true, false, false, false, logsTargetContinuationOptions(opts))}, nil
+	}
+	t.Chdir(t.TempDir())
+	start := time.Now()
+	err := DownloadWorkflowLogsForTargets(context.Background(), LogsDownloadOptions{
+		TimeoutDuration: 100 * time.Millisecond, OutputDir: t.TempDir(), SuppressRender: true,
+	}, []logsWorkflowTarget{{workflowName: "one"}, {workflowName: "two"}}, nil)
+	require.NoError(t, err)
+	first, second := <-deadlines, <-deadlines
+	require.Equal(t, first, second)
+	require.WithinDuration(t, start.Add(100*time.Millisecond), first, 100*time.Millisecond)
+	require.Less(t, time.Since(start), 2*time.Second)
+
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	for _, timeout := range []time.Duration{30 * time.Second, 1500 * time.Millisecond} {
+		opts := LogsDownloadOptions{TimeoutDuration: timeout}
+		for _, continuation := range []*ContinuationData{
+			queuedLogsTargetResult(opts, expired).continuation,
+			buildContinuationIfNeeded(nil, true, false, false, false, logsTargetContinuationOptions(opts)),
+		} {
+			require.NotNil(t, continuation)
+			data, err := json.Marshal(continuation)
+			require.NoError(t, err)
+			var decoded ContinuationData
+			require.NoError(t, json.Unmarshal(data, &decoded))
+			require.Zero(t, decoded.Timeout)
+			require.Equal(t, timeout.String(), decoded.TimeoutDuration)
+			require.Contains(t, decoded.Message, "--timeout "+timeout.String())
+		}
+	}
+}
+
 func TestCollectLogsTargetsStartsEveryTargetBeforeBatchScheduling(t *testing.T) {
 	t.Setenv("GH_AW_MAX_CONCURRENT_DOWNLOADS", "1")
 	original := collectWorkflowLogsForTarget

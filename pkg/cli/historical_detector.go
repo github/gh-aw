@@ -148,7 +148,7 @@ func runLogsHistoricalDetector(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel, _, _ := buildLogsDownloadContext(cmd.Context(), values.TimeoutMinutes, values.TimeoutSeconds, values.Verbose)
+	ctx, cancel, _, _ := buildLogsDurationContext(cmd.Context(), logsTimeoutDuration(values.TimeoutDuration, values.TimeoutMinutes, values.TimeoutSeconds), values.Verbose)
 	defer cancelLogsDownload(cancel)
 	runs, _, err := listWorkflowRunsWithPagination(ListWorkflowRunsOptions{
 		Context: ctx, WorkflowName: target.workflowName, RepoOverride: buildRepoFlag(scope.Owner, scope.Repo, scope.Host),

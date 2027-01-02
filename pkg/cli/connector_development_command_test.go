@@ -480,6 +480,7 @@ func TestConnectorDevelopmentHelpAndInvalidOptions(t *testing.T) {
 	}
 	require.Contains(t, output, "Setup credential phase: agent, context, safe-output, or inference")
 	require.Contains(t, output, "test phase (required): agent, context, safe-output, or trigger (offline)")
+	require.Contains(t, output, "--timeout duration")
 	require.NotContains(t, output, "--grant")
 	for _, args := range [][]string{{}, {"demo"}, {"demo", "unknown"}, {"demo", "setup", "extra"}} {
 		_, err := executeDevelopmentCommand(args...)

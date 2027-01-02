@@ -118,7 +118,7 @@ func TestLifecycleLogsBudgetUsesTargetHostAndStopsBeforeRequest(t *testing.T) {
 		assert.Equal(t, "ghe.example.com", host)
 		return rateLimitResource{Limit: 5000, Used: 100, Reset: time.Now().Add(time.Hour).Unix()}, nil
 	}
-	ctx, cancel := lifecycleLogsContext(t.Context(), 1, 1, 100)
+	ctx, cancel := lifecycleLogsDurationContext(t.Context(), time.Second, 100)
 	defer cancelLogsDownload(cancel)
 	networkCtx, ok := ctx.Value(lifecycleNetworkContextKey{}).(context.Context)
 	require.True(t, ok)

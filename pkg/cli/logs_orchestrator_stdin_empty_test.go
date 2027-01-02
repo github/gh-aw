@@ -11,11 +11,40 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestLogsStdinPreciseTimeoutCancelsMetadataFetch(t *testing.T) {
+	t.Chdir(t.TempDir())
+	original := fetchRateLimitForHostFunc
+	t.Cleanup(func() { fetchRateLimitForHostFunc = original })
+	fetchRateLimitForHostFunc = func(context.Context, string) (rateLimitResource, error) {
+		return rateLimitResource{}, errors.New("unavailable")
+	}
+	binDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "gh"), []byte("#!/bin/sh\nexec sleep 5\n"), 0o700))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd := NewLogsCommand()
+	require.NoError(t, cmd.ParseFlags([]string{"--timeout=100ms"}))
+	opts, err := loadStdinLogsOptions(cmd)
+	require.NoError(t, err)
+	require.Equal(t, 100*time.Millisecond, opts.TimeoutDuration)
+	opts.RunURLs = []string{"123", "456"}
+	opts.RepoOverride = "owner/repo"
+	opts.OutputDir = t.TempDir()
+	opts.JSONOutput = true
+	start := time.Now()
+	output, stderr := captureOutput(t, func() error { return DownloadWorkflowLogsFromStdin(t.Context(), opts) })
+	require.Less(t, time.Since(start), 2*time.Second)
+	require.Contains(t, stderr, "Timeout reached")
+	var data LogsData
+	require.NoError(t, json.Unmarshal([]byte(output), &data))
+	require.Contains(t, data.Message, "Timeout reached")
+}
 
 func TestLogsStdinMetadataFetchFailure(t *testing.T) {
 	t.Chdir(t.TempDir())

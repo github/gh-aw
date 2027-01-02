@@ -4,6 +4,8 @@
 
 package cli
 
+import "time"
+
 // LogsDownloadOptions holds parameters for DownloadWorkflowLogs.
 type LogsDownloadOptions struct {
 	WorkflowName       string
@@ -35,6 +37,7 @@ type LogsDownloadOptions struct {
 	OutcomesDir        string
 	TimeoutMinutes     int
 	TimeoutSeconds     int
+	TimeoutDuration    time.Duration
 	// MaxGitHubAPIRateLimit is the maximum number of core API requests that may
 	// be used in the current window before a single target waits for the reset or
 	// multiple targets stop. Negative values reserve that many requests from the
@@ -126,6 +129,8 @@ type StdinLogsOptions struct {
 	AdditionalGraders []string
 	OutcomesDir       string
 	Timeout           int
+	TimeoutDuration   time.Duration
+	TimeoutSeconds    int
 	MaxStorageMB      int
 	PruneOlderRuns    bool
 	SummaryFile       string
@@ -161,6 +166,7 @@ type continuationOptions struct {
 	ignoreWorkflowRuns    []int64
 	count                 int
 	timeoutMinutes        int
+	timeoutDuration       time.Duration
 	maxGitHubAPIRateLimit int
 	maxStorageMB          int
 	pruneOlderRuns        bool

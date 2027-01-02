@@ -51,7 +51,7 @@ func runRetainedAdoptionCommand(cmd *cobra.Command, args []string) error {
 	if opts.Count <= 0 || opts.Count > maxLifecycleCacheItems {
 		return errors.New("--retained requires --count between 1 and 20000")
 	}
-	ctx, cancel := lifecycleLogsContext(cmd.Context(), opts.TimeoutMinutes, opts.TimeoutSeconds, opts.MaxGitHubAPIRateLimit)
+	ctx, cancel := lifecycleLogsDurationContext(cmd.Context(), logsTimeoutDuration(opts.TimeoutDuration, opts.TimeoutMinutes, opts.TimeoutSeconds), opts.MaxGitHubAPIRateLimit)
 	defer cancelLogsDownload(cancel)
 	data, err := refreshRetainedAdoption(ctx, opts.OutputDir, opts.RepoOverride, opts.Count)
 	if err != nil {

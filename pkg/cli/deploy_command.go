@@ -136,7 +136,7 @@ func registerDeployFlags(cmd *cobra.Command) {
 	cmd.Flags().StringP("name", "n", "", "Specify name for the added workflow (without .md extension)")
 	addEngineFlag(cmd)
 	cmd.Flags().BoolP("force", "f", false, "Overwrite existing workflow files without confirmation")
-	cmd.Flags().Bool("create-pull-request", false, "Required with --auto-merge; deploy creates a pull request for changes")
+	cmd.Flags().Bool("create-pull-request", false, "Compatibility flag: PR creation is always enabled; required with --auto-merge")
 	addPRMessageFlag(cmd)
 	cmd.Flags().Bool("pr", false, "Alias for --create-pull-request")
 	_ = cmd.Flags().MarkHidden("pr")

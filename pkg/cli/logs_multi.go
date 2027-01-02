@@ -223,6 +223,7 @@ func logsTargetContinuationOptions(opts LogsDownloadOptions) continuationOptions
 		ignoreWorkflowRuns:    opts.IgnoreWorkflowRuns,
 		count:                 opts.Count,
 		timeoutMinutes:        opts.TimeoutMinutes,
+		timeoutDuration:       opts.TimeoutDuration,
 		maxGitHubAPIRateLimit: opts.MaxGitHubAPIRateLimit,
 		maxStorageMB:          opts.MaxStorageMB,
 		pruneOlderRuns:        opts.PruneOlderRuns,
@@ -242,7 +243,7 @@ func DownloadWorkflowLogsForTargets( //nolint:largefunc // Keeps shared collecti
 	opts = normalizeLogsDownloadOptions(opts)
 	if opts.Delivery || opts.Outcomes {
 		var cancel context.CancelFunc
-		ctx, cancel = lifecycleLogsContext(ctx, opts.TimeoutMinutes, opts.TimeoutSeconds, opts.MaxGitHubAPIRateLimit)
+		ctx, cancel = lifecycleLogsDurationContext(ctx, logsTimeoutDuration(opts.TimeoutDuration, opts.TimeoutMinutes, opts.TimeoutSeconds), opts.MaxGitHubAPIRateLimit)
 		defer cancelLogsDownload(cancel)
 	}
 	ctx, stream, finish := startLogsJSONL(ctx, opts.Format, opts.Verbose, workQueueEvidenceRequested(opts.ArtifactSets) || len(ResolveArtifactFilter(opts.ArtifactSets)) == 0)
@@ -252,7 +253,7 @@ func DownloadWorkflowLogsForTargets( //nolint:largefunc // Keeps shared collecti
 		return errors.Join(initialErrors...)
 	}
 	logLogsMultiTargetDownloadStart(opts, len(targets))
-	activeCtx, timeoutCancel, _, _ := buildLogsDownloadContext(ctx, opts.TimeoutMinutes, opts.TimeoutSeconds, opts.Verbose)
+	activeCtx, timeoutCancel, _, _ := buildLogsDurationContext(ctx, logsTimeoutDuration(opts.TimeoutDuration, opts.TimeoutMinutes, opts.TimeoutSeconds), opts.Verbose)
 	defer cancelLogsDownload(timeoutCancel)
 	if err := ensureLogsGitignoreWithWarning(opts.Verbose); err != nil {
 		return err

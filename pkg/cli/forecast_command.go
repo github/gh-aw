@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"time"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/spf13/cobra"
 )
@@ -29,6 +31,8 @@ type ForecastConfig struct {
 	// TimeoutMinutes gracefully cancels forecast computation after the configured
 	// number of minutes. Zero disables timeout.
 	TimeoutMinutes int
+	// Timeout takes precedence over TimeoutMinutes when nonzero.
+	Timeout time.Duration
 	// DownloadConcurrency is the maximum number of usage-artifact downloads to run in
 	// parallel. Zero or negative uses the default (defaultForecastDownloadConcurrency).
 	DownloadConcurrency int
@@ -88,11 +92,11 @@ Backtesting (--eval):
 			repoOverride, _ := cmd.Flags().GetString("repo")
 			sampleSize, _ := cmd.Flags().GetInt("sample")
 			evalMode, _ := cmd.Flags().GetBool("eval")
-			timeoutMinutes, _ := cmd.Flags().GetInt("timeout")
+			timeout, _ := cmd.Flags().GetDuration("timeout")
 			downloadConcurrency, _ := cmd.Flags().GetInt("concurrency")
 
-			forecastRunLog.Printf("Forecast command invoked: workflow_count=%d, days=%d, period=%s, sample_size=%d, eval=%v, timeout_minutes=%d, json=%v, repo=%q",
-				len(args), days, period, sampleSize, evalMode, timeoutMinutes, jsonOutput, repoOverride)
+			forecastRunLog.Printf("Forecast command invoked: workflow_count=%d, days=%d, period=%s, sample_size=%d, eval=%v, timeout=%v, json=%v, repo=%q",
+				len(args), days, period, sampleSize, evalMode, timeout, jsonOutput, repoOverride)
 
 			config := ForecastConfig{
 				WorkflowIDs:         args,
@@ -103,7 +107,7 @@ Backtesting (--eval):
 				RepoOverride:        repoOverride,
 				SampleSize:          sampleSize,
 				EvalMode:            evalMode,
-				TimeoutMinutes:      timeoutMinutes,
+				Timeout:             timeout,
 				DownloadConcurrency: downloadConcurrency,
 			}
 
@@ -115,7 +119,7 @@ Backtesting (--eval):
 	cmd.Flags().String("period", "month", "Aggregation period for projections: week or month")
 	cmd.Flags().Int("sample", 100, "Maximum number of completed runs to sample per workflow")
 	cmd.Flags().Bool("eval", false, "Evaluate forecast quality against past data (backtesting mode)")
-	addMinuteTimeoutFlag(cmd, 0, "Gracefully stop forecast computation after this many minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)")
+	addMinuteTimeoutFlag(cmd, 0, "Gracefully stop forecast computation after this duration (0 = no timeout)")
 	cmd.Flags().Int("concurrency", 0, "Maximum number of concurrent usage-artifact downloads (0 = use default)")
 	addRepoFlag(cmd)
 	addJSONFlag(cmd)

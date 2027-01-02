@@ -70,6 +70,11 @@ func TestNewDeployCommand_RegistersCoreFlags(t *testing.T) {
 	repoFlag := cmd.Flags().Lookup("repo")
 	require.NotNil(t, repoFlag, "expected --repo flag to be registered")
 	assert.Contains(t, repoFlag.Usage, "Required unless --org is provided")
+
+	prFlag := cmd.Flags().Lookup("create-pull-request")
+	require.NotNil(t, prFlag)
+	assert.Contains(t, prFlag.Usage, "PR creation is always enabled")
+	assert.Contains(t, prFlag.Usage, "required with --auto-merge")
 }
 
 func TestNewDeployCommand_CoolDownFlagUsageMatchesUpdate(t *testing.T) {

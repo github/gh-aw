@@ -97,7 +97,28 @@ func executeTrialRun(ctx context.Context, parsedSpecs []*WorkflowSpec, hostRepoS
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Workflow run started with ID: %s (%s)", runID, workflowRunURL)))
 
 		// Wait for workflow completion
-		if err := WaitForWorkflowCompletion(ctx, hostRepoSlug, runID, opts.TimeoutMinutes, opts.Verbose); err != nil {
+		timeout := opts.Timeout
+		if timeout == 0 {
+			timeout = time.Duration(opts.TimeoutMinutes) * time.Minute
+		}
+		label := timeout.String()
+		if timeout == 0 {
+			label = "none"
+		}
+		err = func() error {
+			waitCtx := ctx
+			if timeout > 0 {
+				var cancel context.CancelFunc
+				waitCtx, cancel = context.WithTimeout(ctx, timeout)
+				defer cancel()
+			}
+			err := waitForWorkflowCompletion(waitCtx, hostRepoSlug, runID, 0, label, opts.Verbose)
+			if ctx.Err() == nil && errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+				return fmt.Errorf("operation timed out after %v: %w", timeout, context.DeadlineExceeded)
+			}
+			return err
+		}()
+		if err != nil {
 			// If the context was canceled or its deadline was exceeded, return that directly
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
