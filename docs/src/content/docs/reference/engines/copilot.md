@@ -13,6 +13,8 @@ The default CLI pin is `1.0.115`, embedded with its reviewed checksum-manifest d
 
 With the built-in installer and `@microsoft/copilot-sdk` `2.0.16`, the default CLI is `1.0.129`, the SDK's companion release for protocol v4, verified against a pinned checksum manifest. An explicit `engine.version` still wins, so pin a compatible CLI when you choose a different SDK version.
 
+For the paired SDK-mode rollback procedure and nonproduction verification checklist, see [How to roll back the Copilot SDK runtime](/gh-aw/troubleshooting/copilot-sdk-rollback/).
+
 ### Default model routing
 
 Without a `model`, `engine.model`, or `engine.model-routing`, a Copilot workflow on GitHub Copilot inference uses [model routing](/gh-aw/reference/model-routing/#default-routing-for-workflows-without-a-model) with `goal: cost` and `mode: auto` for its main agent, instead of the `auto` model. A nonempty `GH_AW_MODEL_AGENT_COPILOT` or `GH_AW_DEFAULT_MODEL_COPILOT` variable bypasses routing at run time, with the agent variable winning. Set top-level `model-routing: false` to opt out without pinning a model. BYOK providers aren't routed by default.
