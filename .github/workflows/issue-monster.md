@@ -514,6 +514,7 @@ permissions:
 model: copilot/gpt-5
 engine: pi
 imports:
+  - shared/reporting.md
   - shared/mcp-pagination.md
   - shared/github-guard-policy.md
   - shared/activation-app.md

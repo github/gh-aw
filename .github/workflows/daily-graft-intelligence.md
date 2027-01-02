@@ -31,6 +31,7 @@ sandbox:
   agent:
     id: awf
 imports:
+  - shared/reporting.md
   - uses: shared/daily-issue-base.md
     with:
       title-prefix: "[graft-intelligence] "

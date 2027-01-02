@@ -1,4 +1,6 @@
 ---
+imports:
+  - shared/reporting.md
 name: Daily Work Queue Formal Verification
 engine:
   id: copilot

@@ -1,4 +1,6 @@
 ---
+imports:
+  - shared/reporting.md
 private: true
 emoji: "🧪"
 name: Smoke Built-in Ledgers

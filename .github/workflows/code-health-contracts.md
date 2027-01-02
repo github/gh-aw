@@ -23,6 +23,7 @@ strict: true
 max-turns: 60
 timeout-minutes: 25
 imports:
+  - shared/reporting.md
   - uses: shared/code-health.md
     with:
       check: Contracts

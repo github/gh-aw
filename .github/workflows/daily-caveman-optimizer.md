@@ -101,6 +101,7 @@ tools:
 timeout-minutes: 30
 
 imports:
+  - shared/reporting.md
   - shared/pr-safe-output-defaults.md
   - shared/otlp.md
 mcp-scripts:

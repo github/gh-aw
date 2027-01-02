@@ -1,4 +1,6 @@
 ---
+imports:
+  - shared/reporting.md
 name: Daily Go OSV Scan
 description: Scans Go module requirements for OSV advisories and proposes remediation.
 intent: Reduce maintainer effort identifying and addressing vulnerable Go dependencies without duplicate work.

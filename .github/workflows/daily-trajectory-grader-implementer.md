@@ -12,6 +12,7 @@ on:
   skip-if-match: 'is:open in:title "[trajectory-grader]"'
 
 imports:
+  - shared/reporting.md
   - shared/pr-safe-output-defaults.md
   - shared/graders/state-revisit-probability-rep.md
 

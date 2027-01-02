@@ -1,4 +1,6 @@
 ---
+imports:
+  - shared/reporting.md
 name: Smoke Work Queue Worker
 description: Validate one synthetic native Claim and finish it without resource effects
 intent: Detect failures in native work queue assignment and completion without changing source content, allowing framework queue tracking mutations.
