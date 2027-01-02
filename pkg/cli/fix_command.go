@@ -72,6 +72,8 @@ all steps and additionally:
      when it differs from the bundled template;
      both refresh and legacy cleanup are skipped when instruction-file updates are disabled.
 
+Unlike fix, gh aw format writes by default; use format --dry-run to preview.
+
 ` + WorkflowIDExplanation,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` fix                     # Check all workflows (dry-run)
   ` + string(constants.CLIExtensionPrefix) + ` fix --write             # Fix all workflows

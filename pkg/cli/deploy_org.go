@@ -18,9 +18,8 @@ var searchOrgDeployReposFn = searchOrgLockWorkflowRepos
 var listSplitTargets = listOrgRolloutRepos
 var runDeployForTargetRepoFn = runDeploy
 
-func runDeployForOrg(ctx context.Context, org string, repoGlobs []string, workflows []string, addOpts AddOptions, coolDown time.Duration, yes bool, verbose bool) error {
+func runDeployForOrg(ctx context.Context, org string, repoGlobs []string, workflows []string, addOpts AddOptions, coolDown time.Duration, yes, dryRun, verbose bool) error {
 	deployOrgLog.Printf("Running org deploy: org=%s, globs=%d, workflows=%d, coolDown=%s", org, len(repoGlobs), len(workflows), coolDown)
-	const createPR = true
 	const createIssue = false
 	return runCommandForOrg(ctx, org, repoGlobs, orgRunCallbacks{
 		AutoYes: yes,
@@ -44,7 +43,7 @@ func runDeployForOrg(ctx context.Context, org string, repoGlobs []string, workfl
 		NoReposMsg:      "No repositories found with agentic workflows",
 		ApplyLabel:      "Deploying",
 		AllFailApplyMsg: "failed to deploy workflows to any repository",
-	}, createPR, createIssue, verbose)
+	}, !dryRun, createIssue, verbose)
 }
 
 func renderOrgDeployReport(results []orgRepoPreview, applying bool) {
@@ -52,7 +51,7 @@ func renderOrgDeployReport(results []orgRepoPreview, applying bool) {
 	if applying {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Repositories selected for deploy (%d):", len(results))))
 	} else {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Dry-run preview of deploy pull requests:"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Dry-run preview of selected repositories (individual changes not inspected):"))
 	}
 	for _, result := range results {
 		fmt.Fprintf(os.Stderr, "- %s\n", result.Repo)

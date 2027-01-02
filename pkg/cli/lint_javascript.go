@@ -28,8 +28,8 @@ func javascriptLintOptions(cmd *cobra.Command) (*taint.JavaScriptOptions, func()
 		return nil, closeFiles, errors.New("--javascript-mode must be fast or deep")
 	}
 	if module == "" {
-		if cmd.Flags().Changed("javascript-mode") {
-			return nil, closeFiles, errors.New("--javascript-mode requires --javascript-module")
+		if mode == string(taint.JavaScriptDeep) {
+			return nil, closeFiles, errors.New("--javascript-mode deep requires --javascript-module")
 		}
 		if root != "" || len(mappings) > 0 {
 			return nil, closeFiles, errors.New("--javascript-root and --javascript-runtime-path require --javascript-module")

@@ -35,6 +35,8 @@ By default, the command clones the target repository, updates existing workflows
 
 Repeat --repo or quote an organization pattern such as 'team/service-*'. Each repository gets at most one pull request. Use --json for events including created pull request URLs.
 
+Use --org with --dry-run to preview selected repositories without deploying. This does not inspect individual changes.
+
 Specify owner/repo/.github/workflows/name.md to deploy callers for published split workflows. The published lock and caller uses: reference default to the current Git branch. Set --split-ref for all unqualified sources or append @ref to pin an individual source. Compatible callers need no pull request. Use --split-events to select a subset of events common to all sources.
 
 The --create-pull-request flag and its hidden --pr alias do not control PR creation; one is required with --auto-merge.`,
@@ -150,6 +152,7 @@ func registerDeployFlags(cmd *cobra.Command) {
 	cmd.Flags().String("cool-down", defaultDeployCooldown, coolDownFlagUsage)
 	cmd.Flags().String("org", "", "Deploy workflows across repositories in an organization")
 	cmd.Flags().StringSlice("repos", nil, "Limit --org mode to repositories matching one or more glob patterns")
+	cmd.Flags().Bool("dry-run", false, "Preview selected org repositories without deploying (requires --org)")
 	cmd.Flags().BoolP("yes", "y", false, "Auto-accept org-mode deploy confirmations (required in CI)")
 
 	RegisterEngineFlagCompletion(cmd)
@@ -161,6 +164,7 @@ func runDeployCommand(cmd *cobra.Command, workflows []string, validateEngine fun
 	targetOrg, _ := cmd.Flags().GetString("org")
 	repoGlobs, _ := cmd.Flags().GetStringSlice("repos")
 	yes, _ := cmd.Flags().GetBool("yes")
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
 	opts, coolDown, err := parseDeployCommandOptions(cmd, workflows, validateEngine)
 	if err != nil {
@@ -173,6 +177,9 @@ func runDeployCommand(cmd *cobra.Command, workflows []string, validateEngine fun
 	if len(repoGlobs) > 0 && strings.TrimSpace(targetOrg) == "" {
 		return errors.New("--repos requires --org to be specified")
 	}
+	if dryRun && strings.TrimSpace(targetOrg) == "" {
+		return errors.New("--dry-run requires --org")
+	}
 	if len(targets) == 0 && strings.TrimSpace(targetOrg) == "" {
 		return errors.New("either --repo (owner/repo) or --org must be provided")
 	}
@@ -183,7 +190,7 @@ func runDeployCommand(cmd *cobra.Command, workflows []string, validateEngine fun
 		if err != nil {
 			return err
 		}
-		return runDeployForOrgFn(ctx, targetOrg, repoGlobs, workflows, opts, coolDown, yes, opts.Verbose)
+		return runDeployForOrgFn(ctx, targetOrg, repoGlobs, workflows, opts, coolDown, yes, dryRun, opts.Verbose)
 	}
 
 	return deployToRepos(ctx, cmd, targets, workflows, opts, coolDown)
