@@ -266,7 +266,7 @@ On GitHub Copilot inference, `copilot`, `claude`, `codex`, and `pi` workflows th
 engine:
   id: copilot
   model: grok-4.7
-  fallback-models: [gpt-5.6-luna, mai-code-1.1-flash]
+  fallback-models: [gpt-6-luna, gpt-5.6-luna]
 ```
 
 All built-in engines accept ordered same-provider alternatives with AWF v0.28.31+ and a compatible API-proxy image. AWF retries the failed request without restarting the agent, keeping policy and budget checks. An explicit chain owns recovery and disables automatic substitution, including coding-tier recovery on AWF v0.29.22+.

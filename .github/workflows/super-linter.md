@@ -14,7 +14,6 @@ permissions:
   pull-requests: read
 safe-outputs:
   threat-detection:
-    model: mai-code-1.1-flash
     engine:
       id: copilot
       harness:
@@ -23,8 +22,10 @@ safe-outputs:
     expires: 2d
     title-prefix: "[linter] "
     labels: [automation, code-quality, cookie]
-engine: pi
-model: copilot/mai-code-1.1-flash
+engine:
+  id: pi
+  model-provider: github
+model: router/economy
 name: Super Linter Report
 timeout-minutes: 15
 imports:
