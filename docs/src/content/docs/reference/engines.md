@@ -107,13 +107,32 @@ Durable mode reuses potentially attacker-influenced history across runs. The unt
 
 Only session files are restored, not workspace edits, credentials, pending task phases, or exactly-once tool execution. Restored Copilot events are excluded from current-run capture and model verification. With no prior run or checkpoint, the first run starts a new session. Missing explicit-parent artifacts, corrupt sessions, and authorization failures remain errors; they never silently start an unrelated conversation.
 
-Durable restore selects its parent as follows. A re-run attempt first restores its own earlier attempt's checkpoint. A dispatch whose `aw_context` contains `continuation_run_id` restores that run, which must be a completed run of the same workflow, repository, and branch, and not a fork. Other `aw_context` fields such as `run_id` and `parent_run_id` describe the caller for lineage only; a dispatched run without `continuation_run_id`, such as one routed by a slash command, starts a new session. Runs without `aw_context` restore the latest successful run of the same workflow on the same branch. `continuation_run_id` is never relayed to further dispatches.
+Durable restore selects its parent in this order:
 
-The unified session records `durable.restore` (`restored`, `fresh`, or `failed`) and, for Copilot, Claude, Codex, and Pi, `durable.session` (`resumed` or `fresh`). These records hold metadata only, and restoration alone does not prove native continuation for Gemini, Agy, or imported engines. Recording is best effort; missing records mean evidence is unavailable, not a fresh start or a failed restore. `gh aw audit RUN --artifacts info,usage --json` and `gh aw health WORKFLOW --json --logs-dir DIRECTORY` report this evidence; see the [audit reference](/gh-aw/reference/audit/). Spans and durable session logs carry the checkpoint parent as `gh-aw.durable.parent_run_id`; fresh runs omit it.
+- **Re-run attempt**: restores its own earlier attempt's checkpoint.
+- **Dispatch with `continuation_run_id` in `aw_context`**: restores that completed run of the same workflow, repository, and branch, which must not be a fork.
+- **Dispatch without `continuation_run_id`**: starts a new session, including when routed by a slash command. Other `aw_context` fields such as `run_id` and `parent_run_id` describe the caller for lineage only.
+- **No `aw_context`**: restores the latest successful run of the same workflow on the same branch.
+
+`continuation_run_id` is never relayed to further dispatches.
+
+The unified session records the following metadata:
+
+- `durable.restore`: `restored`, `fresh`, or `failed`.
+- `durable.session`: `resumed` or `fresh`, for Copilot, Claude, Codex, and Pi. Restoration alone does not prove native continuation for Gemini, Agy, or imported engines.
+
+Recording is best effort; missing records mean evidence is unavailable, not a fresh start or a failed restore. `gh aw audit RUN --artifacts info,usage --json` and `gh aw health WORKFLOW --json --logs-dir DIRECTORY` report this evidence; see the [audit reference](/gh-aw/reference/audit/). Spans and durable session logs carry the checkpoint parent as `gh-aw.durable.parent_run_id`; fresh runs omit it.
 
 Built-in durable mode rejects replacement commands, custom drivers, and harnesses. Pi's SDK and RPC drivers remain supported. Ordinary CLI arguments work, but session selectors and persistence-disabling flags cannot override compiler-managed continuation. Copilot cannot override `COPILOT_HOME`. Pi has [additional restrictions](/gh-aw/reference/engines/pi/#durable-runs), and [imported engines](/gh-aw/reference/third-party-agent/#durable-execution) must declare their own durable files. Threat detection uses a separate fresh session.
 
-Checkpoints are published after secret redaction and integrity validation. Copilot event payloads can be redacted before publication while preserving the session ID and event structure. The checkpoint is rejected if redaction changes other session files or cannot preserve the event structure. Cancellation or hard runner loss can prevent publication. Artifacts contain restorable session content that may expose sensitive history to anyone with artifact access, and redaction is heuristic. Enable durable mode only where that suits the repository's artifact access and retention policies.
+Checkpoint publication follows these rules:
+
+- Checkpoints are published after secret redaction and integrity validation.
+- Copilot event payloads can be redacted before publication while preserving the session ID and event structure. The checkpoint is rejected if redaction changes other session files or cannot preserve the event structure.
+- Cancellation or hard runner loss can prevent publication.
+
+> [!WARNING]
+> Artifacts contain restorable session content that may expose sensitive history to anyone with artifact access, and redaction is heuristic. Enable durable mode only where that suits the repository's artifact access and retention policies.
 
 ### Pinning a Specific Engine Version
 
@@ -215,9 +234,19 @@ The built-in Copilot, Claude, and Codex harnesses accept:
 
 All accept integers or Actions expressions. A watchdog expression must already be in milliseconds. Explicit `engine.env.GH_AW_HARNESS_*` values override these fields; see [runtime tuning variables](/gh-aw/reference/environment-variables/#harness-settings-and-runtime-tuning-variables).
 
-For every inference provider, including BYOK endpoints such as Azure AI Gateway, the Copilot, Claude, and Codex harnesses wait at least the duration of a valid HTTP 429 `Retry-After` header (seconds or HTTP-date) before a permitted retry. Claude and Codex use headers from structured terminal errors on stdout; other output does not provide retry timing. Provider waits are not limited by `max-delay-ms`. If the wait reaches the remaining step timeout budget (including the harness's shutdown buffer) or exceeds the maximum timer delay (2147483647 milliseconds), they stop immediately with failure class `rate_limit_wait_exceeded` and the requested delay instead of retrying early. If the timeout is unset or invalid, waits exceeding 60 seconds are rejected as a fallback. For example, a 257-second wait is honored with the default backoff settings when sufficient time remains. Missing or invalid headers keep the existing retry policy, and terminal guards still apply. This does not enable model fallback on HTTP 429.
+For every inference provider, including BYOK endpoints such as Azure AI Gateway, the Copilot, Claude, and Codex harnesses handle retry timing as follows:
 
-Pi, Gemini, Agy, and behavior-defined engines use the same retry loop with a conservative failure policy. They retry only HTTP 429 or rate-limit errors and transient failures (HTTP 5xx, connection resets, or timeouts) found in the last 8 KB of a failed attempt's output, where terminal errors appear. They apply the same `Retry-After` bounds to a `Retry-After` header in that output tail when it accompanies an HTTP 429 or rate-limit error; a `Retry-After` header alone does not trigger a retry. They stop without retrying on authentication or guard failures, unrecognized failures, `noop`, or any failed attempt that recorded safe outputs. Retries are disabled when `GH_AW_SAFE_OUTPUTS` is unset, because safe-output side effects cannot be observed. Pi resumes a durable session when one exists; other engines start a fresh attempt. Agy rejects `engine.harness`, so it always uses the defaults.
+- Before a permitted retry, they wait at least the duration of a valid HTTP 429 `Retry-After` header (seconds or HTTP-date). Claude and Codex use headers from structured terminal errors on stdout; other output does not provide retry timing.
+- Provider waits are not limited by `max-delay-ms`. For example, a 257-second wait is honored with the default backoff settings when sufficient time remains.
+- If the wait reaches the remaining step timeout budget (including the harness's shutdown buffer) or exceeds the maximum timer delay (2147483647 milliseconds), they stop immediately with failure class `rate_limit_wait_exceeded` and the requested delay instead of retrying early. If the timeout is unset or invalid, waits exceeding 60 seconds are rejected as a fallback.
+- Missing or invalid headers keep the existing retry policy, and terminal guards still apply. This does not enable model fallback on HTTP 429.
+
+Pi, Gemini, Agy, and behavior-defined engines use the same retry loop with a conservative failure policy:
+
+- They retry only HTTP 429 or rate-limit errors and transient failures (HTTP 5xx, connection resets, or timeouts) found in the last 8 KB of a failed attempt's output, where terminal errors appear.
+- They apply the same `Retry-After` bounds to a `Retry-After` header in that output tail when it accompanies an HTTP 429 or rate-limit error; a `Retry-After` header alone does not trigger a retry.
+- They stop without retrying on authentication or guard failures, unrecognized failures, `noop`, or any failed attempt that recorded safe outputs. Retries are disabled when `GH_AW_SAFE_OUTPUTS` is unset, because safe-output side effects cannot be observed.
+- Pi resumes a durable session when one exists; other engines start a fresh attempt. Agy rejects `engine.harness`, so it always uses the defaults.
 
 The watchdog arms after a terminal safe output (not diagnostic reports such as `report_incomplete`) and resets on any stdout or stderr activity. It can end a quiet process that is still working and count that as success. Claude counts only current-attempt terminal outputs; its [resume rules](/gh-aw/reference/engines/claude/#harness-recovery) also apply.
 
