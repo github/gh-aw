@@ -155,7 +155,7 @@ func rejectNullKnownFields(config map[string]any, target any) error {
 		return nil
 	}
 	for _, field := range reflect.VisibleFields(t) {
-		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		if name == "" || name == "-" {
 			continue
 		}
