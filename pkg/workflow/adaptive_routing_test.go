@@ -176,6 +176,37 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	assert.Equal(t, on.hashes.routingFrontmatter+":"+on.hashes.body, env["GH_AW_ROUTING_GENERATION"])
 }
 
+func TestAdaptiveRoutingPreservesBuiltinPreStepSlot(t *testing.T) {
+	source := adaptiveRoutingSource(" workflow_dispatch", `model-routing:
+  adaptive: true
+jobs:
+  agent:
+    setup-steps:
+      - name: Custom setup
+        run: echo setup
+    pre-steps:
+      - name: Custom pre-step
+        run: echo pre
+`)
+	compiled := compileAdaptiveRouting(t, source, "", nil)
+	require.NoError(t, compiled.err)
+
+	agent := lockJobs(t, compiled.lock)["agent"]
+	assertStepOrderInSection(t, extractJobSection(compiled.lock, "agent"),
+		"name: Custom setup", "id: setup", "name: Custom pre-step", "id: "+prepareRoutingHistoryStepID)
+	env := stepEnv(t, agent, prepareRoutingHistoryStepID)
+	require.NotEmpty(t, env["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"])
+	for _, raw := range agent["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] == prepareRoutingHistoryStepID {
+			continue
+		}
+		if otherEnv, ok := step["env"].(map[string]any); ok {
+			assert.NotContains(t, otherEnv, "GH_AW_ROUTING_MAX_RUN_TIME_MINUTES")
+		}
+	}
+}
+
 func TestAdaptiveRoutingRunTimeLevelHasItsOwnScope(t *testing.T) {
 	compiled := compileAdaptiveRouting(t, adaptiveRoutingSource("\n  workflow_dispatch:\n    inputs:\n      level:\n        type: string", "model: ${{ inputs.level }}\nmodel-routing:\n  adaptive: true\n"), "", nil)
 	require.NoError(t, compiled.err)
