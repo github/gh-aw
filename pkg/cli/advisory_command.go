@@ -141,8 +141,12 @@ func (o advisoryHandoff) run(cmd *cobra.Command, transfer bool) error {
 		if err != nil {
 			return err
 		}
-		if printPatch && (!isAdvisoryTerminal(cmd.InOrStdin()) || !isAdvisoryTerminal(output)) {
-			return errors.New("--print-patch requires terminals on both stdin and stdout; omit --print-patch for metadata and the approval digest in pipes or CI")
+		if printPatch {
+			inputFD, inputOK := cmd.InOrStdin().(fdStream)
+			outputFD, outputOK := output.(fdStream)
+			if !inputOK || !outputOK || !isAdvisoryTerminal(inputFD) || !isAdvisoryTerminal(outputFD) {
+				return errors.New("--print-patch requires terminals on both stdin and stdout; omit --print-patch for metadata and the approval digest in pipes or CI")
+			}
 		}
 	}
 	patch, err := o.loadPatch(cmd.Context())
@@ -198,9 +202,12 @@ func (o advisoryHandoff) run(cmd *cobra.Command, transfer bool) error {
 	return err
 }
 
-func isAdvisoryTerminal(stream any) bool {
-	file, ok := stream.(*os.File)
-	return ok && term.IsTerminal(int(file.Fd()))
+type fdStream interface {
+	Fd() uintptr
+}
+
+func isAdvisoryTerminal(stream fdStream) bool {
+	return term.IsTerminal(int(stream.Fd()))
 }
 
 func validAdvisoryRepo(repo string) bool {

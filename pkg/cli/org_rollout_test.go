@@ -127,6 +127,13 @@ func TestOrgRolloutInteractiveCommandStreams(t *testing.T) {
 			wantError bool
 		}{
 			{name: "terminal streams", input: terminal, output: terminal},
+			{name: "wrapped terminal streams", input: &struct {
+				io.Reader
+				fdStream
+			}{terminal, terminal}, output: &struct {
+				io.Writer
+				fdStream
+			}{terminal, terminal}},
 			{name: "redirected input", input: strings.NewReader(""), output: terminal, wantError: true},
 			{name: "redirected output", input: terminal, output: io.Discard, wantError: true},
 			{name: "CI", input: terminal, output: terminal, ci: true, wantError: true},
