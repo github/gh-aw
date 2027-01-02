@@ -19,6 +19,7 @@ Update existing workflow files in `.github/workflows/`.
 Load these additional files only when relevant:
 
 - [campaign.md](campaign.md)
+- [Continuous CI optimization / test selection](ci-optimization.md)
 - [experiments.md](experiments.md)
 - [visual-regression.md](visual-regression.md)
 - [serena-tool.md](serena-tool.md)

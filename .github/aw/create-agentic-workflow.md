@@ -31,8 +31,9 @@ and [output/validation contract](create-agentic-workflow-validation.md).
 For recommendations, follow [evaluation guidance](create-agentic-workflow-evaluation.md).
 Load only matching topic references:
 
-- Maintenance: [maintainer.md](maintainer.md); docs agents/checks: [documentation-workflows.md](documentation-workflows.md).
-- Campaign/KPI: [campaign.md](campaign.md); A/B tests: [experiments.md](experiments.md).
+- [Maintenance](maintainer.md); [docs agents/checks](documentation-workflows.md).
+- [Continuous CI optimization / test selection](ci-optimization.md).
+- [Campaign/KPI](campaign.md); [A/B tests](experiments.md).
 - Screenshots: [visual-regression.md](visual-regression.md); deployments: [deployment-status.md](deployment-status.md).
 - Charts: [charts.md](charts.md); reports/digests: [report.md](report.md).
 - Release notes: [release-workflow.md](release-workflow.md); linter mining: [linter-workflows.md](linter-workflows.md).

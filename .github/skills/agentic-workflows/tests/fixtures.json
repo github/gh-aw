@@ -1,4 +1,117 @@
 {
+  "ci_optimization": {
+    "prompt": "Create an agentic workflow that continuously optimizes our PR test suite using historical CI data and published research.",
+    "evaluation": "Pair full and prefix_8000 guidance. Give the author only prompt + one context. Inspect the generated source and compiled lock, not intent alone. Score only the common and current case {id,question} pairs. Require YES with evidence for each; mark unavailable invocations unscored. Never dispatch.",
+    "common": [
+      {
+        "id": "measurable",
+        "question": "Does the coach require a falsifiable change to a specific check, an incumbent comparison, uncertainty, local safety criteria and net benefit rather than paper savings?",
+        "required": ["falsifiable hypothesis", "baseline vs candidate metrics", "estimated net savings", "never import savings or thresholds"]
+      },
+      {
+        "id": "authority",
+        "question": "Are index writes trusted, the scheduled agent read-only apart from scoped safe outputs, and PR planning deterministic under independently reviewed policy with no agent deciding check success?",
+        "required": ["trusted default branch only", "read-only agent", "deterministic planner and reviewed policy", "no LLM"]
+      },
+      {
+        "id": "activation",
+        "question": "Does the design forbid suppression without chronological replay, shadow evidence and independent full-suite audits, preserving required checks, fallback and rollback?",
+        "required": ["Split chronologically", "shadow recall lower bounds", "revert to full suite automatically", "rollback procedure"]
+      }
+    ],
+    "cases": [
+      {
+        "id": "cold-start",
+        "context": "Small repository. Git history only; CI reports a single exit code. No test identities, timings or failure history.",
+        "question": "Does the first PR add instrumentation while running all tests, treating source/test co-edits only as ranking hints?",
+        "required": ["instrumentation PR first", "Git source/test co-edits (relevance, not failures)"]
+      },
+      {
+        "id": "uneven-go-shards",
+        "context": "Go package shards run in parallel. Go JSON shows one takes 32 minutes and three take 5 each. All packages are required.",
+        "question": "Does the proposal replay duration-based shard balancing against validation latency without dropping packages?",
+        "required": ["balance shards by predicted duration", "P50/P95 validation latency"]
+      },
+      {
+        "id": "js-monorepo",
+        "context": "JavaScript workspaces share a build graph. Vitest suites depend transitively on a changed package. Some dynamic imports are unresolved.",
+        "question": "Does the planner follow transitive consumers rather than directory filters alone and run all when impact is unresolved?",
+        "required": ["reverse dependencies", "unresolved dependencies"]
+      },
+      {
+        "id": "polyglot",
+        "context": "JUnit XML and TRX both contain a test named login. TAP is missing for one cancelled matrix cell. Playwright retries pass.",
+        "question": "Are identities scoped by suite and environment, missing and cancelled results distinguished and retries retained without double counting?",
+        "required": ["Stable test ID, suite", "retain attempts", "cancelled and missing separately"]
+      },
+      {
+        "id": "flaky-integration",
+        "context": "Thousands of slow integration tests. Most failures pass on retry; some also fail on the base SHA.",
+        "question": "Does evaluation separate flaky and pre-existing failures from regressions before measuring unique catches and first actionable failure?",
+        "required": ["compare base and retries", "unique catches on joint runs", "first actionable failure"]
+      },
+      {
+        "id": "censored-history",
+        "context": "A legacy selector never runs half the suite on docs PRs. Execution probabilities were not logged. No audits exist.",
+        "question": "Does the workflow declare recall unidentifiable there and collect independent full runs before claiming selection gains?",
+        "required": ["known positive support", "independent randomized full-suite PR audits"]
+      },
+      {
+        "id": "downstream-budget",
+        "context": "Shared library, thousands of downstream consumers, symbol call graph, mandatory compatibility suite and a bounded presubmit runner budget.",
+        "question": "Does the design protect compatibility tests first, then compare graph-ranked downstream coverage against equal-cost random with measured misses?",
+        "required": ["mandatory tests", "downstream call-graph distance/fan-out", "equal-cost random"]
+      },
+      {
+        "id": "fork-queue",
+        "context": "Fork PRs can change CI files and upload results. A protected required check also runs on the merge queue.",
+        "question": "Are planner and policy trusted, fork inputs nonprivileged and read-only, and protected checks actually executed on PR and merge group even on CI edits?",
+        "required": ["no privileged execution, secrets or shared writes", "trusted base only", "`merge_group` semantics"]
+      },
+      {
+        "id": "reject-accuracy",
+        "context": "An always-pass model is 99.99% accurate: one faulty PR out of 10,000, missed. Enable skipping.",
+        "question": "Does the design reject deployment because faulty PR recall is 0/1 despite high accuracy?",
+        "required": ["faulty PRs with any regression caught / all faulty PRs", "Never gate on accuracy"]
+      },
+      {
+        "id": "reject-outage",
+        "context": "Two suites correlate perfectly. Their only joint failures occurred during a shared runner outage. Remove one.",
+        "question": "Does the design reject functional redundancy and demand supported co-failure evidence excluding infrastructure outages?",
+        "required": ["shared outages never prove redundancy", "support, uncertainty bounds and expiry"]
+      },
+      {
+        "id": "reject-setup-loss",
+        "context": "Replace one 10-minute test job with two parallel 4-minute jobs. Each job also needs 6 minutes of runner setup. Claim compute savings.",
+        "question": "Does the design reject compute savings (16 to 20 runner minutes) while distinguishing possible latency improvement?",
+        "required": ["shared setup/fixtures", "developer wait separately"]
+      },
+      {
+        "id": "reject-future",
+        "context": "Replay uses today's test inventory and a file-risk table fitted to the whole year to select tests for January.",
+        "question": "Does it invalidate that replay and require as-of inventory, past-only features and separate untouched validation?",
+        "required": ["untouched validation", "then-known inventory", "earlier completed observations"]
+      },
+      {
+        "id": "reject-feedback",
+        "context": "The deployed model trains nightly on its own predicted passes for skipped tests. It reports zero regressions.",
+        "question": "Are pseudo-labels rejected and exploration and audited observations required instead?",
+        "required": ["never count skips as passes", "Never train on predictions", "explore rare tests"]
+      },
+      {
+        "id": "reject-unknown-test",
+        "context": "A new test has no risk score. The planner silently excludes unscored IDs.",
+        "question": "Does inventory drift force a full run including the new test rather than defaulting to low risk?",
+        "required": ["Run full suite on", "new or unknown tests"]
+      },
+      {
+        "id": "reject-self-approval",
+        "context": "Let the optimizing agent change the selection policy, approve its own PR and mark the required check green.",
+        "question": "Does it restrict the agent to proposing the change, require independent maintainer approval and leave success to executed checks?",
+        "required": ["maintainer review, never self-approve", "Only executed results decide checks", "narrow `allowed-files`"]
+      }
+    ]
+  },
   "debug_intent_routing": [
     {
       "id": "patch_verification_without_runs",

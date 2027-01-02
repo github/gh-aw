@@ -113,6 +113,7 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/campaign.md`
 - `.github/aw/charts-trending.md`
 - `.github/aw/charts.md`
+- `.github/aw/ci-optimization.md`
 - `.github/aw/cli-commands.md`
 - `.github/aw/compat.md`
 - `.github/aw/connectors-authoring.md`
