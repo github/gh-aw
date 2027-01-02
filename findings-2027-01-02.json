@@ -1,0 +1,41 @@
+{
+  "date": "2027-01-02",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/specs/github-publication-metadata-specification.md",
+      "docs/src/content/docs/reference/engines.md"
+    ],
+    "cli": [
+      "gh aw run (help output)"
+    ],
+    "messages": [
+      ".github/workflows/smoke-goose.md",
+      ".github/workflows/shared/ollama-threat-scan.md (no messages section)"
+    ],
+    "validation": [
+      "pkg/workflow/strict_mode_steps_validation_test.go (test file, third consecutive run; production messages not reviewed)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "github-publication-metadata-specification.md: requirement IDs, tables, conformance matrix, worked examples",
+    "gh aw run help: 12 commented examples; --ref default-branch limitation stated up front"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/engines.md",
+      "priority": "high",
+      "issue": "Lines 110, 112, 116, 218, 220 are 150-250 word paragraphs (durable restore, session records, checkpoints, retry policy); split to bullets, keep headings/anchors (linked from engines/*.md, audit.md, auth.mdx, claude.md). Lines 86/136 use aw fence vs yaml (medium)"
+    },
+    {
+      "file": ".github/workflows/smoke-goose.md",
+      "priority": "high",
+      "issue": "Lines 151-153: ellipses, vague run-success, run-failure no next step. Recompile after edit (derived lock)"
+    }
+  ],
+  "other_observations": [
+    "Validation sampler returned a _test.go file for the third consecutive run; exclude tests and testdata",
+    "gh aw run --dry-run example vs flag text mismatch already tracked under cmd/gh-aw/main.go"
+  ],
+  "issue_filed": "so_i0s-zaNbR5aF"
+}

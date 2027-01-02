@@ -1,6 +1,18 @@
 {
-  "last_updated": "2027-01-01",
+  "last_updated": "2027-01-02",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/engines.md",
+      "created": "2027-01-02",
+      "status": "pending",
+      "issue": "Filed in 2027-01-02 issue (so_i0s-zaNbR5aF), Task 1. Lines 110/112/116/218/220 dense paragraphs to bullets; keep headings (inbound anchors). Lines 86/136 aw vs yaml fence (medium, not tasked). Docs-only"
+    },
+    {
+      "file": ".github/workflows/smoke-goose.md",
+      "created": "2027-01-02",
+      "status": "pending",
+      "issue": "Filed in 2027-01-02 issue (so_i0s-zaNbR5aF), Task 2. Lines 151-153 neutral run-started/run-success/run-failure, no ellipses. Recompile after edit (derived lock)"
+    },
     {
       "file": "docs/src/content/docs/reference/frontmatter.md",
       "created": "2027-01-01",
